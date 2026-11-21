@@ -53,7 +53,13 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
     }
   };
 
-const whatsappHref = 'whatsapp://send?phone=21653291487';
+  const waText = encodeURIComponent(
+    isAr
+      ? `مرحباً وائل، أريد كود تفعيل Korg & Yamaha Pro — معرف جهازي: ${deviceId}`
+      : `Hello Wael, I want an activation code for Korg & Yamaha Pro — Device ID: ${deviceId}`
+  );
+  const whatsappHref = `https://wa.me{waText}`;
+
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-gradient-to-b from-[#1a1329] to-[#0f0b18] border border-amber-500/40 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
@@ -148,10 +154,6 @@ const whatsappHref = 'whatsapp://send?phone=21653291487';
             href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => {
-              e.preventDefault();
-              window.open('https://wa.me', '_blank');
-            }}
             className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all active:scale-[0.98] cursor-pointer"
           >
             <MessageCircle className="w-4 h-4" />
