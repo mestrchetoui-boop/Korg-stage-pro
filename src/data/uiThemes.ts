@@ -57,7 +57,7 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonIdle:
       'hardware-keycap-gold border-[0.5px] border-[#FDE047]/70',
     buttonActive:
-      'hardware-keycap-gold-active border-[0.5px] border-[#FEF9C3] ring-1 ring-[#FACC15]/90',
+      'hardware-keycap-gold-active border-[0.5px] border-[#FEF9C3]',
     buttonTextIdle: 'text-[#000000]',
     buttonTextActive: 'text-[#000000]',
     tabActive:

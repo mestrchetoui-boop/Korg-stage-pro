@@ -9,6 +9,7 @@ import { KorgStageView } from './components/KorgStageView';
 import { TashreeqSection } from './components/TashreeqSection';
 import { PitchPageSection } from './components/PitchPageSection';
 import { KaraokePageSection } from './components/KaraokePageSection';
+import { AutoBassPageSection } from './components/AutoBassPageSection';
 import { BreathPageSection } from './components/BreathPageSection';
 import { SoundSection } from './components/SoundSection';
 import { StyleSection } from './components/StyleSection';
@@ -39,7 +40,13 @@ import {
   YAMAHA_MODEL_STORAGE_KEY,
   getYamahaModelSpec,
 } from './services/yamahaMidi';
-import { ShieldAlert, Cpu, Bluetooth, X } from 'lucide-react';
+import {
+  SmartModelId,
+  applySmartModelConfiguration,
+  getSmartModelSpec,
+  loadSavedSmartModelId,
+} from './services/protocolRouter';
+import { ShieldAlert, Cpu, Bluetooth, X, HelpCircle, Usb } from 'lucide-react';
 
 export default function App() {
   const [lang, setLang] = useState<'ar' | 'en'>(() => {
@@ -51,10 +58,10 @@ export default function App() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'breath' | 'effects' | 'sounds' | 'styles' | 'keyboard' | 'pa_manager' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'sounds' | 'styles' | 'keyboard' | 'pa_manager' | 'settings'>(() => {
     try {
       const saved = localStorage.getItem('korg_active_tab');
-      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'karaoke' || saved === 'breath' || saved === 'effects' || saved === 'sounds' || saved === 'styles' || saved === 'keyboard' || saved === 'pa_manager' || saved === 'settings') {
+      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'karaoke' || saved === 'bass' || saved === 'breath' || saved === 'effects' || saved === 'sounds' || saved === 'styles' || saved === 'keyboard' || saved === 'pa_manager' || saved === 'settings') {
         return saved;
       }
     } catch {}
@@ -112,6 +119,9 @@ export default function App() {
     } catch {}
     return 'psr_a5000';
   });
+  const [smartModelId, setSmartModelId] = useState<SmartModelId>(() => loadSavedSmartModelId());
+  const [isConnectionGuideOpen, setIsConnectionGuideOpen] = useState<boolean>(false);
+  const [protocolNotice, setProtocolNotice] = useState<string | null>(null);
 
   // Always start in Equal Temperament (0 cents) on open without sending any SysEx automatically
   const [tunings, setTunings] = useState<Record<NoteName, NoteTuning>>(() => {
@@ -359,6 +369,25 @@ export default function App() {
     }
   };
 
+  const handleChangeSmartModel = (nextId: SmartModelId) => {
+    const spec = applySmartModelConfiguration(nextId, { resetChannelsToFactory: false });
+    setSmartModelId(spec.id);
+    setActiveBrand(spec.brand);
+    setKeyboardMode(spec.keyboardMode);
+    if (spec.yamahaModelId) {
+      setYamahaModel(spec.yamahaModelId);
+    }
+    setCurrentModel(midiEngine.getModel());
+    const currentLangIsAr = lang === 'ar';
+    const noticeText = currentLangIsAr
+      ? `${spec.label} · ${spec.protocolSummaryAr}`
+      : `${spec.label} · ${spec.protocolSummaryEn}`;
+    setProtocolNotice(noticeText);
+    window.setTimeout(() => {
+      setProtocolNotice((prev) => (prev === noticeText ? null : prev));
+    }, 3000);
+  };
+
   const handlePanic = () => {
     midiEngine.sendPanic();
     audioEngine.stopAllNotes();
@@ -368,6 +397,7 @@ export default function App() {
   };
 
   const isAr = lang === 'ar';
+  const activeSmartModel = getSmartModelSpec(smartModelId);
   const activeQuarterNotes = NOTE_NAMES.filter(n => tunings[n].isQuarterTone);
   const activeTheme = UI_THEME_PRESETS[uiSettings.theme] || UI_THEME_PRESETS.gold;
 
@@ -379,9 +409,9 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="min-h-[100dvh] overscroll-none bg-[#000000] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#FACC15]/30 selection:text-amber-100"
+      className="safe-area-fullscreen min-h-[100dvh] w-full overscroll-none bg-[#000000] text-[#FFFFFF] flex flex-col font-sans selection:bg-[#FACC15]/30 selection:text-amber-100"
     >
-      <div className="flex-1 flex flex-col ui-brightness-target">
+      <div className="flex-1 flex flex-col w-full ui-brightness-target">
       
       {/* Top Header */}
       <Header
@@ -403,6 +433,8 @@ export default function App() {
         onChangeKeyboardMode={setKeyboardMode}
         yamahaModel={yamahaModel}
         onChangeYamahaModel={setYamahaModel}
+        smartModelId={smartModelId}
+        onChangeSmartModel={handleChangeSmartModel}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
       />
@@ -412,13 +444,11 @@ export default function App() {
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
           
           {/* Active Model & Scale */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 text-neutral-300 font-mono">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-1.5 text-neutral-300 font-mono min-w-0">
               <Cpu className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-              <span className="font-bold text-[#F8FAFC] leading-tight">
-                {activeBrand === 'yamaha'
-                  ? getYamahaModelSpec(yamahaModel).label
-                  : currentModel.name}
+              <span className="font-bold text-[#F8FAFC] leading-tight truncate">
+                {activeSmartModel.label}
               </span>
             </div>
             <span className="text-[#1F2937] hidden sm:inline">|</span>
@@ -432,31 +462,57 @@ export default function App() {
             </div>
           </div>
 
-          {/* Quick Arranger & Midi Connection State */}
-          <div className="flex items-center gap-3 text-neutral-400 font-mono text-[11px]">
-            <span>
+          {/* Quick Arranger, USB/BLE Status & Quick Connection Guide (?) */}
+          <div className="flex items-center gap-2.5 text-neutral-400 font-mono text-[11px]">
+            <span className="hidden md:inline">
               {isAr ? 'العزف:' : 'Upper 1:'} <strong className="text-[#F8FAFC]">Ch {channels.upper1}</strong>
             </span>
-            <span>
+            <span className="hidden md:inline">
+              {isAr ? 'الباز:' : 'Bass:'} <strong className="text-[#FDE047]">Ch 5</strong>
+            </span>
+            <span className="hidden md:inline">
               {isAr ? 'الإيقاع:' : 'Arr:'} <strong className="text-[#F8FAFC]">Ch {channels.arranger}</strong>
             </span>
-            <span className={`hidden sm:inline-flex items-center gap-1 font-bold ${isMidiConnected ? 'text-emerald-400' : 'text-neutral-400'}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${isMidiConnected ? 'bg-emerald-400 shadow-[0_0_6px_#10B981]' : 'bg-neutral-500'}`} />
-              <span>
-                {isMidiConnected
-                  ? activeBrand === 'yamaha'
-                    ? 'YAMAHA ONLINE'
-                    : 'KORG ONLINE'
-                  : 'AUDIO SYNTH'}
+
+            <div className="inline-flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border-[0.5px] font-bold text-[10px] ${
+                  isMidiConnected
+                    ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300'
+                    : 'bg-[#090909] border-[#FACC15]/30 text-neutral-300'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isMidiConnected
+                      ? 'bg-emerald-400 shadow-[0_0_6px_#10B981]'
+                      : 'bg-neutral-500'
+                  }`}
+                />
+                <span>
+                  {isMidiConnected
+                    ? `USB/BLE · ${activeSmartModel.shortLabel}`
+                    : 'USB / BLE'}
+                </span>
               </span>
-            </span>
+
+              <button
+                type="button"
+                onClick={() => setIsConnectionGuideOpen(true)}
+                aria-label={isAr ? 'دليل التوصيل السريع' : 'Quick Connection Guide'}
+                title={isAr ? 'دليل التوصيل السريع (USB / BLE)' : 'Quick Connection Guide (USB / BLE)'}
+                className="w-5 h-5 rounded-full bg-[#0A0A0A] hover:bg-[#1A1A1A] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] font-black text-[11px] inline-flex items-center justify-center active:scale-95"
+              >
+                ?
+              </button>
+            </div>
           </div>
 
         </div>
       </section>
 
       {/* Main Workspace Stage */}
-      <main key={restoreRevision} className="flex-1 max-w-[1440px] w-full mx-auto px-2.5 sm:px-4 py-2">
+      <main key={restoreRevision} className="flex-1 w-full max-w-[1440px] mx-auto px-2 sm:px-3.5 py-1.5">
         {activeTab === 'stage' && (
           <KorgStageView
             tunings={tunings}
@@ -468,6 +524,7 @@ export default function App() {
             keyboardMode={keyboardMode}
             activeBrand={activeBrand}
             yamahaModel={yamahaModel}
+            smartModelId={smartModelId}
             isFullscreen={isFullscreen}
             onToggleFullscreen={toggleFullscreen}
           />
@@ -482,6 +539,7 @@ export default function App() {
             lang={lang}
             activeBrand={activeBrand}
             yamahaModel={yamahaModel}
+            smartModelId={smartModelId}
           />
         )}
 
@@ -494,6 +552,12 @@ export default function App() {
 
         {activeTab === 'karaoke' && (
           <KaraokePageSection
+            lang={lang}
+          />
+        )}
+
+        {activeTab === 'bass' && (
+          <AutoBassPageSection
             lang={lang}
           />
         )}
@@ -556,6 +620,11 @@ export default function App() {
             uiSettings={uiSettings}
             onChangeUiSettings={setUiSettings}
             onOpenUiSettings={() => setIsUiDrawerOpen(true)}
+            smartModelId={smartModelId}
+            onResetToModelDefaults={() => {
+              setChannels(midiEngine.getChannels());
+              setCurrentModel(midiEngine.getModel());
+            }}
           />
         )}
       </main>
@@ -662,6 +731,90 @@ export default function App() {
         onActivatedThisDevice={() => setIsPro(true)}
         lang={lang}
       />
+
+      {/* Auto-Protocol Switch Toast */}
+      {protocolNotice && (
+        <div className="fixed bottom-6 end-6 z-50 bg-[#050505] border-[0.5px] border-[#FACC15]/75 text-[#FFF08A] px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl max-w-md">
+          {protocolNotice}
+        </div>
+      )}
+
+      {/* 3-Line Quick Connection Guide Modal (?) */}
+      {isConnectionGuideOpen && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
+          <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/65 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-2xl">
+            <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#FACC15]/30">
+              <h3 className="font-black text-[#FDE047] text-sm sm:text-base flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-[#FACC15]" />
+                <span>
+                  {isAr ? 'دليل التوصيل السريع (USB / Bluetooth MIDI)' : 'Quick Connection Guide (USB / BLE MIDI)'}
+                </span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsConnectionGuideOpen(false)}
+                className="text-neutral-400 hover:text-white p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-xs leading-relaxed">
+              <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 flex items-start gap-2.5">
+                <Usb className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-black text-[#FFF08A]">
+                    {isAr ? '1. التوصيل بالكابل (USB OTG):' : '1. USB OTG Cable:'}
+                  </div>
+                  <p className="text-neutral-300 mt-0.5">
+                    {isAr
+                      ? 'صل الكابل بمنفذ USB DEVICE المربع خلف الأورج (وليس USB HOST)، وعلى الهاتف اختر وضع USB: MIDI.'
+                      : 'Plug into the square USB DEVICE port behind the keyboard (not USB HOST), and set phone USB mode to MIDI.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 flex items-start gap-2.5">
+                <Bluetooth className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-black text-[#FFF08A]">
+                    {isAr ? '2. التوصيل بالبلوتوث (BLE MIDI):' : '2. Bluetooth MIDI (Wireless):'}
+                  </div>
+                  <p className="text-neutral-300 mt-0.5">
+                    {isAr
+                      ? 'شغّل البلوتوث وإذن «الأجهزة القريبة» ليتم الاقتران التلقائي مع محوّل BLE MIDI في الأورج.'
+                      : 'Enable Bluetooth and Nearby Devices permission so your BLE MIDI adapter auto-pairs automatically.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 flex items-start gap-2.5">
+                <Cpu className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-black text-[#FFF08A]">
+                    {isAr ? '3. أين تجد MIDI IN في الأورج:' : '3. Where to find MIDI IN:'}
+                  </div>
+                  <p className="text-neutral-300 mt-0.5">
+                    {isAr
+                      ? 'في الكورج (Korg PA): GLOBAL ← MIDI ← MIDI IN CHANNELS (Ch1 للعزف، Ch5 للباز، Ch16 للإيقاع) · في الياماها (Yamaha): FUNCTION ← MIDI ← Receive.'
+                      : 'On Korg PA: GLOBAL -> MIDI -> MIDI IN CHANNELS (Ch1 Play, Ch5 Bass, Ch16 Control) · On Yamaha: FUNCTION -> MIDI -> Receive.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setIsConnectionGuideOpen(false)}
+                className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#000000] font-black text-xs"
+              >
+                {isAr ? 'فهمت · إغلاق' : 'Got It · Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Offline connectivity badge */}
       <OfflineIndicator lang={lang} />

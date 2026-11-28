@@ -4,6 +4,7 @@ import { NOTE_NAMES, NOTE_ARABIC_NAMES, MAQAMAT_PRESETS } from '../data/korgPres
 import { midiEngine } from '../services/midiEngine';
 import { audioEngine } from '../services/audioEngine';
 import { sendYamahaScaleTuning, YamahaModelId, getYamahaModelSpec } from '../services/yamahaMidi';
+import { getSmartModelSpec, loadSavedSmartModelId, sendSmartScaleTuning, SmartModelId } from '../services/protocolRouter';
 import { isMaqamIndexUnlocked, canUseProFeature } from '../services/licenseService';
 import { Sliders, RotateCcw, Play, Sparkles, Volume2, AlertTriangle, Send, Usb, Lock } from 'lucide-react';
 
@@ -15,6 +16,7 @@ interface TashreeqSectionProps {
   lang: 'ar' | 'en';
   activeBrand?: 'korg' | 'yamaha';
   yamahaModel?: YamahaModelId;
+  smartModelId?: SmartModelId;
 }
 
 export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
@@ -25,6 +27,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
   lang,
   activeBrand = 'korg',
   yamahaModel = 'psr_a5000',
+  smartModelId,
 }) => {
   const isAr = lang === 'ar';
 
@@ -61,10 +64,9 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
     if (previewMidi !== undefined) {
       audioEngine.playPreviewNote(previewMidi, 420);
     }
-    const res =
-      activeBrand === 'yamaha'
-        ? sendYamahaScaleTuning(next, yamahaModel)
-        : midiEngine.sendQuarterToneScale(next);
+    const resolvedSmartId = smartModelId || loadSavedSmartModelId();
+    const res = sendSmartScaleTuning(next, resolvedSmartId);
+    const smartSpec = getSmartModelSpec(resolvedSmartId);
     setSysexBlocked(res.sysexBlocked);
     if (res.sysexBlocked) {
       showToast(
@@ -76,7 +78,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
       showToast(
         activeBrand === 'yamaha'
           ? `${label} · ${getYamahaModelSpec(yamahaModel).shortLabel}`
-          : label
+          : `${label} · ${smartSpec.shortLabel}`
       );
     }
   };

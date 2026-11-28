@@ -29,6 +29,8 @@ import {
   Minus,
   Download,
   Sliders,
+  Link2,
+  FolderOpen,
 } from 'lucide-react';
 
 interface KaraokePageSectionProps {
@@ -108,6 +110,14 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
   const [lyricsText, setLyricsText] = useState<string>(() => getSavedScratchLyrics());
   const [lyricsFontSize, setLyricsFontSize] = useState<number>(16);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [showAltLoader, setShowAltLoader] = useState<boolean>(false);
+  const [directUrlInput, setDirectUrlInput] = useState<string>('');
+  const [isLoadingUrl, setIsLoadingUrl] = useState<boolean>(false);
+  const [directStreamTrack, setDirectStreamTrack] = useState<{
+    url: string;
+    name: string;
+    isVideo: boolean;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mediaRef = useRef<HTMLVideoElement>(null);
@@ -124,6 +134,9 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
   const organRecWeight = mixBalance >= 50 ? 1.0 : Math.max(0.15, 1.0 - ((50 - mixBalance) / 50) * 0.85);
 
   const activeTrack = tracks.find((t) => t.id === activeTrackId) || null;
+  const effectiveMediaUrl = directStreamTrack ? directStreamTrack.url : activeObjectUrl;
+  const effectiveIsVideo = directStreamTrack ? directStreamTrack.isVideo : Boolean(activeTrack?.isVideo);
+  const effectiveTrackName = directStreamTrack ? directStreamTrack.name : activeTrack?.name || null;
 
   const showNotice = useCallback((msg: string) => {
     setStatusNotice(msg);
@@ -153,7 +166,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     };
   }, []);
 
-// Manage Media URL for currently selected track (Android WebView safe)
+  // Manage Blob Object URL for currently selected track
   useEffect(() => {
     if (!activeTrack) {
       setActiveObjectUrl(null);
@@ -162,33 +175,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       setDuration(0);
       return;
     }
-
-    let cancelled = false;
-    let objectUrl: string | null = null;
-
-    const typedBlob = new Blob([activeTrack.blob], {
-      type: activeTrack.mimeType || (activeTrack.isVideo ? 'video/mp4' : 'audio/mpeg'),
-    });
-
-    if (typedBlob.size <= 35 * 1024 * 1024) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (!cancelled && typeof reader.result === 'string') {
-          setActiveObjectUrl(reader.result);
-        }
-      };
-      reader.onerror = () => {
-        if (!cancelled) {
-          objectUrl = URL.createObjectURL(typedBlob);
-          setActiveObjectUrl(objectUrl);
-        }
-      };
-      reader.readAsDataURL(typedBlob);
-    } else {
-      objectUrl = URL.createObjectURL(typedBlob);
-      setActiveObjectUrl(objectUrl);
-    }
-
+    const url = URL.createObjectURL(activeTrack.blob);
+    setActiveObjectUrl(url);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -196,12 +184,10 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     setSavedActiveKaraokeTrackId(activeTrack.id);
 
     return () => {
-      cancelled = true;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
+      URL.revokeObjectURL(url);
     };
   }, [activeTrack?.id]);
+
   // Persist loop & volume settings
   useEffect(() => {
     try { localStorage.setItem('korg_karaoke_loop', String(isLoop)); } catch {}
@@ -410,11 +396,13 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
         lastAdded = record;
       }
 
+      setDirectStreamTrack(null);
       setTracks((prev) => [...newRecords.reverse(), ...prev]);
       if (lastAdded) {
         setActiveTrackId(lastAdded.id);
         setSavedActiveKaraokeTrackId(lastAdded.id);
       }
+      setShowAltLoader(false);
       showNotice(
         isAr
           ? `تم حفظ ${files.length} ملف في ذاكرة التطبيق بنجاح`
@@ -432,9 +420,63 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     }
   };
 
+  const handleLoadDirectUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = directUrlInput.trim();
+    if (!raw) return;
+
+    let cleanName = 'Direct_Track';
+    try {
+      const parsed = new URL(raw);
+      const lastSeg = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() || '');
+      if (lastSeg) cleanName = lastSeg;
+    } catch {
+      showNotice(isAr ? 'يرجى إدخال رابط صوتي أو فيديو صحيح' : 'Please enter a valid audio/video URL');
+      return;
+    }
+
+    const guessedVideo = VIDEO_EXT_RE.test(cleanName) || VIDEO_EXT_RE.test(raw);
+    setIsLoadingUrl(true);
+    try {
+      const res = await fetch(raw);
+      if (!res.ok) throw new Error('HTTP error');
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) throw new Error('Empty blob');
+      const isVideo = blob.type.startsWith('video/') || guessedVideo;
+      const record: KaraokeTrackRecord = {
+        id: `kar_url_${Date.now()}`,
+        name: cleanName,
+        mimeType: blob.type || (isVideo ? 'video/mp4' : 'audio/mpeg'),
+        size: blob.size,
+        isVideo,
+        blob,
+        lyrics: '',
+        addedAt: Date.now(),
+      };
+      await saveKaraokeTrack(record);
+      setDirectStreamTrack(null);
+      setTracks((prev) => [record, ...prev]);
+      setActiveTrackId(record.id);
+      setSavedActiveKaraokeTrackId(record.id);
+      setDirectUrlInput('');
+      setShowAltLoader(false);
+      showNotice(isAr ? 'تم تحميل وحفظ الملف من الرابط بنجاح' : 'Loaded & saved URL to IndexedDB');
+    } catch {
+      // Fallback: stream URL directly if remote server blocks CORS fetch
+      setDirectStreamTrack({ url: raw, name: cleanName, isVideo: guessedVideo });
+      setCurrentTime(0);
+      setDuration(0);
+      setIsPlaying(false);
+      setShowAltLoader(false);
+      showNotice(isAr ? 'تم ربط الرابط للتشغيل المباشر' : 'Direct stream URL ready to play');
+    } finally {
+      setIsLoadingUrl(false);
+    }
+  };
+
   const handleTogglePlayPause = async () => {
     const el = mediaRef.current;
-    if (!el || !activeObjectUrl) return;
+    if (!el || !effectiveMediaUrl) return;
 
     // Keep <video> outputting directly at full unmuted volume unless Web Audio graph is already active
     el.muted = false;
@@ -447,8 +489,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
 
     if (el.paused) {
       try {
-el.defaultMuted = false;
-if (el.readyState === 0) el.load();        await el.play();
+        await el.play();
         setIsPlaying(true);
       } catch {
         setIsPlaying(false);
@@ -631,7 +672,7 @@ if (el.readyState === 0) el.load();        await el.play();
 
       // Start playback automatically if track is loaded and paused
       const el = mediaRef.current;
-      if (el && activeObjectUrl && el.paused) {
+      if (el && effectiveMediaUrl && el.paused) {
         el.muted = false;
         try {
           await el.play();
@@ -717,14 +758,13 @@ if (el.readyState === 0) el.load();        await el.play();
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             ref={fileInputRef}
             type="file"
             accept="*/*"
-            multiple
             onChange={handleFilesSelected}
-            className="hidden"
+            className="sr-only"
           />
           <button
             type="button"
@@ -743,8 +783,77 @@ if (el.readyState === 0) el.load();        await el.play();
                 : 'Choose Song / Video'}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAltLoader((prev) => !prev)}
+            className={`px-3 py-2 rounded-xl border-[0.5px] font-black text-xs sm:text-sm flex items-center gap-1.5 active-press ${
+              showAltLoader
+                ? 'bg-[#FACC15]/20 border-[#FACC15] text-[#FFF08A]'
+                : 'bg-[#050505] hover:bg-[#111111] border-[#FACC15]/45 text-[#FFF08A]'
+            }`}
+            title={isAr ? 'تحميل رابط أو منتقي بديل في حال قيّد النظام مدير الملفات' : 'Alternative direct URL / file input loader'}
+          >
+            <Link2 className="w-4 h-4 text-[#FACC15]" />
+            <span>{isAr ? 'رابط / منتقي بديل' : 'URL / Alt Load'}</span>
+          </button>
         </div>
       </div>
+
+      {showAltLoader && (
+        <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/55 rounded-2xl p-3 sm:p-4 space-y-3">
+          <form onSubmit={(e) => void handleLoadDirectUrl(e)} className="space-y-2">
+            <label className="text-xs font-black text-[#FFF08A] flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>
+                {isAr
+                  ? 'تحميل رابط صوت أو فيديو مباشر (MP3 / M4A / WAV / MP4):'
+                  : 'Load Direct Audio / Video URL (MP3 / M4A / WAV / MP4):'}
+              </span>
+            </label>
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input
+                dir="ltr"
+                type="url"
+                value={directUrlInput}
+                onChange={(e) => setDirectUrlInput(e.target.value)}
+                placeholder="https://example.com/song.mp3"
+                className="flex-1 min-w-[200px] bg-[#050505] border-[0.5px] border-[#FACC15]/40 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FACC15] select-text"
+              />
+              <button
+                type="submit"
+                disabled={isLoadingUrl || !directUrlInput.trim()}
+                className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#000000] border-[0.5px] border-[#FEF9C3] font-black text-xs shrink-0 active-press disabled:opacity-45"
+              >
+                {isLoadingUrl
+                  ? isAr
+                    ? 'جاري التحميل...'
+                    : 'Loading...'
+                  : isAr
+                  ? 'تحميل وتشغيل'
+                  : 'Load & Play'}
+              </button>
+            </div>
+          </form>
+
+          <div className="pt-2 border-t border-[#FACC15]/20 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+              <FolderOpen className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>
+                {isAr
+                  ? 'منتقي الملفات المباشر (في حال قيّد نظام أندرويد الزر الرئيسي):'
+                  : 'Direct Native File Input (Fallback for Android WebView):'}
+              </span>
+            </span>
+            <input
+              type="file"
+              accept="*/*"
+              onChange={handleFilesSelected}
+              className="text-xs text-slate-200 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-[0.5px] file:border-[#FACC15]/60 file:bg-[#050505] file:text-[#FFF08A] file:font-black file:cursor-pointer"
+            />
+          </div>
+        </div>
+      )}
 
       {statusNotice && (
         <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FFF08A] px-3 py-2 rounded-xl text-xs font-bold text-center">
@@ -760,12 +869,12 @@ if (el.readyState === 0) el.load();        await el.play();
             {/* Hidden/Visible Media Element (Always mounted so Web Audio source stays intact) */}
             <div
               className={`rounded-xl overflow-hidden bg-[#000000] border-[0.5px] border-[#FACC15]/30 ${
-                activeTrack?.isVideo && activeObjectUrl ? 'block' : 'hidden'
+                effectiveIsVideo && effectiveMediaUrl ? 'block' : 'hidden'
               }`}
             >
               <video
                 ref={mediaRef}
-                src={activeObjectUrl || undefined}
+                src={effectiveMediaUrl || undefined}
                 muted={false}
                 playsInline
                 preload="auto"
@@ -793,15 +902,15 @@ if (el.readyState === 0) el.load();        await el.play();
             {/* Active Track Header */}
             <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/30 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                {activeTrack?.isVideo ? (
+                {effectiveIsVideo ? (
                   <FileVideo className="w-5 h-5 text-[#FACC15] shrink-0" />
                 ) : (
                   <FileAudio className="w-5 h-5 text-[#FACC15] shrink-0" />
                 )}
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-black text-white truncate">
-                    {activeTrack
-                      ? activeTrack.name
+                    {effectiveTrackName
+                      ? effectiveTrackName
                       : isLoadingDb
                       ? isAr
                         ? 'جاري استرجاع الملفات المحفوظة...'
@@ -811,7 +920,9 @@ if (el.readyState === 0) el.load();        await el.play();
                       : 'No file selected'}
                   </div>
                   <div className="text-[10px] font-mono text-[#FACC15]/80">
-                    {activeTrack
+                    {directStreamTrack
+                      ? `${directStreamTrack.isVideo ? 'VIDEO STREAM' : 'AUDIO STREAM'} · URL`
+                      : activeTrack
                       ? `${activeTrack.isVideo ? 'VIDEO' : 'AUDIO'} · ${formatBytes(activeTrack.size)}`
                       : isAr
                       ? 'اضغط على "اختيار أغنية / فيديو" لإضافة MP3 / WAV / M4A / MP4'
@@ -833,7 +944,7 @@ if (el.readyState === 0) el.load();        await el.play();
                 max={duration > 0 ? duration : 100}
                 step={0.1}
                 value={duration > 0 ? Math.min(currentTime, duration) : 0}
-                disabled={!activeObjectUrl}
+                disabled={!effectiveMediaUrl}
                 onChange={(e) => handleSeek(Number(e.target.value))}
                 className="w-full accent-[#FACC15] cursor-pointer h-2 bg-[#111111] rounded-lg"
               />
@@ -843,9 +954,9 @@ if (el.readyState === 0) el.load();        await el.play();
             <div dir="ltr" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
-                disabled={!activeObjectUrl}
+                disabled={!effectiveMediaUrl}
                 onPointerDown={(e) => {
-                  if (e.button === 0 && activeObjectUrl) {
+                  if (e.button === 0 && effectiveMediaUrl) {
                     e.preventDefault();
                     pointerActionRef.current = 'play';
                     void handleTogglePlayPause();
@@ -856,7 +967,7 @@ if (el.readyState === 0) el.load();        await el.play();
                     pointerActionRef.current = null;
                     return;
                   }
-                  if (activeObjectUrl) {
+                  if (effectiveMediaUrl) {
                     void handleTogglePlayPause();
                   }
                 }}
@@ -872,9 +983,9 @@ if (el.readyState === 0) el.load();        await el.play();
 
               <button
                 type="button"
-                disabled={!activeObjectUrl}
+                disabled={!effectiveMediaUrl}
                 onPointerDown={(e) => {
-                  if (e.button === 0 && activeObjectUrl) {
+                  if (e.button === 0 && effectiveMediaUrl) {
                     e.preventDefault();
                     pointerActionRef.current = 'stop';
                     handleStop();
@@ -885,7 +996,7 @@ if (el.readyState === 0) el.load();        await el.play();
                     pointerActionRef.current = null;
                     return;
                   }
-                  if (activeObjectUrl) {
+                  if (effectiveMediaUrl) {
                     handleStop();
                   }
                 }}
@@ -1142,7 +1253,10 @@ if (el.readyState === 0) el.load();        await el.play();
                     >
                       <button
                         type="button"
-                        onClick={() => setActiveTrackId(tr.id)}
+                        onClick={() => {
+                          setDirectStreamTrack(null);
+                          setActiveTrackId(tr.id);
+                        }}
                         className="flex-1 flex items-center gap-2 min-w-0 text-start"
                       >
                         {tr.isVideo ? (

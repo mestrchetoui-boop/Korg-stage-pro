@@ -19,16 +19,19 @@ import {
   MoveHorizontal,
   Wind,
   Mic,
+  Activity,
 } from 'lucide-react';
 import { UiThemeId, UI_THEME_PRESETS } from '../data/uiThemes';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
-import { YAMAHA_MODELS, YamahaModelId } from '../services/yamahaMidi';
+import { YamahaModelId } from '../services/yamahaMidi';
+import { SMART_MODELS, SmartModelId } from '../services/protocolRouter';
 
 type AppTabId =
   | 'stage'
   | 'tashreeq'
   | 'pitch'
   | 'karaoke'
+  | 'bass'
   | 'breath'
   | 'effects'
   | 'sounds'
@@ -56,6 +59,8 @@ interface HeaderProps {
   onChangeKeyboardMode: (mode: KeyboardEngineMode) => void;
   yamahaModel: YamahaModelId;
   onChangeYamahaModel: (model: YamahaModelId) => void;
+  smartModelId: SmartModelId;
+  onChangeSmartModel: (modelId: SmartModelId) => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
 }
@@ -79,6 +84,8 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeKeyboardMode,
   yamahaModel,
   onChangeYamahaModel,
+  smartModelId,
+  onChangeSmartModel,
   isFullscreen = false,
   onToggleFullscreen,
 }) => {
@@ -167,6 +174,14 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <Mic className="w-5 h-5 text-[#FACC15]" />,
       isActive: activeTab === 'karaoke',
       onClick: () => setActiveTab('karaoke'),
+    },
+    {
+      id: 'bass',
+      labelAr: 'عازف الباز (Auto-Bass)',
+      labelEn: 'Auto-Bass',
+      icon: <Activity className="w-5 h-5 text-[#FACC15]" />,
+      isActive: activeTab === 'bass',
+      onClick: () => setActiveTab('bass'),
     },
     {
       id: 'breath',
@@ -290,6 +305,9 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => {
                 onSelectBrand('korg');
                 onChangeKeyboardMode('pa_series');
+                if (!smartModelId.startsWith('korg_')) {
+                  onChangeSmartModel('korg_pa600');
+                }
               }}
               aria-pressed={activeBrand === 'korg' && keyboardMode === 'pa_series'}
               className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-black tracking-wide transition-all active-press flex items-center gap-1.5 whitespace-nowrap ${
@@ -297,7 +315,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'hardware-keycap-gold text-[#030508] border-[1.5px] border-[#FEF9C3] shadow-[0_0_16px_rgba(250,204,21,0.65)]'
                   : 'text-slate-400 hover:text-white'
               }`}
-              title="KORG PA Arranger Mode (Channel 16 Performance & Style)"
+              title="KORG PA Arranger Mode (Universal Scale SysEx + Ch 16 Performance & Style)"
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
@@ -314,6 +332,9 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => {
                 onSelectBrand('korg');
                 onChangeKeyboardMode('kronos');
+                if (!smartModelId.startsWith('synth_')) {
+                  onChangeSmartModel('synth_kronos');
+                }
               }}
               aria-pressed={activeBrand === 'korg' && keyboardMode === 'kronos'}
               className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-black tracking-wide transition-all active-press flex items-center gap-1 whitespace-nowrap ${
@@ -321,21 +342,35 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'crystal-sapphire-jewel-active text-[#030508] shadow-[0_0_16px_rgba(56,189,248,0.65)]'
                   : 'text-slate-400 hover:text-white'
               }`}
-              title="KORG Synth Mode (Channel 1 Prog/Combi)"
+              title="Synthesizer Mode (MTS Real-Time SysEx + Pitch Bend & Bank+PC Ch1)"
             >
               <span>Synth</span>
             </button>
 
             <button
               type="button"
-              onClick={() => onSelectBrand('yamaha')}
+              onClick={() => {
+                onSelectBrand('yamaha');
+                onChangeKeyboardMode('pa_series');
+                if (!smartModelId.startsWith('yamaha_')) {
+                  const mappedId =
+                    yamahaModel === 'genos'
+                      ? 'yamaha_genos'
+                      : yamahaModel === 'psr_sx'
+                      ? 'yamaha_psr_sx'
+                      : yamahaModel === 'psr_or700_a3000'
+                      ? 'yamaha_psr_a3000'
+                      : 'yamaha_psr_a5000';
+                  onChangeSmartModel(mappedId);
+                }
+              }}
               aria-pressed={activeBrand === 'yamaha'}
               className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-black tracking-wide transition-all active-press flex items-center gap-1.5 whitespace-nowrap ${
                 activeBrand === 'yamaha'
                   ? 'hardware-keycap-gold text-[#030508] border-[1.5px] border-[#FEF9C3] shadow-[0_0_16px_rgba(250,204,21,0.65)]'
                   : 'text-slate-400 hover:text-white'
               }`}
-              title="Yamaha Workstation Mode (XG Bank Select & SysEx)"
+              title="Yamaha Oriental & Arranger Mode (Yamaha Scale Tune SysEx & XG Banks)"
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
@@ -348,28 +383,38 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           </div>
 
-          {/* Yamaha Workstation Model Selector */}
+          {/* Unified Smart Model Selector (Auto-Protocol Switcher: Korg PA | Yamaha | Synth) */}
           <div dir="ltr" className="inline-flex items-center shrink-0">
             <select
-              value={yamahaModel}
+              value={smartModelId}
               onChange={(e) => {
-                onChangeYamahaModel(e.target.value as YamahaModelId);
-                if (activeBrand !== 'yamaha') {
-                  onSelectBrand('yamaha');
-                }
+                const nextId = e.target.value as SmartModelId;
+                onChangeSmartModel(nextId);
               }}
-              aria-label={isAr ? 'موديل أورج ياماها' : 'Yamaha Workstation Model'}
-              className={`px-2.5 py-1 rounded-xl border-[1.5px] text-[10px] sm:text-[11px] font-mono font-bold outline-none transition-all cursor-pointer backdrop-blur-md ${
-                activeBrand === 'yamaha'
-                  ? 'bg-[#070B12] border-[#FACC15]/85 text-[#FFF08A] shadow-[0_0_14px_rgba(250,204,21,0.32),inset_0_1px_0_rgba(255,255,255,0.2)]'
-                  : 'bg-[#030508] border-white/15 text-slate-300 hover:text-white hover:border-white/30'
-              }`}
+              aria-label={isAr ? 'اختيار موديل الأورج (المبدل الذكي)' : 'Keyboard Model Auto-Protocol Switcher'}
+              className="px-2.5 py-1 rounded-xl border-[0.5px] border-[#FACC15]/75 bg-[#000000] text-[#FFF08A] text-[10px] sm:text-[11px] font-mono font-bold outline-none transition-all cursor-pointer max-w-[145px] sm:max-w-[205px]"
             >
-              {YAMAHA_MODELS.map((ym) => (
-                <option key={ym.id} value={ym.id} className="bg-[#030508] text-white">
-                  {ym.label}
-                </option>
-              ))}
+              <optgroup label="── KORG PA Series ──" className="bg-[#030508] text-[#FACC15]">
+                {SMART_MODELS.filter((m) => m.category === 'korg_pa').map((m) => (
+                  <option key={m.id} value={m.id} className="bg-[#030508] text-white">
+                    {m.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="── Yamaha Oriental & Arranger ──" className="bg-[#030508] text-[#38BDF8]">
+                {SMART_MODELS.filter((m) => m.category === 'yamaha').map((m) => (
+                  <option key={m.id} value={m.id} className="bg-[#030508] text-white">
+                    {m.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="── Synthesizers (MTS + PB) ──" className="bg-[#030508] text-emerald-400">
+                {SMART_MODELS.filter((m) => m.category === 'synth').map((m) => (
+                  <option key={m.id} value={m.id} className="bg-[#030508] text-white">
+                    {m.label}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 

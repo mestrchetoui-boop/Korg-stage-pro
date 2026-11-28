@@ -163,4 +163,54 @@ export interface MidiChannelSettings {
   arranger: number;
 }
 
+export type SoloMidiEventType = 'note_on' | 'note_off' | 'pitch_bend' | 'modulation';
+
+export interface SoloMidiEvent {
+  beatOffset: number;       // Position in beats from start (0.0+)
+  type: SoloMidiEventType;
+  note?: number;            // 0..127 for note_on / note_off
+  velocity?: number;        // 1..127 for note_on
+  value?: number;           // 0..16383 (center 8192) for pitch_bend; 0..127 for modulation
+}
+
+export interface AutoSoloPreset {
+  id: string;
+  name: string;
+  category: 'preset' | 'imported' | 'recorded';
+  channel: number;          // 1..16 (defaults to 1 — main play channel, never interferes with Ch 16)
+  bpm: number;              // 40..240
+  lengthBeats: number;      // Total duration in beats before loop wrap / end
+  color?: PadIndividualColorId;
+  events: SoloMidiEvent[];
+}
+
+export type BassDegreeRole =
+  | 'root'
+  | 'third'
+  | 'fifth'
+  | 'seventh'
+  | 'octave'
+  | 'low_fifth'
+  | 'custom';
+
+export interface BassPatternEvent {
+  beatOffset: number;       // Position in beats from Beat 1 (0.0+)
+  type: 'note_on' | 'note_off';
+  semitoneOffset: number;   // Fallback semitone offset relative to Root Key
+  degree?: BassDegreeRole;  // Semantic Maqam degree for 3-finger vs 4-finger Tadreek
+  velocity?: number;        // 1..127 for note_on
+}
+
+export interface AutoBassPattern {
+  id: string;
+  slotNumber: 1 | 2 | 3 | 4 | 5 | 6;
+  name: string;             // Numbered BASS 1 .. BASS 6 (user-editable)
+  channel: number;          // Independent empty channel Ch 5..15 (default Ch 5; never touches Ch 1..4 or Ch 16)
+  lengthBeats: number;      // Typically 4 or 8 beats (1 or 2 bars of 4/4)
+  color?: PadIndividualColorId;
+  events: BassPatternEvent[];
+}
+
+
+
 

@@ -20,7 +20,7 @@ import {
   getColumnsGridClass,
   getButtonFontClasses,
 } from '../data/uiThemes';
-import { Edit3, Check, X, Play, Square, Music, Radio, Volume2, VolumeX, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Trash2, SkipForward, Waves, Plus, ListMusic, Maximize2, Minimize2, Palette } from 'lucide-react';
+import { Edit3, Check, X, Play, Square, Music, Radio, Volume2, VolumeX, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Maximize2, Minimize2, Palette } from 'lucide-react';
 import { KeyboardEngineMode, sendKronosProgramSelect } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
@@ -31,6 +31,7 @@ import {
   sendYamahaStyleStartStop,
   sendYamahaVoiceSelect,
 } from '../services/yamahaMidi';
+import { loadSavedSmartModelId, sendSmartScaleTuning, SmartModelId } from '../services/protocolRouter';
 
 interface KorgStageViewProps {
   tunings: Record<NoteName, NoteTuning>;
@@ -42,6 +43,7 @@ interface KorgStageViewProps {
   keyboardMode?: KeyboardEngineMode;
   activeBrand?: 'korg' | 'yamaha';
   yamahaModel?: YamahaModelId;
+  smartModelId?: SmartModelId;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
 }
@@ -243,35 +245,6 @@ const getActiveMaqamLabel = (activeNotes: NoteName[], isAr: boolean): string => 
     : activeNotes.join('+');
   return isAr ? `التشريق · ${customList}` : `Tashreeq · ${customList}`;
 };
-
-type DroneRootKey = 'C' | 'D' | 'Eb' | 'E' | 'F' | 'G' | 'A' | 'Bb';
-
-const DRONE_ROOT_OPTIONS: Array<{ key: DroneRootKey; label: string; midiNote: number }> = [
-  { key: 'C', label: 'C', midiNote: 48 },
-  { key: 'D', label: 'D', midiNote: 50 },
-  { key: 'Eb', label: 'Eb', midiNote: 51 },
-  { key: 'E', label: 'E', midiNote: 52 },
-  { key: 'F', label: 'F', midiNote: 53 },
-  { key: 'G', label: 'G', midiNote: 55 },
-  { key: 'A', label: 'A', midiNote: 57 },
-  { key: 'Bb', label: 'Bb', midiNote: 58 },
-];
-
-interface StageSetlistItem {
-  id: string;
-  title: string;
-  soundId: string;
-  styleId: string | null;
-  memorySlot: string;
-  droneRoot: DroneRootKey;
-}
-
-const DEFAULT_STAGE_SETLIST: StageSetlistItem[] = [
-  { id: 'song_1', title: 'بياتي · Sayidi', soundId: 'snd_0', styleId: 'sty_0', memorySlot: 'P1', droneRoot: 'D' },
-  { id: 'song_2', title: 'راست · Baladi', soundId: 'snd_5', styleId: 'sty_3', memorySlot: 'P3', droneRoot: 'C' },
-  { id: 'song_3', title: 'صبا · Wehda', soundId: 'snd_8', styleId: 'sty_1', memorySlot: 'P2', droneRoot: 'D' },
-  { id: 'song_4', title: 'حجاز · Dabke', soundId: 'snd_7', styleId: 'sty_5', memorySlot: 'P4', droneRoot: 'D' },
-];
 
 const STAGE_PAD_COLORS: CustomPadButton['color'][] = [
   'purple', 'blue', 'cyan', 'emerald', 'orange', 'red', 'pink', 'amber', 'green',
@@ -486,6 +459,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   keyboardMode = 'pa_series',
   activeBrand = 'korg',
   yamahaModel = 'psr_a5000',
+  smartModelId,
   isFullscreen = false,
   onToggleFullscreen,
 }) => {
@@ -646,14 +620,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     } catch {}
     return 'P1';
   });
-  const [transpose, setTranspose] = useState<number>(() => {
-    try {
-      const s = localStorage.getItem('korg_stage_transpose');
-      const n = s ? Number(s) : 0;
-      return !isNaN(n) ? Math.max(-12, Math.min(12, n)) : 0;
-    } catch {}
-    return 0;
-  });
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [activeMemorySlot, setActiveMemorySlot] = useState<string>(() => {
     try {
@@ -712,39 +678,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const [isPlayingRhythm, setIsPlayingRhythm] = useState<boolean>(false);
   const [activeVariation, setActiveVariation] = useState<1 | 2 | 3 | 4>(1);
 
-  // Feature #2: Maqam Drone (Ch 3 / Pad) & Live Stage Setlist ("Next Song")
-  const [droneRoot, setDroneRoot] = useState<DroneRootKey>(() => {
-    try {
-      const saved = localStorage.getItem('korg_stage_drone_root');
-      if (saved && DRONE_ROOT_OPTIONS.some((o) => o.key === saved)) {
-        return saved as DroneRootKey;
-      }
-    } catch {}
-    return 'D';
-  });
-  const [isDroneActive, setIsDroneActive] = useState<boolean>(false);
-  const activeDroneMidiRef = useRef<number | null>(null);
-
-  const [stageSetlist, setStageSetlist] = useState<StageSetlistItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('korg_stage_setlist');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return DEFAULT_STAGE_SETLIST;
-  });
-  const [activeSetlistIdx, setActiveSetlistIdx] = useState<number>(() => {
-    try {
-      const n = Number(localStorage.getItem('korg_stage_setlist_idx'));
-      if (Number.isFinite(n) && n >= 0) return Math.round(n);
-    } catch {}
-    return 0;
-  });
-  const [isSetlistModalOpen, setIsSetlistModalOpen] = useState<boolean>(false);
-  const [newSongTitle, setNewSongTitle] = useState<string>('');
-
   useEffect(() => {
     try { localStorage.setItem('korg_stage_active_sound_bank', String(activeSoundBank)); } catch {}
   }, [activeSoundBank]);
@@ -757,9 +690,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   useEffect(() => {
     try { localStorage.setItem('korg_stage_active_preset', activePreset); } catch {}
   }, [activePreset]);
-  useEffect(() => {
-    try { localStorage.setItem('korg_stage_transpose', String(transpose)); } catch {}
-  }, [transpose]);
   useEffect(() => {
     try { localStorage.setItem('korg_stage_active_memory_slot', activeMemorySlot); } catch {}
   }, [activeMemorySlot]);
@@ -778,25 +708,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   useEffect(() => {
     try { localStorage.setItem('korg_tashreeq_slots', JSON.stringify(memorySlots)); } catch {}
   }, [memorySlots]);
-  useEffect(() => {
-    try { localStorage.setItem('korg_stage_drone_root', droneRoot); } catch {}
-  }, [droneRoot]);
-  useEffect(() => {
-    try { localStorage.setItem('korg_stage_setlist', JSON.stringify(stageSetlist)); } catch {}
-  }, [stageSetlist]);
-  useEffect(() => {
-    try { localStorage.setItem('korg_stage_setlist_idx', String(activeSetlistIdx)); } catch {}
-  }, [activeSetlistIdx]);
-
-  useEffect(() => {
-    return () => {
-      if (activeDroneMidiRef.current !== null) {
-        midiEngine.sendNoteOff(3, activeDroneMidiRef.current);
-        activeDroneMidiRef.current = null;
-      }
-      audioEngine.stopDrone();
-    };
-  }, []);
 
   const mergeMissingBanks = (
     existing: CustomPadButton[],
@@ -1067,65 +978,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     );
   };
 
-  const stopMaqamDrone = (autoFromRhythm: boolean = false) => {
-    const prevMidi = activeDroneMidiRef.current;
-    if (prevMidi !== null) {
-      midiEngine.sendNoteOff(3, prevMidi);
-      activeDroneMidiRef.current = null;
-    }
-    audioEngine.stopDrone();
-    if (isDroneActive || prevMidi !== null) {
-      setIsDroneActive(false);
-      if (autoFromRhythm) {
-        showToast(
-          isAr
-            ? 'تم إيقاف أرضية التقاسيم تلقائياً مع بدء الإيقاع'
-            : 'Maqam Drone stopped on Rhythm Start'
-        );
-      }
-    }
-  };
-
-  const startMaqamDrone = (root: DroneRootKey) => {
-    const entry = DRONE_ROOT_OPTIONS.find((o) => o.key === root) || DRONE_ROOT_OPTIONS[1];
-    if (activeDroneMidiRef.current !== null && activeDroneMidiRef.current !== entry.midiNote) {
-      midiEngine.sendNoteOff(3, activeDroneMidiRef.current);
-    }
-    midiEngine.sendNoteOn(3, entry.midiNote, 75);
-    if (!midiEngine.hasConnectedOutput()) {
-      audioEngine.setTunings(tunings);
-      audioEngine.startDrone(entry.midiNote);
-    }
-    activeDroneMidiRef.current = entry.midiNote;
-    setIsDroneActive(true);
-    showToast(
-      isAr
-        ? `تفعيل أرضية التقاسيم: ${entry.label} (Ch 3 / Pad)`
-        : `Maqam Drone ON: ${entry.label} (Ch 3 / Pad)`
-    );
-  };
-
-  const toggleMaqamDrone = () => {
-    if (isDroneActive) {
-      stopMaqamDrone(false);
-      showToast(isAr ? 'إيقاف أرضية التقاسيم' : 'Maqam Drone OFF');
-    } else {
-      startMaqamDrone(droneRoot);
-    }
-  };
-
-  const handleSelectDroneRoot = (root: DroneRootKey) => {
-    setDroneRoot(root);
-    if (isDroneActive) {
-      startMaqamDrone(root);
-    }
-  };
-
   const sendStylePadToKorg = (pad: CustomPadButton, autoStart: boolean = true) => {
     const normalizedStyle = normalizeStylePad(pad);
     const isSingleNumber = normalizedStyle.messageType === 'pc_only';
     if (autoStart) {
-      stopMaqamDrone(true);
       setIsPlayingRhythm(true);
     }
     if (activeBrand === 'yamaha') {
@@ -1237,9 +1093,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   };
 
   const sendScaleAndToast = (updated: Record<NoteName, NoteTuning>, normalMsg: string) => {
-    const res = activeBrand === 'yamaha'
-      ? sendYamahaScaleTuning(updated, yamahaModel)
-      : midiEngine.sendQuarterToneScale(updated);
+    const res = sendSmartScaleTuning(updated, smartModelId || loadSavedSmartModelId());
     if (res.sysexBlocked) {
       showToast(
         isAr
@@ -1333,13 +1187,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     showToast(isAr ? `تم حفظ التشريق في ${activeMemorySlot}` : `Saved to ${activeMemorySlot}`);
   };
 
-  const handleTranspose = (delta: number) => {
-    const next = delta === 0 ? 0 : Math.max(-12, Math.min(12, transpose + delta));
-    setTranspose(next);
-    midiEngine.sendTranspose(next);
-    showToast(`Transpose: ${next > 0 ? '+' : ''}${next}`);
-  };
-
   const handleTriggerOrganMultiPad = (pad: OrganMultiPadConfig, ignoreEditMode: boolean = false) => {
     if (isEditMode && !ignoreEditMode) {
       setEditingMultiPad({ ...pad });
@@ -1396,90 +1243,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     showToast(isAr ? 'تم إيقاف البادات (STOP)' : 'Multi-Pads Stopped');
   };
 
-  const applyStageSetlistItem = (item: StageSetlistItem, idx: number) => {
-    setActiveSetlistIdx(idx);
-
-    // 1. Recall Scale Memory Slot
-    const slotKey = item.memorySlot || 'P1';
-    setActiveMemorySlot(slotKey);
-    if (slotKey === 'P1' || slotKey === 'P2' || slotKey === 'P3' || slotKey === 'P4') {
-      setActivePreset(slotKey);
-    }
-    const notes = memorySlots[slotKey] || [];
-    const updatedTunings = buildTuningsFromNotes(notes);
-    setTunings(updatedTunings);
-    audioEngine.setTunings(updatedTunings);
-    if (activeBrand === 'yamaha') {
-      sendYamahaScaleTuning(updatedTunings, yamahaModel);
-    } else {
-      midiEngine.sendQuarterToneScale(updatedTunings);
-    }
-
-    // 2. Recall Sound Button & Switch Bank if needed
-    const sndPad = soundsPads.find((p) => p.id === item.soundId);
-    if (sndPad) {
-      setActiveSoundBank(sndPad.page ?? 1);
-      setActiveSoundId(sndPad.id);
-      sendSoundPadToKorg(sndPad);
-    }
-
-    // 3. Recall Style Button (without auto-start so musician controls intro/start)
-    if (item.styleId) {
-      const styPad = stylesPads.find((p) => p.id === item.styleId);
-      if (styPad) {
-        setActiveStyleBank(styPad.page ?? 1);
-        setActiveStyleId(styPad.id);
-        sendStylePadToKorg(styPad, false);
-      }
-    }
-
-    // 4. Sync Drone Root
-    if (item.droneRoot) {
-      setDroneRoot(item.droneRoot);
-      if (isDroneActive) {
-        startMaqamDrone(item.droneRoot);
-      }
-    }
-
-    showToast(
-      isAr
-        ? `الأغنية (${idx + 1}/${stageSetlist.length}): ${item.title} [${slotKey}]`
-        : `Next Song (${idx + 1}/${stageSetlist.length}): ${item.title} [${slotKey}]`
-    );
-  };
-
-  const handleNextSong = () => {
-    if (stageSetlist.length === 0) return;
-    const nextIdx = (activeSetlistIdx + 1) % stageSetlist.length;
-    applyStageSetlistItem(stageSetlist[nextIdx], nextIdx);
-  };
-
-  const handleSaveCurrentToSetlist = () => {
-    const activeSnd = soundsPads.find((p) => p.id === activeSoundId);
-    const activeSty = stylesPads.find((p) => p.id === activeStyleId);
-    const fallbackTitle = [
-      activeSnd?.name || 'Sound',
-      activeSty?.name || '',
-      activeMemorySlot,
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    const title = newSongTitle.trim() || fallbackTitle;
-    const entry: StageSetlistItem = {
-      id: `song_${Date.now()}`,
-      title,
-      soundId: activeSoundId,
-      styleId: activeStyleId,
-      memorySlot: activeMemorySlot,
-      droneRoot,
-    };
-    const nextList = [...stageSetlist, entry];
-    setStageSetlist(nextList);
-    setActiveSetlistIdx(nextList.length - 1);
-    setNewSongTitle('');
-    showToast(isAr ? `تمت إضافة "${title}" إلى قائمة الحفلة` : `Added "${title}" to Setlist`);
-  };
-
   const activeTunedNotes = NOTE_NAMES.filter(n => tunings[n]?.isQuarterTone);
 
   const tunerKeys: { note: NoteName; label: string; isBlack: boolean }[] = [
@@ -1501,7 +1264,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const renderBlueBlackScaleKeys = (heightClass: string, blackHeightClass: string) => (
     <div
       dir="ltr"
-      className={`relative ${heightClass} w-full select-none bg-[#000000] border-[0.5px] border-[#FACC15]/45 rounded-xl p-1.5 overflow-hidden`}
+      className={`relative ${heightClass} w-full select-none bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] border-[#FACC15]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl p-1.5 overflow-hidden`}
     >
       {!isPro && (
         <button
@@ -1631,13 +1394,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           e.preventDefault();
         }
       }}
-      className="stage-smooth-surface space-y-2.5 w-full max-w-[1440px] mx-auto select-none font-sans text-[#F8FAFC]"
+      className="stage-smooth-surface space-y-2.5 w-full max-w-[1440px] mx-auto select-none font-sans text-[#F8FAFC] antialiased tabular-nums"
     >
       
       {/* Slim Top Control Bar */}
-      <div className={`bg-[#000000] border-[0.5px] ${theme.panelBorder} rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2`}>
+      <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2`}>
         
-        {/* Left: Brand & Transpose */}
+        {/* Left: Brand & Presets P1 - P4 */}
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="flex items-center gap-1.5">
             <div className={`w-6 h-6 rounded-md bg-[#000000] border-[0.5px] border-[#FACC15]/45 flex items-center justify-center text-[11px] ${theme.secondaryAccentText} font-black`}>
@@ -1650,67 +1413,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <>KORG &amp; YAMAHA <span className={theme.accentText}>PRO</span></>
               )}
             </span>
-          </div>
-
-          {/* TRANSPOSE b | 0 | # */}
-          <div className="flex items-center gap-1 bg-[#000000] px-2 py-1 rounded-lg border-[0.5px] border-[#FACC15]/35">
-            <span className="text-[10px] font-mono text-neutral-400 font-bold uppercase">
-              TRANS
-            </span>
-            <button
-              onPointerDown={(e) => {
-                if (e.button !== 0 && e.pointerType === 'mouse') return;
-                pointerTriggeredIdRef.current = 'trans_down';
-                handleTranspose(-1);
-              }}
-              onClick={() => {
-                if (pointerTriggeredIdRef.current === 'trans_down') {
-                  pointerTriggeredIdRef.current = null;
-                  return;
-                }
-                handleTranspose(-1);
-              }}
-              className="w-6 h-6 rounded bg-[#0A0A0A] hover:bg-[#171717] border-[0.5px] border-[#FACC15]/35 text-pink-300 font-mono font-bold text-xs flex items-center justify-center active-press touch-manipulation"
-              title="Transpose -1"
-            >
-              b
-            </button>
-            <button
-              onPointerDown={(e) => {
-                if (e.button !== 0 && e.pointerType === 'mouse') return;
-                pointerTriggeredIdRef.current = 'trans_reset';
-                handleTranspose(0);
-              }}
-              onClick={() => {
-                if (pointerTriggeredIdRef.current === 'trans_reset') {
-                  pointerTriggeredIdRef.current = null;
-                  return;
-                }
-                handleTranspose(0);
-              }}
-              className="w-6 h-6 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/25 text-[#FACC15] font-mono font-black text-xs flex items-center justify-center touch-manipulation"
-              title="Reset Transpose"
-            >
-              {transpose}
-            </button>
-            <button
-              onPointerDown={(e) => {
-                if (e.button !== 0 && e.pointerType === 'mouse') return;
-                pointerTriggeredIdRef.current = 'trans_up';
-                handleTranspose(1);
-              }}
-              onClick={() => {
-                if (pointerTriggeredIdRef.current === 'trans_up') {
-                  pointerTriggeredIdRef.current = null;
-                  return;
-                }
-                handleTranspose(1);
-              }}
-              className="w-6 h-6 rounded bg-[#0A0A0A] hover:bg-[#171717] border-[0.5px] border-[#FACC15]/35 text-[#38BDF8] font-mono font-bold text-xs flex items-center justify-center active-press touch-manipulation"
-              title="Transpose +1"
-            >
-              #
-            </button>
           </div>
 
           {/* Presets: P1 - P4 */}
@@ -1866,87 +1568,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
       </div>
 
-      {/* Compact Stage Performance Bar: Maqam Drone (Ch 3) & Next Song Setlist Control */}
-      <div className={`bg-[#000000] border-[0.5px] ${theme.panelBorder} rounded-xl px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2`}>
-        {/* Maqam Drone Pill */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={toggleMaqamDrone}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-black border flex items-center gap-1.5 transition-all active:scale-95 ${
-              isDroneActive
-                ? 'bg-emerald-500 text-[#070B14] border-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.55)] animate-pulse'
-                : 'bg-[#070B14] hover:bg-[#111827] text-emerald-300 border-emerald-500/40'
-            }`}
-            title={isAr ? 'أرضية تقاسيم مستمرة على القناة 3 وتتوقف تلقائياً عند تشغيل الإيقاع' : 'Sustained Ch 3/Pad drone (auto-stops on Rhythm Start)'}
-          >
-            <Waves className="w-3.5 h-3.5" />
-            <span>{isAr ? `أرضية تقاسيم (${droneRoot})` : `Maqam Drone (${droneRoot})`}</span>
-            <span className={`px-1 rounded text-[9px] font-mono ${isDroneActive ? 'bg-[#070B14] text-emerald-300' : 'bg-[#111827] text-slate-400'}`}>
-              {isDroneActive ? 'ON · Ch3' : 'OFF'}
-            </span>
-          </button>
-
-          <div dir="ltr" className="flex items-center gap-0.5 bg-[#070B14] p-0.5 rounded-lg border border-[#1E293B]">
-            {DRONE_ROOT_OPTIONS.map((opt) => {
-              const selected = droneRoot === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => handleSelectDroneRoot(opt.key)}
-                  className={`px-1.5 py-0.5 rounded font-mono font-black text-[10px] transition-all ${
-                    selected
-                      ? isDroneActive
-                        ? 'bg-emerald-500 text-[#070B14]'
-                        : 'bg-[#FFB703] text-[#070B14]'
-                      : 'text-slate-400 hover:text-white hover:bg-[#111827]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Live Stage Setlist & Next Song Quick-Step */}
-        <div className="flex items-center gap-1.5 ms-auto">
-          <button
-            type="button"
-            onClick={() => setIsSetlistModalOpen(true)}
-            className="px-2 py-1 rounded-lg bg-[#070B14] hover:bg-[#111827] border border-[#1E293B] text-[11px] text-slate-200 font-bold flex items-center gap-1.5 max-w-[180px] transition-all"
-            title={isAr ? 'عرض وتعديل قائمة الحفلة' : 'Manage Live Stage Setlist'}
-          >
-            <ListMusic className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-            <span className="truncate">
-              {stageSetlist[activeSetlistIdx]
-                ? `${(activeSetlistIdx % stageSetlist.length) + 1}/${stageSetlist.length} · ${stageSetlist[activeSetlistIdx].title}`
-                : (isAr ? 'قائمة الحفلة' : 'Setlist')}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSaveCurrentToSetlist}
-            className="p-1.5 rounded-lg bg-[#070B14] hover:bg-[#1E293B] border border-[#FFB703]/40 text-[#FFB703] active:scale-95"
-            title={isAr ? 'حفظ الصوت والإيقاع والمقام الحالي في قائمة الحفلة' : 'Save current Sound + Style + Scale to Setlist'}
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleNextSong}
-            className="px-3 py-1 rounded-lg bg-gradient-to-r from-[#38BDF8] to-[#2563EB] hover:from-sky-300 hover:to-blue-500 text-white font-black text-[11px] flex items-center gap-1 shadow-md active:scale-95 shrink-0"
-            title={isAr ? 'الانتقال السريع للأغنية / البريسيت التالي' : 'Step sequentially to next saved stage preset'}
-          >
-            <span>{isAr ? 'الأغنية التالية' : 'Next Song'}</span>
-            <SkipForward className="w-3.5 h-3.5 fill-current" />
-          </button>
-        </div>
-      </div>
-
       {/* ========================================================================= */}
       {/* LAYOUT 1: HORIZONTAL 3-COLUMN STAGE (NO SCROLL - شاشة واحدة 3 أعمدة)      */}
       {/* [ LEFT: SOUNDS ] | [ CENTER: BLUE/BLACK SCALE BOX + MAQAMS ] | [ RIGHT: STYLES ] */}
@@ -1955,7 +1576,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         <div dir="ltr" className="grid grid-cols-12 gap-2.5 items-stretch">
 
           {/* LEFT COLUMN: SOUNDS (أزرار الأصوات B1-B16) */}
-          <div className={`col-span-4 bg-[#000000] border-[0.5px] ${soundTheme.panelBorder} rounded-2xl p-2.5 flex flex-col justify-between space-y-2`}>
+          <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${soundTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-2`}>
             <div className={`flex items-center justify-between pb-1.5 border-b ${soundTheme.panelBorder}`}>
               <span className={`font-mono font-black text-xs ${soundTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
                 <Music className={`w-3.5 h-3.5 ${soundTheme.accentText}`} />
@@ -2156,9 +1777,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
 
           {/* CENTER COLUMN: REAL BLUE/BLACK SCALE BOX & MAQAM PRESETS */}
-          <div className={`col-span-4 bg-[#000000] border-[0.5px] ${theme.panelBorder} rounded-2xl p-2.5 flex flex-col justify-between space-y-1.5`}>
+          <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-1.5`}>
             {/* LCD Readout + Quick Hear/Send/Reset */}
-            <div className={`bg-[#000000] border-[0.5px] ${theme.panelBorder} rounded-xl py-1 px-2 flex items-center justify-between gap-1 text-xs`}>
+            <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl py-1 px-2 flex items-center justify-between gap-1 text-xs`}>
               <span className={`text-[11px] ${theme.accentText} font-black truncate`}>
                 {getActiveMaqamLabel(activeTunedNotes, isAr)}
               </span>
@@ -2334,7 +1955,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
 
           {/* RIGHT COLUMN: STYLES (أزرار الإيقاعات) */}
-          <div className={`col-span-4 bg-[#000000] border-[0.5px] ${styleTheme.panelBorder} rounded-2xl p-2.5 flex flex-col justify-between space-y-2`}>
+          <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${styleTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-2`}>
             <div className={`flex items-center justify-between pb-1.5 border-b-[0.5px] ${styleTheme.panelBorder}`}>
               <span className={`font-mono font-black text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
                 <Radio className={`w-3.5 h-3.5 ${styleTheme.accentText}`} />
@@ -2345,7 +1966,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   if (e.button !== 0 && e.pointerType === 'mouse') return;
                   pointerTriggeredIdRef.current = 'l_start_stop';
                   const next = !isPlayingRhythm;
-                  if (next) stopMaqamDrone(true);
                   setIsPlayingRhythm(next);
                   if (activeBrand === 'yamaha') {
                     sendYamahaStyleStartStop(next ? 'start' : 'stop', yamahaModel);
@@ -2359,7 +1979,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     return;
                   }
                   const next = !isPlayingRhythm;
-                  if (next) stopMaqamDrone(true);
                   setIsPlayingRhythm(next);
                   if (activeBrand === 'yamaha') {
                     sendYamahaStyleStartStop(next ? 'start' : 'stop', yamahaModel);
@@ -2551,7 +2170,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         <div className="space-y-3 max-w-lg mx-auto">
           
           {/* Vertical Phone Section Switcher */}
-          <div className={`grid grid-cols-3 gap-1.5 p-1 bg-[#000000] rounded-xl border-[0.5px] ${theme.panelBorder}`}>
+          <div className={`grid grid-cols-3 gap-1.5 p-1 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md rounded-xl border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]`}>
             <button
               onClick={() => setPortraitSection('sounds')}
               className={`py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 active-press border-[0.5px] ${
@@ -2590,7 +2209,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
 
           {/* Sound / Style Button Matrix */}
-          <div className={`bg-[#000000] border-[0.5px] ${
+          <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${
             portraitSection === 'sounds'
               ? soundTheme.panelBorder
               : portraitSection === 'styles'
@@ -2648,7 +2267,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       if (e.button !== 0 && e.pointerType === 'mouse') return;
                       pointerTriggeredIdRef.current = 'p_start_stop';
                       const next = !isPlayingRhythm;
-                      if (next) stopMaqamDrone(true);
                       setIsPlayingRhythm(next);
                       if (activeBrand === 'yamaha') {
                         sendYamahaStyleStartStop(next ? 'start' : 'stop', yamahaModel);
@@ -2662,7 +2280,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         return;
                       }
                       const next = !isPlayingRhythm;
-                      if (next) stopMaqamDrone(true);
                       setIsPlayingRhythm(next);
                       if (activeBrand === 'yamaha') {
                         sendYamahaStyleStartStop(next ? 'start' : 'stop', yamahaModel);
@@ -3005,7 +2622,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
 
           {/* Real Blue/Black Scale Box & Presets in Vertical Mode (Always Pinned & Visible across Sounds / Styles / All-in-One) */}
-          <div className={`sticky bottom-1 z-30 bg-[#000000] border-[0.5px] ${theme.panelBorder} rounded-2xl p-2.5 space-y-1.5`}>
+          <div className={`sticky bottom-1 z-30 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 space-y-1.5`}>
             <div className={`flex flex-wrap items-center justify-between gap-2 text-xs pb-1 border-b-[0.5px] ${theme.panelBorder}`}>
               <span className={`font-black ${theme.accentText} text-xs sm:text-sm truncate`}>
                 {getActiveMaqamLabel(activeTunedNotes, isAr)}
@@ -3184,7 +2801,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       )}
 
       {/* Organ Multi-Pads Strip (PAD 1..4 + STOP) */}
-      <div className={`bg-[#000000] border-[0.5px] ${theme.panelBorder} rounded-xl px-2.5 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2`}>
+      <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl px-2.5 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2`}>
         <span className={`text-[10px] font-mono font-black ${theme.accentText} uppercase tracking-wider shrink-0`}>
           {isAr ? 'MULTI PADS' : 'MULTI PADS'}
         </span>
@@ -4024,94 +3641,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   {isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Live Stage Setlist Manager Modal */}
-      {isSetlistModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-4">
-          <div className="oled-metal-panel border-[1.5px] border-white/15 rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[88vh] overflow-y-auto shadow-xl space-y-3.5 text-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-[#1E293B]">
-              <h3 className="font-black text-[#F0F6FC] text-sm flex items-center gap-2">
-                <ListMusic className="w-4 h-4 text-[#38BDF8]" />
-                <span>{isAr ? 'قائمة أغاني الحفلة (Live Setlist)' : 'Live Stage Setlist'}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsSetlistModalOpen(false)}
-                className="text-neutral-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={newSongTitle}
-                onChange={(e) => setNewSongTitle(e.target.value)}
-                placeholder={isAr ? 'اسم الأغنية (أو اتركه فارغاً للتسمية التلقائية)...' : 'Song title (optional)...'}
-                className="flex-1 bg-[#070B14] border border-[#1E293B] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#38BDF8]"
-              />
-              <button
-                type="button"
-                onClick={handleSaveCurrentToSetlist}
-                className="px-3 py-2 rounded-lg bg-[#FFB703] hover:bg-amber-300 text-[#070B14] font-black flex items-center gap-1 shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? 'حفظ الحالية' : 'Save Current'}</span>
-              </button>
-            </div>
-
-            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-              {stageSetlist.map((song, idx) => {
-                const isCurrent = idx === activeSetlistIdx % stageSetlist.length;
-                return (
-                  <div
-                    key={song.id}
-                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors ${
-                      isCurrent
-                        ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-white'
-                        : 'bg-[#070B14] border-[#1E293B] text-slate-300'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        applyStageSetlistItem(song, idx);
-                        setIsSetlistModalOpen(false);
-                      }}
-                      className="flex-1 text-start min-w-0"
-                    >
-                      <div className="font-bold truncate">
-                        {idx + 1}. {song.title}
-                      </div>
-                      <div className="text-[10px] font-mono text-slate-400">
-                        {song.memorySlot} · Drone {song.droneRoot}
-                      </div>
-                    </button>
-
-                    {stageSetlist.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextList = stageSetlist.filter((s) => s.id !== song.id);
-                          setStageSetlist(nextList);
-                          if (activeSetlistIdx >= nextList.length) {
-                            setActiveSetlistIdx(Math.max(0, nextList.length - 1));
-                          }
-                        }}
-                        className="p-1.5 rounded-lg bg-[#111827] hover:bg-rose-950 text-rose-300 shrink-0"
-                        title={isAr ? 'حذف' : 'Remove'}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
             </div>
           </div>
         </div>

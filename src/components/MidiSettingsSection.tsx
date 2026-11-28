@@ -5,6 +5,7 @@ import { midiEngine, TuningProtocol } from '../services/midiEngine';
 import { bleMidiService } from '../services/bleMidiService';
 import { downloadBackupFile, importBackupJson } from '../services/backupService';
 import { canUseProFeature } from '../services/licenseService';
+import { applySmartModelConfiguration, loadSavedSmartModelId, SmartModelId } from '../services/protocolRouter';
 import {
   UiCustomizationSettings,
   UiThemeId,
@@ -22,6 +23,8 @@ interface MidiSettingsSectionProps {
   uiSettings?: UiCustomizationSettings;
   onChangeUiSettings?: (next: UiCustomizationSettings) => void;
   onOpenUiSettings?: () => void;
+  smartModelId?: SmartModelId;
+  onResetToModelDefaults?: () => void;
 }
 
 export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
@@ -34,6 +37,8 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
   uiSettings,
   onChangeUiSettings,
   onOpenUiSettings,
+  smartModelId,
+  onResetToModelDefaults,
 }) => {
   const isAr = lang === 'ar';
 
@@ -213,16 +218,19 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
   };
 
   const handleResetChannels = () => {
-    const defaults: MidiChannelSettings = {
-      upper1: currentModel.upper1Channel,
-      upper2: currentModel.upper2Channel,
-      upper3: currentModel.upper3Channel,
-      lower: currentModel.lowerChannel,
-      arranger: currentModel.arrangerChannel,
-    };
-    setChannels(defaults);
-    midiEngine.setChannels(defaults);
-    showStatus(isAr ? 'تمت استعادة القنوات الافتراضية للطراز' : 'Restored default model channels');
+    const activeSmartId = smartModelId || loadSavedSmartModelId();
+    const spec = applySmartModelConfiguration(activeSmartId, { resetChannelsToFactory: true });
+    setCurrentModel(midiEngine.getModel());
+    setProtocol(midiEngine.getTuningProtocol());
+    setChannels(midiEngine.getChannels());
+    if (onResetToModelDefaults) {
+      onResetToModelDefaults();
+    }
+    showStatus(
+      isAr
+        ? `تمت استعادة ضبط المصنع لـ ${spec.shortLabel}: Ch 1 للعزف/السولو · Ch 5 للباز · Ch 16 للإيقاع`
+        : `Reset to ${spec.shortLabel} Factory Defaults: Ch 1 Play/Solo · Ch 5 Auto-Bass · Ch 16 Arranger`
+    );
   };
 
   const handleExportBackup = () => {
@@ -724,10 +732,14 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             <button
               type="button"
               onClick={handleResetChannels}
-              className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-neutral-300 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 rounded transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#000000] hardware-keycap-gold rounded-lg transition-all active:scale-95"
             >
-              <RotateCcw className="w-3 h-3" />
-              <span>{isAr ? 'الافتراضي للطراز' : 'Model Defaults'}</span>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>
+                {isAr
+                  ? 'استعادة ضبط المصنع للموديل المختار (Reset to Model Defaults)'
+                  : 'Reset to Model Defaults'}
+              </span>
             </button>
           </div>
 
