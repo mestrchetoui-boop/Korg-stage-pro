@@ -153,7 +153,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     };
   }, []);
 
-  // Manage Blob Object URL for currently selected track
+// Manage Media URL for currently selected track (Android WebView safe)
   useEffect(() => {
     if (!activeTrack) {
       setActiveObjectUrl(null);
@@ -162,8 +162,33 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       setDuration(0);
       return;
     }
-    const url = URL.createObjectURL(activeTrack.blob);
-    setActiveObjectUrl(url);
+
+    let cancelled = false;
+    let objectUrl: string | null = null;
+
+    const typedBlob = new Blob([activeTrack.blob], {
+      type: activeTrack.mimeType || (activeTrack.isVideo ? 'video/mp4' : 'audio/mpeg'),
+    });
+
+    if (typedBlob.size <= 35 * 1024 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (!cancelled && typeof reader.result === 'string') {
+          setActiveObjectUrl(reader.result);
+        }
+      };
+      reader.onerror = () => {
+        if (!cancelled) {
+          objectUrl = URL.createObjectURL(typedBlob);
+          setActiveObjectUrl(objectUrl);
+        }
+      };
+      reader.readAsDataURL(typedBlob);
+    } else {
+      objectUrl = URL.createObjectURL(typedBlob);
+      setActiveObjectUrl(objectUrl);
+    }
+
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -171,10 +196,12 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     setSavedActiveKaraokeTrackId(activeTrack.id);
 
     return () => {
-      URL.revokeObjectURL(url);
+      cancelled = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
     };
   }, [activeTrack?.id]);
-
   // Persist loop & volume settings
   useEffect(() => {
     try { localStorage.setItem('korg_karaoke_loop', String(isLoop)); } catch {}
@@ -420,7 +447,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
 
     if (el.paused) {
       try {
-        await el.play();
+el.defaultMuted = false;
+if (el.readyState === 0) el.load();        await el.play();
         setIsPlaying(true);
       } catch {
         setIsPlaying(false);
