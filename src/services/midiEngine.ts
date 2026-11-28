@@ -7,7 +7,7 @@ import {
   MidiChannelSettings,
 } from '../types';
 import { NOTE_NAMES, KORG_MODELS } from '../data/korgPresets';
-
+import { bleMidiService } from './bleMidiService';
 export type TuningProtocol =
   | 'korg_pa3x_gs'
   | 'pitch_bend_only';
@@ -1231,6 +1231,6 @@ midiEngine.sendRaw = function (data: number[], label?: string, type?: any) {
       engineAny.activeOutput = targetPort;
       engineAny.output = targetPort;
     }
-  }
+  }bleMidiService.sendRawMidi(data);
   return _origSendRaw(data, label, type);
 };
