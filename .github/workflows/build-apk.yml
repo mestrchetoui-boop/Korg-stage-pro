@@ -51,7 +51,7 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Configure Android, Custom Icon and Mic permissions
+      - name: Configure Android, Custom Icon and File/Mic/BLE permissions
         run: |
           npx cap add android || true
           if [ -f "icon.png" ]; then
@@ -61,7 +61,7 @@ jobs:
             cp icon.png assets/icon-background.png
             npx capacitor-assets generate --android || true
           fi
-          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" \/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" \/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" \/>\n    <uses-permission android:name="android.permission.BLUETOOTH" \/>\n    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" \/>\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" \/>\n    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java" | head -n 1)
           PKG_LINE=$(grep "^package " "$MAIN_ACT")
@@ -69,15 +69,15 @@ jobs:
           $PKG_LINE
 
           import android.webkit.PermissionRequest;
-          import android.webkit.WebChromeClient;
           import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebChromeClient;
 
           public class MainActivity extends BridgeActivity {
               @Override
               public void onStart() {
                   super.onStart();
                   if (this.bridge != null && this.bridge.getWebView() != null) {
-                      this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
+                      this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                           @Override
                           public void onPermissionRequest(final PermissionRequest request) {
                               runOnUiThread(() -> request.grant(request.getResources()));
@@ -90,9 +90,11 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+          mkdir -p app/build/outputs/apk/release
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Korg-Oriental-Commander-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: app-release
+          path: android/app/build/outputs/apk/release/app-release.apk
