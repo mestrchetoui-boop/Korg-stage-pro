@@ -3,7 +3,7 @@ import { MidiDeviceOption, MidiLogMessage, KorgModelProfile, MidiChannelSettings
 import { KORG_MODELS } from '../data/korgPresets';
 import { midiEngine, TuningProtocol } from '../services/midiEngine';
 import { downloadBackupFile, importBackupJson } from '../services/backupService';
-import { canUseProFeature } from '../services/licenseService';
+import { BluetoothMidiCard } from './BluetoothMidiCard';import { canUseProFeature } from '../services/licenseService';
 import {
   UiCustomizationSettings,
   UiThemeId,
@@ -429,8 +429,8 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             </button>
           </div>
         </div>
-
-        {/* Status Alert Banner */}
+<BluetoothMidiCard isAr={isAr} />
+        {/*Status Alert Banner */}
         <div className={`p-3.5 rounded-lg border text-xs flex items-start gap-3 ${
           isSimMode
             ? 'bg-amber-950/30 border-amber-500/40 text-amber-300'
