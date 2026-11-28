@@ -47,23 +47,23 @@ export interface UiThemePreset {
 export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
   gold: {
     id: 'gold',
-    nameAr: 'ذهبي كريستال 8K (Liquid Gold)',
-    nameEn: 'Liquid Gold Crystal 8K',
+    nameAr: 'ذهبي OLED 8K+ (Liquid Gold)',
+    nameEn: 'Liquid Gold OLED 8K+',
     swatchColor: 'bg-gradient-to-br from-[#FFF08A] via-[#FACC15] to-[#B45309]',
-    panelBorder: 'border-[1.5px] border-white/15',
-    headerBorder: 'border-white/15',
+    panelBorder: 'border-[0.5px] border-[#FACC15]/45',
+    headerBorder: 'border-[#FACC15]/45',
     accentText: 'text-[#FFF08A]',
     secondaryAccentText: 'text-[#38BDF8]',
     buttonIdle:
-      'hardware-keycap-gold border-[1.5px] border-[#FDE047]/65',
+      'hardware-keycap-gold border-[0.5px] border-[#FDE047]/70',
     buttonActive:
-      'hardware-keycap-gold-active border-[1.5px] border-[#FEF9C3] ring-2 ring-[#FACC15]/85',
-    buttonTextIdle: 'text-[#030508]',
-    buttonTextActive: 'text-[#030508]',
+      'hardware-keycap-gold-active border-[0.5px] border-[#FEF9C3] ring-1 ring-[#FACC15]/90',
+    buttonTextIdle: 'text-[#000000]',
+    buttonTextActive: 'text-[#000000]',
     tabActive:
       'crystal-emerald-jewel-active text-[#030508] font-bold',
-    pillActive: 'hardware-keycap-gold-active text-[#030508] border-[#FEF9C3] led-glow-gold',
-    glowBox: 'shadow-[0_0_24px_rgba(250,204,21,0.2)]',
+    pillActive: 'hardware-keycap-gold-active text-[#000000] border-[#FEF9C3]',
+    glowBox: '',
   },
   cyan: {
     id: 'cyan',
@@ -81,9 +81,9 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonTextIdle: 'text-[#E0F2FE]',
     buttonTextActive: 'text-[#030508]',
     tabActive:
-      'bg-sky-500/20 text-sky-300 border-[1.5px] border-sky-400/70 font-bold shadow-[0_0_14px_rgba(56,189,248,0.3)]',
+      'bg-sky-500/20 text-sky-300 border-[1.5px] border-sky-400/70 font-bold shadow-[0_0_6px_rgba(56,189,248,0.3)]',
     pillActive: 'crystal-sapphire-jewel-active text-[#030508] led-glow-cyan',
-    glowBox: 'shadow-[0_0_22px_rgba(56,189,248,0.2)]',
+    glowBox: 'shadow-[0_0_8px_rgba(56,189,248,0.2)]',
   },
   emerald: {
     id: 'emerald',
@@ -101,9 +101,9 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonTextIdle: 'text-[#ECFDF5]',
     buttonTextActive: 'text-[#030508]',
     tabActive:
-      'bg-emerald-500/20 text-emerald-300 border-[1.5px] border-emerald-400/70 font-bold shadow-[0_0_14px_rgba(16,185,129,0.3)]',
+      'bg-emerald-500/20 text-emerald-300 border-[1.5px] border-emerald-400/70 font-bold shadow-[0_0_6px_rgba(16,185,129,0.3)]',
     pillActive: 'crystal-emerald-jewel-active text-[#030508] led-glow-emerald',
-    glowBox: 'shadow-[0_0_22px_rgba(16,185,129,0.2)]',
+    glowBox: 'shadow-[0_0_8px_rgba(16,185,129,0.2)]',
   },
   purple: {
     id: 'purple',
@@ -117,13 +117,13 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonIdle:
       'bg-gradient-to-b from-[#A855F7] to-[#7E22CE] hover:from-[#C084FC] hover:to-[#6B21A8] border-[1.5px] border-purple-300/45 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.42)]',
     buttonActive:
-      'bg-gradient-to-b from-[#F3E8FF] to-[#A855F7] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_22px_rgba(168,85,247,0.85)]',
+      'bg-gradient-to-b from-[#F3E8FF] to-[#A855F7] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_8px_rgba(168,85,247,0.85)]',
     buttonTextIdle: 'text-white',
     buttonTextActive: 'text-[#1E0836]',
     tabActive:
-      'bg-purple-500/20 text-purple-300 border-[1.5px] border-purple-400/70 font-bold shadow-[0_0_14px_rgba(168,85,247,0.3)]',
-    pillActive: 'bg-[#A855F7] text-white border-[1.5px] border-purple-200 shadow-[0_0_18px_rgba(168,85,247,0.65)]',
-    glowBox: 'shadow-[0_0_20px_rgba(168,85,247,0.2)]',
+      'bg-purple-500/20 text-purple-300 border-[1.5px] border-purple-400/70 font-bold shadow-[0_0_6px_rgba(168,85,247,0.3)]',
+    pillActive: 'bg-[#A855F7] text-white border-[1.5px] border-purple-200 shadow-[0_0_8px_rgba(168,85,247,0.65)]',
+    glowBox: 'shadow-[0_0_8px_rgba(168,85,247,0.2)]',
   },
   red: {
     id: 'red',
@@ -141,9 +141,9 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonTextIdle: 'text-white',
     buttonTextActive: 'text-white',
     tabActive:
-      'bg-rose-500/20 text-rose-300 border-[1.5px] border-rose-400/70 font-bold shadow-[0_0_14px_rgba(244,63,94,0.3)]',
+      'bg-rose-500/20 text-rose-300 border-[1.5px] border-rose-400/70 font-bold shadow-[0_0_6px_rgba(244,63,94,0.3)]',
     pillActive: 'crystal-ruby-jewel-active text-white led-glow-red',
-    glowBox: 'shadow-[0_0_20px_rgba(244,63,94,0.2)]',
+    glowBox: 'shadow-[0_0_8px_rgba(244,63,94,0.2)]',
   },
   orange: {
     id: 'orange',
@@ -157,13 +157,13 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonIdle:
       'bg-gradient-to-b from-[#FB923C] to-[#B45309] hover:from-[#FDBA74] hover:to-[#9A3412] border-[1.5px] border-orange-300/50 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.45)]',
     buttonActive:
-      'bg-gradient-to-b from-[#FFEDD5] to-[#F97316] border-[1.5px] border-white ring-1 ring-[#FB923C] shadow-[0_0_22px_rgba(249,115,22,0.85)]',
+      'bg-gradient-to-b from-[#FFEDD5] to-[#F97316] border-[1.5px] border-white ring-1 ring-[#FB923C] shadow-[0_0_8px_rgba(249,115,22,0.85)]',
     buttonTextIdle: 'text-[#030508]',
     buttonTextActive: 'text-[#030508]',
     tabActive:
-      'bg-orange-500/20 text-orange-300 border-[1.5px] border-orange-400/70 font-bold shadow-[0_0_14px_rgba(249,115,22,0.3)]',
-    pillActive: 'bg-[#F97316] text-[#030508] border-[1.5px] border-orange-200 shadow-[0_0_18px_rgba(249,115,22,0.65)]',
-    glowBox: 'shadow-[0_0_20px_rgba(249,115,22,0.2)]',
+      'bg-orange-500/20 text-orange-300 border-[1.5px] border-orange-400/70 font-bold shadow-[0_0_6px_rgba(249,115,22,0.3)]',
+    pillActive: 'bg-[#F97316] text-[#030508] border-[1.5px] border-orange-200 shadow-[0_0_8px_rgba(249,115,22,0.65)]',
+    glowBox: 'shadow-[0_0_8px_rgba(249,115,22,0.2)]',
   },
   pink: {
     id: 'pink',
@@ -177,13 +177,13 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonIdle:
       'bg-gradient-to-b from-[#EC4899] to-[#BE185D] hover:from-[#F472B6] hover:to-[#9D174D] border-[1.5px] border-pink-300/45 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.42)]',
     buttonActive:
-      'bg-gradient-to-b from-[#FCE7F3] to-[#EC4899] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_22px_rgba(236,72,153,0.85)]',
+      'bg-gradient-to-b from-[#FCE7F3] to-[#EC4899] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_8px_rgba(236,72,153,0.85)]',
     buttonTextIdle: 'text-white',
     buttonTextActive: 'text-[#030508]',
     tabActive:
-      'bg-pink-500/20 text-pink-300 border-[1.5px] border-pink-400/70 font-bold shadow-[0_0_14px_rgba(236,72,153,0.3)]',
-    pillActive: 'bg-[#EC4899] text-white border-[1.5px] border-pink-200 shadow-[0_0_18px_rgba(236,72,153,0.65)]',
-    glowBox: 'shadow-[0_0_20px_rgba(236,72,153,0.2)]',
+      'bg-pink-500/20 text-pink-300 border-[1.5px] border-pink-400/70 font-bold shadow-[0_0_6px_rgba(236,72,153,0.3)]',
+    pillActive: 'bg-[#EC4899] text-white border-[1.5px] border-pink-200 shadow-[0_0_8px_rgba(236,72,153,0.65)]',
+    glowBox: 'shadow-[0_0_8px_rgba(236,72,153,0.2)]',
   },
   blue: {
     id: 'blue',
@@ -197,13 +197,13 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonIdle:
       'bg-gradient-to-b from-[#3B82F6] to-[#1D4ED8] hover:from-[#60A5FA] hover:to-[#1E40AF] border-[1.5px] border-blue-300/45 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.42)]',
     buttonActive:
-      'bg-gradient-to-b from-[#DBEAFE] to-[#3B82F6] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_22px_rgba(59,130,246,0.85)]',
+      'bg-gradient-to-b from-[#DBEAFE] to-[#3B82F6] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_8px_rgba(59,130,246,0.85)]',
     buttonTextIdle: 'text-white',
     buttonTextActive: 'text-[#030508]',
     tabActive:
-      'bg-blue-500/20 text-blue-300 border-[1.5px] border-blue-400/70 font-bold shadow-[0_0_14px_rgba(59,130,246,0.3)]',
-    pillActive: 'bg-[#3B82F6] text-white border-[1.5px] border-blue-200 shadow-[0_0_18px_rgba(59,130,246,0.65)]',
-    glowBox: 'shadow-[0_0_20px_rgba(59,130,246,0.2)]',
+      'bg-blue-500/20 text-blue-300 border-[1.5px] border-blue-400/70 font-bold shadow-[0_0_6px_rgba(59,130,246,0.3)]',
+    pillActive: 'bg-[#3B82F6] text-white border-[1.5px] border-blue-200 shadow-[0_0_8px_rgba(59,130,246,0.65)]',
+    glowBox: 'shadow-[0_0_8px_rgba(59,130,246,0.2)]',
   },
 };
 
@@ -306,16 +306,16 @@ export function getColumnsGridClass(columns: UiColumnsCount): string {
 export function getButtonFontClasses(fontSize: number): { title: string; subtitle: string } {
   switch (fontSize) {
     case 1:
-      return { title: 'text-[10px]', subtitle: 'text-[7px]' };
+      return { title: 'text-xs', subtitle: 'text-[7px]' };
     case 2:
-      return { title: 'text-[11px]', subtitle: 'text-[8px]' };
+      return { title: 'text-[13px]', subtitle: 'text-[8px]' };
     case 3:
-      return { title: 'text-xs', subtitle: 'text-[9px]' };
+      return { title: 'text-sm sm:text-[15px]', subtitle: 'text-[9px]' };
     case 4:
-      return { title: 'text-sm', subtitle: 'text-[10px]' };
+      return { title: 'text-base sm:text-[17px]', subtitle: 'text-[10px]' };
     case 5:
-      return { title: 'text-base', subtitle: 'text-[11px]' };
+      return { title: 'text-lg sm:text-xl', subtitle: 'text-[11px]' };
     default:
-      return { title: 'text-xs', subtitle: 'text-[9px]' };
+      return { title: 'text-sm sm:text-[15px]', subtitle: 'text-[9px]' };
   }
 }

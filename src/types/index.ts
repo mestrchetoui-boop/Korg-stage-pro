@@ -24,6 +24,16 @@ export interface MaqamPreset {
   character: string; // Emotion / musical mood
 }
 
+export type PadIndividualColorId =
+  | 'gold'
+  | 'cyan'
+  | 'emerald'
+  | 'crimson'
+  | 'purple'
+  | 'amber'
+  | 'silver'
+  | 'magenta';
+
 export interface CustomPadButton {
   id: string;
   slotIndex: number;           // 0 to 11
@@ -36,9 +46,19 @@ export interface CustomPadButton {
   bankNumber?: number;         // 0 to 15 (Ch 16 Bank Number)
   performanceNumber?: number;  // 1 to 32 (mapped to PC 0-31)
   color: 'green' | 'emerald' | 'orange' | 'red' | 'purple' | 'blue' | 'cyan' | 'pink' | 'amber';
+  individualColor?: PadIndividualColorId; // Per-pad override color (8 ready presets)
   channel?: number | 'ch16';   // Sounds strictly use Ch 16 Performance; Styles use Ch 16
   messageType?: 'bank_pc' | 'pc_only';
   isEmpty?: boolean;
+}
+
+export interface OrganMultiPadConfig {
+  id: 1 | 2 | 3 | 4;
+  name: string;
+  mode: 'note' | 'pc';
+  note: number;     // 0 to 127
+  pc: number;       // 0 to 127
+  channel: number;  // 1 to 16
 }
 
 export interface KorgHardwarePad {

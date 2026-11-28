@@ -8,6 +8,7 @@ import { Header } from './components/Header';
 import { KorgStageView } from './components/KorgStageView';
 import { TashreeqSection } from './components/TashreeqSection';
 import { PitchPageSection } from './components/PitchPageSection';
+import { KaraokePageSection } from './components/KaraokePageSection';
 import { BreathPageSection } from './components/BreathPageSection';
 import { SoundSection } from './components/SoundSection';
 import { StyleSection } from './components/StyleSection';
@@ -29,6 +30,7 @@ import {
 import { NoteName, NoteTuning, KorgModelProfile, MidiChannelSettings } from './types';
 import { NOTE_NAMES, NOTE_ARABIC_NAMES, KORG_MODELS } from './data/korgPresets';
 import { midiEngine } from './services/midiEngine';
+import { bleMidiService } from './services/bleMidiService';
 import { audioEngine } from './services/audioEngine';
 import { isProActivated } from './services/licenseService';
 import { KeyboardEngineMode, KEYBOARD_MODE_STORAGE_KEY } from './services/korgExtraMidi';
@@ -37,7 +39,7 @@ import {
   YAMAHA_MODEL_STORAGE_KEY,
   getYamahaModelSpec,
 } from './services/yamahaMidi';
-import { ShieldAlert, Cpu } from 'lucide-react';
+import { ShieldAlert, Cpu, Bluetooth, X } from 'lucide-react';
 
 export default function App() {
   const [lang, setLang] = useState<'ar' | 'en'>(() => {
@@ -49,10 +51,10 @@ export default function App() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'breath' | 'effects' | 'sounds' | 'styles' | 'keyboard' | 'pa_manager' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'breath' | 'effects' | 'sounds' | 'styles' | 'keyboard' | 'pa_manager' | 'settings'>(() => {
     try {
       const saved = localStorage.getItem('korg_active_tab');
-      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'breath' || saved === 'effects' || saved === 'sounds' || saved === 'styles' || saved === 'keyboard' || saved === 'pa_manager' || saved === 'settings') {
+      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'karaoke' || saved === 'breath' || saved === 'effects' || saved === 'sounds' || saved === 'styles' || saved === 'keyboard' || saved === 'pa_manager' || saved === 'settings') {
         return saved;
       }
     } catch {}
@@ -80,6 +82,7 @@ export default function App() {
   const [isMidiConnected, setIsMidiConnected] = useState<boolean>(false);
   const [selectedOutputName, setSelectedOutputName] = useState<string>('KORG Workstation');
   const [panicToast, setPanicToast] = useState<boolean>(false);
+  const [bleAutoNotice, setBleAutoNotice] = useState<{ text: string; kind: 'prompt' | 'connected' } | null>(null);
   const [isUiDrawerOpen, setIsUiDrawerOpen] = useState<boolean>(false);
   const [uiSettings, setUiSettings] = useState<UiCustomizationSettings>(() => loadUiSettings());
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -250,24 +253,81 @@ export default function App() {
     midiEngine.setInitialTunings(tunings);
 
     const syncMidiState = () => {
-      setIsMidiConnected(midiEngine.hasConnectedOutput());
+      const usbConnected = midiEngine.hasConnectedOutput();
+      const bleConnected = bleMidiService.isConnected();
+      setIsMidiConnected(usbConnected || bleConnected);
       setChannels(midiEngine.getChannels());
       setCurrentModel(midiEngine.getModel());
       const outName = midiEngine.getSelectedOutputName();
-      if (outName) {
+      const bleName = bleMidiService.getDeviceName();
+      if (outName && bleConnected) {
+        setSelectedOutputName(`${outName} + BLE`);
+      } else if (outName) {
         setSelectedOutputName(outName);
+      } else if (bleConnected) {
+        setSelectedOutputName(bleName || 'Bluetooth MIDI');
       } else {
         setSelectedOutputName('KORG Workstation');
       }
     };
 
     const unsubState = midiEngine.subscribeState(syncMidiState);
+    const unsubBleState = bleMidiService.subscribeState(syncMidiState);
+
+    let noticeTimer: number | null = null;
+    const showBleNotice = (text: string, kind: 'prompt' | 'connected') => {
+      setBleAutoNotice({ text, kind });
+      if (noticeTimer !== null) clearTimeout(noticeTimer);
+      noticeTimer = window.setTimeout(() => {
+        setBleAutoNotice(null);
+      }, 4500);
+    };
+
+    const unsubBleAuto = bleMidiService.subscribeAutoEvents((evt) => {
+      const currentLangIsAr = (localStorage.getItem('korg_lang') || 'en') === 'ar';
+      if (evt.type === 'connected') {
+        showBleNotice(
+          currentLangIsAr
+            ? `تم ربط البلوتوث تلقائياً: ${evt.deviceName}`
+            : `Bluetooth MIDI auto-connected: ${evt.deviceName}`,
+          'connected'
+        );
+      } else if (evt.type === 'prompt_permission') {
+        showBleNotice(
+          currentLangIsAr
+            ? 'يرجى تشغيل البلوتوث وإذن الأجهزة القريبة (Nearby Devices) للربط التلقائي عبر BLE MIDI.'
+            : 'Please enable Bluetooth & Nearby Devices permission for automatic BLE MIDI pairing.',
+          'prompt'
+        );
+      }
+    });
 
     midiEngine.initialize().then(() => {
       syncMidiState();
     });
 
-    return () => unsubState();
+    // Attempt silent auto-reconnect to any paired BLE MIDI device on app startup
+    void bleMidiService.tryAutoReconnectPaired().then(() => {
+      syncMidiState();
+    });
+
+    // Trigger automatic Bluetooth / Nearby Devices permission + paired reconnect on first screen touch
+    const onFirstUserTouch = () => {
+      if (bleMidiService.hasPendingAutoPrompt()) {
+        void bleMidiService.handleFirstScreenTouch();
+      }
+    };
+    window.addEventListener('click', onFirstUserTouch, { passive: true, capture: true });
+    window.addEventListener('touchend', onFirstUserTouch, { passive: true, capture: true });
+
+    return () => {
+      unsubState();
+      unsubBleState();
+      unsubBleAuto();
+      if (noticeTimer !== null) clearTimeout(noticeTimer);
+      window.removeEventListener('click', onFirstUserTouch, { capture: true });
+      window.removeEventListener('touchend', onFirstUserTouch, { capture: true });
+    };
   }, []);
 
   const handleBackupRestored = () => {
@@ -319,7 +379,7 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="min-h-[100dvh] overscroll-none bg-[#030508] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#FACC15]/30 selection:text-amber-100"
+      className="min-h-[100dvh] overscroll-none bg-[#000000] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#FACC15]/30 selection:text-amber-100"
     >
       <div className="flex-1 flex flex-col ui-brightness-target">
       
@@ -348,7 +408,7 @@ export default function App() {
       />
 
       {/* Slim Pro Studio Hardware Status Strip */}
-      <section className="bg-[#030508]/95 backdrop-blur-md border-b-[1.5px] border-white/15 px-3 sm:px-5 py-1">
+      <section className="bg-[#000000] border-b-[0.5px] border-[#FACC15]/35 px-3 sm:px-5 py-1">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
           
           {/* Active Model & Scale */}
@@ -432,6 +492,12 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'karaoke' && (
+          <KaraokePageSection
+            lang={lang}
+          />
+        )}
+
         {activeTab === 'breath' && (
           <BreathPageSection
             lang={lang}
@@ -494,6 +560,40 @@ export default function App() {
         )}
       </main>
 
+      {/* Auto Bluetooth MIDI Notification Toast */}
+      {bleAutoNotice && (
+        <div
+          className={`fixed bottom-20 start-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] px-4 py-2.5 rounded-xl border shadow-2xl flex items-center justify-between gap-2.5 text-xs font-bold backdrop-blur-md ${
+            bleAutoNotice.kind === 'connected'
+              ? 'bg-emerald-950/95 border-emerald-500/70 text-emerald-100'
+              : 'bg-sky-950/95 border-sky-500/70 text-sky-100'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Bluetooth className={`w-4 h-4 shrink-0 ${bleAutoNotice.kind === 'connected' ? 'text-emerald-400' : 'text-sky-400'}`} />
+            <span className="leading-snug">{bleAutoNotice.text}</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {bleAutoNotice.kind === 'prompt' && bleMidiService.isSupported() && (
+              <button
+                type="button"
+                onClick={() => void bleMidiService.connect()}
+                className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-[#030508] font-black text-[11px]"
+              >
+                {isAr ? 'اتصال' : 'Pair'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setBleAutoNotice(null)}
+              className="p-1 text-neutral-300 hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Panic Feedback Toast */}
       {panicToast && (
         <div className="fixed top-20 start-1/2 -translate-x-1/2 z-50 bg-red-950 border border-red-500 text-red-200 px-6 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-bold animate-bounce">
@@ -508,7 +608,7 @@ export default function App() {
 
       {/* Subtle Hardware Footer (hidden in fullscreen Stage mode for clean screen lock) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer className="border-t-[1.5px] border-white/15 bg-[#030508] py-4 px-4 sm:px-6 mt-auto">
+        <footer className="border-t-[0.5px] border-[#FACC15]/35 bg-[#000000] py-4 px-4 sm:px-6 mt-auto">
           <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-500">
             <div>
               <span className="font-bold text-[#FFF08A]">Korg &amp; Yamaha Pro</span>

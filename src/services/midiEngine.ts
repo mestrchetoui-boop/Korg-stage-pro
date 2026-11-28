@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { NOTE_NAMES, KORG_MODELS } from '../data/korgPresets';
 import { bleMidiService } from './bleMidiService';
+
 export type TuningProtocol =
   | 'korg_pa3x_gs'
   | 'pitch_bend_only';
@@ -246,6 +247,7 @@ class MidiEngine {
     }
 
     await this.autoConnectPorts(true);
+    void bleMidiService.tryAutoReconnectPaired();
 
     this.midiAccess.onstatechange = () => {
       if (this.stateChangeTimer !== null) {
@@ -256,6 +258,7 @@ class MidiEngine {
         await this.autoConnectPorts(false);
         this.log('system', 'in', 'تم اكتشاف تغيير في كابل/أجهزة MIDI المتصلة.', 'STATE_CHANGE');
         this.notifyStateCallbacks();
+        void bleMidiService.onMidiHardwareStateChange();
       }, 120);
     };
 
@@ -580,6 +583,11 @@ class MidiEngine {
     });
     const hex = sanitized.map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
 
+    const bleConnected = bleMidiService.isConnected();
+    if (bleConnected) {
+      bleMidiService.sendMidi(sanitized);
+    }
+
     if (this.selectedOutput && this.selectedOutput.state === 'connected') {
       if (isSysExMsg && !this.sysexEnabled) {
         this.log(
@@ -589,7 +597,7 @@ class MidiEngine {
           hex,
           channel
         );
-        return false;
+        return bleConnected;
       }
 
       const targetOutput = this.selectedOutput;
@@ -623,8 +631,11 @@ class MidiEngine {
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
         this.log(type, 'out', `فشل الإرسال: ${errorMsg}`, hex, channel);
-        return false;
+        return bleConnected;
       }
+    } else if (bleConnected) {
+      this.log(type, 'out', `[BLE · ${bleMidiService.getDeviceName() || 'Bluetooth'}] ${description}`, hex, channel);
+      return true;
     } else {
       this.log(type, 'out', `[محاكاة KORG] ${description}`, hex, channel);
       return true;
@@ -1145,10 +1156,15 @@ class MidiEngine {
       const ch = Math.max(0, Math.min(15, chNum - 1));
       if (i === 0) {
         this.sendRaw([0xE0 | ch, lsb, msb], `Pitch Bend: ${(normalized * 100).toFixed(0)}% [Ch ${chNum}]`, 'system', chNum);
-      } else if (this.selectedOutput && this.selectedOutput.state === 'connected') {
-        try {
-          this.selectedOutput.send([0xE0 | ch, lsb, msb]);
-        } catch (_) {}
+      } else {
+        if (this.selectedOutput && this.selectedOutput.state === 'connected') {
+          try {
+            this.selectedOutput.send([0xE0 | ch, lsb, msb]);
+          } catch (_) {}
+        }
+        if (bleMidiService.isConnected()) {
+          bleMidiService.sendMidi([0xE0 | ch, lsb, msb]);
+        }
       }
     });
   }
@@ -1168,10 +1184,15 @@ class MidiEngine {
       const ch = Math.max(0, Math.min(15, chNum - 1));
       if (i === 0) {
         this.sendRaw([0xB0 | ch, 1, val], `Modulation: ${val} [Ch ${chNum}]`, 'cc', chNum);
-      } else if (this.selectedOutput && this.selectedOutput.state === 'connected') {
-        try {
-          this.selectedOutput.send([0xB0 | ch, 1, val]);
-        } catch (_) {}
+      } else {
+        if (this.selectedOutput && this.selectedOutput.state === 'connected') {
+          try {
+            this.selectedOutput.send([0xB0 | ch, 1, val]);
+          } catch (_) {}
+        }
+        if (bleMidiService.isConnected()) {
+          bleMidiService.sendMidi([0xB0 | ch, 1, val]);
+        }
       }
     });
   }
@@ -1216,21 +1237,3 @@ class MidiEngine {
 }
 
 export const midiEngine = new MidiEngine();
-// === التحكم المستقل في الأورج 1 (البنوك 1-4) والأورج 2 (البنوك 5-8) بدون لمس القنوات ===
-const _origSendRaw = midiEngine.sendRaw.bind(midiEngine);
-midiEngine.sendRaw = function (data: number[], label?: string, type?: any) {
-  const engineAny = midiEngine as any;
-  const outputs: MIDIOutput[] = engineAny.midiAccess
-    ? Array.from(engineAny.midiAccess.outputs.values())
-    : [];
-
-  if (outputs.length >= 2 && data.length >= 3 && (data[0] & 0xf0) === 0xb0 && data[1] === 0x20) {
-    const bankNum = data[2];
-    const targetPort = bankNum >= 4 ? outputs[1] : outputs[0];
-    if (targetPort) {
-      engineAny.activeOutput = targetPort;
-      engineAny.output = targetPort;
-    }
-  }bleMidiService.sendRawMidi(data);
-  return _origSendRaw(data, label, type);
-};

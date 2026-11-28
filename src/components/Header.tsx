@@ -18,6 +18,7 @@ import {
   Minimize2,
   MoveHorizontal,
   Wind,
+  Mic,
 } from 'lucide-react';
 import { UiThemeId, UI_THEME_PRESETS } from '../data/uiThemes';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
@@ -27,6 +28,7 @@ type AppTabId =
   | 'stage'
   | 'tashreeq'
   | 'pitch'
+  | 'karaoke'
   | 'breath'
   | 'effects'
   | 'sounds'
@@ -159,6 +161,14 @@ export const Header: React.FC<HeaderProps> = ({
       onClick: () => setActiveTab('pitch'),
     },
     {
+      id: 'karaoke',
+      labelAr: 'كاريوكي (Karaoke)',
+      labelEn: 'Karaoke',
+      icon: <Mic className="w-5 h-5 text-[#FACC15]" />,
+      isActive: activeTab === 'karaoke',
+      onClick: () => setActiveTab('karaoke'),
+    },
+    {
       id: 'breath',
       labelAr: 'نفخ بالميكرو',
       labelEn: 'Breath (نفخ)',
@@ -245,15 +255,19 @@ export const Header: React.FC<HeaderProps> = ({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onContextMenu={(e) => e.preventDefault()}
-      className={`border-b-[1.5px] ${theme.headerBorder} bg-[#030508]/95 oled-metal-panel sticky top-0 z-40 backdrop-blur-xl select-none touch-manipulation`}
+      className={`border-b-[0.5px] ${theme.headerBorder} bg-[#000000] oled-metal-panel sticky top-0 z-40 select-none touch-manipulation`}
     >
       {/* Row 1: Fixed Top OLED Hardware Branding, Mode Switcher & Controls */}
       <div className="w-full max-w-[1440px] mx-auto px-2.5 sm:px-5 py-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-1.5 sm:gap-3">
         {/* Start: Brand Title + Signature */}
         <div className="flex items-center gap-2 shrink-0 min-w-0">
           <div className="flex flex-col leading-none">
-          
-            
+            <h1 className="text-[12px] sm:text-sm md:text-[15px] font-black tracking-tight text-white whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+              Korg <span className="text-[#FFF08A]">&amp;</span> Yamaha{' '}
+              <span className="bg-gradient-to-b from-[#FEF9C3] via-[#FACC15] to-[#B45309] bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(250,204,21,0.45)]">
+                Pro
+              </span>
+            </h1>
             <button
               type="button"
               onClick={onSignatureTap}
@@ -269,7 +283,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex flex-wrap items-center justify-center gap-1.5 min-w-0">
           <div
             dir="ltr"
-            className="inline-flex items-center rounded-xl border-[1.5px] border-white/15 bg-[#030508] p-0.5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)] shrink-0"
+            className="inline-flex items-center rounded-xl border-[0.5px] border-[#FACC15]/40 bg-[#000000] p-0.5 shrink-0"
           >
             <button
               type="button"
@@ -418,9 +432,9 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Row 2: Collapsible Circular Navigation Carousel Drawer */}
       <div
         aria-hidden={!isNavExpanded}
-        className={`w-full bg-[#030508]/90 overflow-hidden transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
+        className={`w-full bg-[#000000] overflow-hidden transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
           isNavExpanded
-            ? 'max-h-[108px] opacity-100 translate-y-0 border-t-[1.5px] border-white/10'
+            ? 'max-h-[108px] opacity-100 translate-y-0 border-t-[0.5px] border-[#FACC15]/30'
             : 'max-h-0 opacity-0 -translate-y-3 border-t-0 pointer-events-none'
         }`}
       >
@@ -464,7 +478,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Centered Sleek Pull-Tab Handle (Tap or Swipe Up/Down) */}
-      <div className="w-full flex items-center justify-center bg-[#030508]/95 border-t-[1.5px] border-white/10">
+      <div className="w-full flex items-center justify-center bg-[#000000] border-t-[0.5px] border-[#FACC15]/30">
         <button
           type="button"
           onClick={() => setIsNavExpanded((prev) => !prev)}
@@ -489,7 +503,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'اضغط أو اسحب للأسفل لإظهار القائمة'
                 : 'Tap or swipe down to show menu'
           }
-          className="touch-none group flex items-center justify-center gap-1.5 px-6 py-0.5 my-[2px] rounded-full bg-[#070B12]/90 hover:bg-[#111827] border-[1.5px] border-white/15 hover:border-white/35 transition-all active:scale-95 cursor-pointer select-none"
+          className="touch-none group flex items-center justify-center gap-1.5 px-6 py-0.5 my-[2px] rounded-full bg-[#050505] hover:bg-[#111111] border-[0.5px] border-[#FACC15]/40 transition-all active:scale-95 cursor-pointer select-none"
         >
           <span className="w-7 h-1 rounded-full bg-slate-500/70 group-hover:bg-slate-300 transition-colors" />
           {isNavExpanded ? (

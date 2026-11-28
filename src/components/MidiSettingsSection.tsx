@@ -2,14 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MidiDeviceOption, MidiLogMessage, KorgModelProfile, MidiChannelSettings } from '../types';
 import { KORG_MODELS } from '../data/korgPresets';
 import { midiEngine, TuningProtocol } from '../services/midiEngine';
+import { bleMidiService } from '../services/bleMidiService';
 import { downloadBackupFile, importBackupJson } from '../services/backupService';
-import { BluetoothMidiCard } from './BluetoothMidiCard';import { canUseProFeature } from '../services/licenseService';
+import { canUseProFeature } from '../services/licenseService';
 import {
   UiCustomizationSettings,
   UiThemeId,
   UI_THEME_PRESETS,
 } from '../data/uiThemes';
-import { Cpu, Terminal, RefreshCw, Send, AlertTriangle, ShieldCheck, Trash2, Sliders, Info, Radio, Play, Copy, Download, Upload, RotateCcw, Lock, Palette, Check } from 'lucide-react';
+import { Cpu, Terminal, RefreshCw, Send, AlertTriangle, ShieldCheck, Trash2, Sliders, Info, Radio, Play, Copy, Download, Upload, RotateCcw, Lock, Palette, Check, Bluetooth } from 'lucide-react';
 
 interface MidiSettingsSectionProps {
   currentModel: KorgModelProfile;
@@ -52,12 +53,23 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
   const [capturedSysEx, setCapturedSysEx] = useState<string[]>(() => midiEngine.getCapturedSysEx());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusIsError, setStatusIsError] = useState<boolean>(false);
+  const [bleConnected, setBleConnected] = useState<boolean>(() => bleMidiService.isConnected());
+  const [bleConnecting, setBleConnecting] = useState<boolean>(() => bleMidiService.isConnecting());
+  const [bleDeviceName, setBleDeviceName] = useState<string>(() => bleMidiService.getDeviceName());
+  const [bleAlertNotice, setBleAlertNotice] = useState<string | null>(null);
+  const [bleAlertIsError, setBleAlertIsError] = useState<boolean>(false);
   const importInputRef = useRef<HTMLInputElement>(null);
 
   const showStatus = (msg: string, isError: boolean = false) => {
     setStatusIsError(isError);
     setStatusMessage(msg);
     setTimeout(() => setStatusMessage(null), 3000);
+  };
+
+  const syncBleState = () => {
+    setBleConnected(bleMidiService.isConnected());
+    setBleConnecting(bleMidiService.isConnecting());
+    setBleDeviceName(bleMidiService.getDeviceName());
   };
 
   const syncFromEngine = () => {
@@ -82,15 +94,72 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
 
   useEffect(() => {
     syncFromEngine();
+    syncBleState();
     const unsubLog = midiEngine.subscribeLog((msg) => {
       setLogs(prev => [msg, ...prev.slice(0, 79)]);
     });
     const unsubState = midiEngine.subscribeState(syncFromEngine);
+    const unsubBle = bleMidiService.subscribeState(syncBleState);
     return () => {
       unsubLog();
       unsubState();
+      unsubBle();
     };
   }, []);
+
+  const handleBleConnect = async () => {
+    setBleAlertIsError(false);
+    setBleAlertNotice(
+      isAr
+        ? 'تنبيه: يرجى تشغيل البلوتوث (Bluetooth) وتفعيل إذن "الأجهزة القريبة" (Nearby Devices) والموقع لإظهار محوّل BLE MIDI والاتصال به.'
+        : 'Notice: Please enable Bluetooth and grant Nearby Devices permission so your BLE MIDI adapter appears for pairing.'
+    );
+
+    const res = await bleMidiService.connect();
+    syncBleState();
+    if (res.success) {
+      setBleAlertIsError(false);
+      setBleAlertNotice(
+        isAr
+          ? `تم الاتصال اللاسلكي عبر البلوتوث بنجاح: ${res.deviceName || 'BLE MIDI'} (يعمل بالتوازي مع كابل USB).`
+          : `Connected wirelessly via BLE MIDI: ${res.deviceName || 'BLE MIDI'} (USB MIDI remains active).`
+      );
+      showStatus(
+        isAr ? `تم ربط البلوتوث: ${res.deviceName || 'BLE MIDI'}` : `Bluetooth MIDI connected: ${res.deviceName || 'BLE MIDI'}`
+      );
+    } else if (res.code === 'unsupported') {
+      setBleAlertIsError(true);
+      setBleAlertNotice(
+        isAr
+          ? 'تنبيه: تأكد من تشغيل البلوتوث وإذن الأجهزة القريبة — هذا المتصفح لا يدعم Web Bluetooth حالياً (استخدم Chrome على أندرويد/كمبيوتر أو متصفح يدعم BLE).'
+          : 'Notice: Enable Bluetooth & Nearby Devices permission — Web Bluetooth is not supported in this browser (use Chrome/Edge or BLE-capable browser).'
+      );
+    } else if (res.code === 'cancelled') {
+      setBleAlertIsError(false);
+      setBleAlertNotice(
+        isAr
+          ? 'تم إلغاء البحث. تأكد من تشغيل البلوتوث وإذن الأجهزة القريبة وأن محوّل BLE MIDI في وضع الاقتران ثم حاول مجدداً.'
+          : 'Scan cancelled. Make sure Bluetooth & Nearby Devices permission are ON and your BLE MIDI adapter is powered on.'
+      );
+    } else {
+      setBleAlertIsError(true);
+      setBleAlertNotice(
+        isAr
+          ? `تعذر الاتصال بالبلوتوث (${res.error || 'خطأ'}). تأكد من تشغيل البلوتوث وإذن الأجهزة القريبة.`
+          : `Bluetooth connection failed (${res.error || 'error'}). Ensure Bluetooth & Nearby Devices permission are enabled.`
+      );
+    }
+  };
+
+  const handleBleDisconnect = () => {
+    bleMidiService.disconnect();
+    syncBleState();
+    setBleAlertIsError(false);
+    setBleAlertNotice(
+      isAr ? 'تم قطع الاتصال اللاسلكي عبر البلوتوث.' : 'Bluetooth MIDI disconnected.'
+    );
+    showStatus(isAr ? 'تم قطع اتصال البلوتوث' : 'Bluetooth MIDI disconnected');
+  };
 
   const handleSelectOutput = async (id: string) => {
     setSelectedOutId(id);
@@ -368,6 +437,76 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         </div>
       )}
 
+      {/* Compact Bluetooth Wireless MIDI Card (BLE MIDI) */}
+      <div className="bg-neutral-900 border border-sky-500/35 rounded-xl p-4 shadow-xl space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Bluetooth className={`w-4 h-4 ${bleConnected ? 'text-emerald-400' : 'text-sky-400'}`} />
+              <h3 className="text-sm font-bold text-white">
+                {isAr ? 'الاتصال اللاسلكي عبر البلوتوث (BLE MIDI)' : 'Wireless Bluetooth MIDI (BLE MIDI)'}
+              </h3>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  bleConnected
+                    ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+                    : 'bg-neutral-800 border-neutral-700 text-neutral-400'
+                }`}
+              >
+                {bleConnected
+                  ? (isAr ? `متصل: ${bleDeviceName || 'BLE'}` : `Connected: ${bleDeviceName || 'BLE'}`)
+                  : (isAr ? 'غير متصل' : 'Disconnected')}
+              </span>
+            </div>
+            <p className="text-[11px] text-neutral-400">
+              {isAr
+                ? 'اربط محوّل البلوتوث MIDI لاسلكياً مع بقاء كابل الـ USB وقنوات (Ch 1..16) تعمل كالمعتاد.'
+                : 'Pair a Bluetooth BLE-MIDI adapter wirelessly while keeping USB-MIDI and Ch 1..16 routing active.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={bleConnecting}
+              onClick={handleBleConnect}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all active:scale-95"
+            >
+              <span>🔵</span>
+              <span>
+                {bleConnecting
+                  ? (isAr ? 'جاري البحث...' : 'Scanning...')
+                  : (isAr ? 'بحث واتصال بلوتوث' : 'Search & Connect Bluetooth')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!bleConnected}
+              onClick={handleBleDisconnect}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-950/70 hover:bg-rose-900 disabled:opacity-40 border border-rose-500/50 text-rose-200 font-bold text-xs transition-all active:scale-95"
+            >
+              <span>{isAr ? 'قطع الاتصال' : 'Disconnect'}</span>
+            </button>
+          </div>
+        </div>
+
+        {bleAlertNotice && (
+          <div
+            className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-start gap-2 ${
+              bleAlertIsError
+                ? 'bg-amber-950/50 border-amber-500/50 text-amber-200'
+                : bleConnected
+                ? 'bg-emerald-950/40 border-emerald-500/45 text-emerald-200'
+                : 'bg-sky-950/45 border-sky-500/45 text-sky-200'
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{bleAlertNotice}</span>
+          </div>
+        )}
+      </div>
+
       {/* Hardware Connection Card */}
       <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 sm:p-6 shadow-xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800">
@@ -429,8 +568,8 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             </button>
           </div>
         </div>
-<BluetoothMidiCard isAr={isAr} />
-        {/*Status Alert Banner */}
+
+        {/* Status Alert Banner */}
         <div className={`p-3.5 rounded-lg border text-xs flex items-start gap-3 ${
           isSimMode
             ? 'bg-amber-950/30 border-amber-500/40 text-amber-300'
