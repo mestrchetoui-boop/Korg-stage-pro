@@ -951,7 +951,7 @@ class MidiEngine {
 
   /**
    * Zero-Latency Single-Burst Performance & Octave Recall.
-   * Defaults to Ch 4 (or user's selected Performance channel) and keeps Ch 16 Style untouched.
+   * Sends on Control Channel (Ch 16) so Korg PA opens the full Performance (Upper 1 + Upper 2 + Upper 3).
    * Sends CC#0 (MSB=1) -> CC#32 (LSB=Bank) -> PC back-to-back with zero setTimeout lag.
    * Strictly NO CC#121 (Reset All Controllers) and NO 0xE0 Pitch Bend reset.
    */
@@ -964,7 +964,7 @@ class MidiEngine {
   ) {
     this.clearPendingSoundQueues();
 
-    const safeCh = this.clampChannel(targetChannel, 4);
+    const safeCh = this.clampChannel(targetChannel, 16);
     const chIdx = safeCh - 1;
     const safeBank = Math.max(0, Math.min(15, Math.round(Number(bankNumber) || 0)));
     const safePerf = Math.max(1, Math.min(32, Math.round(Number(performanceNumber) || 1)));
@@ -972,41 +972,40 @@ class MidiEngine {
 
     this.sendRaw(
       [0xB0 | chIdx, 0, 1],
-      `[Ch ${safeCh} Perf] Bank Select MSB = 1`,
+      `[Ch ${safeCh} Control Perf] Bank Select MSB = 1`,
       'cc',
       safeCh
     );
     this.sendRaw(
       [0xB0 | chIdx, 32, safeBank],
-      `[Ch ${safeCh} Perf] Bank Select LSB = ${safeBank}`,
+      `[Ch ${safeCh} Control Perf] Bank Select LSB = ${safeBank}`,
       'cc',
       safeCh
     );
     this.sendRaw(
       [0xC0 | chIdx, safePc],
-      `[Ch ${safeCh} Perf] ${perfName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
+      `[Ch ${safeCh} Control Perf] ${perfName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
       'pc',
       safeCh
     );
 
-    if (octaveShift !== undefined) {
+    if (octaveShift !== undefined && octaveShift !== 0) {
       this.sendRpnOctaveBurst(octaveShift, [
         this.channels.upper1 || 1,
         this.channels.upper2 || 2,
         this.channels.upper3 || 3,
-        ...(safeCh !== 16 ? [safeCh] : []),
       ]);
     }
   }
 
   /**
-   * Backward-compatible Performance sender (now zero-latency contiguous burst).
+   * Backward-compatible Performance sender on Control Channel Ch 16.
    */
   public sendPerformanceCh16(
     bankNumber: number,
     performanceNumber: number,
     perfName: string = 'Performance',
-    targetChannel: number = 4,
+    targetChannel: number = 16,
     octaveShift?: number
   ) {
     this.sendPerformanceBurst(targetChannel, bankNumber, performanceNumber, perfName, octaveShift);

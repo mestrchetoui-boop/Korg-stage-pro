@@ -644,10 +644,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const [channels, setChannels] = useState<MidiChannelSettings>(() => midiEngine.getChannels());
   const [performanceChannel, setPerformanceChannel] = useState<number>(() => {
     try {
-      const saved = Number(localStorage.getItem('korg_stage_perf_channel_v1'));
-      if (Number.isFinite(saved) && saved >= 1 && saved <= 16) return Math.round(saved);
+      localStorage.setItem('korg_stage_perf_channel_v1', '16');
     } catch {}
-    return 4;
+    return 16;
   });
 
   // Memory Slots P0 - P7 persisted in localStorage
@@ -821,7 +820,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       ...(p.individualColor && p.individualColor in BANK_COLOR_PALETTE
         ? { individualColor: p.individualColor }
         : {}),
-      ...(numericCh !== undefined ? { channel: numericCh } : {}),
+      channel: 16,
       ...(p.isEmpty !== undefined ? { isEmpty: p.isEmpty } : {}),
     };
   };
@@ -976,15 +975,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       );
       return;
     }
-    const targetPerfCh =
-      typeof norm.channel === 'number' && norm.channel >= 1 && norm.channel <= 16
-        ? norm.channel
-        : performanceChannel;
+    const targetPerfCh = 16;
     midiEngine.sendPerformanceBurst(targetPerfCh, bankNumber, performanceNumber, norm.name, octaveShift);
     showToast(
       isAr
-        ? `أداء Ch ${targetPerfCh} · بنك ${bankNumber} · رقم ${performanceNumber}: ${norm.name}${octLabel}`
-        : `Ch ${targetPerfCh} Perf · Bank ${bankNumber} · #${performanceNumber}: ${norm.name}${octLabel}`
+        ? `PERFORMANCE Ch 16 · بنك ${bankNumber} · رقم ${performanceNumber}: ${norm.name}${octLabel}`
+        : `Ch 16 Control Perf · Bank ${bankNumber} · #${performanceNumber}: ${norm.name}${octLabel}`
     );
   };
 
@@ -2620,17 +2616,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           1
         );
         const currentOctave = clampOctave(editingPad.octave);
-        const currentPerfCh =
-          typeof editingPad.channel === 'number' && editingPad.channel >= 1 && editingPad.channel <= 16
-            ? editingPad.channel
-            : performanceChannel;
+        const currentPerfCh = 16;
 
         const updatePerformanceFields = (nextBank: number, nextPerf: number) => {
           const b = clampBankNumber(nextBank, 0);
           const p = clampPerfNumber(nextPerf, 1);
           setEditingPad({
             ...editingPad,
-            channel: currentPerfCh,
+            channel: 16,
             msb: 1,
             lsb: b,
             pc: p - 1,
@@ -2779,25 +2772,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     {activeBrand !== 'yamaha' && keyboardMode !== 'kronos' && (
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <label className="text-neutral-300 font-bold">
-                          {isAr ? 'قناة إرسال الأداء (Performance Ch):' : 'Performance MIDI Channel:'}
+                          {isAr ? 'قناة استدعاء الـ Performance:' : 'Performance Control Channel:'}
                         </label>
-                        <select
+                        <span
                           dir="ltr"
-                          value={currentPerfCh}
-                          onChange={(e) => {
-                            const nextCh = Math.max(1, Math.min(16, Number(e.target.value) || 4));
-                            setPerformanceChannel(nextCh);
-                            try { localStorage.setItem('korg_stage_perf_channel_v1', String(nextCh)); } catch {}
-                            setEditingPad({ ...editingPad, channel: nextCh });
-                          }}
-                          className="bg-[#0B1120] text-[#38BDF8] font-mono font-black text-xs px-2.5 py-1.5 rounded-lg border border-[#1E293B] focus:outline-none focus:border-[#38BDF8]"
+                          className="bg-[#0B1120] text-[#38BDF8] font-mono font-black text-xs px-2.5 py-1.5 rounded-lg border border-[#38BDF8]/40"
                         >
-                          {Array.from({ length: 16 }, (_, idx) => idx + 1).map((chNum) => (
-                            <option key={chNum} value={chNum}>
-                              Ch {chNum} {chNum === 4 ? (isAr ? '(افتراضي)' : '(Default)') : chNum === 16 ? '(Control)' : ''}
-                            </option>
-                          ))}
-                        </select>
+                          Ch 16 (Control · Full Performance)
+                        </span>
                       </div>
                     )}
                   </div>
