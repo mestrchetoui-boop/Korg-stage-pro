@@ -1,1434 +1,1461 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Sliders,
-  Volume2,
-  VolumeX,
   Sparkles,
-  Radio,
+  Power,
   RotateCcw,
+  Save,
+  Trash2,
   Send,
-  Play,
-  Square,
-  Zap,
-  Music,
+  Plus,
+  Minus,
   Check,
-  Lock,
-  Unlock,
+  Activity,
+  Volume2,
+  X,
 } from 'lucide-react';
 import { midiEngine } from '../services/midiEngine';
+import {
+  EqBandState,
+  MaxxAudioState,
+  MasteringState,
+  createDefaultMasteringState,
+  sendMasterEqBandMidi,
+  sendFullMasterEqMidi,
+  sendMaxxAudioMidi,
+  sendFullMasteringSuiteMidi,
+  computeTotalEqDbAtFreq,
+  computeSingleBandDbAtFreq,
+} from '../services/masteringMidi';
+import { useScrollSafePress } from '../utils/useScrollSafePress';
 
 interface EffectsMixerSectionProps {
   lang: 'ar' | 'en';
 }
 
-type SoundTrackId = 'upper1' | 'upper2' | 'upper3' | 'lower';
-type StyleTrackId = 'drums' | 'perc' | 'bass' | 'acc1' | 'acc2' | 'acc3' | 'acc4';
-
-interface SoundFxTrackState {
-  id: SoundTrackId;
-  label: string;
-  labelAr: string;
-  channel: number;
-  muted: boolean;
-  volume: number;
-  pan: number;
-  expression: number;
-  reverbSend: number;
-  chorusSend: number;
-  delaySend: number;
-  cutoff: number;
-  resonance: number;
-  attack: number;
-  decay: number;
-  release: number;
-  lfoDepth: number;
-  lfoSpeed: number;
-  lfoDelay: number;
-  portamentoOn: boolean;
-  portamentoTime: number;
-  octTranspose: number;
-  detune: number;
-  pbSensitivity: number;
+interface MasteringPreset {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  isFactory: boolean;
+  state: MasteringState;
 }
 
-interface StyleFxTrackState {
-  id: StyleTrackId;
-  label: string;
-  labelAr: string;
-  channel: number;
-  muted: boolean;
-  volume: number;
-  pan: number;
-  reverbSend: number;
-  chorusSend: number;
-  delaySend: number;
-  cutoff: number;
-  resonance: number;
-  release: number;
-}
+const STORAGE_STATE_KEY = 'korg_global_mastering_state_v1';
+const STORAGE_CUSTOM_PRESETS_KEY = 'korg_global_mastering_presets_v1';
+const STORAGE_ACTIVE_PRESET_KEY = 'korg_global_mastering_active_preset_v1';
 
-interface PersistedEffectsState {
-  soundTracks: Record<SoundTrackId, SoundFxTrackState>;
-  styleTracks: Record<StyleTrackId, StyleFxTrackState>;
-  masterTranspose: number;
-}
+const BAND_COLORS = [
+  '#38BDF8', // 43Hz Low Shelf (Cyan)
+  '#60A5FA', // 76Hz Sub Bass (Sky Blue)
+  '#34D399', // 215Hz Low Mid (Emerald)
+  '#FACC15', // 575Hz Mid (Royal Gold)
+  '#FB923C', // 2734Hz Presence (Amber)
+  '#F472B6', // 6502Hz Brilliance (Rose)
+  '#A78BFA', // 15464Hz Air Shelf (Violet)
+];
 
-const STORAGE_KEY = 'korg_effects_mixer_v1';
-
-const createDefaultSoundTracks = (): Record<SoundTrackId, SoundFxTrackState> => {
-  const chs = midiEngine.getChannels();
+function makeFactoryPresetState(
+  gains: [number, number, number, number, number, number, number],
+  maxxOverrides?: Partial<MaxxAudioState>,
+  qOverrides?: Partial<Record<number, number>>
+): MasteringState {
+  const base = createDefaultMasteringState();
   return {
-    upper1: {
-      id: 'upper1',
-      label: 'Upper 1',
-      labelAr: 'Upper 1 (الأساسي)',
-      channel: chs.upper1 || 1,
-      muted: false,
-      volume: 110,
-      pan: 64,
-      expression: 127,
-      reverbSend: 45,
-      chorusSend: 25,
-      delaySend: 20,
-      cutoff: 0,
-      resonance: 0,
-      attack: 0,
-      decay: 0,
-      release: 0,
-      lfoDepth: 0,
-      lfoSpeed: 0,
-      lfoDelay: 0,
-      portamentoOn: false,
-      portamentoTime: 20,
-      octTranspose: 0,
-      detune: 0,
-      pbSensitivity: 2,
-    },
-    upper2: {
-      id: 'upper2',
-      label: 'Upper 2',
-      labelAr: 'Upper 2 (الثاني)',
-      channel: chs.upper2 || 2,
-      muted: false,
-      volume: 95,
-      pan: 56,
-      expression: 127,
-      reverbSend: 45,
-      chorusSend: 30,
-      delaySend: 20,
-      cutoff: 0,
-      resonance: 0,
-      attack: 0,
-      decay: 0,
-      release: 0,
-      lfoDepth: 0,
-      lfoSpeed: 0,
-      lfoDelay: 0,
-      portamentoOn: false,
-      portamentoTime: 20,
-      octTranspose: 0,
-      detune: 0,
-      pbSensitivity: 2,
-    },
-    upper3: {
-      id: 'upper3',
-      label: 'Upper 3',
-      labelAr: 'Upper 3 (الثالث)',
-      channel: chs.upper3 || 3,
-      muted: false,
-      volume: 85,
-      pan: 72,
-      expression: 127,
-      reverbSend: 50,
-      chorusSend: 35,
-      delaySend: 25,
-      cutoff: 0,
-      resonance: 0,
-      attack: 0,
-      decay: 0,
-      release: 0,
-      lfoDepth: 0,
-      lfoSpeed: 0,
-      lfoDelay: 0,
-      portamentoOn: false,
-      portamentoTime: 20,
-      octTranspose: 0,
-      detune: 0,
-      pbSensitivity: 2,
-    },
-    lower: {
-      id: 'lower',
-      label: 'Lower',
-      labelAr: 'Lower (اليسار)',
-      channel: chs.lower || 4,
-      muted: false,
-      volume: 90,
-      pan: 64,
-      expression: 127,
-      reverbSend: 35,
-      chorusSend: 20,
-      delaySend: 0,
-      cutoff: 0,
-      resonance: 0,
-      attack: 0,
-      decay: 0,
-      release: 0,
-      lfoDepth: 0,
-      lfoSpeed: 0,
-      lfoDelay: 0,
-      portamentoOn: false,
-      portamentoTime: 0,
-      octTranspose: 0,
-      detune: 0,
-      pbSensitivity: 2,
+    masterEqEnabled: true,
+    bands: base.bands.map((b, idx) => ({
+      ...b,
+      gainDb: gains[idx],
+      q: qOverrides?.[idx] ?? b.q,
+      enabled: true,
+    })),
+    maxxAudio: {
+      ...base.maxxAudio,
+      ...maxxOverrides,
     },
   };
-};
+}
 
-const createDefaultStyleTracks = (): Record<StyleTrackId, StyleFxTrackState> => ({
-  drums: {
-    id: 'drums',
-    label: 'Drums',
-    labelAr: 'الطبول (Drums)',
-    channel: 10,
-    muted: false,
-    volume: 115,
-    pan: 64,
-    reverbSend: 25,
-    chorusSend: 0,
-    delaySend: 0,
-    cutoff: 0,
-    resonance: 0,
-    release: 0,
+const FACTORY_PRESETS: MasteringPreset[] = [
+  {
+    id: 'default_preset',
+    nameAr: 'Default Preset (الضبط المصنعي KORG)',
+    nameEn: 'Default Preset (KORG Flat)',
+    isFactory: true,
+    state: createDefaultMasteringState(),
   },
-  perc: {
-    id: 'perc',
-    label: 'Percussion',
-    labelAr: 'الإيقاع الشرقي (Perc)',
-    channel: 9,
-    muted: false,
-    volume: 112,
-    pan: 64,
-    reverbSend: 30,
-    chorusSend: 10,
-    delaySend: 10,
-    cutoff: 0,
-    resonance: 0,
-    release: 0,
+  {
+    id: 'pa4x_live_stage',
+    nameAr: 'Pa3X / Pa4X Live Stage (حفلات لايف)',
+    nameEn: 'Pa3X / Pa4X Live Stage',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [2.5, 3.0, -1.5, -1.0, 2.5, 3.5, 2.0],
+      { enabled: true, maxxBass: 52, maxxTreble: 44, maxxStereo: 55, maxxVolume: 50, limiterEnabled: true }
+    ),
   },
-  bass: {
-    id: 'bass',
-    label: 'Bass',
-    labelAr: 'الباص (Bass)',
-    channel: 11,
-    muted: false,
-    volume: 108,
-    pan: 64,
-    reverbSend: 10,
-    chorusSend: 0,
-    delaySend: 0,
-    cutoff: 0,
-    resonance: 0,
-    release: 0,
+  {
+    id: 'oriental_taqasim',
+    nameAr: 'تقاسيم وعود شرقي (Oriental Warmth)',
+    nameEn: 'Oriental Taqasim & Oud',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [1.0, 1.5, 2.5, 0.5, 3.0, 2.0, 1.5],
+      { enabled: true, maxxBass: 38, maxxTreble: 35, maxxStereo: 62, maxxVolume: 36, limiterEnabled: true }
+    ),
   },
-  acc1: {
-    id: 'acc1',
-    label: 'Acc 1',
-    labelAr: 'مصاحبة 1 (Acc 1)',
-    channel: 12,
-    muted: false,
-    volume: 92,
-    pan: 52,
-    reverbSend: 45,
-    chorusSend: 25,
-    delaySend: 15,
-    cutoff: 0,
-    resonance: 0,
-    release: 0,
+  {
+    id: 'rai_club_bass',
+    nameAr: 'راي وباص قوي (Deep Club & Rai)',
+    nameEn: 'Deep Club & Rai Punch',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [4.5, 5.0, -2.0, -1.5, 2.0, 4.0, 3.0],
+      { enabled: true, maxxBass: 74, maxxTreble: 52, maxxStereo: 48, maxxVolume: 68, limiterEnabled: true }
+    ),
   },
-  acc2: {
-    id: 'acc2',
-    label: 'Acc 2',
-    labelAr: 'مصاحبة 2 (Acc 2)',
-    channel: 13,
-    muted: false,
-    volume: 88,
-    pan: 76,
-    reverbSend: 45,
-    chorusSend: 30,
-    delaySend: 20,
-    cutoff: 0,
-    resonance: 0,
-    release: 0,
+  {
+    id: 'vocal_clarity',
+    nameAr: 'وضوح الصولو والغناء (Studio Clarity)',
+    nameEn: 'Studio Vocal & Solo Clarity',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [-1.0, 0.0, -1.5, 1.5, 3.5, 3.0, 2.5],
+      { enabled: true, maxxBass: 28, maxxTreble: 48, maxxStereo: 50, maxxVolume: 42, limiterEnabled: true }
+    ),
   },
-  acc3: {
-    id: 'acc3',
-    label: 'Acc 3',
-    labelAr: 'مصاحبة 3 (Acc 3)',
-    channel: 14,
-    muted: false,
-    volume: 85,
-    pan: 44,
-    reverbSend: 50,
-    chorusSend: 30,
-    delaySend: 20,
-    cutoff: 0,
-    resonance: 0,
-    release: 0,
+  {
+    id: 'hall_compensate',
+    nameAr: 'توازن القاعات الكبيرة (PA Hall)',
+    nameEn: 'Large PA Hall Balance',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [1.5, 1.0, -3.0, -2.0, 2.0, 3.5, 4.0],
+      { enabled: true, maxxBass: 45, maxxTreble: 56, maxxStereo: 40, maxxVolume: 54, limiterEnabled: true }
+    ),
   },
-  acc4: {
-    id: 'acc4',
-    label: 'Acc 4 / 5',
-    labelAr: 'مصاحبة 4–5 (Acc 4–5)',
-    channel: 15,
-    muted: false,
-    volume: 85,
-    pan: 84,
-    reverbSend: 50,
-    chorusSend: 35,
-    delaySend: 25,
-    cutoff: 0,
-    resonance: 0,
-    release: 0,
-  },
-});
+];
 
-const SOUND_TRACK_ORDER: SoundTrackId[] = ['upper1', 'upper2', 'upper3', 'lower'];
-const STYLE_TRACK_ORDER: StyleTrackId[] = ['drums', 'perc', 'bass', 'acc1', 'acc2', 'acc3', 'acc4'];
+const SVG_W = 840;
+const SVG_H = 220;
+const PAD_L = 42;
+const PAD_R = 16;
+const PAD_T = 16;
+const PAD_B = 26;
+const PLOT_W = SVG_W - PAD_L - PAD_R;
+const PLOT_H = SVG_H - PAD_T - PAD_B;
 
-const clampMidi = (v: number) => Math.max(0, Math.min(127, Math.round(v)));
-const clampSigned = (v: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(v)));
+const LOG_MIN = Math.log10(20);
+const LOG_MAX = Math.log10(20000);
+
+function freqToSvgX(hz: number): number {
+  const safe = Math.max(20, Math.min(20000, hz));
+  const norm = (Math.log10(safe) - LOG_MIN) / (LOG_MAX - LOG_MIN);
+  return PAD_L + norm * PLOT_W;
+}
+
+function svgXToFreq(x: number): number {
+  const norm = Math.max(0, Math.min(1, (x - PAD_L) / PLOT_W));
+  return Math.round(Math.pow(10, LOG_MIN + norm * (LOG_MAX - LOG_MIN)));
+}
+
+function dbToSvgY(db: number): number {
+  const clamped = Math.max(-13.5, Math.min(13.5, db));
+  const norm = (12 - clamped) / 24;
+  return PAD_T + norm * PLOT_H;
+}
+
+function svgYToDb(y: number): number {
+  const norm = (y - PAD_T) / PLOT_H;
+  const raw = 12 - norm * 24;
+  return Math.round(Math.max(-12, Math.min(12, raw)) * 2) / 2;
+}
+
+function formatFreqShort(hz: number): string {
+  if (hz >= 10000) return `${(hz / 1000).toFixed(1)}k`;
+  if (hz >= 1000) return `${(hz / 1000).toFixed(2).replace(/\.00$/, '')}k`;
+  return `${Math.round(hz)}`;
+}
 
 export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }) => {
   const isAr = lang === 'ar';
+  const { getPressProps } = useScrollSafePress();
 
-  const [sectionMode, setSectionMode] = useState<'sounds' | 'styles'>('sounds');
-  const [selectedSoundTrack, setSelectedSoundTrack] = useState<SoundTrackId>('upper1');
-  const [selectedStyleTrack, setSelectedStyleTrack] = useState<StyleTrackId>('drums');
-  const [soundSubTab, setSoundSubTab] = useState<'mixer' | 'easyEdit' | 'tuning'>('mixer');
+  const [subTab, setSubTab] = useState<'maxx_eq' | 'maxx_audio'>('maxx_eq');
+  const [selectedBandIdx, setSelectedBandIdx] = useState<number>(0);
 
-  const [soundTracks, setSoundTracks] = useState<Record<SoundTrackId, SoundFxTrackState>>(() => {
-    const def = createDefaultSoundTracks();
+  const [state, setState] = useState<MasteringState>(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedEffectsState>;
-        if (parsed.soundTracks) {
+      const saved = localStorage.getItem(STORAGE_STATE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<MasteringState>;
+        const defaults = createDefaultMasteringState();
+        if (Array.isArray(parsed.bands) && parsed.bands.length === 7 && parsed.maxxAudio) {
           return {
-            upper1: { ...def.upper1, ...parsed.soundTracks.upper1 },
-            upper2: { ...def.upper2, ...parsed.soundTracks.upper2 },
-            upper3: { ...def.upper3, ...parsed.soundTracks.upper3 },
-            lower: { ...def.lower, ...parsed.soundTracks.lower },
+            masterEqEnabled: parsed.masterEqEnabled ?? true,
+            bands: parsed.bands.map((b, i) => ({
+              ...defaults.bands[i],
+              ...b,
+              defaultFreqHz: defaults.bands[i].defaultFreqHz,
+            })),
+            maxxAudio: { ...defaults.maxxAudio, ...parsed.maxxAudio },
           };
         }
       }
-    } catch {}
-    return def;
+    } catch (_) {}
+    return createDefaultMasteringState();
   });
 
-  const [styleTracks, setStyleTracks] = useState<Record<StyleTrackId, StyleFxTrackState>>(() => {
-    const def = createDefaultStyleTracks();
+  const [customPresets, setCustomPresets] = useState<MasteringPreset[]>(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedEffectsState>;
-        if (parsed.styleTracks) {
-          return {
-            drums: { ...def.drums, ...parsed.styleTracks.drums },
-            perc: { ...def.perc, ...parsed.styleTracks.perc },
-            bass: { ...def.bass, ...parsed.styleTracks.bass },
-            acc1: { ...def.acc1, ...parsed.styleTracks.acc1 },
-            acc2: { ...def.acc2, ...parsed.styleTracks.acc2 },
-            acc3: { ...def.acc3, ...parsed.styleTracks.acc3 },
-            acc4: { ...def.acc4, ...parsed.styleTracks.acc4 },
-          };
-        }
+      const saved = localStorage.getItem(STORAGE_CUSTOM_PRESETS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
       }
-    } catch {}
-    return def;
+    } catch (_) {}
+    return [];
   });
 
-  const [masterTranspose, setMasterTranspose] = useState<number>(() => {
+  const [activePresetId, setActivePresetId] = useState<string>(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersistedEffectsState>;
-        if (typeof parsed.masterTranspose === 'number') {
-          return clampSigned(parsed.masterTranspose, -12, 12);
-        }
-      }
-    } catch {}
-    return 0;
+      return localStorage.getItem(STORAGE_ACTIVE_PRESET_KEY) || 'default_preset';
+    } catch {
+      return 'default_preset';
+    }
   });
 
-  // Strictly muted/locked by default on every load until manually unlocked
-  const [mixerAuthorized, setMixerAuthorized] = useState<boolean>(false);
-  const isPageLocked = !mixerAuthorized;
+  const [isSavingPreset, setIsSavingPreset] = useState<boolean>(false);
+  const [newPresetName, setNewPresetName] = useState<string>('');
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
-  const [activeVar, setActiveVar] = useState<1 | 2 | 3 | 4>(1);
-  const [toast, setToast] = useState<string | null>(null);
-  const [masterStyleReverb, setMasterStyleReverb] = useState<number>(35);
+  const allPresets = useMemo(
+    () => [...FACTORY_PRESETS, ...customPresets],
+    [customPresets]
+  );
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 2200);
-  };
+  const activePreset = useMemo(
+    () => allPresets.find((p) => p.id === activePresetId),
+    [allPresets, activePresetId]
+  );
+
+  // Persist mastering state
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(state));
+    } catch (_) {}
+  }, [state]);
 
   useEffect(() => {
-    const syncFromEngine = () => {
-      const chs = midiEngine.getChannels();
-      setSoundTracks((prev) => {
-        const u1 = chs.upper1 || 1;
-        const u2 = chs.upper2 || 2;
-        const u3 = chs.upper3 || 3;
-        const lw = chs.lower || 4;
-        if (
-          prev.upper1.channel === u1 &&
-          prev.upper2.channel === u2 &&
-          prev.upper3.channel === u3 &&
-          prev.lower.channel === lw
-        ) {
-          return prev;
-        }
-        return {
-          upper1: { ...prev.upper1, channel: u1 },
-          upper2: { ...prev.upper2, channel: u2 },
-          upper3: { ...prev.upper3, channel: u3 },
-          lower: { ...prev.lower, channel: lw },
-        };
-      });
-    };
-    syncFromEngine();
-    const unsub = midiEngine.subscribeState(syncFromEngine);
-    return () => unsub();
+    try {
+      localStorage.setItem(STORAGE_CUSTOM_PRESETS_KEY, JSON.stringify(customPresets));
+    } catch (_) {}
+  }, [customPresets]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_ACTIVE_PRESET_KEY, activePresetId);
+    } catch (_) {}
+  }, [activePresetId]);
+
+  const showToast = useCallback((msg: string) => {
+    setStatusFeedback(msg);
   }, []);
 
   useEffect(() => {
-    try {
-      const payload: PersistedEffectsState = { soundTracks, styleTracks, masterTranspose };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {}
-  }, [soundTracks, styleTracks, masterTranspose]);
+    if (!statusFeedback) return;
+    const t = window.setTimeout(() => setStatusFeedback(null), 2200);
+    return () => clearTimeout(t);
+  }, [statusFeedback]);
 
-  const togglePageLock = () => {
-    setMixerAuthorized((prev) => {
-      const nextAuthorized = !prev;
-      showToast(
-        !nextAuthorized
-          ? (isAr ? 'تم تفعيل القفل الكامل لباج الميكسر (لا يمكن إرسال أي تعديل بالخطأ)' : 'Mixer & FX Page LOCKED — accidental edits blocked')
-          : (isAr ? 'تم تفعيل باج الميكسر والمؤثرات بنجاح' : 'Mixer & FX Page ACTIVATED')
-      );
-      return nextAuthorized;
-    });
-  };
+  // Coalesced hardware MIDI throttling for smooth drag without flooding USB-OTG / BLE MIDI
+  const eqThrottleRef = useRef<number | null>(null);
+  const maxxThrottleRef = useRef<number | null>(null);
+  const latestMaxxRef = useRef<MaxxAudioState>(state.maxxAudio);
+  latestMaxxRef.current = state.maxxAudio;
 
-  const sendCC = (channel: number, ccNum: number, val: number, desc: string) => {
-    if (isPageLocked) return;
-    const chIdx = Math.max(0, Math.min(15, channel - 1));
-    midiEngine.sendRaw([0xB0 | chIdx, ccNum, clampMidi(val)], `[Ch ${channel}] ${desc}`, 'cc', channel);
-  };
+  useEffect(() => {
+    return () => {
+      if (eqThrottleRef.current !== null) clearTimeout(eqThrottleRef.current);
+      if (maxxThrottleRef.current !== null) clearTimeout(maxxThrottleRef.current);
+    };
+  }, []);
 
-  const updateSoundTrack = (id: SoundTrackId, patch: Partial<SoundFxTrackState>, sendLiveFn?: (next: SoundFxTrackState) => void) => {
-    if (isPageLocked) return;
-    setSoundTracks((prev) => {
-      const nextTrack = { ...prev[id], ...patch };
-      if (sendLiveFn) sendLiveFn(nextTrack);
-      return { ...prev, [id]: nextTrack };
-    });
-  };
-
-  const updateStyleTrack = (id: StyleTrackId, patch: Partial<StyleFxTrackState>, sendLiveFn?: (next: StyleFxTrackState) => void) => {
-    if (isPageLocked) return;
-    setStyleTracks((prev) => {
-      const nextTrack = { ...prev[id], ...patch };
-      if (sendLiveFn) sendLiveFn(nextTrack);
-      return { ...prev, [id]: nextTrack };
-    });
-  };
-
-  const applyAllSoundTracks = () => {
-    if (isPageLocked) return;
-    SOUND_TRACK_ORDER.forEach((id) => {
-      const t = soundTracks[id];
-      midiEngine.applyTrackControlsNow(
-        t.channel,
-        {
-          mixerFx: {
-            enabled: true,
-            volume: t.volume,
-            pan: t.pan,
-            reverbSend: t.reverbSend,
-            chorusSend: t.chorusSend,
-            delaySend: t.delaySend,
-          },
-          easyEdit: {
-            enabled: true,
-            attack: t.attack,
-            decay: t.decay,
-            release: t.release,
-            cutoff: t.cutoff,
-            resonance: t.resonance,
-            lfoDepth: t.lfoDepth,
-            lfoSpeed: t.lfoSpeed,
-            lfoDelay: t.lfoDelay,
-            portamentoOn: t.portamentoOn,
-            portamentoTime: t.portamentoTime,
-          },
-          tuning: {
-            enabled: true,
-            muted: t.muted,
-            octTranspose: t.octTranspose,
-            detune: t.detune,
-            pbSensitivity: t.pbSensitivity,
-          },
-        },
-        t.label
-      );
-      if (!t.muted) {
-        sendCC(t.channel, 11, t.expression, `${t.label} Expression=${t.expression}`);
+  const scheduleBandMidi = useCallback(
+    (bandIndex: number, band: EqBandState, masterOn: boolean, immediate = false) => {
+      if (eqThrottleRef.current !== null) {
+        clearTimeout(eqThrottleRef.current);
+        eqThrottleRef.current = null;
       }
-    });
-    showToast(isAr ? 'تم إرسال جميع مؤثرات وإعدادات الأصوات إلى Korg PA' : 'Applied all Sound FX & Mixer to Korg PA');
-  };
+      if (immediate) {
+        sendMasterEqBandMidi(bandIndex, band, masterOn);
+        return;
+      }
+      eqThrottleRef.current = window.setTimeout(() => {
+        eqThrottleRef.current = null;
+        sendMasterEqBandMidi(bandIndex, band, masterOn);
+      }, 42);
+    },
+    []
+  );
 
-  const applyAllStyleTracks = () => {
-    if (isPageLocked) return;
-    STYLE_TRACK_ORDER.forEach((id) => {
-      const t = styleTracks[id];
-      midiEngine.applyTrackControlsNow(
-        t.channel,
-        {
-          mixerFx: {
-            enabled: true,
-            volume: t.volume,
-            pan: t.pan,
-            reverbSend: t.reverbSend,
-            chorusSend: t.chorusSend,
-            delaySend: t.delaySend,
-          },
-          easyEdit: {
-            enabled: true,
-            cutoff: t.cutoff,
-            resonance: t.resonance,
-            release: t.release,
-          },
-          tuning: {
-            enabled: false,
-            muted: t.muted,
-          },
-        },
-        t.label
-      );
-    });
-    showToast(isAr ? 'تم إرسال جميع مؤثرات وميكسر الإيقاعات إلى Korg PA' : 'Applied all Style Track FX to Korg PA');
-  };
-
-  const resetCurrentSection = () => {
-    if (isPageLocked) return;
-    if (sectionMode === 'sounds') {
-      const def = createDefaultSoundTracks();
-      setSoundTracks(def);
-      SOUND_TRACK_ORDER.forEach((id) => {
-        const t = def[id];
-        midiEngine.applyTrackControlsNow(
-          t.channel,
-          {
-            mixerFx: {
-              enabled: true,
-              volume: t.volume,
-              pan: t.pan,
-              reverbSend: t.reverbSend,
-              chorusSend: t.chorusSend,
-              delaySend: t.delaySend,
-            },
-            easyEdit: {
-              enabled: true,
-              attack: 0,
-              decay: 0,
-              release: 0,
-              cutoff: 0,
-              resonance: 0,
-              lfoDepth: 0,
-              lfoSpeed: 0,
-              lfoDelay: 0,
-              portamentoOn: false,
-              portamentoTime: 20,
-            },
-            tuning: {
-              enabled: true,
-              muted: false,
-              octTranspose: 0,
-              detune: 0,
-              pbSensitivity: 2,
-            },
-          },
-          t.label
-        );
-      });
-      showToast(isAr ? 'تم تصفير مؤثرات الأصوات واستعادة الوضع الافتراضي' : 'Sound FX reset to defaults');
-    } else {
-      const def = createDefaultStyleTracks();
-      setStyleTracks(def);
-      STYLE_TRACK_ORDER.forEach((id) => {
-        const t = def[id];
-        midiEngine.applyTrackControlsNow(
-          t.channel,
-          {
-            mixerFx: {
-              enabled: true,
-              volume: t.volume,
-              pan: t.pan,
-              reverbSend: t.reverbSend,
-              chorusSend: t.chorusSend,
-              delaySend: t.delaySend,
-            },
-            easyEdit: { enabled: true, cutoff: 0, resonance: 0, release: 0 },
-            tuning: { enabled: false, muted: false },
-          },
-          t.label
-        );
-      });
-      showToast(isAr ? 'تم تصفير مؤثرات الإيقاعات واستعادة الوضع الافتراضي' : 'Style FX reset to defaults');
+  const scheduleMaxxAudioMidi = useCallback((maxx: MaxxAudioState, immediate = false) => {
+    if (maxxThrottleRef.current !== null) {
+      clearTimeout(maxxThrottleRef.current);
+      maxxThrottleRef.current = null;
     }
-  };
+    if (immediate) {
+      sendMaxxAudioMidi(maxx);
+      return;
+    }
+    maxxThrottleRef.current = window.setTimeout(() => {
+      maxxThrottleRef.current = null;
+      sendMaxxAudioMidi(maxx);
+    }, 42);
+  }, []);
 
-  const applyUpperGroupCC = (ccNum: number, val: number, label: string, field: keyof SoundFxTrackState) => {
-    if (isPageLocked) return;
-    const safeVal = ccNum >= 71 && ccNum <= 78 ? clampSigned(val, -64, 63) : clampMidi(val);
-    const midiVal = ccNum >= 71 && ccNum <= 78 ? 64 + safeVal : safeVal;
-    setSoundTracks((prev) => {
-      const next = { ...prev };
-      (['upper1', 'upper2', 'upper3'] as SoundTrackId[]).forEach((uid) => {
-        next[uid] = { ...next[uid], [field]: safeVal };
-        sendCC(next[uid].channel, ccNum, midiVal, `All Upper ${label}=${safeVal}`);
+  const updateBand = useCallback(
+    (
+      bandIndex: number,
+      patch: Partial<EqBandState>,
+      immediateMidi = false
+    ) => {
+      setActivePresetId('custom_unsaved');
+      setState((prev) => {
+        const nextBands = prev.bands.map((b, idx) =>
+          idx === bandIndex ? { ...b, ...patch } : b
+        );
+        const updatedBand = nextBands[bandIndex];
+        scheduleBandMidi(bandIndex, updatedBand, prev.masterEqEnabled, immediateMidi);
+        return { ...prev, bands: nextBands };
       });
-      return next;
+    },
+    [scheduleBandMidi]
+  );
+
+  const toggleMasterEq = useCallback(() => {
+    setState((prev) => {
+      const nextMaster = !prev.masterEqEnabled;
+      sendFullMasterEqMidi(prev.bands, nextMaster);
+      showToast(
+        nextMaster
+          ? isAr
+            ? 'تم تفعيل MAXX EQ وإرساله للأورج'
+            : 'MAXX EQ Enabled & Sent'
+          : isAr
+            ? 'تم تجاوز MAXX EQ (Bypass)'
+            : 'MAXX EQ Bypassed'
+      );
+      return { ...prev, masterEqEnabled: nextMaster };
     });
+  }, [isAr, showToast]);
+
+  const updateMaxxAudio = useCallback(
+    (patch: Partial<MaxxAudioState>, immediateMidi = false) => {
+      setActivePresetId('custom_unsaved');
+      setState((prev) => {
+        const nextMaxx = { ...prev.maxxAudio, ...patch };
+        scheduleMaxxAudioMidi(nextMaxx, immediateMidi);
+        return { ...prev, maxxAudio: nextMaxx };
+      });
+    },
+    [scheduleMaxxAudioMidi]
+  );
+
+  const applyPreset = useCallback(
+    (preset: MasteringPreset) => {
+      const cloned: MasteringState = {
+        masterEqEnabled: preset.state.masterEqEnabled,
+        bands: preset.state.bands.map((b) => ({ ...b })),
+        maxxAudio: { ...preset.state.maxxAudio },
+      };
+      setState(cloned);
+      setActivePresetId(preset.id);
+      sendFullMasteringSuiteMidi(cloned);
+      showToast(
+        isAr
+          ? `تم تفعيل البريسيت: ${preset.nameAr}`
+          : `Preset Loaded: ${preset.nameEn}`
+      );
+    },
+    [isAr, showToast]
+  );
+
+  const handleRestoreDefaultPreset = useCallback(() => {
+    applyPreset(FACTORY_PRESETS[0]);
+  }, [applyPreset]);
+
+  const handleSaveCustomPreset = () => {
+    const trimmed = newPresetName.trim();
+    if (!trimmed) return;
+    const id = `custom_${Date.now()}`;
+    const newPreset: MasteringPreset = {
+      id,
+      nameAr: trimmed,
+      nameEn: trimmed,
+      isFactory: false,
+      state: {
+        masterEqEnabled: state.masterEqEnabled,
+        bands: state.bands.map((b) => ({ ...b })),
+        maxxAudio: { ...state.maxxAudio },
+      },
+    };
+    setCustomPresets((prev) => [...prev, newPreset]);
+    setActivePresetId(id);
+    setNewPresetName('');
+    setIsSavingPreset(false);
+    showToast(isAr ? `تم حفظ البريسيت "${trimmed}"` : `Saved preset "${trimmed}"`);
   };
 
-  const activeSound = soundTracks[selectedSoundTrack];
-  const activeStyle = styleTracks[selectedStyleTrack];
+  const handleDeleteCustomPreset = (id: string) => {
+    setCustomPresets((prev) => prev.filter((p) => p.id !== id));
+    if (activePresetId === id) {
+      setActivePresetId('custom_unsaved');
+    }
+    showToast(isAr ? 'تم حذف البريسيت' : 'Preset deleted');
+  };
+
+  const handleSendAllToOrgan = () => {
+    sendFullMasteringSuiteMidi(state);
+    showToast(
+      isAr
+        ? 'تم إرسال كامل إعدادات MAXX EQ و MAXX AUDIO للأورج (USB + BLE)'
+        : 'Full Mastering Suite sent via MIDI (USB + BLE)'
+    );
+  };
+
+  // Build SVG EQ Frequency Response Path (180 log-spaced points)
+  const { totalPathD, areaPathD, selectedBandPathD } = useMemo(() => {
+    const numPoints = 180;
+    const pts: Array<{ x: number; y: number }> = [];
+    const selPts: Array<{ x: number; y: number }> = [];
+    const selectedBand = state.bands[selectedBandIdx];
+
+    for (let i = 0; i <= numPoints; i++) {
+      const t = i / numPoints;
+      const freq = Math.pow(10, LOG_MIN + t * (LOG_MAX - LOG_MIN));
+      const x = PAD_L + t * PLOT_W;
+
+      const totalDb = computeTotalEqDbAtFreq(freq, state.bands, state.masterEqEnabled);
+      const y = dbToSvgY(totalDb);
+      pts.push({ x, y });
+
+      const selDb =
+        state.masterEqEnabled && selectedBand
+          ? computeSingleBandDbAtFreq(freq, selectedBand, selectedBandIdx)
+          : 0;
+      selPts.push({ x, y: dbToSvgY(selDb) });
+    }
+
+    const totalLine = pts
+      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(' ');
+
+    const zeroY = dbToSvgY(0).toFixed(1);
+    const area = `${totalLine} L ${pts[pts.length - 1].x.toFixed(1)} ${zeroY} L ${pts[0].x.toFixed(1)} ${zeroY} Z`;
+
+    const selLine = selPts
+      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(' ');
+    const selArea = `${selLine} L ${selPts[selPts.length - 1].x.toFixed(1)} ${zeroY} L ${selPts[0].x.toFixed(1)} ${zeroY} Z`;
+
+    return {
+      totalPathD: totalLine,
+      areaPathD: area,
+      selectedBandPathD: selArea,
+    };
+  }, [state.bands, state.masterEqEnabled, selectedBandIdx]);
+
+  // Interactive SVG Node Dragging (Gain Y & Freq X)
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const draggingGraphBandRef = useRef<number | null>(null);
+
+  const updateBandFromSvgPointer = useCallback(
+    (clientX: number, clientY: number, bandIdx: number, immediateMidi: boolean) => {
+      const svg = svgRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const viewX = ((clientX - rect.left) / rect.width) * SVG_W;
+      const viewY = ((clientY - rect.top) / rect.height) * SVG_H;
+
+      const nextFreq = svgXToFreq(viewX);
+      const nextGain = svgYToDb(viewY);
+      updateBand(
+        bandIdx,
+        { freqHz: nextFreq, gainDb: nextGain },
+        immediateMidi
+      );
+    },
+    [updateBand]
+  );
+
+  // Vertical Fader Drag Handler per Band Strip
+  const activeFaderBandRef = useRef<{ idx: number; el: HTMLDivElement } | null>(null);
+
+  const updateFaderGainFromClientY = useCallback(
+    (clientY: number, bandIdx: number, el: HTMLDivElement, immediateMidi: boolean) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const norm = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+      const gainDb = Math.round((12 - norm * 24) * 2) / 2; // 0.5 dB steps (-12..+12)
+      updateBand(bandIdx, { gainDb }, immediateMidi);
+    },
+    [updateBand]
+  );
+
+  const isConnected = midiEngine.hasConnectedOutput();
+  const gridFreqs = [20, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 20000];
+  const gridDbs = [12, 6, 0, -6, -12];
+
+  const selectedBand = state.bands[selectedBandIdx] || state.bands[0];
 
   return (
-    <div className="space-y-4 pb-8 max-w-7xl mx-auto">
-      {/* Workstation Page Header Card */}
-      <div className="bg-[#0B1120] border border-[#1E293B] rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#38BDF8]/20 to-[#FFB703]/20 border border-[#38BDF8]/40 flex items-center justify-center shrink-0">
-              <Sparkles className="w-6 h-6 text-[#FFB703]" />
+    <div className="space-y-3 pb-6 touch-pan-y select-none">
+      {/* Korg Pa3X / Pa4X GLOBAL: Mastering Suite Top Header Card */}
+      <div className="oled-metal-panel rounded-2xl border border-[#FACC15]/40 p-3 sm:p-4 shadow-2xl">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Left: KORG GLOBAL Title + Sub-Tab Switcher (MAXX EQ | MAXX AUDIO) */}
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FACC15]/25 to-[#B45309]/10 border border-[#FACC15]/60 flex items-center justify-center shadow-[0_0_16px_rgba(250,204,21,0.22)]">
+                <Sliders className="w-5 h-5 text-[#FEF08A]" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-1.5 py-0.5 rounded bg-[#FACC15]/20 border border-[#FACC15]/50 text-[#FEF08A] text-[10px] font-black tracking-wider uppercase">
+                    GLOBAL
+                  </span>
+                  <h2 className="text-sm sm:text-base font-black tracking-tight text-white">
+                    Mastering Suite
+                  </h2>
+                </div>
+                <p className="text-[11px] text-neutral-400">
+                  {isAr
+                    ? 'معالج الماسترينغ الملكي Korg Pa3X/Pa4X · إرسال MIDI فوري للأورج'
+                    : 'Korg Pa3X / Pa4X Master Processor · Direct Hardware MIDI Out'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-black text-[#F0F6FC] tracking-tight">
-                {isAr ? 'مؤثرات وميكسر الأورج · Korg PA' : 'Korg PA Effects & Mixer'}
-              </h1>
-              <p className="text-xs text-slate-400">
-                {isAr
-                  ? 'تحكم حي ومباشر في الميكسر، FX A/B، الفلتر، الإيفيكت، وجميع مسارات الأصوات والإيقاعات'
-                  : 'Real-time Mixer, FX A/B, Easy Edit Filters, Tuning & Style Track Controls'}
-              </p>
+
+            {/* Hardware Sub-Tabs: MAXX EQ / MAXX AUDIO */}
+            <div className="flex items-center p-1 rounded-xl bg-[#05070B] border border-white/10 shadow-inner">
+              <button
+                type="button"
+                {...getPressProps('tab_maxx_eq', () => setSubTab('maxx_eq'))}
+                className={`px-3.5 sm:px-5 py-2 rounded-lg text-xs font-black tracking-wide transition-all flex items-center gap-1.5 ${
+                  subTab === 'maxx_eq'
+                    ? 'hardware-keycap-gold-active text-black shadow-lg'
+                    : 'text-neutral-300 hover:text-white'
+                }`}
+              >
+                <Activity className="w-3.5 h-3.5" />
+                <span>MAXX EQ</span>
+              </button>
+              <button
+                type="button"
+                {...getPressProps('tab_maxx_audio', () => setSubTab('maxx_audio'))}
+                className={`px-3.5 sm:px-5 py-2 rounded-lg text-xs font-black tracking-wide transition-all flex items-center gap-1.5 ${
+                  subTab === 'maxx_audio'
+                    ? 'crystal-sapphire-jewel-active text-white shadow-lg'
+                    : 'text-neutral-300 hover:text-white'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>MAXX AUDIO</span>
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Right: Preset Selector + Default Preset + Master Power + Send */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Preset Selector */}
+            <div className="flex items-center gap-1.5 bg-[#05070B] border border-[#FACC15]/35 rounded-xl px-2.5 py-1.5">
+              <span className="text-[10px] font-black text-[#FACC15] uppercase tracking-wider">
+                {isAr ? 'البريسيت:' : 'PRESET:'}
+              </span>
+              <select
+                value={activePresetId}
+                onChange={(e) => {
+                  const chosen = allPresets.find((p) => p.id === e.target.value);
+                  if (chosen) applyPreset(chosen);
+                }}
+                aria-label="Mastering Preset"
+                className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer max-w-[170px] sm:max-w-[220px]"
+              >
+                {activePresetId === 'custom_unsaved' && (
+                  <option value="custom_unsaved" className="bg-[#0B0E14] text-[#FACC15]">
+                    {isAr ? '★ تعديل مخصص (غير محفوظ)' : '★ Custom (Unsaved)'}
+                  </option>
+                )}
+                <optgroup label={isAr ? 'بريسيتات المصنع' : 'Factory Presets'} className="bg-[#0B0E14] text-neutral-300">
+                  {FACTORY_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id} className="bg-[#0B0E14] text-white">
+                      {isAr ? p.nameAr : p.nameEn}
+                    </option>
+                  ))}
+                </optgroup>
+                {customPresets.length > 0 && (
+                  <optgroup label={isAr ? 'بريسيتاتي المحفوظة' : 'Saved User Presets'} className="bg-[#0B0E14] text-amber-300">
+                    {customPresets.map((p) => (
+                      <option key={p.id} value={p.id} className="bg-[#0B0E14] text-white">
+                        {p.nameEn}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+
+              {activePreset && !activePreset.isFactory && (
+                <button
+                  type="button"
+                  title={isAr ? 'حذف البريسيت' : 'Delete preset'}
+                  {...getPressProps(`del_preset_${activePreset.id}`, () =>
+                    handleDeleteCustomPreset(activePreset.id)
+                  )}
+                  className="p-1 rounded-md text-rose-400 hover:bg-rose-500/20 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Save Custom Preset Toggle */}
+            {!isSavingPreset ? (
+              <button
+                type="button"
+                {...getPressProps('open_save_preset', () => setIsSavingPreset(true))}
+                className="px-3 py-2 rounded-xl hardware-keycap-dark text-[11px] font-bold text-amber-200 hover:text-white flex items-center gap-1.5"
+              >
+                <Save className="w-3.5 h-3.5 text-[#FACC15]" />
+                <span>{isAr ? 'حفظ' : 'Save'}</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-1 bg-[#080B12] border border-[#FACC15]/60 rounded-xl p-1">
+                <input
+                  type="text"
+                  value={newPresetName}
+                  onChange={(e) => setNewPresetName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveCustomPreset();
+                    if (e.key === 'Escape') setIsSavingPreset(false);
+                  }}
+                  placeholder={isAr ? 'اسم البريسيت...' : 'Preset name...'}
+                  className="bg-transparent px-2 py-1 text-xs text-white placeholder-neutral-500 focus:outline-none w-28 sm:w-36"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  {...getPressProps('confirm_save_preset', handleSaveCustomPreset)}
+                  className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/35"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  {...getPressProps('cancel_save_preset', () => setIsSavingPreset(false))}
+                  className="p-1.5 rounded-lg bg-white/5 text-neutral-400 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Default Preset Button */}
             <button
               type="button"
-              onClick={togglePageLock}
-              className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg transition-all active:scale-95 ${
-                isPageLocked
-                  ? 'bg-rose-600 hover:bg-rose-500 border-rose-300 text-white shadow-rose-950/60'
-                  : 'bg-emerald-500 hover:bg-emerald-400 border-emerald-200 text-[#070B14] shadow-emerald-950/50'
+              {...getPressProps('default_preset_btn', handleRestoreDefaultPreset)}
+              className="px-3 py-2 rounded-xl hardware-keycap-dark text-[11px] font-black text-sky-200 hover:text-white flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
+              <span>Default Preset</span>
+            </button>
+
+            {/* Master EQ / MaxxAudio On-Off LED Toggle */}
+            <button
+              type="button"
+              {...getPressProps('master_power_toggle', () =>
+                subTab === 'maxx_eq'
+                  ? toggleMasterEq()
+                  : updateMaxxAudio({ enabled: !state.maxxAudio.enabled }, true)
+              )}
+              className={`px-3 py-2 rounded-xl text-[11px] font-black flex items-center gap-1.5 transition-all ${
+                (subTab === 'maxx_eq' ? state.masterEqEnabled : state.maxxAudio.enabled)
+                  ? 'crystal-emerald-jewel-active text-black'
+                  : 'hardware-keycap-dark text-neutral-400'
               }`}
             >
-              {isPageLocked ? <Lock className="w-4 h-4 shrink-0" /> : <Unlock className="w-4 h-4 shrink-0" />}
+              <Power className="w-3.5 h-3.5" />
               <span>
-                {isPageLocked
-                  ? (isAr ? 'مقفول · اضغط للتفعيل' : 'LOCKED · Tap to Enable')
-                  : (isAr ? 'شغّال · قفل كامل للباج' : 'ACTIVE · Lock Full Page')}
+                {subTab === 'maxx_eq'
+                  ? state.masterEqEnabled
+                    ? 'EQ ON'
+                    : 'EQ OFF'
+                  : state.maxxAudio.enabled
+                    ? 'MAXX ON'
+                    : 'MAXX OFF'}
               </span>
             </button>
 
+            {/* Send Full MIDI Now */}
             <button
               type="button"
-              disabled={isPageLocked}
-              onClick={resetCurrentSection}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#070B14] hover:bg-[#111827] disabled:opacity-40 disabled:pointer-events-none border border-[#1E293B] text-slate-300 text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95"
+              {...getPressProps('send_all_midi', handleSendAllToOrgan)}
+              className="px-3 py-2 rounded-xl hardware-keycap-gold text-[11px] font-black text-black flex items-center gap-1.5 active-press"
             >
-              <RotateCcw className="w-4 h-4 text-rose-400" />
-              <span>{isAr ? 'تصفير' : 'Reset'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={isPageLocked}
-              onClick={sectionMode === 'sounds' ? applyAllSoundTracks : applyAllStyleTracks}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#38BDF8] hover:bg-sky-300 disabled:opacity-40 disabled:pointer-events-none text-[#070B14] text-xs font-black flex items-center gap-1.5 shadow-lg shadow-sky-950/50 transition-all active:scale-95"
-            >
-              <Send className="w-4 h-4" />
-              <span>{isAr ? 'إرسال الكل للأورج' : 'Send All'}</span>
+              <Send className="w-3.5 h-3.5" />
+              <span>{isAr ? 'إرسال للأورج' : 'Send MIDI'}</span>
             </button>
           </div>
         </div>
 
-        {isPageLocked && (
-          <div className="bg-rose-950/50 border border-rose-500/60 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-rose-200 font-bold">
-              <Lock className="w-4 h-4 text-rose-400 shrink-0" />
-              <span>
-                {isAr
-                  ? 'باج الميكسر والمؤثرات مقفولة بالكامل — لن يتم إرسال أي أزرار أو سلايدرات للأورج حتى تقوم بإعادة التفعيل.'
-                  : 'Mixer & Effects page is completely LOCKED — all sliders and buttons are protected until unlocked.'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => togglePageLock()}
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#070B14] font-black text-xs shrink-0 self-start sm:self-center"
-            >
-              {isAr ? 'فك القفل والتفعيل' : 'Unlock Now'}
-            </button>
+        {/* Status Bar / Live Connection Strip */}
+        <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-2 text-neutral-400">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isConnected
+                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]'
+                  : 'bg-amber-400'
+              }`}
+            />
+            <span>
+              {isConnected
+                ? isAr
+                  ? 'إرسال فوري عبر MIDI (USB + BLE) · قنوات الأصوات Ch 1..16 محمية بالكامل'
+                  : 'Live MIDI Out (USB + BLE) · Voice/Style channels Ch 1..16 untouched'
+                : isAr
+                  ? 'جاهز للإرسال عند توصيل الكابل أو البلوتوث (قنوات Ch 1..16 محمية)'
+                  : 'Ready to transmit on USB/BLE connection (Ch 1..16 protected)'}
+            </span>
           </div>
-        )}
-
-        {/* Two Main Big Mode Switch Buttons */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            disabled={isPageLocked}
-            onClick={() => setSectionMode('sounds')}
-            className={`min-h-[50px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none ${
-              sectionMode === 'sounds'
-                ? 'bg-[#FFB703] text-[#070B14] border-amber-200 shadow-lg shadow-amber-950/40'
-                : 'bg-[#070B14] text-slate-300 border-[#1E293B] hover:border-slate-600'
-            }`}
-          >
-            <Music className="w-4 h-4 shrink-0" />
-            <span>{isAr ? 'مؤثرات الأصوات (Upper / Lower)' : 'Sound Effects (Upper 1–3)'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={isPageLocked}
-            onClick={() => setSectionMode('styles')}
-            className={`min-h-[50px] px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none ${
-              sectionMode === 'styles'
-                ? 'bg-[#38BDF8] text-[#070B14] border-sky-200 shadow-lg shadow-sky-950/40'
-                : 'bg-[#070B14] text-slate-300 border-[#1E293B] hover:border-slate-600'
-            }`}
-          >
-            <Radio className="w-4 h-4 shrink-0" />
-            <span>{isAr ? 'مؤثرات الإيقاعات والأرانجر (Style)' : 'Style & Rhythm Effects'}</span>
-          </button>
+          {statusFeedback && (
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-bold">
+              {statusFeedback}
+            </span>
+          )}
         </div>
       </div>
 
-      <fieldset disabled={isPageLocked} className={`space-y-4 border-0 p-0 m-0 transition-opacity ${isPageLocked ? 'opacity-45 pointer-events-none select-none' : ''}`}>
-      {sectionMode === 'sounds' ? (
-        <div className="space-y-4">
-
-          {/* Quick Master All Upper (1-3) FX Bar */}
-          <div className="bg-[#0B1120] border border-[#1E293B] rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs sm:text-sm font-black text-[#FFB703] flex items-center gap-2">
-                <Zap className="w-4 h-4" />
-                <span>{isAr ? 'تحكم سريع مشترك (Upper 1 + 2 + 3 معاً)' : 'Master All Upper (UP1–UP3 Linked)'}</span>
-              </span>
-              <span className="text-[11px] font-mono text-slate-400">
-                Ch {soundTracks.upper1.channel} · {soundTracks.upper2.channel} · {soundTracks.upper3.channel}
-              </span>
-            </div>
-
-            <div dir="ltr" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {[
-                { label: 'All Upper FX A (Rev CC#91)', cc: 91, field: 'reverbSend' as const, min: 0, max: 127, val: soundTracks.upper1.reverbSend, accent: 'accent-[#38BDF8]' },
-                { label: 'All Upper FX B (Cho CC#93)', cc: 93, field: 'chorusSend' as const, min: 0, max: 127, val: soundTracks.upper1.chorusSend, accent: 'accent-[#38BDF8]' },
-                { label: 'All Upper Delay (CC#94)', cc: 94, field: 'delaySend' as const, min: 0, max: 127, val: soundTracks.upper1.delaySend, accent: 'accent-[#FFB703]' },
-                { label: 'All Upper Cutoff (CC#74)', cc: 74, field: 'cutoff' as const, min: -64, max: 63, val: soundTracks.upper1.cutoff, accent: 'accent-emerald-400' },
-              ].map((ctrl) => (
-                <div key={ctrl.label} className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-slate-200 font-bold truncate">{ctrl.label}</span>
-                    <span className="px-2 py-0.5 rounded bg-[#0B1120] border border-[#1E293B] text-[#FFB703] font-black">
-                      {ctrl.min < 0 && ctrl.val > 0 ? `+${ctrl.val}` : ctrl.val}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={ctrl.min}
-                    max={ctrl.max}
-                    value={ctrl.val}
-                    onChange={(e) => applyUpperGroupCC(ctrl.cc, Number(e.target.value), ctrl.label, ctrl.field)}
-                    className={`w-full h-2.5 cursor-pointer ${ctrl.accent}`}
+      {/* ==================== TAB 1: MAXX EQ (7-Band Master Parametric EQ) ==================== */}
+      {subTab === 'maxx_eq' && (
+        <div className="space-y-3">
+          {/* Live 7-Band EQ Frequency Curve Display (Korg Pa3X / Pa4X OLED Graph) */}
+          <div className="retina-gold-card rounded-2xl p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black tracking-wide text-[#FEF08A] uppercase">
+                  7-Band Master Parametric EQ Curve
+                </span>
+                <span className="text-[10px] font-mono text-neutral-400">
+                  20Hz – 20kHz · ±12.0 dB
+                </span>
+              </div>
+              {selectedBand && (
+                <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#050810] border border-white/10 text-[11px] font-mono">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: BAND_COLORS[selectedBandIdx] }}
                   />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 4 Hardware Channel Strips (UP1, UP2, UP3, LOWER) */}
-          <div dir="ltr" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {SOUND_TRACK_ORDER.map((id) => {
-              const tr = soundTracks[id];
-              const isSelected = selectedSoundTrack === id;
-              return (
-                <div
-                  key={id}
-                  className={`rounded-2xl border p-3.5 transition-all space-y-3 ${
-                    isSelected
-                      ? 'bg-[#0F172A] border-[#38BDF8] shadow-lg shadow-sky-950/40'
-                      : 'bg-[#0B1120] border-[#1E293B] hover:border-slate-600'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSoundTrack(id)}
-                      className="text-start flex-1 min-h-[44px] flex flex-col justify-center"
-                    >
-                      <span className={`text-sm font-black ${isSelected ? 'text-[#38BDF8]' : 'text-white'}`}>
-                        {tr.label}
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-400">Ch {tr.channel}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextMuted = !tr.muted;
-                        updateSoundTrack(id, { muted: nextMuted }, (n) => {
-                          sendCC(n.channel, 7, nextMuted ? 0 : n.volume, `${n.label} ${nextMuted ? 'MUTE' : `PLAY Vol=${n.volume}`}`);
-                        });
-                      }}
-                      className={`min-h-[44px] min-w-[68px] px-2.5 rounded-xl font-black text-xs border flex items-center justify-center gap-1 transition-all active:scale-95 ${
-                        tr.muted
-                          ? 'bg-rose-500/20 border-rose-500 text-rose-300'
-                          : 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
-                      }`}
-                    >
-                      {tr.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                      <span>{tr.muted ? 'MUTE' : 'PLAY'}</span>
-                    </button>
-                  </div>
-
-                  {/* Quick Channel Volume Slider */}
-                  <div className="bg-[#070B14] border border-[#1E293B] rounded-xl p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-slate-400">Vol (CC#7)</span>
-                      <span className="text-[#FFB703] font-black">{tr.volume}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={127}
-                      value={tr.volume}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        updateSoundTrack(id, { volume: v, muted: false }, (n) => {
-                          sendCC(n.channel, 7, v, `${n.label} Volume=${v}`);
-                        });
-                      }}
-                      className="w-full h-2.5 accent-[#FFB703] cursor-pointer"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSoundTrack(id)}
-                    className={`w-full min-h-[40px] rounded-xl text-xs font-bold border transition-colors ${
-                      isSelected
-                        ? 'bg-[#38BDF8] text-[#070B14] border-sky-200 font-black'
-                        : 'bg-[#070B14] text-slate-300 border-[#1E293B] hover:border-slate-500'
-                    }`}
+                  <span className="font-bold text-white">B{selectedBand.id}:</span>
+                  <span className="text-sky-300">{selectedBand.freqHz}Hz</span>
+                  <span
+                    className={
+                      selectedBand.gainDb > 0
+                        ? 'text-emerald-400 font-bold'
+                        : selectedBand.gainDb < 0
+                          ? 'text-rose-400 font-bold'
+                          : 'text-neutral-300'
+                    }
                   >
-                    {isAr ? (isSelected ? 'قيد التعديل الآن' : 'فتح المؤثرات') : (isSelected ? 'Editing Now' : 'Edit FX')}
-                  </button>
+                    {selectedBand.gainDb >= 0
+                      ? `+${selectedBand.gainDb.toFixed(1)}`
+                      : selectedBand.gainDb.toFixed(1)}
+                    dB
+                  </span>
+                  <span className="text-amber-300">Q={selectedBand.q.toFixed(1)}</span>
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Selected Sound Track Detailed Korg Workstation Console */}
-          <div className="bg-[#0B1120] border border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1E293B] pb-3">
-              <div>
-                <h2 className="text-sm sm:text-base font-black text-[#F0F6FC]">
-                  {isAr ? `تعديل مؤثرات التراك: ${activeSound.labelAr}` : `Editing Track: ${activeSound.label}`}
-                </h2>
-                <span className="text-xs font-mono text-[#38BDF8]">MIDI Channel {activeSound.channel}</span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {([
-                  { id: 'mixer' as const, labelAr: 'الميكسر و FX', labelEn: 'Mixer / FX' },
-                  { id: 'easyEdit' as const, labelAr: 'الفلتر و Edit', labelEn: 'Easy Edit' },
-                  { id: 'tuning' as const, labelAr: 'الضبط والأوكتاف', labelEn: 'Tuning −/+' },
-                ]).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setSoundSubTab(t.id)}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-black transition-all ${
-                      soundSubTab === t.id
-                        ? 'bg-[#FFB703] text-[#070B14] border-amber-200 shadow'
-                        : 'bg-[#070B14] text-slate-300 border-[#1E293B] hover:border-slate-500'
-                    }`}
-                  >
-                    {isAr ? t.labelAr : t.labelEn}
-                  </button>
-                ))}
-              </div>
+              )}
             </div>
 
-            {soundSubTab === 'mixer' && (
-              <div dir="ltr" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {([
-                  { key: 'volume' as const, cc: 7, label: 'Volume (CC#7)', min: 0, max: 127 },
-                  { key: 'pan' as const, cc: 10, label: 'Pan L/R (CC#10)', min: 0, max: 127 },
-                  { key: 'expression' as const, cc: 11, label: 'Expression (CC#11)', min: 0, max: 127 },
-                  { key: 'reverbSend' as const, cc: 91, label: 'FX A / Reverb (CC#91)', min: 0, max: 127 },
-                  { key: 'chorusSend' as const, cc: 93, label: 'FX B / Chorus (CC#93)', min: 0, max: 127 },
-                  { key: 'delaySend' as const, cc: 94, label: 'Delay Send (CC#94)', min: 0, max: 127 },
-                ]).map((sl) => {
-                  const val = activeSound[sl.key];
+            {/* Interactive SVG Curve */}
+            <div className="relative rounded-xl overflow-hidden bg-[#020408] border border-white/10 shadow-inner">
+              <svg
+                ref={svgRef}
+                viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+                className="w-full h-[180px] sm:h-[225px] touch-none select-none block"
+                onPointerMove={(e) => {
+                  if (draggingGraphBandRef.current === null) return;
+                  updateBandFromSvgPointer(
+                    e.clientX,
+                    e.clientY,
+                    draggingGraphBandRef.current,
+                    false
+                  );
+                }}
+                onPointerUp={(e) => {
+                  if (draggingGraphBandRef.current === null) return;
+                  const idx = draggingGraphBandRef.current;
+                  draggingGraphBandRef.current = null;
+                  updateBandFromSvgPointer(e.clientX, e.clientY, idx, true);
+                }}
+                onPointerCancel={() => {
+                  draggingGraphBandRef.current = null;
+                }}
+              >
+                <defs>
+                  <linearGradient id="eqAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#FACC15" stopOpacity="0.42" />
+                    <stop offset="50%" stopColor="#FACC15" stopOpacity="0.08" />
+                    <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.32" />
+                  </linearGradient>
+                  <linearGradient id="eqLineGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#38BDF8" />
+                    <stop offset="50%" stopColor="#FEF08A" />
+                    <stop offset="100%" stopColor="#A78BFA" />
+                  </linearGradient>
+                </defs>
+
+                {/* Horizontal dB Gridlines */}
+                {gridDbs.map((db) => {
+                  const y = dbToSvgY(db);
+                  const isZero = db === 0;
                   return (
-                    <div key={sl.key} className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between text-xs font-mono">
-                        <span className="text-slate-200 font-bold">{sl.label}</span>
-                        <span className="px-2.5 py-1 rounded-lg bg-[#0B1120] border border-[#1E293B] text-[#38BDF8] font-black text-sm">
-                          {val}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={sl.min}
-                        max={sl.max}
-                        value={val}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          updateSoundTrack(selectedSoundTrack, { [sl.key]: v }, (n) => {
-                            sendCC(n.channel, sl.cc, v, `${n.label} ${sl.label}=${v}`);
-                          });
-                        }}
-                        className="w-full h-3 accent-[#38BDF8] cursor-pointer"
+                    <g key={db}>
+                      <line
+                        x1={PAD_L}
+                        y1={y}
+                        x2={SVG_W - PAD_R}
+                        y2={y}
+                        stroke={isZero ? 'rgba(250, 204, 21, 0.35)' : 'rgba(255, 255, 255, 0.08)'}
+                        strokeWidth={isZero ? 1.2 : 0.8}
+                        strokeDasharray={isZero ? undefined : '3 3'}
                       />
-                    </div>
+                      <text
+                        x={PAD_L - 6}
+                        y={y + 3.5}
+                        textAnchor="end"
+                        fill={isZero ? '#FDE047' : '#64748B'}
+                        fontSize="10"
+                        fontFamily="monospace"
+                        fontWeight={isZero ? 'bold' : 'normal'}
+                      >
+                        {db > 0 ? `+${db}` : db}
+                      </text>
+                    </g>
                   );
                 })}
-              </div>
-            )}
 
-            {soundSubTab === 'easyEdit' && (
-              <div className="space-y-3">
-                <div dir="ltr" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {([
-                    { key: 'cutoff' as const, cc: 74, label: 'Filter Cutoff (CC#74)' },
-                    { key: 'resonance' as const, cc: 71, label: 'Resonance (CC#71)' },
-                    { key: 'attack' as const, cc: 73, label: 'Attack (CC#73)' },
-                    { key: 'decay' as const, cc: 75, label: 'Decay (CC#75)' },
-                    { key: 'release' as const, cc: 72, label: 'Release (CC#72)' },
-                    { key: 'lfoDepth' as const, cc: 77, label: 'LFO Depth (CC#77)' },
-                    { key: 'lfoSpeed' as const, cc: 76, label: 'LFO Speed (CC#76)' },
-                    { key: 'lfoDelay' as const, cc: 78, label: 'LFO Delay (CC#78)' },
-                  ]).map((knob) => {
-                    const val = activeSound[knob.key];
-                    return (
-                      <div key={knob.key} className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-2.5">
-                        <div className="flex items-center justify-between text-xs font-mono">
-                          <span className="text-slate-200 font-bold">{knob.label}</span>
-                          <span className="px-2 py-0.5 rounded-lg bg-[#0B1120] border border-[#1E293B] text-[#FFB703] font-black text-sm">
-                            {val > 0 ? `+${val}` : val}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={-64}
-                          max={63}
-                          value={val}
-                          onChange={(e) => {
-                            const v = Number(e.target.value);
-                            updateSoundTrack(selectedSoundTrack, { [knob.key]: v }, (n) => {
-                              sendCC(n.channel, knob.cc, 64 + v, `${n.label} ${knob.label}=${v}`);
-                            });
-                          }}
-                          className="w-full h-3 accent-[#FFB703] cursor-pointer"
+                {/* Vertical Frequency Gridlines */}
+                {gridFreqs.map((freq) => {
+                  const x = freqToSvgX(freq);
+                  return (
+                    <g key={freq}>
+                      <line
+                        x1={x}
+                        y1={PAD_T}
+                        x2={x}
+                        y2={SVG_H - PAD_B}
+                        stroke="rgba(255, 255, 255, 0.08)"
+                        strokeWidth={0.8}
+                      />
+                      <text
+                        x={x}
+                        y={SVG_H - 8}
+                        textAnchor="middle"
+                        fill="#64748B"
+                        fontSize="10"
+                        fontFamily="monospace"
+                      >
+                        {formatFreqShort(freq)}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* Selected Band Isolated Fill */}
+                <path
+                  d={selectedBandPathD}
+                  fill={BAND_COLORS[selectedBandIdx]}
+                  fillOpacity={state.masterEqEnabled ? 0.16 : 0.04}
+                />
+
+                {/* Combined 7-Band Composite Area Fill */}
+                <path
+                  d={areaPathD}
+                  fill="url(#eqAreaGrad)"
+                  opacity={state.masterEqEnabled ? 1 : 0.25}
+                />
+
+                {/* Combined 7-Band Composite Frequency Curve */}
+                <path
+                  d={totalPathD}
+                  fill="none"
+                  stroke={state.masterEqEnabled ? 'url(#eqLineGrad)' : '#475569'}
+                  strokeWidth={state.masterEqEnabled ? 2.6 : 1.5}
+                  strokeLinecap="round"
+                />
+
+                {/* Draggable Band Control Handles */}
+                {state.bands.map((band, idx) => {
+                  const cx = freqToSvgX(band.freqHz);
+                  const cy = dbToSvgY(band.enabled ? band.gainDb : 0);
+                  const isSelected = selectedBandIdx === idx;
+                  const color = BAND_COLORS[idx];
+                  return (
+                    <g
+                      key={band.id}
+                      className="cursor-grab active:cursor-grabbing"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        svgRef.current?.setPointerCapture?.(e.pointerId);
+                        draggingGraphBandRef.current = idx;
+                        setSelectedBandIdx(idx);
+                      }}
+                    >
+                      {isSelected && (
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={13}
+                          fill={color}
+                          fillOpacity={0.22}
+                          stroke={color}
+                          strokeWidth={1}
                         />
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Portamento / Glide Control */}
-                <div dir="ltr" className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextOn = !activeSound.portamentoOn;
-                      updateSoundTrack(selectedSoundTrack, { portamentoOn: nextOn }, (n) => {
-                        sendCC(n.channel, 65, nextOn ? 127 : 0, `${n.label} Portamento ${nextOn ? 'ON' : 'OFF'}`);
-                      });
-                    }}
-                    className={`min-h-[44px] px-4 rounded-xl text-xs font-black border transition-all ${
-                      activeSound.portamentoOn
-                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
-                        : 'bg-[#0B1120] border-[#1E293B] text-slate-300'
-                    }`}
-                  >
-                    Portamento / Glide: {activeSound.portamentoOn ? 'ON' : 'OFF'}
-                  </button>
-
-                  <div className="flex-1 flex items-center gap-3">
-                    <span className="text-xs font-mono text-slate-300 shrink-0">
-                      Time (CC#5): <strong className="text-[#38BDF8]">{activeSound.portamentoTime}</strong>
-                    </span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={127}
-                      value={activeSound.portamentoTime}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        updateSoundTrack(selectedSoundTrack, { portamentoOn: true, portamentoTime: v }, (n) => {
-                          sendCC(n.channel, 65, 127, `${n.label} Portamento ON`);
-                          sendCC(n.channel, 5, v, `${n.label} Glide Time=${v}`);
-                        });
-                      }}
-                      className="w-full h-3 accent-[#38BDF8] cursor-pointer"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {soundSubTab === 'tuning' && (
-              <div dir="ltr" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {/* PB Sensitivity */}
-                <div className="bg-[#070B14] border border-[#1E293B] rounded-xl p-4 space-y-3">
-                  <span className="text-xs text-slate-300 font-mono font-bold block">PB Sensitivity (0–24)</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = Math.max(0, activeSound.pbSensitivity - 1);
-                        updateSoundTrack(selectedSoundTrack, { pbSensitivity: nextVal }, (n) => {
-                          midiEngine.applyTrackControlsNow(n.channel, { tuning: { enabled: true, pbSensitivity: nextVal } }, n.label);
-                        });
-                      }}
-                      className="min-w-[48px] h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] hover:border-[#FFB703] text-white font-black text-xl flex items-center justify-center active:scale-95"
-                    >
-                      −
-                    </button>
-                    <div className="flex-1 h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] flex items-center justify-center font-mono font-black text-lg text-[#FFB703]">
-                      {activeSound.pbSensitivity}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = Math.min(24, activeSound.pbSensitivity + 1);
-                        updateSoundTrack(selectedSoundTrack, { pbSensitivity: nextVal }, (n) => {
-                          midiEngine.applyTrackControlsNow(n.channel, { tuning: { enabled: true, pbSensitivity: nextVal } }, n.label);
-                        });
-                      }}
-                      className="min-w-[48px] h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] hover:border-[#FFB703] text-white font-black text-xl flex items-center justify-center active:scale-95"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
-                {/* Octave Transpose */}
-                <div className="bg-[#070B14] border border-[#1E293B] rounded-xl p-4 space-y-3">
-                  <span className="text-xs text-slate-300 font-mono font-bold block">Octave (-2..+2)</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = Math.max(-2, activeSound.octTranspose - 1);
-                        updateSoundTrack(selectedSoundTrack, { octTranspose: nextVal }, (n) => {
-                          midiEngine.applyTrackControlsNow(n.channel, { tuning: { enabled: true, octTranspose: nextVal } }, n.label);
-                        });
-                      }}
-                      className="min-w-[48px] h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] hover:border-[#38BDF8] text-white font-black text-xl flex items-center justify-center active:scale-95"
-                    >
-                      −
-                    </button>
-                    <div className="flex-1 h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] flex items-center justify-center font-mono font-black text-lg text-[#38BDF8]">
-                      {activeSound.octTranspose > 0 ? `+${activeSound.octTranspose}` : activeSound.octTranspose}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = Math.min(2, activeSound.octTranspose + 1);
-                        updateSoundTrack(selectedSoundTrack, { octTranspose: nextVal }, (n) => {
-                          midiEngine.applyTrackControlsNow(n.channel, { tuning: { enabled: true, octTranspose: nextVal } }, n.label);
-                        });
-                      }}
-                      className="min-w-[48px] h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] hover:border-[#38BDF8] text-white font-black text-xl flex items-center justify-center active:scale-95"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
-                {/* Fine Detune */}
-                <div className="bg-[#070B14] border border-[#1E293B] rounded-xl p-4 space-y-2.5">
-                  <span className="text-xs text-slate-300 font-mono font-bold block">Detune (-50..+50¢)</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = Math.max(-50, activeSound.detune - 1);
-                        updateSoundTrack(selectedSoundTrack, { detune: nextVal }, (n) => {
-                          midiEngine.applyTrackControlsNow(n.channel, { tuning: { enabled: true, detune: nextVal } }, n.label);
-                        });
-                      }}
-                      className="min-w-[48px] h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] hover:border-[#FFB703] text-white font-black text-xl flex items-center justify-center active:scale-95"
-                    >
-                      −
-                    </button>
-                    <div className="flex-1 h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] flex items-center justify-center font-mono font-black text-lg text-[#FFB703]">
-                      {activeSound.detune > 0 ? `+${activeSound.detune}` : activeSound.detune}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = Math.min(50, activeSound.detune + 1);
-                        updateSoundTrack(selectedSoundTrack, { detune: nextVal }, (n) => {
-                          midiEngine.applyTrackControlsNow(n.channel, { tuning: { enabled: true, detune: nextVal } }, n.label);
-                        });
-                      }}
-                      className="min-w-[48px] h-12 rounded-xl bg-[#0B1120] border border-[#1E293B] hover:border-[#FFB703] text-white font-black text-xl flex items-center justify-center active:scale-95"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <input
-                    type="range"
-                    min={-50}
-                    max={50}
-                    value={activeSound.detune}
-                    onChange={(e) => {
-                      const nextVal = Number(e.target.value);
-                      updateSoundTrack(selectedSoundTrack, { detune: nextVal }, (n) => {
-                        midiEngine.applyTrackControlsNow(n.channel, { tuning: { enabled: true, detune: nextVal } }, n.label);
-                      });
-                    }}
-                    className="w-full h-2.5 accent-[#FFB703] cursor-pointer"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        /* STYLE & RHYTHM TRACKS FX MODE */
-        <div className="space-y-4">
-          {/* Quick Arranger Transport, Variation & Transpose Strip */}
-          <div className="bg-[#0B1120] border border-[#1E293B] rounded-2xl p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs sm:text-sm font-black text-[#38BDF8] flex items-center gap-2">
-                <Sliders className="w-4 h-4" />
-                <span>{isAr ? 'تحكم الإيقاع والأرانجر المباشر (Arranger Live)' : 'Live Arranger & Transpose Controls'}</span>
-              </span>
-
-              {/* Master Transpose - / + */}
-              <div dir="ltr" className="flex items-center gap-1.5 bg-[#070B14] border border-[#1E293B] rounded-xl p-1">
-                <span className="text-[11px] font-mono text-slate-400 px-2">Transpose:</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isPageLocked) return;
-                    const next = Math.max(-12, masterTranspose - 1);
-                    setMasterTranspose(next);
-                    midiEngine.sendTranspose(next);
-                  }}
-                  className="w-10 h-10 rounded-lg bg-[#0B1120] border border-[#1E293B] hover:border-[#FFB703] text-white font-black text-lg"
-                >
-                  −
-                </button>
-                <span className="w-10 text-center font-mono font-black text-sm text-[#FFB703]">
-                  {masterTranspose > 0 ? `+${masterTranspose}` : masterTranspose}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isPageLocked) return;
-                    const next = Math.min(12, masterTranspose + 1);
-                    setMasterTranspose(next);
-                    midiEngine.sendTranspose(next);
-                  }}
-                  className="w-10 h-10 rounded-lg bg-[#0B1120] border border-[#1E293B] hover:border-[#FFB703] text-white font-black text-lg"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div dir="ltr" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-              <button
-                type="button"
-                onClick={() => !isPageLocked && midiEngine.sendArrangerCommand('start')}
-                className="min-h-[46px] rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500 text-emerald-300 text-xs font-black flex items-center justify-center gap-1.5"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                <span>START</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => !isPageLocked && midiEngine.sendArrangerCommand('stop')}
-                className="min-h-[46px] rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500 text-rose-300 text-xs font-black flex items-center justify-center gap-1.5"
-              >
-                <Square className="w-4 h-4 fill-current" />
-                <span>STOP</span>
-              </button>
-              {([1, 2, 3, 4] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => {
-                    if (isPageLocked) return;
-                    setActiveVar(v);
-                    midiEngine.sendStyleElement('variation', v);
-                  }}
-                  className={`min-h-[46px] rounded-xl border text-xs font-black transition-all ${
-                    activeVar === v
-                      ? 'bg-[#FFB703] text-[#070B14] border-amber-200'
-                      : 'bg-[#070B14] text-slate-200 border-[#1E293B] hover:border-slate-500'
-                  }`}
-                >
-                  VAR {v}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => !isPageLocked && midiEngine.sendStyleElement('break', 1)}
-                className="min-h-[46px] rounded-xl bg-[#070B14] hover:bg-[#111827] border border-[#38BDF8]/50 text-[#38BDF8] text-xs font-black"
-              >
-                BREAK
-              </button>
-              <button
-                type="button"
-                onClick={() => !isPageLocked && midiEngine.sendArrangerCommand('fade')}
-                className="min-h-[46px] rounded-xl bg-[#070B14] hover:bg-[#111827] border border-amber-500/40 text-amber-300 text-xs font-black"
-              >
-                FADE IN/OUT
-              </button>
-            </div>
-
-            {/* Master Style FX A (Effect 1 CC#91 across all Ch 9-15 tracks) */}
-            <div dir="ltr" className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs font-mono">
-                <span className="text-[#38BDF8] font-bold">
-                  Master All Style FX A / Effect 1 (CC#91 · Ch 9–15)
-                </span>
-                <span className="px-2 py-0.5 rounded bg-[#0B1120] border border-[#1E293B] text-[#FFB703] font-black">
-                  {masterStyleReverb}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={127}
-                value={masterStyleReverb}
-                onChange={(e) => {
-                  if (isPageLocked) return;
-                  const v = clampMidi(Number(e.target.value));
-                  setMasterStyleReverb(v);
-                  setStyleTracks((prev) => {
-                    const next = { ...prev };
-                    STYLE_TRACK_ORDER.forEach((sid) => {
-                      next[sid] = { ...next[sid], reverbSend: v };
-                      sendCC(next[sid].channel, 91, v, `All Style FX A (CC#91)=${v}`);
-                    });
-                    return next;
-                  });
-                }}
-                className="w-full h-2.5 accent-[#38BDF8] cursor-pointer"
-              />
+                      )}
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={isSelected ? 8 : 6.5}
+                        fill={band.enabled && state.masterEqEnabled ? color : '#1E293B'}
+                        stroke="#020408"
+                        strokeWidth={1.6}
+                      />
+                      <text
+                        x={cx}
+                        y={cy + 3}
+                        textAnchor="middle"
+                        fill={band.enabled && state.masterEqEnabled ? '#020408' : '#94A3B8'}
+                        fontSize="8.5"
+                        fontWeight="900"
+                        fontFamily="monospace"
+                        pointerEvents="none"
+                      >
+                        {band.id}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
             </div>
           </div>
 
-          {/* 7 Rhythm / Style Channel Strips */}
-          <div dir="ltr" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {STYLE_TRACK_ORDER.map((id) => {
-              const tr = styleTracks[id];
-              const isSelected = selectedStyleTrack === id;
+          {/* 7 Band Control Columns (43Hz, 76Hz, 215Hz, 575Hz, 2734Hz, 6502Hz, 15464Hz) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 touch-pan-y">
+            {state.bands.map((band, idx) => {
+              const color = BAND_COLORS[idx];
+              const isSelected = selectedBandIdx === idx;
+              const isActive = state.masterEqEnabled && band.enabled;
+              const gainPct = ((12 - band.gainDb) / 24) * 100; // 0% = +12dB, 50% = 0dB, 100% = -12dB
+              const freqStep = band.freqHz < 200 ? 2 : band.freqHz < 1000 ? 10 : band.freqHz < 5000 ? 50 : 150;
+
               return (
                 <div
-                  key={id}
-                  className={`rounded-2xl border p-3.5 space-y-3 transition-all ${
+                  key={band.id}
+                  onPointerDown={() => setSelectedBandIdx(idx)}
+                  className={`oled-metal-panel rounded-2xl p-2.5 flex flex-col gap-2 transition-all ${
                     isSelected
-                      ? 'bg-[#0F172A] border-[#38BDF8] shadow-lg shadow-sky-950/40'
-                      : 'bg-[#0B1120] border-[#1E293B] hover:border-slate-600'
-                  }`}
+                      ? 'border border-[#FACC15]/80 shadow-[0_0_16px_rgba(250,204,21,0.18)]'
+                      : 'border border-white/10'
+                  } ${!isActive ? 'opacity-70' : ''}`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStyleTrack(id)}
-                      className="text-start flex-1 min-h-[44px] flex flex-col justify-center"
-                    >
-                      <span className={`text-sm font-black ${isSelected ? 'text-[#38BDF8]' : 'text-white'}`}>
-                        {isAr ? tr.labelAr : tr.label}
+                  {/* Column Header: Band # + Independent On/Off Button */}
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: isActive ? color : '#475569',
+                          boxShadow: isActive ? `0 0 8px ${color}` : undefined,
+                        }}
+                      />
+                      <span className="text-[11px] font-black tracking-wide text-white">
+                        {idx === 0
+                          ? 'LOW'
+                          : idx === 6
+                            ? 'HIGH'
+                            : `B${band.id}`}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-400">Ch {tr.channel}</span>
-                    </button>
+                    </div>
 
                     <button
                       type="button"
-                      onClick={() => {
-                        const nextMuted = !tr.muted;
-                        updateStyleTrack(id, { muted: nextMuted }, (n) => {
-                          sendCC(n.channel, 7, nextMuted ? 0 : n.volume, `${n.label} ${nextMuted ? 'MUTE' : `PLAY Vol=${n.volume}`}`);
-                        });
-                      }}
-                      className={`min-h-[44px] min-w-[68px] px-2.5 rounded-xl font-black text-xs border flex items-center justify-center gap-1 transition-all active:scale-95 ${
-                        tr.muted
-                          ? 'bg-rose-500/20 border-rose-500 text-rose-300'
-                          : 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                      {...getPressProps(`band_onoff_${band.id}`, () =>
+                        updateBand(idx, { enabled: !band.enabled }, true)
+                      )}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-wide transition-all ${
+                        band.enabled
+                          ? 'bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.25)]'
+                          : 'bg-neutral-900 border border-white/10 text-neutral-500'
                       }`}
                     >
-                      {tr.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                      <span>{tr.muted ? 'MUTE' : 'PLAY'}</span>
+                      {band.enabled ? 'ON' : 'OFF'}
                     </button>
                   </div>
 
-                  {/* Volume + FX A Reverb Quick Controls */}
-                  <div className="space-y-2">
-                    <div className="bg-[#070B14] border border-[#1E293B] rounded-xl p-2.5 space-y-1">
-                      <div className="flex items-center justify-between text-xs font-mono">
-                        <span className="text-slate-400">Vol (CC#7)</span>
-                        <span className="text-[#FFB703] font-black">{tr.volume}</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={127}
-                        value={tr.volume}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          updateStyleTrack(id, { volume: v, muted: false }, (n) => {
-                            sendCC(n.channel, 7, v, `${n.label} Volume=${v}`);
-                          });
-                        }}
-                        className="w-full h-2.5 accent-[#FFB703] cursor-pointer"
-                      />
+                  {/* GAIN Readout & Quick Reset to 0dB */}
+                  <div className="flex items-center justify-between bg-[#04060A] border border-white/10 rounded-lg px-2 py-1">
+                    <span className="text-[9px] font-bold text-neutral-400 uppercase">GAIN</span>
+                    <button
+                      type="button"
+                      title={isAr ? 'تصفير 0.0 dB' : 'Reset to 0.0 dB'}
+                      {...getPressProps(`reset_gain_${band.id}`, () =>
+                        updateBand(idx, { gainDb: 0 }, true)
+                      )}
+                      className={`text-xs font-mono font-black ${
+                        band.gainDb > 0
+                          ? 'text-emerald-400'
+                          : band.gainDb < 0
+                            ? 'text-rose-400'
+                            : 'text-[#FEF08A]'
+                      }`}
+                    >
+                      {band.gainDb >= 0
+                        ? `+${band.gainDb.toFixed(1)}`
+                        : band.gainDb.toFixed(1)}
+                      <span className="text-[9px] text-neutral-400 ms-0.5">dB</span>
+                    </button>
+                  </div>
+
+                  {/* Vertical Hardware Fader (-12dB to +12dB) */}
+                  <div className="flex items-center justify-center gap-1.5 py-1">
+                    <div className="flex flex-col justify-between h-32 text-[8px] font-mono text-neutral-500 py-0.5">
+                      <span>+12</span>
+                      <span className="text-[#FACC15]/80">0</span>
+                      <span>-12</span>
                     </div>
 
-                    <div className="bg-[#070B14] border border-[#1E293B] rounded-xl p-2.5 space-y-1">
-                      <div className="flex items-center justify-between text-xs font-mono">
-                        <span className="text-slate-400">FX A / Rev (CC#91)</span>
-                        <span className="text-[#38BDF8] font-black">{tr.reverbSend}</span>
+                    <div
+                      className="relative w-10 h-32 rounded-xl bg-[#030508] border border-white/15 shadow-inner touch-none cursor-ns-resize flex items-center justify-center"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        const el = e.currentTarget;
+                        el.setPointerCapture?.(e.pointerId);
+                        activeFaderBandRef.current = { idx, el };
+                        setSelectedBandIdx(idx);
+                        updateFaderGainFromClientY(e.clientY, idx, el, false);
+                      }}
+                      onPointerMove={(e) => {
+                        const active = activeFaderBandRef.current;
+                        if (!active || active.idx !== idx) return;
+                        updateFaderGainFromClientY(e.clientY, idx, active.el, false);
+                      }}
+                      onPointerUp={(e) => {
+                        const active = activeFaderBandRef.current;
+                        if (!active || active.idx !== idx) return;
+                        activeFaderBandRef.current = null;
+                        updateFaderGainFromClientY(e.clientY, idx, active.el, true);
+                      }}
+                      onPointerCancel={() => {
+                        activeFaderBandRef.current = null;
+                      }}
+                    >
+                      {/* Center 0dB line */}
+                      <div className="absolute left-1 right-1 top-1/2 h-[1px] bg-[#FACC15]/40 pointer-events-none" />
+
+                      {/* Track groove */}
+                      <div className="w-1.5 h-[108px] rounded-full bg-neutral-900 relative overflow-hidden pointer-events-none">
+                        {/* Fill from 0dB center */}
+                        {band.gainDb >= 0 ? (
+                          <div
+                            className="absolute left-0 right-0 bottom-1/2 rounded-t-full"
+                            style={{
+                              height: `${(band.gainDb / 12) * 50}%`,
+                              backgroundColor: isActive ? color : '#475569',
+                            }}
+                          />
+                        ) : (
+                          <div
+                            className="absolute left-0 right-0 top-1/2 rounded-b-full"
+                            style={{
+                              height: `${(Math.abs(band.gainDb) / 12) * 50}%`,
+                              backgroundColor: isActive ? color : '#475569',
+                            }}
+                          />
+                        )}
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={127}
-                        value={tr.reverbSend}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          updateStyleTrack(id, { reverbSend: v }, (n) => {
-                            sendCC(n.channel, 91, v, `${n.label} Reverb=${v}`);
-                          });
+
+                      {/* Machined Fader Cap */}
+                      <div
+                        className="absolute left-1.5 right-1.5 h-4 rounded-md border border-white/40 bg-gradient-to-b from-slate-300 via-slate-500 to-slate-800 shadow-[0_2px_6px_rgba(0,0,0,0.9)] flex items-center justify-center pointer-events-none"
+                        style={{
+                          top: `calc(${Math.max(8, Math.min(92, gainPct))}% - 8px)`,
                         }}
-                        className="w-full h-2.5 accent-[#38BDF8] cursor-pointer"
-                      />
+                      >
+                        <div
+                          className="w-4 h-[2px] rounded-full"
+                          style={{ backgroundColor: isActive ? color : '#94A3B8' }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Fine +/- Gain Buttons */}
+                    <div className="flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={`Increase Band ${band.id} Gain`}
+                        {...getPressProps(`gain_plus_${band.id}`, () =>
+                          updateBand(
+                            idx,
+                            { gainDb: Math.min(12, Math.round((band.gainDb + 0.5) * 2) / 2) },
+                            true
+                          )
+                        )}
+                        className="w-6 h-7 rounded-lg hardware-keycap-dark flex items-center justify-center text-neutral-200 hover:text-white"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Reset Band ${band.id} Gain`}
+                        {...getPressProps(`gain_zero_${band.id}`, () =>
+                          updateBand(idx, { gainDb: 0 }, true)
+                        )}
+                        className="w-6 h-6 rounded-lg bg-[#050810] border border-white/10 text-[9px] font-mono font-bold text-[#FACC15] hover:border-[#FACC15]/50"
+                      >
+                        0
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Decrease Band ${band.id} Gain`}
+                        {...getPressProps(`gain_minus_${band.id}`, () =>
+                          updateBand(
+                            idx,
+                            { gainDb: Math.max(-12, Math.round((band.gainDb - 0.5) * 2) / 2) },
+                            true
+                          )
+                        )}
+                        className="w-6 h-7 rounded-lg hardware-keycap-dark flex items-center justify-center text-neutral-200 hover:text-white"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setSelectedStyleTrack(id)}
-                    className={`w-full min-h-[40px] rounded-xl text-xs font-bold border transition-colors ${
-                      isSelected
-                        ? 'bg-[#38BDF8] text-[#070B14] border-sky-200 font-black'
-                        : 'bg-[#070B14] text-slate-300 border-[#1E293B] hover:border-slate-500'
-                    }`}
-                  >
-                    {isAr ? (isSelected ? 'تفاصيل المؤثرات بالأسفل' : 'مؤثرات المسار') : (isSelected ? 'Editing Below' : 'Track FX Details')}
-                  </button>
+                  {/* FREQ Control (Exact Korg Pa3X/Pa4X default: 43, 76, 215, 575, 2734, 6502, 15464 Hz) */}
+                  <div className="bg-[#04060A] border border-white/10 rounded-xl p-1.5 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] font-bold text-neutral-400 uppercase">FREQ</span>
+                      <button
+                        type="button"
+                        title={
+                          isAr
+                            ? `إرجاع التردد الأصلي ${band.defaultFreqHz}Hz`
+                            : `Reset to ${band.defaultFreqHz}Hz`
+                        }
+                        {...getPressProps(`reset_freq_${band.id}`, () =>
+                          updateBand(idx, { freqHz: band.defaultFreqHz }, true)
+                        )}
+                        className="text-[11px] font-mono font-black text-sky-300 hover:text-white"
+                      >
+                        {band.freqHz}Hz
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Decrease Band ${band.id} Frequency`}
+                        {...getPressProps(`freq_minus_${band.id}`, () =>
+                          updateBand(
+                            idx,
+                            { freqHz: Math.max(20, band.freqHz - freqStep) },
+                            true
+                          )
+                        )}
+                        className="flex-1 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Increase Band ${band.id} Frequency`}
+                        {...getPressProps(`freq_plus_${band.id}`, () =>
+                          updateBand(
+                            idx,
+                            { freqHz: Math.min(20000, band.freqHz + freqStep) },
+                            true
+                          )
+                        )}
+                        className="flex-1 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Q Factor Control (0.4 .. 10.0) */}
+                  <div className="bg-[#04060A] border border-white/10 rounded-xl p-1.5 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] font-bold text-neutral-400 uppercase">Q</span>
+                      <span className="text-[11px] font-mono font-black text-amber-300">
+                        {band.q.toFixed(1)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Decrease Band ${band.id} Q`}
+                        {...getPressProps(`q_minus_${band.id}`, () =>
+                          updateBand(
+                            idx,
+                            { q: Math.max(0.4, Math.round((band.q - 0.1) * 10) / 10) },
+                            true
+                          )
+                        )}
+                        className="flex-1 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Increase Band ${band.id} Q`}
+                        {...getPressProps(`q_plus_${band.id}`, () =>
+                          updateBand(
+                            idx,
+                            { q: Math.min(10.0, Math.round((band.q + 0.1) * 10) / 10) },
+                            true
+                          )
+                        )}
+                        className="flex-1 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               );
             })}
           </div>
+        </div>
+      )}
 
-          {/* Selected Style Track Deep FX + Channel Mapper */}
-          <div className="bg-[#0B1120] border border-[#1E293B] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1E293B] pb-3">
-              <div>
-                <h2 className="text-sm sm:text-base font-black text-[#F0F6FC]">
-                  {isAr ? `تفاصيل مؤثرات مسار الإيقاع: ${activeStyle.labelAr}` : `Style Track FX: ${activeStyle.label}`}
-                </h2>
-                <p className="text-xs text-slate-400">
-                  {isAr
-                    ? 'يمكنك ضبط قناة MIDI (Ch 5–16) لكل مسار حسب إعدادات Global في Korg PA'
-                    : 'Adjust MIDI Channel (Ch 5–16) to match your Korg PA Global Style MIDI IN setup'}
-                </p>
+      {/* ==================== TAB 2: MAXX AUDIO (Waves MaxxAudio® Suite) ==================== */}
+      {subTab === 'maxx_audio' && (
+        <div className="space-y-3">
+          <div className="retina-gold-card rounded-2xl p-4 space-y-4">
+            {/* MaxxAudio Top Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/50 flex items-center justify-center">
+                  <Volume2 className="w-5 h-5 text-sky-300" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black tracking-wide text-white uppercase">
+                    WAVES MAXX AUDIO® Suite
+                  </h3>
+                  <p className="text-[11px] text-neutral-400">
+                    {isAr
+                      ? 'معالج الديناميك والباص والوضوح الصوتي العالمي كما في Korg Pa3X / Pa4X'
+                      : 'Global Mastering Dynamics, Bass Extension & Stereo Imaging'}
+                  </p>
+                </div>
               </div>
 
-              <div dir="ltr" className="flex items-center gap-2 bg-[#070B14] border border-[#1E293B] rounded-xl p-1.5">
-                <span className="text-xs font-mono text-slate-400 px-2">MIDI Ch:</span>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => updateStyleTrack(selectedStyleTrack, { channel: Math.max(5, activeStyle.channel - 1) })}
-                  className="w-10 h-10 rounded-lg bg-[#0B1120] border border-[#1E293B] text-white font-black text-lg"
+                  {...getPressProps('maxx_limiter_toggle', () =>
+                    updateMaxxAudio(
+                      { limiterEnabled: !state.maxxAudio.limiterEnabled },
+                      true
+                    )
+                  )}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-all ${
+                    state.maxxAudio.limiterEnabled
+                      ? 'bg-amber-500/20 border border-[#FACC15]/60 text-[#FEF08A]'
+                      : 'bg-neutral-900 border border-white/10 text-neutral-400'
+                  }`}
                 >
-                  −
-                </button>
-                <span className="w-10 text-center font-mono font-black text-sm text-[#38BDF8]">
-                  {activeStyle.channel}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => updateStyleTrack(selectedStyleTrack, { channel: Math.min(16, activeStyle.channel + 1) })}
-                  className="w-10 h-10 rounded-lg bg-[#0B1120] border border-[#1E293B] text-white font-black text-lg"
-                >
-                  +
+                  {state.maxxAudio.limiterEnabled ? 'LIMITER: ON' : 'LIMITER: OFF'}
                 </button>
               </div>
             </div>
 
-            <div dir="ltr" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {([
-                { key: 'pan' as const, cc: 10, label: 'Pan L/R (CC#10)', min: 0, max: 127, signed: false },
-                { key: 'chorusSend' as const, cc: 93, label: 'FX B / Chorus (CC#93)', min: 0, max: 127, signed: false },
-                { key: 'delaySend' as const, cc: 94, label: 'Delay Send (CC#94)', min: 0, max: 127, signed: false },
-                { key: 'cutoff' as const, cc: 74, label: 'Brightness / Cutoff (CC#74)', min: -64, max: 63, signed: true },
-                { key: 'resonance' as const, cc: 71, label: 'Resonance (CC#71)', min: -64, max: 63, signed: true },
-                { key: 'release' as const, cc: 72, label: 'Decay / Release (CC#72)', min: -64, max: 63, signed: true },
-              ]).map((sl) => {
-                const val = activeStyle[sl.key];
+            {/* 4 Signature MaxxAudio Controls Grid */}
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 transition-opacity ${
+                state.maxxAudio.enabled ? 'opacity-100' : 'opacity-50'
+              }`}
+            >
+              {(
+                [
+                  {
+                    key: 'maxxBass' as const,
+                    title: 'MaxxBass',
+                    descAr: 'عمق وتجسيم الترددات المنخفضة',
+                    descEn: 'Psychoacoustic Sub-Bass Punch',
+                    accent: '#38BDF8',
+                  },
+                  {
+                    key: 'maxxTreble' as const,
+                    title: 'MaxxTreble',
+                    descAr: 'بريق ووضوح الترددات العالية',
+                    descEn: 'High-Frequency Air & Sparkle',
+                    accent: '#FACC15',
+                  },
+                  {
+                    key: 'maxxStereo' as const,
+                    title: 'MaxxStereo',
+                    descAr: 'اتساع المجال الستيريو',
+                    descEn: 'Stereo Width & Spatial Image',
+                    accent: '#34D399',
+                  },
+                  {
+                    key: 'maxxVolume' as const,
+                    title: 'MaxxVolume',
+                    descAr: 'رفع الحضور وضغط الماسترينغ',
+                    descEn: 'Stage Loudness & Clarity',
+                    accent: '#FB923C',
+                  },
+                ] as const
+              ).map((mod) => {
+                const value = state.maxxAudio[mod.key];
                 return (
-                  <div key={sl.key} className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-slate-200 font-bold">{sl.label}</span>
-                      <span className="px-2 py-0.5 rounded-lg bg-[#0B1120] border border-[#1E293B] text-[#FFB703] font-black text-sm">
-                        {sl.signed && val > 0 ? `+${val}` : val}
+                  <div
+                    key={mod.key}
+                    className="oled-subpanel rounded-2xl border border-white/10 p-3.5 space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm font-black text-white">{mod.title}</div>
+                        <div className="text-[10px] text-neutral-400">
+                          {isAr ? mod.descAr : mod.descEn}
+                        </div>
+                      </div>
+                      <span
+                        className="text-base font-mono font-black px-2 py-0.5 rounded-lg bg-[#030508] border border-white/10"
+                        style={{ color: mod.accent }}
+                      >
+                        {value}%
                       </span>
                     </div>
+
+                    {/* Visual Segment Bar */}
+                    <div className="grid grid-cols-12 gap-1 h-3">
+                      {Array.from({ length: 12 }).map((_, segIdx) => {
+                        const threshold = ((segIdx + 1) / 12) * 100;
+                        const lit = state.maxxAudio.enabled && value >= threshold - 4;
+                        return (
+                          <div
+                            key={segIdx}
+                            className="rounded-sm transition-colors"
+                            style={{
+                              backgroundColor: lit ? mod.accent : 'rgba(255,255,255,0.08)',
+                              boxShadow: lit ? `0 0 6px ${mod.accent}66` : undefined,
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+
                     <input
                       type="range"
-                      min={sl.min}
-                      max={sl.max}
-                      value={val}
-                      onChange={(e) => {
-                        const v = Number(e.target.value);
-                        updateStyleTrack(selectedStyleTrack, { [sl.key]: v }, (n) => {
-                          sendCC(n.channel, sl.cc, sl.signed ? 64 + v : v, `${n.label} ${sl.label}=${v}`);
-                        });
-                      }}
-                      className="w-full h-3 accent-[#38BDF8] cursor-pointer"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={value}
+                      aria-label={mod.title}
+                      onChange={(e) =>
+                        updateMaxxAudio({ [mod.key]: Number(e.target.value) }, false)
+                      }
+                      onPointerUp={() => scheduleMaxxAudioMidi(latestMaxxRef.current, true)}
+                      className="w-full accent-[#FACC15] cursor-pointer h-2"
                     />
+
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        {...getPressProps(`maxx_minus_${mod.key}`, () =>
+                          updateMaxxAudio({ [mod.key]: Math.max(0, value - 5) }, true)
+                        )}
+                        className="flex-1 py-1.5 rounded-lg hardware-keycap-dark text-xs font-bold text-neutral-300 flex items-center justify-center"
+                      >
+                        -5%
+                      </button>
+                      <button
+                        type="button"
+                        {...getPressProps(`maxx_plus_${mod.key}`, () =>
+                          updateMaxxAudio({ [mod.key]: Math.min(100, value + 5) }, true)
+                        )}
+                        className="flex-1 py-1.5 rounded-lg hardware-keycap-dark text-xs font-bold text-neutral-300 flex items-center justify-center"
+                      >
+                        +5%
+                      </button>
+                    </div>
                   </div>
                 );
               })}
             </div>
-          </div>
-        </div>
-      )}
-      </fieldset>
 
-      {toast && (
-        <div className="fixed bottom-6 end-6 z-50 bg-[#0B1120] border border-[#38BDF8]/70 text-[#38BDF8] px-4 py-3 rounded-xl shadow-2xl text-xs font-bold flex items-center gap-2">
-          <Check className="w-4 h-4 text-[#38BDF8]" />
-          <span>{toast}</span>
+            {/* Input Trim & Output Level Trim */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              <div className="oled-subpanel rounded-2xl border border-white/10 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-white uppercase">
+                    {isAr ? 'Input Trim (مستوى الدخل)' : 'Input Trim'}
+                  </span>
+                  <span className="text-xs font-mono font-black text-sky-300">
+                    {state.maxxAudio.inputTrimDb >= 0
+                      ? `+${state.maxxAudio.inputTrimDb.toFixed(1)}`
+                      : state.maxxAudio.inputTrimDb.toFixed(1)}{' '}
+                    dB
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-12}
+                  max={12}
+                  step={0.5}
+                  value={state.maxxAudio.inputTrimDb}
+                  aria-label="Input Trim"
+                  onChange={(e) =>
+                    updateMaxxAudio({ inputTrimDb: Number(e.target.value) }, false)
+                  }
+                  onPointerUp={() => scheduleMaxxAudioMidi(latestMaxxRef.current, true)}
+                  className="w-full accent-sky-400 cursor-pointer h-2"
+                />
+              </div>
+
+              <div className="oled-subpanel rounded-2xl border border-white/10 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-white uppercase">
+                    {isAr ? 'Output Level (مستوى الخرج النهائي)' : 'Output Level'}
+                  </span>
+                  <span className="text-xs font-mono font-black text-[#FEF08A]">
+                    {state.maxxAudio.outputDb >= 0
+                      ? `+${state.maxxAudio.outputDb.toFixed(1)}`
+                      : state.maxxAudio.outputDb.toFixed(1)}{' '}
+                    dB
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-12}
+                  max={12}
+                  step={0.5}
+                  value={state.maxxAudio.outputDb}
+                  aria-label="Output Level"
+                  onChange={(e) =>
+                    updateMaxxAudio({ outputDb: Number(e.target.value) }, false)
+                  }
+                  onPointerUp={() => scheduleMaxxAudioMidi(latestMaxxRef.current, true)}
+                  className="w-full accent-[#FACC15] cursor-pointer h-2"
+                />
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

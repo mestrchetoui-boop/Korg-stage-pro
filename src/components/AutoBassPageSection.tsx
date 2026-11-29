@@ -18,6 +18,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { AutoSoloPanel } from './AutoSoloPanel';
+import { useScrollSafePress } from '../utils/useScrollSafePress';
 
 interface AutoBassPageSectionProps {
   lang: 'ar' | 'en';
@@ -29,7 +30,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
   const [toast, setToast] = useState<string | null>(null);
   const [syncFlash, setSyncFlash] = useState<boolean>(false);
 
-  const pointerTriggeredRef = useRef<string | null>(null);
+  const { getPressProps } = useScrollSafePress();
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -118,7 +119,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
   };
 
   return (
-    <div className="space-y-3 select-none antialiased tabular-nums">
+    <div className="space-y-3 select-none antialiased tabular-nums touch-pan-y">
       {/* 1. Top Header: Live Loop Recorder + Independent Channel Selector (Ch 5..15) */}
       <div className="bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] border-[#FACC15]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -193,25 +194,16 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
       </div>
 
       {/* 2. ONE-TAP LIVE LOOP RECORDER + FOLLOW-ME DECK */}
-      <div className="bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] border-[#FACC15]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-3 sm:p-4 space-y-3">
+      <div className="bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] border-[#FACC15]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-3 sm:p-4 space-y-3 touch-pan-y">
         {/* Primary Action Row: Big One-Tap Record/Loop Button | SYNC | STOP */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch touch-pan-y">
           {/* Primary One-Tap 3-Phase Button */}
           <button
             type="button"
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === 'mouse') return;
-              pointerTriggeredRef.current = 'one_tap_cycle';
+            {...getPressProps('one_tap_cycle', () => {
               void handleOneTapCycle();
-            }}
-            onClick={() => {
-              if (pointerTriggeredRef.current === 'one_tap_cycle') {
-                pointerTriggeredRef.current = null;
-                return;
-              }
-              void handleOneTapCycle();
-            }}
-            className={`md:col-span-6 min-h-[84px] rounded-2xl px-4 py-3 border-[0.5px] flex flex-col items-center justify-center text-center active-press touch-manipulation ${
+            })}
+            className={`md:col-span-6 min-h-[84px] rounded-2xl px-4 py-3 border-[0.5px] flex flex-col items-center justify-center text-center active-press touch-pan-y ${
               bassState.isRecording
                 ? 'crystal-ruby-jewel-active text-white border-rose-200 animate-pulse ring-2 ring-rose-400/80'
                 : bassState.isPlaying
@@ -267,21 +259,8 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
           <button
             type="button"
             disabled={!bassState.hasLoop}
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === 'mouse') return;
-              if (!bassState.hasLoop) return;
-              pointerTriggeredRef.current = 'sync_dum';
-              handleSyncDum();
-            }}
-            onClick={() => {
-              if (pointerTriggeredRef.current === 'sync_dum') {
-                pointerTriggeredRef.current = null;
-                return;
-              }
-              if (!bassState.hasLoop) return;
-              handleSyncDum();
-            }}
-            className={`md:col-span-3 min-h-[84px] rounded-2xl px-4 py-3 border-[0.5px] flex flex-col items-center justify-center text-center active-press touch-manipulation disabled:opacity-40 ${
+            {...getPressProps('sync_dum', handleSyncDum, { disabled: !bassState.hasLoop })}
+            className={`md:col-span-3 min-h-[84px] rounded-2xl px-4 py-3 border-[0.5px] flex flex-col items-center justify-center text-center active-press touch-pan-y disabled:opacity-40 ${
               syncFlash
                 ? 'crystal-sapphire-jewel-active text-[#000000]'
                 : 'crystal-sapphire-jewel text-white'
@@ -299,19 +278,8 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
           {/* STOP BASS Button */}
           <button
             type="button"
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === 'mouse') return;
-              pointerTriggeredRef.current = 'stop_bass';
-              handleStopBass();
-            }}
-            onClick={() => {
-              if (pointerTriggeredRef.current === 'stop_bass') {
-                pointerTriggeredRef.current = null;
-                return;
-              }
-              handleStopBass();
-            }}
-            className={`md:col-span-3 min-h-[84px] rounded-2xl px-3 py-3 border-[0.5px] flex flex-col items-center justify-center text-center active-press touch-manipulation ${
+            {...getPressProps('stop_bass', handleStopBass)}
+            className={`md:col-span-3 min-h-[84px] rounded-2xl px-3 py-3 border-[0.5px] flex flex-col items-center justify-center text-center active-press touch-pan-y ${
               bassState.isPlaying || bassState.isRecording
                 ? 'crystal-ruby-jewel text-white border-[#FDE047] ring-1 ring-rose-400'
                 : 'bg-[#170407] hover:bg-[#27060C] text-rose-200 border-rose-500/60'
@@ -333,13 +301,15 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
         )}
 
         {/* Secondary Row: Follow-Me Toggle + BPM Speed + Saved Loop Quick Controls */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch pt-1 border-t-[0.5px] border-[#FACC15]/25">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch pt-1 border-t-[0.5px] border-[#FACC15]/25 touch-pan-y">
           {/* FOLLOW-ME LIVE TRANSPOSITION TOGGLE */}
           <div className="md:col-span-6 bg-[#060606] border-[0.5px] border-[#FACC15]/35 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => autoBassEngine.setFollowMeEnabled(!bassState.followMeEnabled)}
-              className={`px-3 py-2 rounded-xl font-black text-xs flex items-center gap-2 border-[0.5px] active-press touch-manipulation ${
+              {...getPressProps('follow_me', () =>
+                autoBassEngine.setFollowMeEnabled(!bassState.followMeEnabled)
+              )}
+              className={`px-3 py-2 rounded-xl font-black text-xs flex items-center gap-2 border-[0.5px] active-press touch-pan-y ${
                 bassState.followMeEnabled
                   ? 'hardware-keycap-gold-active text-[#000000]'
                   : 'bg-[#0C0C0C] text-neutral-300 border-[#FACC15]/35'
@@ -356,12 +326,12 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() =>
+                {...getPressProps('follow_range', () =>
                   autoBassEngine.setFollowRange(
                     bassState.followRange === 'left_hand' ? 'all_keys' : 'left_hand'
                   )
-                }
-                className="px-2.5 py-1.5 rounded-lg bg-[#0B0B0B] border-[0.5px] border-[#FACC15]/40 text-[#FFF08A] font-bold text-[10px]"
+                )}
+                className="px-2.5 py-1.5 rounded-lg bg-[#0B0B0B] border-[0.5px] border-[#FACC15]/40 text-[#FFF08A] font-bold text-[10px] touch-pan-y"
                 title={isAr ? 'نطاق مفاتيح المتابعة' : 'Follow key detection range'}
               >
                 {bassState.followRange === 'left_hand'
@@ -376,8 +346,8 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
               {bassState.transposeSemitones !== 0 && (
                 <button
                   type="button"
-                  onClick={() => autoBassEngine.resetTranspose()}
-                  className="px-2 py-1.5 rounded-lg bg-[#0B0B0B] border-[0.5px] border-[#38BDF8]/50 text-[#38BDF8] font-mono font-black text-[10px] flex items-center gap-1"
+                  {...getPressProps('reset_trp', () => autoBassEngine.resetTranspose())}
+                  className="px-2 py-1.5 rounded-lg bg-[#0B0B0B] border-[0.5px] border-[#38BDF8]/50 text-[#38BDF8] font-mono font-black text-[10px] flex items-center gap-1 touch-pan-y"
                   title={isAr ? 'إرجاع للدرجة الأصلية' : 'Reset to original key'}
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -411,8 +381,8 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => autoBassEngine.setBpm(bassState.bpm - 1)}
-                className="w-10 h-9 rounded-xl bg-[#0E0E0E] hover:bg-[#1A1A1A] border-[0.5px] border-[#FACC15]/50 text-[#FDE047] font-black text-sm flex items-center justify-center gap-0.5 active-press touch-manipulation"
+                {...getPressProps('bpm_dn', () => autoBassEngine.setBpm(bassState.bpm - 1))}
+                className="w-10 h-9 rounded-xl bg-[#0E0E0E] hover:bg-[#1A1A1A] border-[0.5px] border-[#FACC15]/50 text-[#FDE047] font-black text-sm flex items-center justify-center gap-0.5 active-press touch-pan-y"
               >
                 <Minus className="w-3.5 h-3.5" />
                 <span>1</span>
@@ -429,8 +399,8 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
 
               <button
                 type="button"
-                onClick={() => autoBassEngine.setBpm(bassState.bpm + 1)}
-                className="w-10 h-9 rounded-xl bg-[#0E0E0E] hover:bg-[#1A1A1A] border-[0.5px] border-[#FACC15]/50 text-[#FDE047] font-black text-sm flex items-center justify-center gap-0.5 active-press touch-manipulation"
+                {...getPressProps('bpm_up', () => autoBassEngine.setBpm(bassState.bpm + 1))}
+                className="w-10 h-9 rounded-xl bg-[#0E0E0E] hover:bg-[#1A1A1A] border-[0.5px] border-[#FACC15]/50 text-[#FDE047] font-black text-sm flex items-center justify-center gap-0.5 active-press touch-pan-y"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>1</span>
@@ -451,8 +421,10 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
             <button
               type="button"
               disabled={!bassState.hasLoop || bassState.isPlaying || bassState.isRecording}
-              onClick={handleReplaySavedLoop}
-              className="w-full py-2 rounded-xl hardware-keycap-gold text-[#000000] font-black text-xs flex items-center justify-center gap-1.5 active-press disabled:opacity-35"
+              {...getPressProps('play_loop', handleReplaySavedLoop, {
+                disabled: !bassState.hasLoop || bassState.isPlaying || bassState.isRecording,
+              })}
+              className="w-full py-2 rounded-xl hardware-keycap-gold text-[#000000] font-black text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y disabled:opacity-35"
             >
               <Repeat className="w-3.5 h-3.5" />
               <span>{isAr ? 'تشغيل اللوب' : 'Play Loop'}</span>
@@ -460,11 +432,15 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
             <button
               type="button"
               disabled={!bassState.hasLoop && !bassState.isRecording}
-              onClick={() => {
-                autoBassEngine.clearSavedLoop();
-                showToast(isAr ? 'تم مسح تسجيل الباز' : 'Cleared recorded bass loop');
-              }}
-              className="w-full py-1.5 rounded-xl bg-[#0D0D0D] hover:bg-rose-950/60 border-[0.5px] border-rose-500/40 text-rose-300 font-bold text-[11px] flex items-center justify-center gap-1 active-press disabled:opacity-35"
+              {...getPressProps(
+                'clear_loop',
+                () => {
+                  autoBassEngine.clearSavedLoop();
+                  showToast(isAr ? 'تم مسح تسجيل الباز' : 'Cleared recorded bass loop');
+                },
+                { disabled: !bassState.hasLoop && !bassState.isRecording }
+              )}
+              className="w-full py-1.5 rounded-xl bg-[#0D0D0D] hover:bg-rose-950/60 border-[0.5px] border-rose-500/40 text-rose-300 font-bold text-[11px] flex items-center justify-center gap-1 active-press touch-pan-y disabled:opacity-35"
             >
               <Trash2 className="w-3 h-3" />
               <span>{isAr ? 'مسح اللوب' : 'Clear'}</span>

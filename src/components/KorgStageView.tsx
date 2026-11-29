@@ -32,6 +32,7 @@ import {
   sendYamahaVoiceSelect,
 } from '../services/yamahaMidi';
 import { loadSavedSmartModelId, sendSmartScaleTuning, SmartModelId } from '../services/protocolRouter';
+import { useScrollSafePress } from '../utils/useScrollSafePress';
 
 interface KorgStageViewProps {
   tunings: Record<NoteName, NoteTuning>;
@@ -866,9 +867,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
   // Editor Modal
   const [editingPad, setEditingPad] = useState<CustomPadButton | null>(null);
-  const longPressTimerRef = useRef<number | null>(null);
-  const longPressTriggeredRef = useRef(false);
-  const pointerTriggeredIdRef = useRef<string | null>(null);
+  const { getPressProps } = useScrollSafePress();
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -876,34 +875,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     setTimeout(() => setToast(null), 2500);
   };
 
-  const cancelSoundLongPress = () => {
-    if (longPressTimerRef.current !== null) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  };
-
   const openPadEditorModal = (pad: CustomPadButton) => {
     setEditingPad(pad.type === 'sound' ? normalizeSoundPad(pad) : normalizeStylePad(pad));
   };
 
-  const startSoundLongPress = (pad: CustomPadButton) => {
-    cancelSoundLongPress();
-    longPressTriggeredRef.current = false;
-    longPressTimerRef.current = window.setTimeout(() => {
-      longPressTimerRef.current = null;
-      longPressTriggeredRef.current = true;
-      if (!canUseProFeature('edit_sound', isPro)) {
-        onRequirePro(isAr ? 'تعديل الأزرار والأصوات' : 'Edit Sound Buttons');
-        return;
-      }
-      openPadEditorModal(pad);
-    }, 500);
+  const triggerPadLongPressEdit = (pad: CustomPadButton) => {
+    if (!canUseProFeature('edit_sound', isPro)) {
+      onRequirePro(isAr ? 'تعديل الأزرار والأصوات' : 'Edit Sound Buttons');
+      return;
+    }
+    openPadEditorModal(pad);
   };
-
-  useEffect(() => {
-    return () => cancelSoundLongPress();
-  }, []);
 
   useEffect(() => {
     const unsub = midiEngine.subscribeState(() => {
@@ -1297,19 +1279,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       {!isPro && (
         <button
           type="button"
-          onPointerDown={(e) => {
-            if (e.button !== 0 && e.pointerType === 'mouse') return;
-            pointerTriggeredIdRef.current = 'scale_pro_lock';
-            onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Keys');
-          }}
-          onClick={() => {
-            if (pointerTriggeredIdRef.current === 'scale_pro_lock') {
-              pointerTriggeredIdRef.current = null;
-              return;
-            }
-            onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Keys');
-          }}
-          className="absolute top-1.5 end-1.5 z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/75 text-[#FFF08A] text-[9px] font-black"
+          {...getPressProps('scale_pro_lock', () =>
+            onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Keys')
+          )}
+          className="absolute top-1.5 end-1.5 z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/75 text-[#FFF08A] text-[9px] font-black touch-pan-y"
         >
           <Lock className="w-2.5 h-2.5" />
           <span>PRO</span>
@@ -1324,19 +1297,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           return (
             <button
               key={k.note}
-              onPointerDown={(e) => {
-                if (e.button !== 0 && e.pointerType === 'mouse') return;
-                pointerTriggeredIdRef.current = ptrKey;
-                toggleQuarterNote(k.note);
-              }}
-              onClick={() => {
-                if (pointerTriggeredIdRef.current === ptrKey) {
-                  pointerTriggeredIdRef.current = null;
-                  return;
-                }
-                toggleQuarterNote(k.note);
-              }}
-              className={`relative flex-1 h-full rounded-b-lg rounded-t-sm border-[0.5px] flex flex-col justify-end pb-1.5 items-center active-press touch-manipulation ${
+              {...getPressProps(ptrKey, () => toggleQuarterNote(k.note))}
+              className={`relative flex-1 h-full rounded-b-lg rounded-t-sm border-[0.5px] flex flex-col justify-end pb-1.5 items-center active-press touch-pan-y ${
                 !isPro
                   ? 'crystal-piano-blue opacity-70 text-blue-100/80'
                   : isTuned
@@ -1376,20 +1338,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           return (
             <button
               key={bk.note}
-              onPointerDown={(e) => {
-                if (e.button !== 0 && e.pointerType === 'mouse') return;
-                pointerTriggeredIdRef.current = ptrKey;
-                toggleQuarterNote(bk.note);
-              }}
-              onClick={() => {
-                if (pointerTriggeredIdRef.current === ptrKey) {
-                  pointerTriggeredIdRef.current = null;
-                  return;
-                }
-                toggleQuarterNote(bk.note);
-              }}
+              {...getPressProps(ptrKey, () => toggleQuarterNote(bk.note))}
               style={{ left: `${(bk.boundary / 7) * 100}%`, width: '10.5%' }}
-              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-md border-[0.5px] flex flex-col justify-end pb-1 items-center z-10 active-press touch-manipulation ${
+              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-md border-[0.5px] flex flex-col justify-end pb-1 items-center z-10 active-press touch-pan-y ${
                 !isPro
                   ? 'crystal-piano-obsidian text-slate-400'
                   : isTuned
@@ -1422,11 +1373,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           e.preventDefault();
         }
       }}
-      className="stage-smooth-surface space-y-2.5 w-full max-w-[1440px] mx-auto select-none font-sans text-[#F8FAFC] antialiased tabular-nums"
+      className="stage-smooth-surface touch-pan-y space-y-2.5 w-full max-w-[1440px] mx-auto select-none font-sans text-[#F8FAFC] antialiased tabular-nums"
     >
       
       {/* Slim Top Control Bar */}
-      <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2`}>
+      <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 touch-pan-y`}>
         
         {/* Left: Brand & Presets P1 - P4 */}
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -1451,29 +1402,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               return (
                 <button
                   key={p}
-                  onPointerDown={(e) => {
-                    if (e.button !== 0 && e.pointerType === 'mouse') return;
-                    pointerTriggeredIdRef.current = ptrKey;
+                  {...getPressProps(ptrKey, () => {
                     if (isLocked) {
                       onRequirePro(isAr ? `أزرار البريسيت (${p})` : `Preset ${p}`);
                       return;
                     }
                     setActivePreset(p);
                     recallMemorySlot(p);
-                  }}
-                  onClick={() => {
-                    if (pointerTriggeredIdRef.current === ptrKey) {
-                      pointerTriggeredIdRef.current = null;
-                      return;
-                    }
-                    if (isLocked) {
-                      onRequirePro(isAr ? `أزرار البريسيت (${p})` : `Preset ${p}`);
-                      return;
-                    }
-                    setActivePreset(p);
-                    recallMemorySlot(p);
-                  }}
-                  className={`px-2 h-6 rounded-md font-mono font-bold text-[11px] flex items-center justify-center gap-0.5 border-[0.5px] active-press touch-manipulation ${
+                  })}
+                  className={`px-2 h-6 rounded-md font-mono font-bold text-[11px] flex items-center justify-center gap-0.5 border-[0.5px] active-press touch-pan-y ${
                     isLocked
                       ? 'bg-[#000000] text-neutral-500 border-[#FACC15]/25'
                       : activePreset === p
@@ -1601,10 +1538,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       {/* [ LEFT: SOUNDS ] | [ CENTER: BLUE/BLACK SCALE BOX + MAQAMS ] | [ RIGHT: STYLES ] */}
       {/* ========================================================================= */}
       {effectiveIsLandscape ? (
-        <div dir="ltr" className="grid grid-cols-12 gap-2.5 items-stretch">
+        <div dir="ltr" className="grid grid-cols-12 gap-2.5 items-stretch touch-pan-y">
 
           {/* LEFT COLUMN: SOUNDS (أزرار الأصوات B1-B16) */}
-          <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${soundTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-2`}>
+          <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${soundTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-2 touch-pan-y`}>
             <div className={`flex items-center justify-between pb-1.5 border-b ${soundTheme.panelBorder}`}>
               <span className={`font-mono font-black text-xs ${soundTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
                 <Music className={`w-3.5 h-3.5 ${soundTheme.accentText}`} />
@@ -1675,7 +1612,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             )}
 
             {/* Sound Banks Switcher (B1–B16 in clean 2-row grid of 8 tabs) */}
-            <div dir="ltr" className="grid grid-cols-8 gap-1">
+            <div dir="ltr" className="grid grid-cols-8 gap-1 touch-pan-y">
               {SOUND_BANK_NUMBERS.map((bankNum) => {
                 const isSelected = activeSoundBank === bankNum;
                 const customColor = bankColors[bankNum] ? BANK_COLOR_PALETTE[bankColors[bankNum]] : null;
@@ -1683,19 +1620,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   <button
                     key={`snd_bank_l_${bankNum}`}
                     type="button"
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                      pointerTriggeredIdRef.current = `l_snd_b_${bankNum}`;
-                      setActiveSoundBank(bankNum);
-                    }}
-                    onClick={() => {
-                      if (pointerTriggeredIdRef.current === `l_snd_b_${bankNum}`) {
-                        pointerTriggeredIdRef.current = null;
-                        return;
-                      }
-                      setActiveSoundBank(bankNum);
-                    }}
-                    className={`relative py-1 rounded-md font-mono font-black text-[10px] border-[0.5px] active-press touch-manipulation ${
+                    {...getPressProps(`l_snd_b_${bankNum}`, () => setActiveSoundBank(bankNum))}
+                    className={`relative py-1 rounded-md font-mono font-black text-[10px] border-[0.5px] active-press touch-pan-y ${
                       customColor
                         ? isSelected
                           ? customColor.tabActive
@@ -1719,7 +1645,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* Dynamic Grid Sound Buttons */}
-            <div className={`grid ${colsClass} gap-1.5 flex-1`}>
+            <div className={`grid ${colsClass} gap-1.5 flex-1 touch-pan-y`}>
               {visibleSoundPads.map((pad, idx) => {
                 const tierIdx = activeSoundBank === 1 ? idx : 99 + idx;
                 const isLocked = !isSoundIndexUnlocked(tierIdx, isPro);
@@ -1729,29 +1655,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 return (
                   <button
                     key={pad.id}
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                      pointerTriggeredIdRef.current = ptrKey;
-                      handlePadClick(pad);
-                      if (!isEditMode) startSoundLongPress(pad);
-                    }}
-                    onPointerUp={cancelSoundLongPress}
-                    onPointerLeave={cancelSoundLongPress}
-                    onPointerCancel={cancelSoundLongPress}
+                    {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                      onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                    })}
                     onContextMenu={(e) => e.preventDefault()}
-                    onClick={() => {
-                      if (pointerTriggeredIdRef.current === ptrKey) {
-                        pointerTriggeredIdRef.current = null;
-                        longPressTriggeredRef.current = false;
-                        return;
-                      }
-                      if (longPressTriggeredRef.current) {
-                        longPressTriggeredRef.current = false;
-                        return;
-                      }
-                      handlePadClick(pad);
-                    }}
-                    className={`relative ${landscapeBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-manipulation ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
+                    className={`relative ${landscapeBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
                   >
                     <span
                       className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
@@ -1780,27 +1688,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* STS 1 - 4 */}
-            <div className={`pt-1.5 border-t-[0.5px] ${theme.panelBorder} flex items-center justify-between gap-1 text-[10px] font-mono`}>
+            <div className={`pt-1.5 border-t-[0.5px] ${theme.panelBorder} flex items-center justify-between gap-1 text-[10px] font-mono touch-pan-y`}>
               {[1, 2, 3, 4].map(sts => {
                 const ptrKey = `l_sts_${sts}`;
                 return (
                 <button
                   key={sts}
-                  onPointerDown={(e) => {
-                    if (e.button !== 0 && e.pointerType === 'mouse') return;
-                    pointerTriggeredIdRef.current = ptrKey;
+                  {...getPressProps(ptrKey, () => {
                     midiEngine.sendSTS(sts as any);
                     showToast(`STS ${sts}`);
-                  }}
-                  onClick={() => {
-                    if (pointerTriggeredIdRef.current === ptrKey) {
-                      pointerTriggeredIdRef.current = null;
-                      return;
-                    }
-                    midiEngine.sendSTS(sts as any);
-                    showToast(`STS ${sts}`);
-                  }}
-                  className={`flex-1 py-1 rounded-lg hardware-keycap-dark hover:border-[#FDE047]/60 ${theme.secondaryAccentText} font-bold text-center active-press touch-manipulation`}
+                  })}
+                  className={`flex-1 py-1 rounded-lg hardware-keycap-dark hover:border-[#FDE047]/60 ${theme.secondaryAccentText} font-bold text-center active-press touch-pan-y`}
                 >
                   STS {sts}
                 </button>
@@ -1891,7 +1789,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {renderBlueBlackScaleKeys('h-32 sm:h-36', 'h-20 sm:h-22')}
 
             {/* Ready Maqam Combos */}
-            <div dir="ltr" className="grid grid-cols-5 gap-1">
+            <div dir="ltr" className="grid grid-cols-5 gap-1 touch-pan-y">
               {[
                 { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
                 { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
@@ -1905,27 +1803,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 return (
                   <button
                     key={c.id}
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                      pointerTriggeredIdRef.current = ptrKey;
+                    {...getPressProps(ptrKey, () => {
                       if (isLocked) {
                         onRequirePro(c.label);
                         return;
                       }
                       applyCombo(c.notes, c.label);
-                    }}
-                    onClick={() => {
-                      if (pointerTriggeredIdRef.current === ptrKey) {
-                        pointerTriggeredIdRef.current = null;
-                        return;
-                      }
-                      if (isLocked) {
-                        onRequirePro(c.label);
-                        return;
-                      }
-                      applyCombo(c.notes, c.label);
-                    }}
-                    className={`relative py-1 rounded-md font-mono font-black text-[9px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-manipulation ${
+                    })}
+                    className={`relative py-1 rounded-md font-mono font-black text-[9px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-pan-y ${
                       isLocked
                         ? 'bg-[#000000] text-neutral-500 border-[#FACC15]/20 opacity-75'
                         : isComboActive
@@ -1941,7 +1826,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* Memory P0 - P7 + SAVE */}
-            <div dir="ltr" className="flex items-center gap-1">
+            <div dir="ltr" className="flex items-center gap-1 touch-pan-y">
               <div className="grid grid-cols-8 gap-0.5 flex-1">
                 {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
                   const isLocked = !canUseProFeature('preset_slots', isPro);
@@ -1949,19 +1834,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   return (
                     <button
                       key={p}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0 && e.pointerType === 'mouse') return;
-                        pointerTriggeredIdRef.current = ptrKey;
-                        recallMemorySlot(p);
-                      }}
-                      onClick={() => {
-                        if (pointerTriggeredIdRef.current === ptrKey) {
-                          pointerTriggeredIdRef.current = null;
-                          return;
-                        }
-                        recallMemorySlot(p);
-                      }}
-                      className={`py-1 rounded font-mono font-bold text-[9px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-manipulation ${
+                      {...getPressProps(ptrKey, () => recallMemorySlot(p))}
+                      className={`py-1 rounded font-mono font-bold text-[9px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-pan-y ${
                         isLocked
                           ? 'bg-[#000000] text-neutral-500 border-[#FACC15]/20'
                           : activeMemorySlot === p
@@ -1976,8 +1850,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 })}
               </div>
               <button
-                onClick={saveMemorySlot}
-                className="px-2 py-1 rounded bg-[#080808] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/55 text-[#FACC15] font-mono font-bold text-[9px] flex items-center gap-0.5 shrink-0"
+                {...getPressProps('l_save_mem', saveMemorySlot)}
+                className="px-2 py-1 rounded bg-[#080808] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/55 text-[#FACC15] font-mono font-bold text-[9px] flex items-center gap-0.5 shrink-0 touch-pan-y"
                 title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
               >
                 {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#FACC15]" />}
@@ -1988,16 +1862,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
 
           {/* RIGHT COLUMN: STYLES (أزرار الإيقاعات) */}
-          <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${styleTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-2`}>
+          <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${styleTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-2 touch-pan-y`}>
             <div className={`flex items-center justify-between pb-1.5 border-b-[0.5px] ${styleTheme.panelBorder}`}>
               <span className={`font-mono font-black text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
                 <Radio className={`w-3.5 h-3.5 ${styleTheme.accentText}`} />
                 <span>{isAr ? `الإيقاعات (B${activeStyleBank})` : `STYLES (B${activeStyleBank})`}</span>
               </span>
               <button
-                onPointerDown={(e) => {
-                  if (e.button !== 0 && e.pointerType === 'mouse') return;
-                  pointerTriggeredIdRef.current = 'l_start_stop';
+                {...getPressProps('l_start_stop', () => {
                   const next = !isPlayingRhythm;
                   setIsPlayingRhythm(next);
                   if (activeBrand === 'yamaha') {
@@ -2005,21 +1877,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   } else {
                     midiEngine.sendArrangerCommand(next ? 'start' : 'stop');
                   }
-                }}
-                onClick={() => {
-                  if (pointerTriggeredIdRef.current === 'l_start_stop') {
-                    pointerTriggeredIdRef.current = null;
-                    return;
-                  }
-                  const next = !isPlayingRhythm;
-                  setIsPlayingRhythm(next);
-                  if (activeBrand === 'yamaha') {
-                    sendYamahaStyleStartStop(next ? 'start' : 'stop', yamahaModel);
-                  } else {
-                    midiEngine.sendArrangerCommand(next ? 'start' : 'stop');
-                  }
-                }}
-                className={`px-3 py-1 rounded-lg text-[10px] font-black flex items-center gap-1.5 border-[0.5px] active-press touch-manipulation text-white ${
+                })}
+                className={`px-3 py-1 rounded-lg text-[10px] font-black flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y text-white ${
                   isPlayingRhythm
                     ? 'crystal-ruby-jewel-active animate-pulse'
                     : 'crystal-ruby-jewel'
@@ -2032,7 +1891,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* Style Banks Switcher (B1 - B6) */}
-            <div className="grid grid-cols-6 gap-1">
+            <div className="grid grid-cols-6 gap-1 touch-pan-y">
               {[1, 2, 3, 4, 5, 6].map((bankNum) => {
                 const isSelected = activeStyleBank === bankNum;
                 const ptrKey = `l_sty_b_${bankNum}`;
@@ -2040,19 +1899,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   <button
                     key={`sty_bank_l_${bankNum}`}
                     type="button"
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                      pointerTriggeredIdRef.current = ptrKey;
-                      setActiveStyleBank(bankNum);
-                    }}
-                    onClick={() => {
-                      if (pointerTriggeredIdRef.current === ptrKey) {
-                        pointerTriggeredIdRef.current = null;
-                        return;
-                      }
-                      setActiveStyleBank(bankNum);
-                    }}
-                    className={`relative py-1 rounded-md font-mono font-black text-[10px] border-[0.5px] active-press touch-manipulation ${
+                    {...getPressProps(ptrKey, () => setActiveStyleBank(bankNum))}
+                    className={`relative py-1 rounded-md font-mono font-black text-[10px] border-[0.5px] active-press touch-pan-y ${
                       isSelected
                         ? `${styleTheme.pillActive} font-black`
                         : 'hardware-keycap-dark text-slate-300 hover:text-white'
@@ -2072,7 +1920,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* Dynamic Grid Style Buttons */}
-            <div className={`grid ${colsClass} gap-1.5 flex-1`}>
+            <div className={`grid ${colsClass} gap-1.5 flex-1 touch-pan-y`}>
               {visibleStylePads.map(pad => {
                 const isActive = activeStyleId === pad.id;
                 const txtColor = getPadTextColor(pad, isActive);
@@ -2080,29 +1928,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 return (
                   <button
                     key={pad.id}
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                      pointerTriggeredIdRef.current = ptrKey;
-                      handlePadClick(pad);
-                      if (!isEditMode) startSoundLongPress(pad);
-                    }}
-                    onPointerUp={cancelSoundLongPress}
-                    onPointerLeave={cancelSoundLongPress}
-                    onPointerCancel={cancelSoundLongPress}
+                    {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                      onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                    })}
                     onContextMenu={(e) => e.preventDefault()}
-                    onClick={() => {
-                      if (pointerTriggeredIdRef.current === ptrKey) {
-                        pointerTriggeredIdRef.current = null;
-                        longPressTriggeredRef.current = false;
-                        return;
-                      }
-                      if (longPressTriggeredRef.current) {
-                        longPressTriggeredRef.current = false;
-                        return;
-                      }
-                      handlePadClick(pad);
-                    }}
-                    className={`relative ${landscapeBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-manipulation ${getPadButtonClasses(pad, isActive)}`}
+                    className={`relative ${landscapeBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
                   >
                     <span
                       className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
@@ -2120,7 +1950,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* Variations / Main A-D (Sapphire Crystal Glow) & Break (Cyan Crystal Glow) */}
-            <div className={`pt-1.5 border-t-[0.5px] ${theme.panelBorder} flex items-center justify-between gap-1 text-[10px] font-mono`}>
+            <div className={`pt-1.5 border-t-[0.5px] ${theme.panelBorder} flex items-center justify-between gap-1 text-[10px] font-mono touch-pan-y`}>
               {([1, 2, 3, 4] as const).map(v => {
                 const isVarActive = activeVariation === v;
                 const varLabel = activeBrand === 'yamaha' ? ['A', 'B', 'C', 'D'][v - 1] : `V${v}`;
@@ -2128,9 +1958,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 return (
                   <button
                     key={v}
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                      pointerTriggeredIdRef.current = ptrKey;
+                    {...getPressProps(ptrKey, () => {
                       setActiveVariation(v);
                       if (activeBrand === 'yamaha') {
                         sendYamahaStyleControl('variation', v, yamahaModel);
@@ -2139,22 +1967,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         midiEngine.sendStyleElement('variation', v);
                         showToast(`Variation ${v}`);
                       }
-                    }}
-                    onClick={() => {
-                      if (pointerTriggeredIdRef.current === ptrKey) {
-                        pointerTriggeredIdRef.current = null;
-                        return;
-                      }
-                      setActiveVariation(v);
-                      if (activeBrand === 'yamaha') {
-                        sendYamahaStyleControl('variation', v, yamahaModel);
-                        showToast(`Main ${['A', 'B', 'C', 'D'][v - 1]}`);
-                      } else {
-                        midiEngine.sendStyleElement('variation', v);
-                        showToast(`Variation ${v}`);
-                      }
-                    }}
-                    className={`relative flex-1 py-1 rounded-lg font-black border-[0.5px] text-center active-press touch-manipulation ${
+                    })}
+                    className={`relative flex-1 py-1 rounded-lg font-black border-[0.5px] text-center active-press touch-pan-y ${
                       isVarActive
                         ? 'crystal-sapphire-jewel-active text-[#000000]'
                         : 'crystal-sapphire-jewel text-sky-100'
@@ -2165,29 +1979,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 );
               })}
               <button
-                onPointerDown={(e) => {
-                  if (e.button !== 0 && e.pointerType === 'mouse') return;
-                  pointerTriggeredIdRef.current = 'l_brk';
+                {...getPressProps('l_brk', () => {
                   if (activeBrand === 'yamaha') {
                     sendYamahaStyleControl('break', 1, yamahaModel);
                   } else {
                     midiEngine.sendStyleElement('break', 1);
                   }
                   showToast('Break');
-                }}
-                onClick={() => {
-                  if (pointerTriggeredIdRef.current === 'l_brk') {
-                    pointerTriggeredIdRef.current = null;
-                    return;
-                  }
-                  if (activeBrand === 'yamaha') {
-                    sendYamahaStyleControl('break', 1, yamahaModel);
-                  } else {
-                    midiEngine.sendStyleElement('break', 1);
-                  }
-                  showToast('Break');
-                }}
-                className="px-2.5 py-1 rounded-lg crystal-cyan-jewel text-cyan-100 font-black border-[0.5px] text-center active-press touch-manipulation"
+                })}
+                className="px-2.5 py-1 rounded-lg crystal-cyan-jewel text-cyan-100 font-black border-[0.5px] text-center active-press touch-pan-y"
               >
                 BRK
               </button>
@@ -2200,13 +2000,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         /* LAYOUT 2: VERTICAL PHONE VIEW (الهاتف عامودياً)                            */
         /* Preserved tabs: Sounds | Styles | All-in-One + Blue/Black Scale Box      */
         /* ========================================================================= */
-        <div className="space-y-3 max-w-lg mx-auto">
+        <div className="space-y-3 max-w-lg mx-auto touch-pan-y">
           
           {/* Vertical Phone Section Switcher */}
-          <div className={`grid grid-cols-3 gap-1.5 p-1 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md rounded-xl border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]`}>
+          <div className={`grid grid-cols-3 gap-1.5 p-1 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md rounded-xl border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] touch-pan-y`}>
             <button
-              onClick={() => setPortraitSection('sounds')}
-              className={`py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 active-press border-[0.5px] ${
+              {...getPressProps('p_sec_sounds', () => setPortraitSection('sounds'))}
+              className={`py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y border-[0.5px] ${
                 portraitSection === 'sounds'
                   ? `${soundTheme.pillActive} font-black`
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -2217,8 +2017,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </button>
 
             <button
-              onClick={() => setPortraitSection('styles')}
-              className={`py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 active-press border-[0.5px] ${
+              {...getPressProps('p_sec_styles', () => setPortraitSection('styles'))}
+              className={`py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y border-[0.5px] ${
                 portraitSection === 'styles'
                   ? `${styleTheme.pillActive} font-black`
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -2229,8 +2029,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </button>
 
             <button
-              onClick={() => setPortraitSection('all')}
-              className={`py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 active-press border-[0.5px] ${
+              {...getPressProps('p_sec_all', () => setPortraitSection('all'))}
+              className={`py-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y border-[0.5px] ${
                 portraitSection === 'all'
                   ? 'hardware-keycap-blue text-white font-black border-sky-300/60'
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -2248,7 +2048,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               : portraitSection === 'styles'
               ? styleTheme.panelBorder
               : theme.panelBorder
-          } rounded-2xl p-3 space-y-2`}>
+          } rounded-2xl p-3 space-y-2 touch-pan-y`}>
             
             <div className={`flex items-center justify-between text-xs pb-1.5 border-b ${theme.panelBorder}`}>
               <span className="font-bold text-[#F8FAFC] flex items-center gap-1.5">
@@ -2274,8 +2074,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 {(portraitSection === 'sounds' || portraitSection === 'all') && (
                   <button
                     type="button"
-                    onClick={() => setIsBankColorPickerOpen((prev) => !prev)}
-                    className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 transition-all ${
+                    {...getPressProps('p_color_picker', () =>
+                      setIsBankColorPickerOpen((prev) => !prev)
+                    )}
+                    className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 transition-all touch-pan-y ${
                       isBankColorPickerOpen
                         ? 'bg-white/15 border-white/60 text-white'
                         : 'bg-[#090D16] border-[#334155] text-slate-300 hover:border-slate-500'
@@ -2296,9 +2098,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
                 {(portraitSection === 'styles' || portraitSection === 'all') && (
                   <button
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                      pointerTriggeredIdRef.current = 'p_start_stop';
+                    {...getPressProps('p_start_stop', () => {
                       const next = !isPlayingRhythm;
                       setIsPlayingRhythm(next);
                       if (activeBrand === 'yamaha') {
@@ -2306,21 +2106,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       } else {
                         midiEngine.sendArrangerCommand(next ? 'start' : 'stop');
                       }
-                    }}
-                    onClick={() => {
-                      if (pointerTriggeredIdRef.current === 'p_start_stop') {
-                        pointerTriggeredIdRef.current = null;
-                        return;
-                      }
-                      const next = !isPlayingRhythm;
-                      setIsPlayingRhythm(next);
-                      if (activeBrand === 'yamaha') {
-                        sendYamahaStyleStartStop(next ? 'start' : 'stop', yamahaModel);
-                      } else {
-                        midiEngine.sendArrangerCommand(next ? 'start' : 'stop');
-                      }
-                    }}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-black flex items-center gap-1.5 border-[0.5px] active-press touch-manipulation text-white ${
+                    })}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-black flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y text-white ${
                       isPlayingRhythm
                         ? 'crystal-ruby-jewel-active animate-pulse'
                         : 'crystal-ruby-jewel'
@@ -2369,7 +2156,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
             {/* Bank Switcher Bar(s) in Portrait Mode */}
             {portraitSection === 'sounds' && (
-              <div dir="ltr" className="grid grid-cols-8 gap-1">
+              <div dir="ltr" className="grid grid-cols-8 gap-1 touch-pan-y">
                 {SOUND_BANK_NUMBERS.map((bankNum) => {
                   const isSelected = activeSoundBank === bankNum;
                   const customColor = bankColors[bankNum] ? BANK_COLOR_PALETTE[bankColors[bankNum]] : null;
@@ -2377,8 +2164,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       key={`p_snd_bank_${bankNum}`}
                       type="button"
-                      onClick={() => setActiveSoundBank(bankNum)}
-                      className={`relative py-1.5 rounded-lg font-mono font-black text-[11px] border active-press ${
+                      {...getPressProps(`p_snd_bank_${bankNum}`, () => setActiveSoundBank(bankNum))}
+                      className={`relative py-1.5 rounded-lg font-mono font-black text-[11px] border active-press touch-pan-y ${
                         customColor
                           ? isSelected
                             ? customColor.tabActive
@@ -2403,15 +2190,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             )}
 
             {portraitSection === 'styles' && (
-              <div className="grid grid-cols-6 gap-1.5">
+              <div className="grid grid-cols-6 gap-1.5 touch-pan-y">
                 {[1, 2, 3, 4, 5, 6].map((bankNum) => {
                   const isSelected = activeStyleBank === bankNum;
                   return (
                     <button
                       key={`p_sty_bank_${bankNum}`}
                       type="button"
-                      onClick={() => setActiveStyleBank(bankNum)}
-                      className={`relative py-1.5 rounded-lg font-mono font-black text-[11px] border active-press ${
+                      {...getPressProps(`p_sty_bank_${bankNum}`, () => setActiveStyleBank(bankNum))}
+                      className={`relative py-1.5 rounded-lg font-mono font-black text-[11px] border active-press touch-pan-y ${
                         isSelected
                           ? `${styleTheme.pillActive} font-black`
                           : 'hardware-keycap-dark text-slate-300 hover:text-white'
@@ -2432,7 +2219,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             )}
 
             {portraitSection === 'all' && (
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 touch-pan-y">
                 <div dir="ltr" className="oled-subpanel rounded-lg p-1.5 space-y-1">
                   <div className="flex items-center justify-between text-[9px] font-black px-0.5">
                     <span className={soundTheme.accentText}>SOUNDS BANKS (B1–B16)</span>
@@ -2446,8 +2233,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         <button
                           key={`all_snd_b_${b}`}
                           type="button"
-                          onClick={() => setActiveSoundBank(b)}
-                          className={`relative py-1 rounded font-mono font-black text-[9px] border active-press ${
+                          {...getPressProps(`all_snd_b_${b}`, () => setActiveSoundBank(b))}
+                          className={`relative py-1 rounded font-mono font-black text-[9px] border active-press touch-pan-y ${
                             customColor
                               ? isSel
                                 ? customColor.tabActive
@@ -2477,8 +2264,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         <button
                           key={`all_sty_b_${b}`}
                           type="button"
-                          onClick={() => setActiveStyleBank(b)}
-                          className={`relative py-0.5 rounded font-mono font-black text-[9px] border active-press ${
+                          {...getPressProps(`all_sty_b_${b}`, () => setActiveStyleBank(b))}
+                          className={`relative py-0.5 rounded font-mono font-black text-[9px] border active-press touch-pan-y ${
                             isSel
                               ? styleTheme.pillActive
                               : 'hardware-keycap-dark text-slate-300'
@@ -2493,7 +2280,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            <div className={`grid ${colsClass} gap-2`}>
+            <div className={`grid ${colsClass} gap-2 touch-pan-y`}>
               {portraitSection === 'sounds' && (
                 visibleSoundPads.map((pad, idx) => {
                   const tierIdx = activeSoundBank === 1 ? idx : 99 + idx;
@@ -2504,29 +2291,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   return (
                     <button
                       key={pad.id}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0 && e.pointerType === 'mouse') return;
-                        pointerTriggeredIdRef.current = ptrKey;
-                        handlePadClick(pad);
-                        if (!isEditMode) startSoundLongPress(pad);
-                      }}
-                      onPointerUp={cancelSoundLongPress}
-                      onPointerLeave={cancelSoundLongPress}
-                      onPointerCancel={cancelSoundLongPress}
+                      {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                        onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                      })}
                       onContextMenu={(e) => e.preventDefault()}
-                      onClick={() => {
-                        if (pointerTriggeredIdRef.current === ptrKey) {
-                          pointerTriggeredIdRef.current = null;
-                          longPressTriggeredRef.current = false;
-                          return;
-                        }
-                        if (longPressTriggeredRef.current) {
-                          longPressTriggeredRef.current = false;
-                          return;
-                        }
-                        handlePadClick(pad);
-                      }}
-                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-manipulation ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
+                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
                     >
                       <span
                         className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
@@ -2562,29 +2331,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   return (
                     <button
                       key={pad.id}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0 && e.pointerType === 'mouse') return;
-                        pointerTriggeredIdRef.current = ptrKey;
-                        handlePadClick(pad);
-                        if (!isEditMode) startSoundLongPress(pad);
-                      }}
-                      onPointerUp={cancelSoundLongPress}
-                      onPointerLeave={cancelSoundLongPress}
-                      onPointerCancel={cancelSoundLongPress}
+                      {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                        onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                      })}
                       onContextMenu={(e) => e.preventDefault()}
-                      onClick={() => {
-                        if (pointerTriggeredIdRef.current === ptrKey) {
-                          pointerTriggeredIdRef.current = null;
-                          longPressTriggeredRef.current = false;
-                          return;
-                        }
-                        if (longPressTriggeredRef.current) {
-                          longPressTriggeredRef.current = false;
-                          return;
-                        }
-                        handlePadClick(pad);
-                      }}
-                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-manipulation ${getPadButtonClasses(pad, isActive)}`}
+                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
                     >
                       <span
                         className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
@@ -2611,29 +2362,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   return (
                     <button
                       key={pad.id}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0 && e.pointerType === 'mouse') return;
-                        pointerTriggeredIdRef.current = ptrKey;
-                        handlePadClick(pad);
-                        if (!isEditMode) startSoundLongPress(pad);
-                      }}
-                      onPointerUp={cancelSoundLongPress}
-                      onPointerLeave={cancelSoundLongPress}
-                      onPointerCancel={cancelSoundLongPress}
+                      {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                        onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                      })}
                       onContextMenu={(e) => e.preventDefault()}
-                      onClick={() => {
-                        if (pointerTriggeredIdRef.current === ptrKey) {
-                          pointerTriggeredIdRef.current = null;
-                          longPressTriggeredRef.current = false;
-                          return;
-                        }
-                        if (longPressTriggeredRef.current) {
-                          longPressTriggeredRef.current = false;
-                          return;
-                        }
-                        handlePadClick(pad);
-                      }}
-                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-manipulation ${getPadButtonClasses(pad, isCurrent)} ${isLocked ? 'opacity-75' : ''}`}
+                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isCurrent)} ${isLocked ? 'opacity-75' : ''}`}
                     >
                       <span
                         className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
@@ -2646,6 +2379,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         <span className="absolute top-1 end-1 inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] text-[8px] font-black">
                           <Lock className="w-2 h-2" />
                           PRO
+                        </span>
+                      )}
+                      {!isLocked && pad.type === 'sound' && (pad.octave ?? 0) !== 0 && (
+                        <span className="absolute top-1 end-1.5 px-1 rounded bg-[#000000]/75 border-[0.5px] border-[#FACC15]/55 text-[#FDE047] font-mono text-[8px] font-black">
+                          {(pad.octave ?? 0) > 0 ? `+${pad.octave}` : pad.octave}
                         </span>
                       )}
                       <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
@@ -2740,7 +2478,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {renderBlueBlackScaleKeys('h-28 sm:h-32', 'h-16 sm:h-20')}
 
             {/* Combos */}
-            <div dir="ltr" className="grid grid-cols-5 gap-1">
+            <div dir="ltr" className="grid grid-cols-5 gap-1 touch-pan-y">
               {[
                 { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
                 { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
@@ -2754,27 +2492,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 return (
                   <button
                     key={c.id}
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 && e.pointerType === 'mouse') return;
-                      pointerTriggeredIdRef.current = ptrKey;
+                    {...getPressProps(ptrKey, () => {
                       if (isLocked) {
                         onRequirePro(c.label);
                         return;
                       }
                       applyCombo(c.notes, c.label);
-                    }}
-                    onClick={() => {
-                      if (pointerTriggeredIdRef.current === ptrKey) {
-                        pointerTriggeredIdRef.current = null;
-                        return;
-                      }
-                      if (isLocked) {
-                        onRequirePro(c.label);
-                        return;
-                      }
-                      applyCombo(c.notes, c.label);
-                    }}
-                    className={`py-1 rounded-lg font-mono font-black text-[10px] sm:text-[11px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-manipulation ${
+                    })}
+                    className={`py-1 rounded-lg font-mono font-black text-[10px] sm:text-[11px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-pan-y ${
                       isLocked
                         ? 'bg-[#000000] text-neutral-500 border-[#FACC15]/20 opacity-75'
                         : isComboActive
@@ -2790,7 +2515,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* Quick Memory Slots P0 - P7 + SAVE */}
-            <div dir="ltr" className="flex items-center gap-1">
+            <div dir="ltr" className="flex items-center gap-1 touch-pan-y">
               <div className="grid grid-cols-8 gap-1 flex-1">
                 {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
                   const isLocked = !canUseProFeature('preset_slots', isPro);
@@ -2798,19 +2523,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   return (
                     <button
                       key={p}
-                      onPointerDown={(e) => {
-                        if (e.button !== 0 && e.pointerType === 'mouse') return;
-                        pointerTriggeredIdRef.current = ptrKey;
-                        recallMemorySlot(p);
-                      }}
-                      onClick={() => {
-                        if (pointerTriggeredIdRef.current === ptrKey) {
-                          pointerTriggeredIdRef.current = null;
-                          return;
-                        }
-                        recallMemorySlot(p);
-                      }}
-                      className={`py-1 rounded font-mono font-bold text-[10px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-manipulation ${
+                      {...getPressProps(ptrKey, () => recallMemorySlot(p))}
+                      className={`py-1 rounded font-mono font-bold text-[10px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-pan-y ${
                         isLocked
                           ? 'bg-[#000000] text-neutral-500 border-[#FACC15]/20'
                           : activeMemorySlot === p
@@ -2825,8 +2539,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 })}
               </div>
               <button
-                onClick={saveMemorySlot}
-                className="px-2.5 py-1 rounded bg-[#080808] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/55 text-[#FACC15] font-mono font-bold text-[10px] flex items-center gap-1 shrink-0"
+                {...getPressProps('p_save_mem', saveMemorySlot)}
+                className="px-2.5 py-1 rounded bg-[#080808] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/55 text-[#FACC15] font-mono font-bold text-[10px] flex items-center gap-1 shrink-0 touch-pan-y"
               >
                 {isPro ? <Save className="w-3 h-3" /> : <Lock className="w-3 h-3 text-[#FACC15]" />}
                 <span>SAVE</span>
@@ -2839,12 +2553,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       )}
 
       {/* Organ Multi-Pads Strip (PAD 1..4 + STOP) */}
-      <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl px-2.5 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2`}>
+      <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl px-2.5 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 touch-pan-y`}>
         <span className={`text-[10px] font-mono font-black ${theme.accentText} uppercase tracking-wider shrink-0`}>
           {isAr ? 'MULTI PADS' : 'MULTI PADS'}
         </span>
 
-        <div dir="ltr" className="grid grid-cols-5 gap-1.5 flex-1 w-full">
+        <div dir="ltr" className="grid grid-cols-5 gap-1.5 flex-1 w-full touch-pan-y">
           {organMultiPads.map((mp) => {
             const isLit = activeMultiPadIds.includes(mp.id);
             const ptrKey = `mp_${mp.id}`;
@@ -2852,19 +2566,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <div key={mp.id} className="relative flex items-stretch">
                 <button
                   type="button"
-                  onPointerDown={(e) => {
-                    if (e.button !== 0 && e.pointerType === 'mouse') return;
-                    pointerTriggeredIdRef.current = ptrKey;
-                    handleTriggerOrganMultiPad(mp);
-                  }}
-                  onClick={() => {
-                    if (pointerTriggeredIdRef.current === ptrKey) {
-                      pointerTriggeredIdRef.current = null;
-                      return;
-                    }
-                    handleTriggerOrganMultiPad(mp);
-                  }}
-                  className={`relative w-full min-h-[42px] rounded-lg px-2 py-1.5 flex items-center justify-center text-center border-[0.5px] active-press touch-manipulation ${
+                  {...getPressProps(ptrKey, () => handleTriggerOrganMultiPad(mp))}
+                  className={`relative w-full min-h-[42px] rounded-lg px-2 py-1.5 flex items-center justify-center text-center border-[0.5px] active-press touch-pan-y ${
                     isLit
                       ? 'hardware-keycap-gold-active text-[#000000] border-[#FEF9C3]'
                       : 'crystal-sapphire-jewel text-white'
@@ -2881,12 +2584,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setEditingMultiPad({ ...mp });
-                  }}
+                  {...getPressProps(`mp_edit_${mp.id}`, () => setEditingMultiPad({ ...mp }), {
+                    stopPropagation: true,
+                  })}
                   title={isAr ? `تعديل ${mp.name}` : `Edit ${mp.name}`}
-                  className={`absolute top-1 end-1 p-0.5 rounded bg-[#000000]/80 border-[0.5px] border-[#FACC15]/40 hover:border-[#FACC15] active-press ${
+                  className={`absolute top-1 end-1 p-0.5 rounded bg-[#000000]/80 border-[0.5px] border-[#FACC15]/40 hover:border-[#FACC15] active-press touch-pan-y ${
                     isLit ? 'text-[#FACC15]' : 'text-slate-300'
                   }`}
                 >
@@ -2898,19 +2600,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
           <button
             type="button"
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === 'mouse') return;
-              pointerTriggeredIdRef.current = 'mp_stop';
-              handleStopOrganMultiPads();
-            }}
-            onClick={() => {
-              if (pointerTriggeredIdRef.current === 'mp_stop') {
-                pointerTriggeredIdRef.current = null;
-                return;
-              }
-              handleStopOrganMultiPads();
-            }}
-            className="min-h-[42px] rounded-lg px-2 py-1.5 crystal-ruby-jewel text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1 border-[0.5px] active-press touch-manipulation"
+            {...getPressProps('mp_stop', handleStopOrganMultiPads)}
+            className="min-h-[42px] rounded-lg px-2 py-1.5 crystal-ruby-jewel text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1 border-[0.5px] active-press touch-pan-y"
           >
             <Square className="w-3 h-3 fill-current" />
             <span>STOP</span>
@@ -2950,7 +2641,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
         return (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2.5 sm:p-4">
-          <div className="oled-metal-panel border-[1.5px] border-white/15 rounded-2xl p-4 sm:p-5 max-w-xl w-full max-h-[92vh] overflow-y-auto shadow-xl space-y-3.5">
+          <div className="oled-metal-panel border-[1.5px] border-white/15 rounded-2xl p-4 sm:p-5 max-w-xl w-full max-h-[92vh] overflow-y-auto touch-pan-y shadow-xl space-y-3.5">
 
             <div className="flex items-center justify-between pb-2 border-b border-[#1E293B]">
               <h3 className="font-bold text-[#F0F6FC] text-base flex items-center gap-2">

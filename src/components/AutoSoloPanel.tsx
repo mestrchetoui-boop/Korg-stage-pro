@@ -40,6 +40,7 @@ import {
   Wand2,
   FileAudio,
 } from 'lucide-react';
+import { useScrollSafePress } from '../utils/useScrollSafePress';
 
 interface AutoSoloPanelProps {
   lang: 'ar' | 'en';
@@ -237,7 +238,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
     loop: true,
   });
   const mp3RafRef = useRef<number | null>(null);
-  const pointerTriggeredRef = useRef<string | null>(null);
+  const { getPressProps } = useScrollSafePress();
 
   useEffect(() => {
     const unsub = autoSoloEngine.subscribe((next) => {
@@ -795,7 +796,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       : 0;
 
   return (
-    <div className="retina-gold-card rounded-2xl p-2.5 sm:p-3 space-y-2.5 antialiased tabular-nums">
+    <div className="retina-gold-card rounded-2xl p-2.5 sm:p-3 space-y-2.5 antialiased tabular-nums touch-pan-y">
       {/* Hidden Android-WebView-safe .mid & MP3 file inputs */}
       <input
         ref={midFileInputRef}
@@ -825,8 +826,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={() => setIsExpanded((prev) => !prev)}
-            className="p-1.5 rounded-lg bg-[#080808] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] hover:border-[#FACC15] active-press touch-manipulation shrink-0"
+            {...getPressProps('solo_expand', () => setIsExpanded((prev) => !prev))}
+            className="p-1.5 rounded-lg bg-[#080808] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] hover:border-[#FACC15] active-press touch-pan-y shrink-0"
             title={isAr ? 'طي / فتح مشغل السولو' : 'Toggle Auto-Solo Panel'}
           >
             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -890,19 +891,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
           <button
             type="button"
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === 'mouse') return;
-              pointerTriggeredRef.current = 'solo_rec';
+            {...getPressProps('solo_rec', () => {
               void handleToggleRecord();
-            }}
-            onClick={() => {
-              if (pointerTriggeredRef.current === 'solo_rec') {
-                pointerTriggeredRef.current = null;
-                return;
-              }
-              void handleToggleRecord();
-            }}
-            className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 border-[0.5px] active-press touch-manipulation ${
+            })}
+            className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y ${
               engineState.isRecording
                 ? 'bg-rose-600 text-white border-rose-200 animate-pulse'
                 : 'bg-[#0A0A0A] hover:bg-[#141414] text-rose-300 border-rose-500/50'
@@ -922,8 +914,12 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
           <button
             type="button"
-            onClick={() => midFileInputRef.current?.click()}
-            className="px-2.5 py-1.5 rounded-xl bg-[#0A0A0A] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/50 text-[#FFF08A] font-bold text-[11px] flex items-center gap-1 active-press touch-manipulation"
+            {...getPressProps(
+              'solo_import_mid',
+              () => midFileInputRef.current?.click(),
+              { deferToClick: true }
+            )}
+            className="px-2.5 py-1.5 rounded-xl bg-[#0A0A0A] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/50 text-[#FFF08A] font-bold text-[11px] flex items-center gap-1 active-press touch-pan-y"
           >
             <Upload className="w-3.5 h-3.5 text-[#FACC15]" />
             <span>{isAr ? 'استيراد .mid' : 'Import .mid'}</span>
@@ -931,8 +927,12 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
           <button
             type="button"
-            onClick={() => mp3FileInputRef.current?.click()}
-            className="px-2.5 py-1.5 rounded-xl hardware-keycap-gold text-[#000000] border-[0.5px] border-[#FEF9C3] font-black text-[11px] flex items-center gap-1 active-press touch-manipulation"
+            {...getPressProps(
+              'solo_import_mp3',
+              () => mp3FileInputRef.current?.click(),
+              { deferToClick: true }
+            )}
+            className="px-2.5 py-1.5 rounded-xl hardware-keycap-gold text-[#000000] border-[0.5px] border-[#FEF9C3] font-black text-[11px] flex items-center gap-1 active-press touch-pan-y"
           >
             <Scissors className="w-3.5 h-3.5" />
             <span>{isAr ? '+ إضافة سولو MP3 من الهاتف' : '+ Add MP3 Solo'}</span>
@@ -940,19 +940,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
           <button
             type="button"
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === 'mouse') return;
-              pointerTriggeredRef.current = 'solo_stop';
-              handleStopAllSolo();
-            }}
-            onClick={() => {
-              if (pointerTriggeredRef.current === 'solo_stop') {
-                pointerTriggeredRef.current = null;
-                return;
-              }
-              handleStopAllSolo();
-            }}
-            className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 border-[0.5px] active-press touch-manipulation ${
+            {...getPressProps('solo_stop', handleStopAllSolo)}
+            className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y ${
               engineState.isPlaying || isMp3Playing
                 ? 'crystal-ruby-jewel text-white border-[#FDE047] ring-1 ring-rose-400/70'
                 : 'bg-[#1A0508] hover:bg-[#2A080D] text-rose-200 border-rose-500/60'
@@ -982,25 +971,14 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       )}
 
       {isExpanded && (
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 touch-pan-y">
           {/* Transport Strip: Loop | BPM / MP3 Speed | Transpose | + Custom MIDI Button */}
-          <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/30 rounded-xl p-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/30 rounded-xl p-2 flex flex-wrap items-center justify-between gap-2 touch-pan-y">
             {/* Loop Toggle (Shared by MIDI Solo & MP3 Trimmer Player) */}
             <button
               type="button"
-              onPointerDown={(e) => {
-                if (e.button !== 0 && e.pointerType === 'mouse') return;
-                pointerTriggeredRef.current = 'solo_loop';
-                autoSoloEngine.setLooping(!engineState.isLooping);
-              }}
-              onClick={() => {
-                if (pointerTriggeredRef.current === 'solo_loop') {
-                  pointerTriggeredRef.current = null;
-                  return;
-                }
-                autoSoloEngine.setLooping(!engineState.isLooping);
-              }}
-              className={`px-2.5 py-1.5 rounded-lg font-black text-[11px] flex items-center gap-1.5 border-[0.5px] active-press touch-manipulation ${
+              {...getPressProps('solo_loop', () => autoSoloEngine.setLooping(!engineState.isLooping))}
+              className={`px-2.5 py-1.5 rounded-lg font-black text-[11px] flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y ${
                 engineState.isLooping
                   ? 'hardware-keycap-gold-active text-[#000000]'
                   : 'bg-[#0A0A0A] text-neutral-300 border-[#FACC15]/35'
@@ -1026,8 +1004,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => autoSoloEngine.setBpm(engineState.bpm - 2)}
-                className="w-6 h-6 rounded bg-[#0C0C0C] border-[0.5px] border-[#FACC15]/40 text-[#FDE047] flex items-center justify-center active-press touch-manipulation"
+                {...getPressProps('solo_bpm_dn', () => autoSoloEngine.setBpm(engineState.bpm - 2))}
+                className="w-6 h-6 rounded bg-[#0C0C0C] border-[0.5px] border-[#FACC15]/40 text-[#FDE047] flex items-center justify-center active-press touch-pan-y"
               >
                 <Minus className="w-3 h-3" />
               </button>
@@ -1041,8 +1019,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               />
               <button
                 type="button"
-                onClick={() => autoSoloEngine.setBpm(engineState.bpm + 2)}
-                className="w-6 h-6 rounded bg-[#0C0C0C] border-[0.5px] border-[#FACC15]/40 text-[#FDE047] flex items-center justify-center active-press touch-manipulation"
+                {...getPressProps('solo_bpm_up', () => autoSoloEngine.setBpm(engineState.bpm + 2))}
+                className="w-6 h-6 rounded bg-[#0C0C0C] border-[0.5px] border-[#FACC15]/40 text-[#FDE047] flex items-center justify-center active-press touch-pan-y"
               >
                 <Plus className="w-3 h-3" />
               </button>
@@ -1073,26 +1051,17 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               <span className="text-[10px] font-mono font-bold text-neutral-400">TRP</span>
               <button
                 type="button"
-                onPointerDown={(e) => {
-                  if (e.button !== 0 && e.pointerType === 'mouse') return;
-                  pointerTriggeredRef.current = 'solo_trp_dn';
-                  autoSoloEngine.setTranspose(engineState.transpose - 1);
-                }}
-                onClick={() => {
-                  if (pointerTriggeredRef.current === 'solo_trp_dn') {
-                    pointerTriggeredRef.current = null;
-                    return;
-                  }
-                  autoSoloEngine.setTranspose(engineState.transpose - 1);
-                }}
-                className="w-7 h-7 rounded-lg bg-[#0C0C0C] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] font-black text-xs flex items-center justify-center active-press touch-manipulation"
+                {...getPressProps('solo_trp_dn', () =>
+                  autoSoloEngine.setTranspose(engineState.transpose - 1)
+                )}
+                className="w-7 h-7 rounded-lg bg-[#0C0C0C] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] font-black text-xs flex items-center justify-center active-press touch-pan-y"
               >
                 -1
               </button>
               <button
                 type="button"
-                onClick={() => autoSoloEngine.setTranspose(0)}
-                className={`min-w-[34px] h-7 px-1.5 rounded-lg font-mono font-black text-xs border-[0.5px] ${
+                {...getPressProps('solo_trp_reset', () => autoSoloEngine.setTranspose(0))}
+                className={`min-w-[34px] h-7 px-1.5 rounded-lg font-mono font-black text-xs border-[0.5px] touch-pan-y ${
                   engineState.transpose !== 0
                     ? 'bg-[#FACC15] text-[#000000] border-[#FEF9C3]'
                     : 'bg-[#0A0A0A] text-neutral-200 border-[#FACC15]/30'
@@ -1103,19 +1072,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               </button>
               <button
                 type="button"
-                onPointerDown={(e) => {
-                  if (e.button !== 0 && e.pointerType === 'mouse') return;
-                  pointerTriggeredRef.current = 'solo_trp_up';
-                  autoSoloEngine.setTranspose(engineState.transpose + 1);
-                }}
-                onClick={() => {
-                  if (pointerTriggeredRef.current === 'solo_trp_up') {
-                    pointerTriggeredRef.current = null;
-                    return;
-                  }
-                  autoSoloEngine.setTranspose(engineState.transpose + 1);
-                }}
-                className="w-7 h-7 rounded-lg bg-[#0C0C0C] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] font-black text-xs flex items-center justify-center active-press touch-manipulation"
+                {...getPressProps('solo_trp_up', () =>
+                  autoSoloEngine.setTranspose(engineState.transpose + 1)
+                )}
+                className="w-7 h-7 rounded-lg bg-[#0C0C0C] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] font-black text-xs flex items-center justify-center active-press touch-pan-y"
               >
                 +1
               </button>
@@ -1124,8 +1084,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             {/* New Custom MIDI Solo */}
             <button
               type="button"
-              onClick={openNewSoloModal}
-              className="px-2 py-1.5 rounded-lg bg-[#0A0A0A] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] font-bold text-[10px] flex items-center gap-1 active-press touch-manipulation"
+              {...getPressProps('solo_new_midi', openNewSoloModal)}
+              className="px-2 py-1.5 rounded-lg bg-[#0A0A0A] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] font-bold text-[10px] flex items-center gap-1 active-press touch-pan-y"
             >
               <Plus className="w-3 h-3" />
               <span>{isAr ? 'زر MIDI جديد' : 'New MIDI'}</span>
@@ -1144,12 +1104,12 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
           {/* User MIDI Solos Grid (Empty cleanly when none recorded/imported) */}
           {solos.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 touch-pan-y">
               <div className="text-[11px] font-black text-[#FFF08A] flex items-center gap-1.5">
                 <Music className="w-3.5 h-3.5 text-[#FACC15]" />
                 <span>{isAr ? 'صولوهاتك المسجلة / المستوردة (MIDI):' : 'Your Recorded / Imported MIDI Solos:'}</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 touch-pan-y">
                 {solos.map((solo) => {
                   const isActive =
                     engineState.isPlaying && engineState.activePresetId === solo.id;
@@ -1161,19 +1121,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                     <div key={solo.id} className="relative group">
                       <button
                         type="button"
-                        onPointerDown={(e) => {
-                          if (e.button !== 0 && e.pointerType === 'mouse') return;
-                          pointerTriggeredRef.current = ptrKey;
-                          handleSoloPadTrigger(solo);
-                        }}
-                        onClick={() => {
-                          if (pointerTriggeredRef.current === ptrKey) {
-                            pointerTriggeredRef.current = null;
-                            return;
-                          }
-                          handleSoloPadTrigger(solo);
-                        }}
-                        className={`w-full min-h-[56px] rounded-xl px-2.5 py-2 flex flex-col items-center justify-center text-center active-press touch-manipulation ${
+                        {...getPressProps(ptrKey, () => handleSoloPadTrigger(solo))}
+                        className={`w-full min-h-[56px] rounded-xl px-2.5 py-2 flex flex-col items-center justify-center text-center active-press touch-pan-y ${
                           isActive ? palette.active : palette.idle
                         }`}
                       >
@@ -1200,12 +1149,11 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditModal(solo);
-                        }}
+                        {...getPressProps(`solo_edit_${solo.id}`, () => openEditModal(solo), {
+                          stopPropagation: true,
+                        })}
                         title={isAr ? `تعديل ${solo.name}` : `Edit ${solo.name}`}
-                        className="absolute top-1 end-1 p-1 rounded-md bg-[#000000]/80 border-[0.5px] border-[#FACC15]/50 text-[#FDE047] hover:border-[#FACC15] active-press"
+                        className="absolute top-1 end-1 p-1 rounded-md bg-[#000000]/80 border-[0.5px] border-[#FACC15]/50 text-[#FDE047] hover:border-[#FACC15] active-press touch-pan-y"
                       >
                         <Edit3 className="w-2.5 h-2.5" />
                       </button>
@@ -1218,12 +1166,12 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
           {/* Saved Trimmed MP3 Solos Grid */}
           {mp3Clips.length > 0 && (
-            <div className="space-y-1.5 pt-1 border-t-[0.5px] border-[#FACC15]/20">
+            <div className="space-y-1.5 pt-1 border-t-[0.5px] border-[#FACC15]/20 touch-pan-y">
               <div className="text-[11px] font-black text-[#38BDF8] flex items-center gap-1.5">
                 <FileAudio className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span>{isAr ? 'مقاطع سولو MP3 المحفوظة أوفلاين:' : 'Saved Trimmed MP3 Solos (Offline):'}</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 touch-pan-y">
                 {mp3Clips.map((clip) => {
                   const isPlayingThis = isMp3Playing && activeMp3Id === clip.id;
                   const palette = SOLO_COLOR_STYLES[clip.color || 'amber'];
@@ -1232,13 +1180,15 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   return (
                     <div
                       key={clip.id}
-                      className="bg-[#070707] border-[0.5px] border-[#FACC15]/35 rounded-xl p-2 space-y-1.5"
+                      className="bg-[#070707] border-[0.5px] border-[#FACC15]/35 rounded-xl p-2 space-y-1.5 touch-pan-y"
                     >
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => void handlePlayMp3Clip(clip)}
-                          className={`flex-1 min-h-[48px] rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 active-press touch-manipulation ${
+                          {...getPressProps(`mp3_pad_${clip.id}`, () => {
+                            void handlePlayMp3Clip(clip);
+                          })}
+                          className={`flex-1 min-h-[48px] rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 active-press touch-pan-y ${
                             isPlayingThis ? palette.active : palette.idle
                           }`}
                         >
@@ -1269,9 +1219,11 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => openEditMp3TrimModal(clip)}
+                          {...getPressProps(`mp3_trim_${clip.id}`, () =>
+                            openEditMp3TrimModal(clip)
+                          )}
                           title={isAr ? 'تعديل قص المقطع' : 'Edit Trim'}
-                          className="p-2 rounded-lg bg-[#0D0D0D] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] hover:border-[#FACC15] active-press"
+                          className="p-2 rounded-lg bg-[#0D0D0D] border-[0.5px] border-[#FACC15]/45 text-[#FDE047] hover:border-[#FACC15] active-press touch-pan-y"
                         >
                           <Scissors className="w-3.5 h-3.5" />
                         </button>
@@ -1279,9 +1231,15 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                         <button
                           type="button"
                           disabled={isConverting}
-                          onClick={() => void handleConvertMp3ToMidi(clip)}
+                          {...getPressProps(
+                            `mp3_midi_${clip.id}`,
+                            () => {
+                              void handleConvertMp3ToMidi(clip);
+                            },
+                            { disabled: isConverting }
+                          )}
                           title={isAr ? 'تحويل المقطع الصوتي إلى نوتات MIDI على الأورج' : 'Convert MP3 Clip to Hardware MIDI'}
-                          className="px-2 py-2 rounded-lg bg-[#0D0D0D] border-[0.5px] border-[#38BDF8]/55 text-[#38BDF8] hover:border-[#38BDF8] font-bold text-[10px] flex items-center gap-1 active-press disabled:opacity-45 shrink-0"
+                          className="px-2 py-2 rounded-lg bg-[#0D0D0D] border-[0.5px] border-[#38BDF8]/55 text-[#38BDF8] hover:border-[#38BDF8] font-bold text-[10px] flex items-center gap-1 active-press touch-pan-y disabled:opacity-45 shrink-0"
                         >
                           <Wand2 className="w-3 h-3" />
                           <span>{isConverting ? '...' : 'MIDI'}</span>
@@ -1315,7 +1273,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       {/* MP3 Solo Trimmer Modal */}
       {trimmerDraft && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
-          <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/60 rounded-2xl p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto space-y-3.5">
+          <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/60 rounded-2xl p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto touch-pan-y space-y-3.5">
             <audio
               ref={trimPreviewAudioRef}
               src={trimmerDraft.previewUrl}
@@ -1577,7 +1535,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       {/* Edit / Create MIDI Solo Modal */}
       {editingSolo && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
-          <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/60 rounded-2xl p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto space-y-3.5">
+          <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/60 rounded-2xl p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto touch-pan-y space-y-3.5">
             <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#FACC15]/30">
               <h3 className="font-black text-[#FDE047] text-sm sm:text-base flex items-center gap-2">
                 <Music className="w-4 h-4 text-[#FACC15]" />

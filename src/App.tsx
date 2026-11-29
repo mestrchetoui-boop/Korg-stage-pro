@@ -11,8 +11,6 @@ import { PitchPageSection } from './components/PitchPageSection';
 import { KaraokePageSection } from './components/KaraokePageSection';
 import { AutoBassPageSection } from './components/AutoBassPageSection';
 import { BreathPageSection } from './components/BreathPageSection';
-import { SoundSection } from './components/SoundSection';
-import { StyleSection } from './components/StyleSection';
 import { VirtualKeyboard } from './components/VirtualKeyboard';
 import { MidiSettingsSection } from './components/MidiSettingsSection';
 import { PaManagerSection } from './components/PaManagerSection';
@@ -58,10 +56,10 @@ export default function App() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'sounds' | 'styles' | 'keyboard' | 'pa_manager' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'keyboard' | 'pa_manager' | 'settings'>(() => {
     try {
       const saved = localStorage.getItem('korg_active_tab');
-      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'karaoke' || saved === 'bass' || saved === 'breath' || saved === 'effects' || saved === 'sounds' || saved === 'styles' || saved === 'keyboard' || saved === 'pa_manager' || saved === 'settings') {
+      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'karaoke' || saved === 'bass' || saved === 'breath' || saved === 'effects' || saved === 'keyboard' || saved === 'pa_manager' || saved === 'settings') {
         return saved;
       }
     } catch {}
@@ -523,24 +521,6 @@ export default function App() {
 
         {activeTab === 'effects' && (
           <EffectsMixerSection lang={lang} />
-        )}
-
-        {activeTab === 'sounds' && (
-          <SoundSection
-            isPro={isPro}
-            onRequirePro={openProModal}
-            lang={lang}
-            activeBrand={activeBrand}
-            yamahaModel={yamahaModel}
-          />
-        )}
-
-        {activeTab === 'styles' && (
-          <StyleSection
-            lang={lang}
-            activeBrand={activeBrand}
-            yamahaModel={yamahaModel}
-          />
         )}
 
         {activeTab === 'keyboard' && (

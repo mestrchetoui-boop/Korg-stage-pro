@@ -2,8 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   LayoutGrid,
   Sliders,
-  Music,
-  Radio,
   Piano,
   Settings,
   ShieldAlert,
@@ -34,8 +32,6 @@ type AppTabId =
   | 'bass'
   | 'breath'
   | 'effects'
-  | 'sounds'
-  | 'styles'
   | 'keyboard'
   | 'pa_manager'
   | 'settings';
@@ -193,27 +189,11 @@ export const Header: React.FC<HeaderProps> = ({
     },
     {
       id: 'effects',
-      labelAr: 'المؤثرات والميكسر',
-      labelEn: 'FX & Mixer',
+      labelAr: 'الماسترينغ (MAXX EQ)',
+      labelEn: 'MAXX EQ & Audio',
       icon: <Sparkles className="w-5 h-5 text-[#FDE047]" />,
       isActive: activeTab === 'effects',
       onClick: () => setActiveTab('effects'),
-    },
-    {
-      id: 'sounds',
-      labelAr: 'الأصوات والبرامج',
-      labelEn: 'Sounds & STS',
-      icon: <Music className="w-5 h-5" />,
-      isActive: activeTab === 'sounds',
-      onClick: () => setActiveTab('sounds'),
-    },
-    {
-      id: 'styles',
-      labelAr: 'الإيقاعات والأرانجر',
-      labelEn: 'Styles & Arranger',
-      icon: <Radio className="w-5 h-5" />,
-      isActive: activeTab === 'styles',
-      onClick: () => setActiveTab('styles'),
     },
     {
       id: 'keyboard',
