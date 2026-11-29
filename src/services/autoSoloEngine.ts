@@ -186,14 +186,17 @@ class AutoSoloEngine {
     this.lastTickTimeMs = performance.now();
     this.isPlaying = true;
 
-    // Center pitch bend before starting solo phrase
+    // Only center pitch bend on start if the preset does not already provide its own initial pitch bend
+    const hasInitialBend = this.sortedEvents.some((e) => e.type === 'pitch_bend' && e.beatOffset <= 0.05);
     const chIdx = ch - 1;
-    midiEngine.sendRaw(
-      [0xE0 | chIdx, 0x00, 0x40],
-      `Auto-Solo Start: ${preset.name} [Ch ${ch}]`,
-      'system',
-      ch
-    );
+    if (!hasInitialBend) {
+      midiEngine.sendRaw(
+        [0xE0 | chIdx, 0x00, 0x40],
+        `Auto-Solo Start: ${preset.name} [Ch ${ch}]`,
+        'system',
+        ch
+      );
+    }
 
     // Fire beat 0 events immediately for zero-latency hardware response
     this.processBeatWindow(0.0001);
@@ -308,10 +311,13 @@ class AutoSoloEngine {
       this.processBeatWindow(this.lengthBeats + 0.05);
 
       if (this.isLooping) {
-        // Clean wrap: turn off any hanging notes & re-center pitch bend
+        // Clean wrap: turn off any hanging notes while preserving expressive Pitch Bend flow
         this.flushActiveNotes(false, false);
-        const ch = this.clampChannel(this.activePreset.channel);
-        midiEngine.sendRaw([0xE0 | (ch - 1), 0x00, 0x40], `Auto-Solo Loop Reset [Ch ${ch}]`, 'system', ch);
+        const hasPitchBends = this.sortedEvents.some((e) => e.type === 'pitch_bend');
+        if (!hasPitchBends) {
+          const ch = this.clampChannel(this.activePreset.channel);
+          midiEngine.sendRaw([0xE0 | (ch - 1), 0x00, 0x40], `Auto-Solo Loop Reset [Ch ${ch}]`, 'system', ch);
+        }
 
         this.currentBeat = this.currentBeat % this.lengthBeats;
         this.nextEventIndex = 0;

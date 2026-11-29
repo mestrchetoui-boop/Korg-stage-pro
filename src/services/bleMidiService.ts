@@ -69,9 +69,9 @@ class BleMidiService {
   private stateCallbacks: Set<StateCallback> = new Set();
   private autoEventCallbacks: Set<AutoEventCallback> = new Set();
 
-  // Tracks automatic first-touch / hardware-change Bluetooth pairing trigger
-  private hasAutoPromptedThisSession: boolean = false;
-  private pendingTouchPrompt: boolean = true;
+  // Strict manual BLE mode: never auto-prompt Bluetooth on touch or cable change
+  private hasAutoPromptedThisSession: boolean = true;
+  private pendingTouchPrompt: boolean = false;
 
   private handleDisconnected = () => {
     this.characteristic = null;
@@ -99,7 +99,7 @@ class BleMidiService {
   }
 
   public hasPendingAutoPrompt(): boolean {
-    return this.pendingTouchPrompt && !this.isConnected() && !this.hasAutoPromptedThisSession;
+    return false;
   }
 
   public subscribeState(cb: StateCallback): () => void {
@@ -188,10 +188,17 @@ class BleMidiService {
   }
 
   /**
-   * Automatically checks navigator.bluetooth.getDevices() for previously paired BLE MIDI hardware
-   * and reconnects without needing to visit the Settings screen.
+   * Manual BLE MIDI only: automatic startup reconnect is intentionally disabled.
+   * Users connect manually via the Bluetooth MIDI button in MIDI Settings.
    */
   public async tryAutoReconnectPaired(): Promise<BleConnectResult> {
+    if (this.isConnected()) {
+      return { success: true, deviceName: this.getDeviceName() };
+    }
+    return { success: false, code: 'cancelled', error: 'Manual BLE connection only' };
+  }
+
+  private async _unusedLegacyReconnectGuard(): Promise<BleConnectResult> {
     if (this.isConnected()) {
       return { success: true, deviceName: this.getDeviceName() };
     }
@@ -274,56 +281,17 @@ class BleMidiService {
   }
 
   /**
-   * Called automatically when Web MIDI detects cable/hardware state change (onstatechange).
-   * Attempts silent paired reconnect via getDevices() and arms Bluetooth/Nearby-Devices prompt.
+   * Manual BLE MIDI only: hardware/cable state changes only update USB MIDI and never open Bluetooth.
    */
   public async onMidiHardwareStateChange(): Promise<void> {
-    if (this.isConnected()) return;
-    this.pendingTouchPrompt = true;
-    this.hasAutoPromptedThisSession = false;
-
-    const reconnectRes = await this.tryAutoReconnectPaired();
-    if (reconnectRes.success) return;
-
-    if (!this.isSupported()) return;
-
-    // Trigger prompt immediately only if browser currently holds active user activation;
-    // otherwise notify UI & trigger on next screen touch.
-    const navWithActivation = navigator as Navigator & {
-      userActivation?: { isActive?: boolean };
-    };
-    this.emitAutoEvent({ type: 'prompt_permission' });
-
-    if (navWithActivation.userActivation?.isActive) {
-      this.hasAutoPromptedThisSession = true;
-      this.pendingTouchPrompt = false;
-      await this.connect();
-    }
+    return;
   }
 
   /**
-   * Called automatically on the user's first screen touch (or next touch after cable onstatechange)
-   * so Web Bluetooth requestDevice / Nearby Devices permission works seamlessly inside a valid gesture.
+   * Manual BLE MIDI only: screen touches never open Bluetooth prompts.
    */
   public async handleFirstScreenTouch(): Promise<void> {
-    if (this.isConnected() || this.connecting) {
-      this.pendingTouchPrompt = false;
-      return;
-    }
-    if (!this.pendingTouchPrompt || this.hasAutoPromptedThisSession) {
-      return;
-    }
-
-    this.pendingTouchPrompt = false;
-    this.hasAutoPromptedThisSession = true;
-
-    const reconnectRes = await this.tryAutoReconnectPaired();
-    if (reconnectRes.success) return;
-
-    if (!this.isSupported()) return;
-
-    this.emitAutoEvent({ type: 'prompt_permission' });
-    await this.connect();
+    return;
   }
 
   public async connect(): Promise<BleConnectResult> {

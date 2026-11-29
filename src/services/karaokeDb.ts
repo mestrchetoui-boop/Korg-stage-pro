@@ -53,6 +53,21 @@ export async function listKaraokeTracks(): Promise<KaraokeTrackRecord[]> {
   }
 }
 
+export async function getKaraokeTrackById(id: string): Promise<KaraokeTrackRecord | null> {
+  try {
+    const db = await openKaraokeDb();
+    return await new Promise<KaraokeTrackRecord | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(id);
+      req.onsuccess = () => resolve((req.result as KaraokeTrackRecord) || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function saveKaraokeTrack(track: KaraokeTrackRecord): Promise<void> {
   const db = await openKaraokeDb();
   await new Promise<void>((resolve, reject) => {

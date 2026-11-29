@@ -247,7 +247,6 @@ class MidiEngine {
     }
 
     await this.autoConnectPorts(true);
-    void bleMidiService.tryAutoReconnectPaired();
 
     this.midiAccess.onstatechange = () => {
       if (this.stateChangeTimer !== null) {
@@ -258,7 +257,6 @@ class MidiEngine {
         await this.autoConnectPorts(false);
         this.log('system', 'in', 'تم اكتشاف تغيير في كابل/أجهزة MIDI المتصلة.', 'STATE_CHANGE');
         this.notifyStateCallbacks();
-        void bleMidiService.onMidiHardwareStateChange();
       }, 120);
     };
 
@@ -685,12 +683,10 @@ class MidiEngine {
     const safePc = Math.max(0, Math.min(127, Math.round(Number(pc) || 0)));
 
     const schedule = (delay: number, fn: () => void) => {
-      if (delay <= 0) {
+      if (delay <= 0 || bucket === 'sound') {
         fn();
-      } else if (bucket === 'style') {
-        this.scheduleStyleAction(delay, fn);
       } else {
-        this.scheduleSoundAction(delay, fn);
+        this.scheduleStyleAction(delay, fn);
       }
     };
 
@@ -698,10 +694,10 @@ class MidiEngine {
     schedule(baseDelayMs, () => {
       this.sendRaw([ccStatus, 0, safeMsb], `${prefix} Bank Select MSB #${safeMsb}`, 'cc', targetCh);
     });
-    schedule(baseDelayMs + 4, () => {
+    schedule(baseDelayMs + (bucket === 'sound' ? 0 : 4), () => {
       this.sendRaw([ccStatus, 32, safeLsb], `${prefix} Bank Select LSB #${safeLsb}`, 'cc', targetCh);
     });
-    schedule(baseDelayMs + 8, () => {
+    schedule(baseDelayMs + (bucket === 'sound' ? 0 : 8), () => {
       this.sendRaw([pcStatus, safePc], `${prefix} ${soundName} (PC #${safePc})`, 'pc', targetCh);
     });
   }
@@ -919,46 +915,101 @@ class MidiEngine {
   }
 
   /**
-   * Pure Channel 16 (Control) Performance transmission.
-   * Sends ONLY 3 clean MIDI messages with 3ms spacing:
-   * 1. [0xBF, 0, 1] (Bank Select MSB = 1)
-   * 2. [0xBF, 32, bankNumber] (Bank Select LSB = Bank 0..15)
-   * 3. [0xCF, performanceNumber - 1] (Program Change = 0..31)
-   * Zero messages on Ch 1-3.
+   * Zero-latency MIDI RPN Coarse Tuning burst for instant per-sound Octave (-2..+2).
+   * Never sends CC#121 or Pitch Bend reset, and never touches Ch 16 Arranger.
    */
-  public sendPerformanceCh16(
+  public sendRpnOctaveBurst(octaveShift: number, explicitChannels?: number[]) {
+    const safeOct = Math.max(-2, Math.min(2, Math.round(Number(octaveShift) || 0)));
+    const coarseVal = Math.max(0, Math.min(127, 64 + safeOct * 12));
+    const defaultTargets = [
+      this.channels.upper1 || 1,
+      this.channels.upper2 || 2,
+      this.channels.upper3 || 3,
+    ];
+    const targetList = Array.from(
+      new Set(
+        (explicitChannels && explicitChannels.length > 0 ? explicitChannels : defaultTargets)
+          .map((c) => Math.max(1, Math.min(15, Math.round(Number(c) || 1))))
+      )
+    );
+
+    targetList.forEach((chNum) => {
+      const chIdx = chNum - 1;
+      const cc = 0xB0 | chIdx;
+      this.sendRaw([cc, 101, 0], `[Ch ${chNum}] RPN Coarse Tune MSB`, 'cc', chNum);
+      this.sendRaw([cc, 100, 2], `[Ch ${chNum}] RPN Coarse Tune LSB`, 'cc', chNum);
+      this.sendRaw(
+        [cc, 6, coarseVal],
+        `[Ch ${chNum}] Octave ${safeOct > 0 ? `+${safeOct}` : safeOct} (Coarse=${coarseVal})`,
+        'cc',
+        chNum
+      );
+      this.sendRaw([cc, 101, 127], `[Ch ${chNum}] RPN Null MSB`, 'cc', chNum);
+      this.sendRaw([cc, 100, 127], `[Ch ${chNum}] RPN Null LSB`, 'cc', chNum);
+    });
+  }
+
+  /**
+   * Zero-Latency Single-Burst Performance & Octave Recall.
+   * Defaults to Ch 4 (or user's selected Performance channel) and keeps Ch 16 Style untouched.
+   * Sends CC#0 (MSB=1) -> CC#32 (LSB=Bank) -> PC back-to-back with zero setTimeout lag.
+   * Strictly NO CC#121 (Reset All Controllers) and NO 0xE0 Pitch Bend reset.
+   */
+  public sendPerformanceBurst(
+    targetChannel: number,
     bankNumber: number,
     performanceNumber: number,
-    perfName: string = 'Performance'
+    perfName: string = 'Performance',
+    octaveShift?: number
   ) {
     this.clearPendingSoundQueues();
 
+    const safeCh = this.clampChannel(targetChannel, 4);
+    const chIdx = safeCh - 1;
     const safeBank = Math.max(0, Math.min(15, Math.round(Number(bankNumber) || 0)));
     const safePerf = Math.max(1, Math.min(32, Math.round(Number(performanceNumber) || 1)));
     const safePc = safePerf - 1;
 
     this.sendRaw(
-      [0xBF, 0, 1],
-      `[Ch 16 Perf] Bank Select MSB = 1`,
+      [0xB0 | chIdx, 0, 1],
+      `[Ch ${safeCh} Perf] Bank Select MSB = 1`,
       'cc',
-      16
+      safeCh
     );
-    this.scheduleSoundAction(3, () => {
-      this.sendRaw(
-        [0xBF, 32, safeBank],
-        `[Ch 16 Perf] Bank Select LSB = ${safeBank}`,
-        'cc',
-        16
-      );
-    });
-    this.scheduleSoundAction(6, () => {
-      this.sendRaw(
-        [0xCF, safePc],
-        `[Ch 16 Perf] ${perfName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
-        'pc',
-        16
-      );
-    });
+    this.sendRaw(
+      [0xB0 | chIdx, 32, safeBank],
+      `[Ch ${safeCh} Perf] Bank Select LSB = ${safeBank}`,
+      'cc',
+      safeCh
+    );
+    this.sendRaw(
+      [0xC0 | chIdx, safePc],
+      `[Ch ${safeCh} Perf] ${perfName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
+      'pc',
+      safeCh
+    );
+
+    if (octaveShift !== undefined) {
+      this.sendRpnOctaveBurst(octaveShift, [
+        this.channels.upper1 || 1,
+        this.channels.upper2 || 2,
+        this.channels.upper3 || 3,
+        ...(safeCh !== 16 ? [safeCh] : []),
+      ]);
+    }
+  }
+
+  /**
+   * Backward-compatible Performance sender (now zero-latency contiguous burst).
+   */
+  public sendPerformanceCh16(
+    bankNumber: number,
+    performanceNumber: number,
+    perfName: string = 'Performance',
+    targetChannel: number = 4,
+    octaveShift?: number
+  ) {
+    this.sendPerformanceBurst(targetChannel, bankNumber, performanceNumber, perfName, octaveShift);
   }
 
   public sendSound(

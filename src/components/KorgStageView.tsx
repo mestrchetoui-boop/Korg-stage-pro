@@ -641,6 +641,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     () => midiEngine.hasConnectedOutput() && !midiEngine.isSysExEnabled()
   );
   const [channels, setChannels] = useState<MidiChannelSettings>(() => midiEngine.getChannels());
+  const [performanceChannel, setPerformanceChannel] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('korg_stage_perf_channel_v1'));
+      if (Number.isFinite(saved) && saved >= 1 && saved <= 16) return Math.round(saved);
+    } catch {}
+    return 4;
+  });
 
   // Memory Slots P0 - P7 persisted in localStorage
   const [memorySlots, setMemorySlots] = useState<Record<string, NoteName[]>>(() => {
@@ -771,12 +778,18 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     return Math.max(1, Math.min(32, Math.round(n)));
   };
 
+  const clampOctave = (v: unknown): number => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(-2, Math.min(2, Math.round(n)));
+  };
+
   const normalizeSoundPad = (p: CustomPadButton): CustomPadButton => {
     const fallbackBank = Math.max(0, Math.min(15, (Number(p.page) || 1) - 1));
     const bankNumber =
       typeof p.bankNumber === 'number' && Number.isFinite(p.bankNumber)
         ? clampBankNumber(p.bankNumber, fallbackBank)
-        : p.channel === 'ch16' && (Number(p.msb) === 0 || Number(p.msb) === 1) && Number(p.lsb) >= 0 && Number(p.lsb) <= 15
+        : (p.channel === 'ch16' || typeof p.channel === 'number') && (Number(p.msb) === 0 || Number(p.msb) === 1) && Number(p.lsb) >= 0 && Number(p.lsb) <= 15
         ? clampBankNumber(p.lsb, fallbackBank)
         : fallbackBank;
 
@@ -785,6 +798,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       typeof p.performanceNumber === 'number' && Number.isFinite(p.performanceNumber)
         ? clampPerfNumber(p.performanceNumber, 1)
         : clampPerfNumber((rawPc % 32) + 1, 1);
+
+    const numericCh =
+      typeof p.channel === 'number' && Number.isFinite(p.channel) && p.channel >= 1 && p.channel <= 16
+        ? Math.round(p.channel)
+        : undefined;
 
     return {
       id: p.id,
@@ -797,11 +815,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       pc: performanceNumber - 1,
       bankNumber,
       performanceNumber,
+      octave: clampOctave(p.octave),
       color: p.color,
       ...(p.individualColor && p.individualColor in BANK_COLOR_PALETTE
         ? { individualColor: p.individualColor }
         : {}),
-      channel: 'ch16',
+      ...(numericCh !== undefined ? { channel: numericCh } : {}),
       ...(p.isEmpty !== undefined ? { isEmpty: p.isEmpty } : {}),
     };
   };
@@ -950,31 +969,40 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     const norm = normalizeSoundPad(pad);
     const bankNumber = norm.bankNumber ?? 0;
     const performanceNumber = norm.performanceNumber ?? 1;
+    const octaveShift = clampOctave(norm.octave);
+    const octLabel = octaveShift !== 0 ? ` · OCT ${octaveShift > 0 ? `+${octaveShift}` : octaveShift}` : '';
+
     if (activeBrand === 'yamaha') {
       const ch = channels.upper1 || 1;
       const spec = getYamahaModelSpec(yamahaModel);
       sendYamahaVoiceSelect(spec.defaultVoiceMsb, bankNumber, performanceNumber - 1, ch, norm.name);
+      midiEngine.sendRpnOctaveBurst(octaveShift, [ch]);
       showToast(
         isAr
-          ? `${spec.shortLabel} Ch ${ch} · بنك ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}`
-          : `${spec.shortLabel} Ch ${ch} · Bank ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}`
+          ? `${spec.shortLabel} Ch ${ch} · بنك ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
+          : `${spec.shortLabel} Ch ${ch} · Bank ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
       );
       return;
     }
     if (keyboardMode === 'kronos') {
       sendKronosProgramSelect(bankNumber, performanceNumber, norm.name);
+      midiEngine.sendRpnOctaveBurst(octaveShift, [1]);
       showToast(
         isAr
-          ? `Kronos Ch 1 · بنك ${bankNumber} · رقم ${performanceNumber - 1}: ${norm.name}`
-          : `Kronos Ch 1 · Bank ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}`
+          ? `Kronos Ch 1 · بنك ${bankNumber} · رقم ${performanceNumber - 1}: ${norm.name}${octLabel}`
+          : `Kronos Ch 1 · Bank ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
       );
       return;
     }
-    midiEngine.sendPerformanceCh16(bankNumber, performanceNumber, norm.name);
+    const targetPerfCh =
+      typeof norm.channel === 'number' && norm.channel >= 1 && norm.channel <= 16
+        ? norm.channel
+        : performanceChannel;
+    midiEngine.sendPerformanceBurst(targetPerfCh, bankNumber, performanceNumber, norm.name, octaveShift);
     showToast(
       isAr
-        ? `أداء Ch 16 · بنك ${bankNumber} · رقم ${performanceNumber}: ${norm.name}`
-        : `Ch 16 Perf · Bank ${bankNumber} · #${performanceNumber}: ${norm.name}`
+        ? `أداء Ch ${targetPerfCh} · بنك ${bankNumber} · رقم ${performanceNumber}: ${norm.name}${octLabel}`
+        : `Ch ${targetPerfCh} Perf · Bank ${bankNumber} · #${performanceNumber}: ${norm.name}${octLabel}`
     );
   };
 
@@ -1607,7 +1635,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     ? `XG · Ch${channels.upper1 || 1}`
                     : keyboardMode === 'kronos'
                     ? 'Ch 1 · Prog'
-                    : 'Ch 16 · Perf'}
+                    : `Ch ${performanceChannel} · Perf`}
                 </span>
               </div>
             </div>
@@ -1736,6 +1764,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       <span className="absolute top-0.5 end-0.5 inline-flex items-center gap-0.5 px-1 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] text-[7px] font-black">
                         <Lock className="w-2 h-2" />
                         PRO
+                      </span>
+                    )}
+                    {!isLocked && (pad.octave ?? 0) !== 0 && (
+                      <span className="absolute top-0.5 end-1 px-1 rounded bg-[#000000]/75 border-[0.5px] border-[#FACC15]/55 text-[#FDE047] font-mono text-[8px] font-black">
+                        {(pad.octave ?? 0) > 0 ? `+${pad.octave}` : pad.octave}
                       </span>
                     )}
                     <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
@@ -2508,6 +2541,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           PRO
                         </span>
                       )}
+                      {!isLocked && (pad.octave ?? 0) !== 0 && (
+                        <span className="absolute top-1 end-1.5 px-1 rounded bg-[#000000]/75 border-[0.5px] border-[#FACC15]/55 text-[#FDE047] font-mono text-[8px] font-black">
+                          {(pad.octave ?? 0) > 0 ? `+${pad.octave}` : pad.octave}
+                        </span>
+                      )}
                       <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
                         {pad.name}
                       </span>
@@ -2890,13 +2928,18 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           editingPad.performanceNumber ?? (typeof editingPad.pc === 'number' ? editingPad.pc + 1 : 1),
           1
         );
+        const currentOctave = clampOctave(editingPad.octave);
+        const currentPerfCh =
+          typeof editingPad.channel === 'number' && editingPad.channel >= 1 && editingPad.channel <= 16
+            ? editingPad.channel
+            : performanceChannel;
 
         const updatePerformanceFields = (nextBank: number, nextPerf: number) => {
           const b = clampBankNumber(nextBank, 0);
           const p = clampPerfNumber(nextPerf, 1);
           setEditingPad({
             ...editingPad,
-            channel: 'ch16',
+            channel: currentPerfCh,
             msb: 1,
             lsb: b,
             pc: p - 1,
@@ -2914,7 +2957,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <Edit3 className="w-4 h-4 text-[#FFB703]" />
                 <span>
                   {editingPad.type === 'sound'
-                    ? (isAr ? 'تعديل الصوت (Performance · Ch 16)' : 'Edit Sound Performance (Ch 16)')
+                    ? (isAr ? `تعديل الصوت (Performance · Ch ${currentPerfCh})` : `Edit Sound Performance (Ch ${currentPerfCh})`)
                     : (isAr ? 'تعديل زر الإيقاع' : 'Edit STYLE Button')}
                 </span>
               </h3>
@@ -2983,7 +3026,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       <span dir="ltr" className="font-mono text-[11px] font-bold text-slate-400">
                         {keyboardMode === 'kronos'
                           ? `Kronos Ch 1 · PC ${perfNum - 1}`
-                          : `Ch 16 · PC ${perfNum - 1}`}
+                          : `Ch ${currentPerfCh} · PC ${perfNum - 1}`}
                       </span>
                     </div>
                     <div dir="ltr" className="flex items-center gap-2">
@@ -3010,6 +3053,62 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         +
                       </button>
                     </div>
+                  </div>
+
+                  {/* Per-Sound Octave (-2 / -1 / 0 / +1 / +2) + Performance Channel */}
+                  <div className="pt-2 border-t border-[#1E293B] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-neutral-200 font-bold">
+                        {isAr ? 'أوكتاف الصوت (Octave):' : 'Sound Octave (RPN Coarse):'}
+                      </label>
+                      <span dir="ltr" className="font-mono text-[11px] font-black text-[#FACC15]">
+                        {currentOctave === 0 ? '0 (Normal)' : currentOctave > 0 ? `+${currentOctave} Oct` : `${currentOctave} Oct`}
+                      </span>
+                    </div>
+                    <div dir="ltr" className="grid grid-cols-5 gap-1.5">
+                      {([-2, -1, 0, 1, 2] as const).map((octVal) => {
+                        const picked = currentOctave === octVal;
+                        return (
+                          <button
+                            key={octVal}
+                            type="button"
+                            onClick={() => setEditingPad({ ...editingPad, octave: octVal })}
+                            className={`h-10 rounded-xl font-mono font-black text-xs border active:scale-95 ${
+                              picked
+                                ? 'bg-[#FACC15] text-[#000000] border-[#FEF9C3]'
+                                : 'bg-[#0B1120] text-slate-300 border-[#1E293B] hover:border-[#FACC15]/60'
+                            }`}
+                          >
+                            {octVal > 0 ? `+${octVal}` : octVal}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeBrand !== 'yamaha' && keyboardMode !== 'kronos' && (
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <label className="text-neutral-300 font-bold">
+                          {isAr ? 'قناة إرسال الأداء (Performance Ch):' : 'Performance MIDI Channel:'}
+                        </label>
+                        <select
+                          dir="ltr"
+                          value={currentPerfCh}
+                          onChange={(e) => {
+                            const nextCh = Math.max(1, Math.min(16, Number(e.target.value) || 4));
+                            setPerformanceChannel(nextCh);
+                            try { localStorage.setItem('korg_stage_perf_channel_v1', String(nextCh)); } catch {}
+                            setEditingPad({ ...editingPad, channel: nextCh });
+                          }}
+                          className="bg-[#0B1120] text-[#38BDF8] font-mono font-black text-xs px-2.5 py-1.5 rounded-lg border border-[#1E293B] focus:outline-none focus:border-[#38BDF8]"
+                        >
+                          {Array.from({ length: 16 }, (_, idx) => idx + 1).map((chNum) => (
+                            <option key={chNum} value={chNum}>
+                              Ch {chNum} {chNum === 4 ? (isAr ? '(افتراضي)' : '(Default)') : chNum === 16 ? '(Control)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
 
                   {/* Per-Bank Custom Color Picker inside Edit Modal */}

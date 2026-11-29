@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   KaraokeTrackRecord,
   listKaraokeTracks,
+  getKaraokeTrackById,
   saveKaraokeTrack,
   updateKaraokeTrackLyrics,
   deleteKaraokeTrack,
@@ -90,7 +91,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
   const [volume, setVolume] = useState<number>(() => {
     try {
       const n = Number(localStorage.getItem('korg_karaoke_volume'));
-      return Number.isFinite(n) && n >= 0 && n <= 1.25 ? n : 1.0;
+      return Number.isFinite(n) && n >= 0 && n <= 1 ? n : 1.0;
     } catch {
       return 1.0;
     }
@@ -474,26 +475,79 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     }
   };
 
+  const ensureMediaReadyAndPlay = async (el: HTMLVideoElement): Promise<boolean> => {
+    // Always force unmuted full speaker output immediately before load/play
+    el.muted = false;
+    el.defaultMuted = false;
+    el.volume = 1.0;
+
+    // If blob URL expired or media element hasn't loaded metadata yet, reload from IndexedDB
+    if ((el.readyState === 0 || el.error || !el.currentSrc) && !directStreamTrack && activeTrackId) {
+      try {
+        const freshRecord = await getKaraokeTrackById(activeTrackId);
+        if (freshRecord && freshRecord.blob) {
+          const freshUrl = URL.createObjectURL(freshRecord.blob);
+          setActiveObjectUrl((prevUrl) => {
+            if (prevUrl && prevUrl !== freshUrl) {
+              try { URL.revokeObjectURL(prevUrl); } catch {}
+            }
+            return freshUrl;
+          });
+          el.src = freshUrl;
+          el.muted = false;
+          el.defaultMuted = false;
+          el.volume = 1.0;
+          el.load();
+
+          await new Promise<void>((resolve) => {
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              el.removeEventListener('loadeddata', finish);
+              el.removeEventListener('canplay', finish);
+              el.removeEventListener('error', finish);
+              resolve();
+            };
+            el.addEventListener('loadeddata', finish, { once: true });
+            el.addEventListener('canplay', finish, { once: true });
+            el.addEventListener('error', finish, { once: true });
+            window.setTimeout(finish, 2000);
+          });
+        }
+      } catch {
+        // Proceed to play attempt with existing src
+      }
+    }
+
+    el.muted = false;
+    el.defaultMuted = false;
+    el.volume = 1.0;
+
+    if (audioGraphRef.current) {
+      await audioGraphRef.current.ctx.resume().catch(() => {});
+      audioGraphRef.current.masterGain.gain.value = Math.min(1, Math.max(0, volume));
+    }
+
+    try {
+      await el.play();
+      if (!audioGraphRef.current) {
+        el.volume = Math.min(1, Math.max(0, volume));
+      }
+      setIsPlaying(true);
+      return true;
+    } catch {
+      setIsPlaying(false);
+      return false;
+    }
+  };
+
   const handleTogglePlayPause = async () => {
     const el = mediaRef.current;
     if (!el || !effectiveMediaUrl) return;
 
-    // Keep <video> outputting directly at full unmuted volume unless Web Audio graph is already active
-    el.muted = false;
-    if (audioGraphRef.current) {
-      await audioGraphRef.current.ctx.resume().catch(() => {});
-      audioGraphRef.current.masterGain.gain.value = volume;
-    } else {
-      el.volume = Math.min(1, Math.max(0, volume));
-    }
-
     if (el.paused) {
-      try {
-        await el.play();
-        setIsPlaying(true);
-      } catch {
-        setIsPlaying(false);
-      }
+      await ensureMediaReadyAndPlay(el);
     } else {
       el.pause();
       setIsPlaying(false);
@@ -673,11 +727,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       // Start playback automatically if track is loaded and paused
       const el = mediaRef.current;
       if (el && effectiveMediaUrl && el.paused) {
-        el.muted = false;
-        try {
-          await el.play();
-          setIsPlaying(true);
-        } catch {}
+        await ensureMediaReadyAndPlay(el);
       }
 
       showNotice(
@@ -884,6 +934,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 onLoadedMetadata={() => {
                   if (mediaRef.current) {
                     mediaRef.current.muted = false;
+                    mediaRef.current.defaultMuted = false;
                     if (!audioGraphRef.current) {
                       mediaRef.current.volume = Math.min(1, Math.max(0, volume));
                     }
@@ -1204,10 +1255,10 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                   dir="ltr"
                   type="range"
                   min={0}
-                  max={1.25}
-                  step={0.05}
-                  value={volume}
-                  onChange={(e) => setVolume(Number(e.target.value))}
+                  max={1}
+                  step={0.01}
+                  value={Math.min(1, Math.max(0, volume))}
+                  onChange={(e) => setVolume(Math.min(1, Math.max(0, Number(e.target.value))))}
                   className="w-full accent-[#FACC15] h-1.5 bg-[#141414] rounded-lg cursor-pointer"
                 />
                 <div className="text-[10px] text-slate-400">

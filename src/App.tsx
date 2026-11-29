@@ -89,7 +89,6 @@ export default function App() {
   const [isMidiConnected, setIsMidiConnected] = useState<boolean>(false);
   const [selectedOutputName, setSelectedOutputName] = useState<string>('KORG Workstation');
   const [panicToast, setPanicToast] = useState<boolean>(false);
-  const [bleAutoNotice, setBleAutoNotice] = useState<{ text: string; kind: 'prompt' | 'connected' } | null>(null);
   const [isUiDrawerOpen, setIsUiDrawerOpen] = useState<boolean>(false);
   const [uiSettings, setUiSettings] = useState<UiCustomizationSettings>(() => loadUiSettings());
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -284,59 +283,13 @@ export default function App() {
     const unsubState = midiEngine.subscribeState(syncMidiState);
     const unsubBleState = bleMidiService.subscribeState(syncMidiState);
 
-    let noticeTimer: number | null = null;
-    const showBleNotice = (text: string, kind: 'prompt' | 'connected') => {
-      setBleAutoNotice({ text, kind });
-      if (noticeTimer !== null) clearTimeout(noticeTimer);
-      noticeTimer = window.setTimeout(() => {
-        setBleAutoNotice(null);
-      }, 4500);
-    };
-
-    const unsubBleAuto = bleMidiService.subscribeAutoEvents((evt) => {
-      const currentLangIsAr = (localStorage.getItem('korg_lang') || 'en') === 'ar';
-      if (evt.type === 'connected') {
-        showBleNotice(
-          currentLangIsAr
-            ? `تم ربط البلوتوث تلقائياً: ${evt.deviceName}`
-            : `Bluetooth MIDI auto-connected: ${evt.deviceName}`,
-          'connected'
-        );
-      } else if (evt.type === 'prompt_permission') {
-        showBleNotice(
-          currentLangIsAr
-            ? 'يرجى تشغيل البلوتوث وإذن الأجهزة القريبة (Nearby Devices) للربط التلقائي عبر BLE MIDI.'
-            : 'Please enable Bluetooth & Nearby Devices permission for automatic BLE MIDI pairing.',
-          'prompt'
-        );
-      }
-    });
-
     midiEngine.initialize().then(() => {
       syncMidiState();
     });
 
-    // Attempt silent auto-reconnect to any paired BLE MIDI device on app startup
-    void bleMidiService.tryAutoReconnectPaired().then(() => {
-      syncMidiState();
-    });
-
-    // Trigger automatic Bluetooth / Nearby Devices permission + paired reconnect on first screen touch
-    const onFirstUserTouch = () => {
-      if (bleMidiService.hasPendingAutoPrompt()) {
-        void bleMidiService.handleFirstScreenTouch();
-      }
-    };
-    window.addEventListener('click', onFirstUserTouch, { passive: true, capture: true });
-    window.addEventListener('touchend', onFirstUserTouch, { passive: true, capture: true });
-
     return () => {
       unsubState();
       unsubBleState();
-      unsubBleAuto();
-      if (noticeTimer !== null) clearTimeout(noticeTimer);
-      window.removeEventListener('click', onFirstUserTouch, { capture: true });
-      window.removeEventListener('touchend', onFirstUserTouch, { capture: true });
     };
   }, []);
 
@@ -628,40 +581,6 @@ export default function App() {
           />
         )}
       </main>
-
-      {/* Auto Bluetooth MIDI Notification Toast */}
-      {bleAutoNotice && (
-        <div
-          className={`fixed bottom-20 start-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] px-4 py-2.5 rounded-xl border shadow-2xl flex items-center justify-between gap-2.5 text-xs font-bold backdrop-blur-md ${
-            bleAutoNotice.kind === 'connected'
-              ? 'bg-emerald-950/95 border-emerald-500/70 text-emerald-100'
-              : 'bg-sky-950/95 border-sky-500/70 text-sky-100'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Bluetooth className={`w-4 h-4 shrink-0 ${bleAutoNotice.kind === 'connected' ? 'text-emerald-400' : 'text-sky-400'}`} />
-            <span className="leading-snug">{bleAutoNotice.text}</span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {bleAutoNotice.kind === 'prompt' && bleMidiService.isSupported() && (
-              <button
-                type="button"
-                onClick={() => void bleMidiService.connect()}
-                className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-[#030508] font-black text-[11px]"
-              >
-                {isAr ? 'اتصال' : 'Pair'}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setBleAutoNotice(null)}
-              className="p-1 text-neutral-300 hover:text-white"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Panic Feedback Toast */}
       {panicToast && (

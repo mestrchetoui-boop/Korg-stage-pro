@@ -47,7 +47,8 @@ export interface CustomPadButton {
   performanceNumber?: number;  // 1 to 32 (mapped to PC 0-31)
   color: 'green' | 'emerald' | 'orange' | 'red' | 'purple' | 'blue' | 'cyan' | 'pink' | 'amber';
   individualColor?: PadIndividualColorId; // Per-pad override color (8 ready presets)
-  channel?: number | 'ch16';   // Sounds strictly use Ch 16 Performance; Styles use Ch 16
+  channel?: number | 'ch16';   // Performance channel (Ch 4 default) or Ch 16 for Styles
+  octave?: number;             // Per-sound octave shift (-2, -1, 0, +1, +2)
   messageType?: 'bank_pc' | 'pc_only';
   isEmpty?: boolean;
 }
