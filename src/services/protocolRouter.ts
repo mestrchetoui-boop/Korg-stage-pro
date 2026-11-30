@@ -64,8 +64,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa5x',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Keyboard Set Library (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Keyboard Set Library (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -76,8 +76,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa4x',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Keyboard Set Library (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Keyboard Set Library (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -88,8 +88,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa4x',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -100,8 +100,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa1000',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Keyboard Set Library (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Keyboard Set Library (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -112,8 +112,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa1000',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Keyboard Set Library (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Keyboard Set Library (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -124,8 +124,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa600',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -136,8 +136,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa600',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -148,8 +148,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa600',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -160,8 +160,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa600',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
   {
@@ -172,8 +172,8 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa600',
-    protocolSummaryAr: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
-    protocolSummaryEn: 'Korg PA Universal SysEx (F0 42 30) · Bank+PC Ch16',
+    protocolSummaryAr: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
     defaultChannels: { ...FACTORY_CHANNELS },
   },
 
@@ -427,7 +427,7 @@ export function sendSmartScaleTuning(
  */
 export function applySmartModelConfiguration(
   smartModelId: SmartModelId,
-  options?: { resetChannelsToFactory?: boolean }
+  options?: { resetChannelsToFactory?: boolean; autoRouteChannels?: boolean }
 ): SmartKeyboardModel {
   const spec = getSmartModelSpec(smartModelId);
   try {
@@ -453,12 +453,184 @@ export function applySmartModelConfiguration(
     midiEngine.setTuningProtocol('korg_pa3x_gs');
   }
 
-  if (options?.resetChannelsToFactory) {
+  if (options?.resetChannelsToFactory || options?.autoRouteChannels) {
     midiEngine.setChannels(spec.defaultChannels);
+  }
+
+  if (options?.resetChannelsToFactory) {
     try {
       localStorage.setItem('korg_auto_bass_channel_v2', '5');
     } catch (_) {}
   }
 
   return spec;
+}
+
+export type UnifiedSoundRoutingMode = 'korg_perf' | 'korg_kb_set' | 'yamaha' | 'synth';
+
+const KORG_KEYBOARD_SET_MODELS: ReadonlySet<SmartModelId> = new Set([
+  'korg_pa4x',
+  'korg_pa5x',
+  'korg_pa700',
+  'korg_pa1000',
+]);
+
+export interface UnifiedSoundRoutingInfo {
+  mode: UnifiedSoundRoutingMode;
+  modelId: SmartModelId;
+  modelLabel: string;
+  channel: 1 | 16;
+}
+
+/**
+ * Resolves the background MIDI routing target for Stage sound buttons
+ * based on the active Smart Keyboard Model (Plug & Play Auto-Routing).
+ */
+export function resolveUnifiedSoundRouting(
+  smartModelId?: SmartModelId | string | null,
+  activeBrand?: 'korg' | 'yamaha',
+  keyboardMode?: KeyboardEngineMode
+): UnifiedSoundRoutingInfo {
+  const effectiveId = (smartModelId || loadSavedSmartModelId()) as SmartModelId;
+  const spec = getSmartModelSpec(effectiveId);
+
+  if (keyboardMode === 'kronos' || spec.category === 'synth' || effectiveId.startsWith('synth_')) {
+    return {
+      mode: 'synth',
+      modelId: spec.id,
+      modelLabel: spec.shortLabel,
+      channel: 1,
+    };
+  }
+
+  if (activeBrand === 'yamaha' || spec.category === 'yamaha' || effectiveId.startsWith('yamaha_')) {
+    return {
+      mode: 'yamaha',
+      modelId: spec.id,
+      modelLabel: spec.shortLabel,
+      channel: 16,
+    };
+  }
+
+  if (KORG_KEYBOARD_SET_MODELS.has(spec.id)) {
+    return {
+      mode: 'korg_kb_set',
+      modelId: spec.id,
+      modelLabel: spec.shortLabel,
+      channel: 16,
+    };
+  }
+
+  return {
+    mode: 'korg_perf',
+    modelId: spec.id,
+    modelLabel: spec.shortLabel,
+    channel: 16,
+  };
+}
+
+export interface SmartModelSetupGuide {
+  title: string;
+  lines: [
+    { title: string; detail: string },
+    { title: string; detail: string },
+    { title: string; detail: string },
+  ];
+}
+
+/**
+ * Generates a concise 3-line Plug & Play setup guide card tailored to the selected keyboard model.
+ */
+export function getSmartModelSetupGuide(
+  smartModelId: SmartModelId,
+  isAr: boolean
+): SmartModelSetupGuide {
+  const spec = getSmartModelSpec(smartModelId);
+
+  if (spec.category === 'synth') {
+    return {
+      title: isAr
+        ? `دليل الربط السريع — ${spec.label}`
+        : `Quick Setup Guide — ${spec.label}`,
+      lines: [
+        {
+          title: isAr ? '1. الضبط الوحيد المطلوب في الأورج:' : '1. Only Required Keyboard Setting:',
+          detail: isAr
+            ? 'GLOBAL > MIDI > MIDI Channel = Ch 1 (Global) مع تفعيل Bank/Prog Change و SysEx.'
+            : 'Set GLOBAL > MIDI > MIDI Channel = Ch 1 (Global) and enable Bank/Program Change & SysEx.',
+        },
+        {
+          title: isAr ? '2. التوصيل السريع (USB / BLE):' : '2. Fast Connection (USB / BLE):',
+          detail: isAr
+            ? 'صل كابل USB OTG بمنفذ USB DEVICE خلف الأورج واختر وضع USB: MIDI على الهاتف (أو اقترن بالبلوتوث).'
+            : 'Plug USB-OTG into the rear USB DEVICE port with phone USB mode set to MIDI (or connect BLE MIDI).',
+        },
+        {
+          title: isAr ? '3. العمل التلقائي (Plug & Play):' : '3. Automatic Routing:',
+          detail: isAr
+            ? 'تتبدل برامج Program / Combi فوراً على Ch 1 دون لمس Ch 16، مع تشريق MTS و Pitch-Bend تلقائياً.'
+            : 'Switches Program / Combi directly on Ch 1 (no Ch 16 Control) with automatic MTS & Pitch-Bend tuning.',
+        },
+      ],
+    };
+  }
+
+  if (spec.category === 'yamaha') {
+    return {
+      title: isAr
+        ? `دليل الربط السريع — ${spec.label}`
+        : `Quick Setup Guide — ${spec.label}`,
+      lines: [
+        {
+          title: isAr ? '1. الضبط الوحيد المطلوب في الأورج:' : '1. Only Required Keyboard Setting:',
+          detail: isAr
+            ? 'FUNCTION > MIDI > Receive: اضبط Ch16 = Control / Reg (و Ch1 = Right 1 و Ch5 = Bass).'
+            : 'FUNCTION > MIDI > Receive: set Ch16 = Control / Reg (and Ch1 = Right 1, Ch5 = Bass).',
+        },
+        {
+          title: isAr ? '2. التوصيل السريع (USB / BLE):' : '2. Fast Connection (USB / BLE):',
+          detail: isAr
+            ? 'صل كابل USB OTG بمنفذ USB TO HOST خلف الياماها (وليس USB TO DEVICE) أو صل بلوتوث BLE.'
+            : 'Plug USB-OTG into the rear USB TO HOST port (not USB TO DEVICE), or pair via BLE MIDI.',
+        },
+        {
+          title: isAr ? '3. العمل التلقائي (Plug & Play):' : '3. Automatic Routing:',
+          detail: isAr
+            ? 'يستدعي أزرار Registration / Voice على Ch 16 دون تغيير الإيقاع، ويرسل تشريق ياماها (F0 43 10 4C) تلقائياً.'
+            : 'Recalls Registration / Voice on Ch 16 without changing Styles, and sends Yamaha Scale Tune SysEx automatically.',
+        },
+      ],
+    };
+  }
+
+  const isKbSet = KORG_KEYBOARD_SET_MODELS.has(spec.id);
+  return {
+    title: isAr
+      ? `دليل الربط السريع — ${spec.label}`
+      : `Quick Setup Guide — ${spec.label}`,
+    lines: [
+      {
+        title: isAr ? '1. الضبط الوحيد المطلوب في الأورج:' : '1. Only Required Keyboard Setting:',
+        detail: isAr
+          ? 'GLOBAL > MIDI > MIDI IN CHANNELS > اضبط Ch16 = Control (و Ch1 = Upper 1 و Ch5 = Bass).'
+          : 'GLOBAL > MIDI > MIDI IN CHANNELS > set Ch16 = Control (and Ch1 = Upper 1, Ch5 = Bass).',
+      },
+      {
+        title: isAr ? '2. التوصيل السريع (USB / BLE):' : '2. Fast Connection (USB / BLE):',
+        detail: isAr
+          ? 'صل كابل USB OTG بمنفذ USB DEVICE المربع خلف الأورج وعلى الهاتف اختر USB: MIDI (أو بلوتوث BLE).'
+          : 'Plug USB-OTG into the square USB DEVICE port behind the KORG and set phone USB mode to MIDI (or BLE).',
+      },
+      {
+        title: isAr ? '3. العمل التلقائي (Plug & Play):' : '3. Automatic Routing:',
+        detail: isAr
+          ? isKbSet
+            ? 'يرسل نفس بروتوكول Pa3X السريع إلى Keyboard Set Library على Ch 16 دون تغيير الإيقاع، مع تشريق الكورج تلقائياً.'
+            : 'يرسل أزرار Performance والإيقاعات على Ch 16 بسرعة Pa3X المباشرة، مع تشريق الكورج العالمي تلقائياً.'
+          : isKbSet
+            ? 'Routes Stage sounds to Keyboard Set Library on Ch 16 (Pa3X burst, no Style change) + Korg Universal Scale.'
+            : 'Routes Stage Performance & Style banks on Ch 16 with direct Pa3X speed + Korg Universal Scale SysEx.',
+      },
+    ],
+  };
 }

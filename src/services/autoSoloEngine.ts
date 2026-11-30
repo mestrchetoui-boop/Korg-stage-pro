@@ -20,7 +20,10 @@ export interface AutoSoloPlaybackState {
 type StateListener = (state: AutoSoloPlaybackState) => void;
 
 const DEFAULT_SOLO_CHANNEL = 6; // Ch 6 (Global)
-const PITCH_BEND_THROTTLE_MS = 25; // Max 1 Pitch Bend (0xE0) every 25ms to prevent USB congestion
+const PITCH_BEND_THROTTLE_MS = 30; // Max 1 Pitch Bend (0xE0) every 30ms to prevent USB congestion
+const ANTI_DOUBLE_TRIGGER_MS = 25; // Ignore duplicate Note On for the same note within < 25ms
+const LEGATO_OVERLAP_MS = 4; // True Legato: send Note On(new) first, then Note Off(prev) +4ms later
+const LEGATO_BRIDGE_WINDOW_MS = 25; // Hold previous note across micro-gaps <= 25ms into next Note On
 
 class AutoSoloEngine {
   private isPlaying = false;
@@ -36,8 +39,9 @@ class AutoSoloEngine {
   private lastTickTimeMs = 0;
   private tickTimer: number | null = null;
 
-  // Tracks active sounding notes so Note Off always cleans up without CC#121/CC#123 or stuck notes
+  // Tracks active sounding notes & pending +4ms legato Note Off timers so zero notes ever hang
   private activeNotes = new Map<string, { channel: number; note: number }>();
+  private pendingDelayedOffs = new Map<number, { channel: number; note: number }>();
   private lastSentBendPerfMs = 0;
 
   // Recording state
@@ -45,6 +49,7 @@ class AutoSoloEngine {
   private recordBpm = 112;
   private recordStartMs: number | null = null;
   private lastRecordedBendPerfMs = 0;
+  private lastRecordedNoteOnTimeMs = new Map<number, number>();
   private recordedEvents: SoloMidiEvent[] = [];
   private recordedHeldNotes = new Set<number>();
   private recordedNoteCount = 0;
@@ -102,6 +107,29 @@ class AutoSoloEngine {
   }
 
   /**
+   * Cancels any pending +4ms delayed Note Off for a specific note (or flushes it immediately
+   * before re-striking the exact same key so a delayed Note Off never mutes the fresh Note On).
+   */
+  private cancelPendingOffForNote(channel: number, note: number, sendOffImmediately: boolean) {
+    const targetNote = this.clampNote(note);
+    const chIdx = channel - 1;
+    for (const [timerId, entry] of this.pendingDelayedOffs.entries()) {
+      if (entry.channel === channel && entry.note === targetNote) {
+        window.clearTimeout(timerId);
+        this.pendingDelayedOffs.delete(timerId);
+        if (sendOffImmediately) {
+          midiEngine.sendRaw(
+            [0x80 | chIdx, targetNote, 0],
+            `Auto-Solo Note Off (Immediate Re-strike): Key ${targetNote} [Ch ${channel}]`,
+            'note_off',
+            channel
+          );
+        }
+      }
+    }
+  }
+
+  /**
    * Sends ONLY pure Note Off (0x80) and optional Pitch Bend center (0xE0).
    * Strictly NEVER sends SysEx, RPN/NRPN, CC#121, CC#1, or Program Change.
    */
@@ -111,12 +139,28 @@ class AutoSoloEngine {
       channelsToClean.add(this.clampChannel(this.activePreset.channel));
     }
 
-    this.activeNotes.forEach(({ channel, note }) => {
+    // Flush any pending +4ms delayed Note Off timers immediately
+    this.pendingDelayedOffs.forEach(({ channel, note }, timerId) => {
+      window.clearTimeout(timerId);
       const chIdx = channel - 1;
+      const clamped = this.clampNote(note);
       channelsToClean.add(channel);
       midiEngine.sendRaw(
-        [0x80 | chIdx, this.clampNote(note), 0],
-        `Auto-Solo Note Off: Key ${note} [Ch ${channel}]`,
+        [0x80 | chIdx, clamped, 0],
+        `Auto-Solo Note Off: Key ${clamped} [Ch ${channel}]`,
+        'note_off',
+        channel
+      );
+    });
+    this.pendingDelayedOffs.clear();
+
+    this.activeNotes.forEach(({ channel, note }) => {
+      const chIdx = channel - 1;
+      const clamped = this.clampNote(note);
+      channelsToClean.add(channel);
+      midiEngine.sendRaw(
+        [0x80 | chIdx, clamped, 0],
+        `Auto-Solo Note Off: Key ${clamped} [Ch ${channel}]`,
         'note_off',
         channel
       );
@@ -150,7 +194,7 @@ class AutoSoloEngine {
   public setTranspose(semitones: number) {
     const clamped = Math.max(-12, Math.min(12, Math.round(Number(semitones) || 0)));
     if (clamped === this.transpose) return;
-    if (this.isPlaying && this.activeNotes.size > 0) {
+    if (this.isPlaying && (this.activeNotes.size > 0 || this.pendingDelayedOffs.size > 0)) {
       this.flushActiveNotes(false);
     }
     this.transpose = clamped;
@@ -182,7 +226,7 @@ class AutoSoloEngine {
       )
       .sort((a, b) => {
         if (a.beatOffset !== b.beatOffset) return a.beatOffset - b.beatOffset;
-        // Monophonic Legato: Note Off strictly before Note On at identical beatOffset
+        // Collect Note Off before Note On at identical beatOffset so True Legato sends Note On first, then Note Off +4ms later
         if (a.type === 'note_off' && b.type === 'note_on') return -1;
         if (a.type === 'note_on' && b.type === 'note_off') return 1;
         return 0;
@@ -221,7 +265,7 @@ class AutoSoloEngine {
     this.lastSentBendPerfMs = 0;
     this.transpose = 0; // Always return to TRP = 0
 
-    // Cleanly release all held notes with Note Off (0x80) & center Pitch Bend (0xE0) only
+    // Cleanly release all held & delayed notes with Note Off (0x80) & center Pitch Bend (0xE0) only
     this.flushActiveNotes(true);
 
     this.activePreset = null;
@@ -229,8 +273,10 @@ class AutoSoloEngine {
   }
 
   /**
-   * Sends a single Note Off (0x80) + Note On (0x90) atomically in ONE sendRaw packet
-   * for seamless Zero-Glitch Monophonic Legato without gaps or note dropouts.
+   * True Legato Overlap (+4ms):
+   * Sends Note On for the new pitch FIRST so Korg Pa's monophonic/legato synth glides smoothly
+   * without cutting or resetting the envelope, then sends Note Off for the previous note(s) +4ms later.
+   * For identical-pitch re-strikes, sends Note Off first so the delayed off never cuts the new note.
    */
   private sendLegatoTransition(
     ch: number,
@@ -239,25 +285,64 @@ class AutoSoloEngine {
     velocity: number
   ) {
     const chIdx = ch - 1;
-    const packet: number[] = [];
-
-    for (const prevNote of prevNotesToClose) {
-      const clampedPrev = this.clampNote(prevNote);
-      this.activeNotes.delete(`${ch}:${clampedPrev}`);
-      packet.push(0x80 | chIdx, clampedPrev, 0);
-    }
-
     const clampedNext = this.clampNote(nextNote);
     const vel = Math.max(1, Math.min(127, Math.round(velocity)));
+
+    const samePitchNotes: number[] = [];
+    const overlapPrevNotes: number[] = [];
+
+    for (const rawPrev of prevNotesToClose) {
+      const clampedPrev = this.clampNote(rawPrev);
+      this.activeNotes.delete(`${ch}:${clampedPrev}`);
+      if (clampedPrev === clampedNext) {
+        samePitchNotes.push(clampedPrev);
+      } else {
+        overlapPrevNotes.push(clampedPrev);
+      }
+    }
+
+    // Cancel any older pending +4ms off timer for nextNote (send off immediately if needed before re-strike)
+    this.cancelPendingOffForNote(ch, clampedNext, samePitchNotes.length === 0);
+
+    // Same-pitch re-strike: close before opening so Note Off doesn't silence the fresh Note On
+    for (const sameNote of samePitchNotes) {
+      midiEngine.sendRaw(
+        [0x80 | chIdx, sameNote, 0],
+        `Auto-Solo Note Off (Re-strike): ${sameNote} [Ch ${ch}]`,
+        'note_off',
+        ch
+      );
+    }
+
+    // 1. Send Note On for the NEW note FIRST
     this.activeNotes.set(`${ch}:${clampedNext}`, { channel: ch, note: clampedNext });
-    packet.push(0x90 | chIdx, clampedNext, vel);
+    midiEngine.sendRaw(
+      [0x90 | chIdx, clampedNext, vel],
+      overlapPrevNotes.length > 0
+        ? `Auto-Solo True Legato On: ${clampedNext} Vel ${vel} (Off ${overlapPrevNotes.join(',')} +4ms) [Ch ${ch}]`
+        : `Auto-Solo Note On: ${clampedNext} Vel ${vel} [Ch ${ch}]`,
+      'note_on',
+      ch
+    );
 
-    const desc =
-      prevNotesToClose.length > 0
-        ? `Auto-Solo Legato: Off(${prevNotesToClose.join(',')})→On(${clampedNext}) Vel ${vel} [Ch ${ch}]`
-        : `Auto-Solo Note On: ${clampedNext} Vel ${vel} [Ch ${ch}]`;
-
-    midiEngine.sendRaw(packet, desc, 'note_on', ch);
+    // 2. Send Note Off for previous different note(s) +4ms AFTER Note On
+    for (const prevNote of overlapPrevNotes) {
+      // Avoid duplicate delayed timers for the same note
+      this.cancelPendingOffForNote(ch, prevNote, false);
+      const timerId = window.setTimeout(() => {
+        this.pendingDelayedOffs.delete(timerId);
+        // Only send Note Off if that exact note hasn't just been freshly re-activated
+        if (!this.activeNotes.has(`${ch}:${prevNote}`)) {
+          midiEngine.sendRaw(
+            [0x80 | chIdx, prevNote, 0],
+            `Auto-Solo Legato Note Off (+4ms): ${prevNote} [Ch ${ch}]`,
+            'note_off',
+            ch
+          );
+        }
+      }, LEGATO_OVERLAP_MS);
+      this.pendingDelayedOffs.set(timerId, { channel: ch, note: prevNote });
+    }
   }
 
   private dispatchSoloEvent(ev: SoloMidiEvent, queuedNoteOffs: number[] = []) {
@@ -282,6 +367,7 @@ class AutoSoloEngine {
       const note = this.clampNote(ev.note + this.transpose);
       const key = `${ch}:${note}`;
       this.activeNotes.delete(key);
+      this.cancelPendingOffForNote(ch, note, false);
       midiEngine.sendRaw(
         [0x80 | chIdx, note, 0],
         `Auto-Solo Note Off: ${note} [Ch ${ch}]`,
@@ -291,7 +377,7 @@ class AutoSoloEngine {
     } else if (ev.type === 'pitch_bend' && typeof ev.value === 'number') {
       const raw14 = Math.max(0, Math.min(16383, Math.round(ev.value)));
       const now = performance.now();
-      // Throttle Pitch Bend to 1 message per 25ms (always allow center reset 8192)
+      // Throttle Pitch Bend to 1 message per 30ms (always allow center reset 8192)
       if (raw14 !== 8192 && now - this.lastSentBendPerfMs < PITCH_BEND_THROTTLE_MS) {
         return;
       }
@@ -307,11 +393,31 @@ class AutoSoloEngine {
     }
   }
 
+  private findUpcomingNoteOnWithinBridgeWindow(
+    referenceBeat: number
+  ): { note: number; msUntil: number } | null {
+    for (let i = this.nextEventIndex; i < this.sortedEvents.length; i++) {
+      const ev = this.sortedEvents[i];
+      const msUntil = ((ev.beatOffset - referenceBeat) * 60 / this.bpm) * 1000;
+      if (msUntil > LEGATO_BRIDGE_WINDOW_MS) {
+        return null;
+      }
+      if (ev.type === 'note_on' && typeof ev.note === 'number') {
+        return {
+          note: this.clampNote(ev.note + this.transpose),
+          msUntil: Math.max(0, msUntil),
+        };
+      }
+    }
+    return null;
+  }
+
   private processBeatWindow(targetBeat: number) {
     if (!this.activePreset) return;
     const ch = this.clampChannel(this.activePreset.channel || DEFAULT_SOLO_CHANNEL);
     const chIdx = ch - 1;
     const pendingOffNotes: number[] = [];
+    let lastOffBeat = targetBeat;
 
     while (
       this.nextEventIndex < this.sortedEvents.length &&
@@ -322,26 +428,34 @@ class AutoSoloEngine {
 
       if (ev.type === 'note_off' && typeof ev.note === 'number') {
         pendingOffNotes.push(this.clampNote(ev.note + this.transpose));
+        lastOffBeat = ev.beatOffset;
         continue;
       }
 
       if (ev.type === 'note_on' && typeof ev.note === 'number') {
-        // Atomically flush any pending Note Off(s) + this Note On in ONE single sendRaw packet
+        // Send Note On FIRST, then Note Off(prev) +4ms later via sendLegatoTransition
         this.dispatchSoloEvent(ev, pendingOffNotes);
         pendingOffNotes.length = 0;
         continue;
       }
 
-      // If Pitch Bend occurs after pending Note Offs, flush Note Offs first
+      // If Pitch Bend occurs after pending Note Offs, check if next Note On is within 25ms legato window
       if (pendingOffNotes.length > 0) {
+        const upcoming = this.findUpcomingNoteOnWithinBridgeWindow(lastOffBeat);
         for (const offNote of pendingOffNotes) {
-          this.activeNotes.delete(`${ch}:${offNote}`);
-          midiEngine.sendRaw(
-            [0x80 | chIdx, offNote, 0],
-            `Auto-Solo Note Off: ${offNote} [Ch ${ch}]`,
-            'note_off',
-            ch
-          );
+          if (upcoming && upcoming.note !== offNote) {
+            // Keep offNote active until next Note On arrives (<=25ms) so True Legato +4ms applies
+            this.activeNotes.set(`${ch}:${offNote}`, { channel: ch, note: offNote });
+          } else {
+            this.activeNotes.delete(`${ch}:${offNote}`);
+            this.cancelPendingOffForNote(ch, offNote, false);
+            midiEngine.sendRaw(
+              [0x80 | chIdx, offNote, 0],
+              `Auto-Solo Note Off: ${offNote} [Ch ${ch}]`,
+              'note_off',
+              ch
+            );
+          }
         }
         pendingOffNotes.length = 0;
       }
@@ -349,16 +463,23 @@ class AutoSoloEngine {
       this.dispatchSoloEvent(ev);
     }
 
-    // Flush any remaining Note Offs (e.g. rest before next phrase or end of loop)
+    // At end of tick window: if next Note On starts right after (<=25ms) on a different pitch,
+    // keep previous note sounding until next Note On fires so True Legato +4ms transitions without gap.
     if (pendingOffNotes.length > 0) {
+      const upcoming = this.findUpcomingNoteOnWithinBridgeWindow(lastOffBeat);
       for (const offNote of pendingOffNotes) {
-        this.activeNotes.delete(`${ch}:${offNote}`);
-        midiEngine.sendRaw(
-          [0x80 | chIdx, offNote, 0],
-          `Auto-Solo Note Off: ${offNote} [Ch ${ch}]`,
-          'note_off',
-          ch
-        );
+        if (upcoming && upcoming.note !== offNote) {
+          this.activeNotes.set(`${ch}:${offNote}`, { channel: ch, note: offNote });
+        } else {
+          this.activeNotes.delete(`${ch}:${offNote}`);
+          this.cancelPendingOffForNote(ch, offNote, false);
+          midiEngine.sendRaw(
+            [0x80 | chIdx, offNote, 0],
+            `Auto-Solo Note Off: ${offNote} [Ch ${ch}]`,
+            'note_off',
+            ch
+          );
+        }
       }
     }
   }
@@ -382,7 +503,7 @@ class AutoSoloEngine {
         this.currentBeat = nextWrappedBeat;
         this.nextEventIndex = 0;
 
-        // If the loop wraps directly into a beat-0 note, let processBeatWindow bundle active Note Off + new Note On atomically
+        // If the loop wraps directly into a beat-0 note, hold active notes so True Legato +4ms bridges the loop cleanly
         const startsAtZero =
           this.sortedEvents.length > 0 &&
           this.sortedEvents[0].beatOffset <= nextWrappedBeat + 0.0001;
@@ -415,27 +536,49 @@ class AutoSoloEngine {
 
   // =========================================================================
   // LIVE MIDI INPUT RECORDING (Web MIDI + Native USB MIDI __onNativeMidiIn)
-  // Captures ONLY Note On (0x90), Note Off (0x80), and Pitch Bend (0xE0)
-  // across Omni Ch 1..16. Strictly ignores SysEx, RPN/NRPN, CCs, and Program Change.
-  // Throttles Pitch Bend to >= 25ms intervals.
+  // - Ignores 0xF8 (MIDI Clock), 0xFE (Active Sensing), and all SysEx/System (>= 0xF0)
+  // - Anti-Double-Trigger Filter: ignores duplicate Note On for same pitch within < 25ms
+  // - Captures ONLY Note On (0x90), Note Off (0x80), and Pitch Bend (0xE0) across Omni Ch 1..16
+  // - Throttles Pitch Bend to >= 30ms intervals
   // =========================================================================
   private handleIncomingRawBytes = (bytes: number[], channel: number) => {
     if (!this.isRecording || !bytes || bytes.length === 0) return;
     if (channel < 1 || channel > 16) return;
 
-    const status = bytes[0];
+    // Strip 0xF8 (Clock) & 0xFE (Active Sensing) if interleaved
+    const cleanBytes = bytes.filter((b) => {
+      const v = b & 0xFF;
+      return v !== 0xF8 && v !== 0xFE;
+    });
+    if (cleanBytes.length === 0) return;
+
+    const status = cleanBytes[0] & 0xFF;
+    // Ignore System Real-Time / SysEx (>= 0xF0)
+    if (status >= 0xF0) return;
+
     const cmd = status & 0xF0;
-    const d1 = bytes[1] ?? 0;
-    const d2 = bytes[2] ?? 0;
+    const d1 = (cleanBytes[1] ?? 0) & 0x7F;
+    const d2 = (cleanBytes[2] ?? 0) & 0x7F;
 
     const isNoteOn = cmd === 0x90 && d2 > 0;
     const isNoteOff = cmd === 0x80 || (cmd === 0x90 && d2 === 0);
     const isPitchBend = cmd === 0xE0;
 
-    // Strictly reject all CCs (CC#1, CC#121, RPN/NRPN, Bank), Program Change, Channel Pressure, and SysEx
+    // Strictly reject all CCs (CC#1, CC#121, RPN/NRPN, Bank), Program Change, Channel Pressure
     if (!isNoteOn && !isNoteOff && !isPitchBend) return;
 
     const now = performance.now();
+
+    if (isNoteOn) {
+      const note = d1 & 0x7F;
+      // Anti-Double-Trigger Filter: ignore duplicate Note On for the exact same note within < 25ms
+      const prevTriggerMs = this.lastRecordedNoteOnTimeMs.get(note);
+      if (prevTriggerMs !== undefined && now - prevTriggerMs < ANTI_DOUBLE_TRIGGER_MS) {
+        return;
+      }
+      this.lastRecordedNoteOnTimeMs.set(note, now);
+    }
+
     if (this.recordStartMs === null) {
       if (!isNoteOn && !isPitchBend) return;
       this.recordStartMs = now;
@@ -456,6 +599,10 @@ class AutoSoloEngine {
       });
     } else if (isNoteOff) {
       const note = d1 & 0x7F;
+      // Only record Note Off if the note is currently held (prevents duplicate Note Offs from cutting sound)
+      if (!this.recordedHeldNotes.has(note)) {
+        return;
+      }
       this.recordedHeldNotes.delete(note);
       this.recordedEvents.push({
         beatOffset,
@@ -464,7 +611,7 @@ class AutoSoloEngine {
       });
     } else if (isPitchBend) {
       const val14 = ((d2 & 0x7F) << 7) | (d1 & 0x7F);
-      // Throttle Pitch Bend recording to 1 message per 25ms (always allow center 8192)
+      // Throttle Pitch Bend recording to 1 message per 30ms (always allow center 8192)
       if (val14 !== 8192 && now - this.lastRecordedBendPerfMs < PITCH_BEND_THROTTLE_MS) {
         return;
       }
@@ -497,6 +644,7 @@ class AutoSoloEngine {
     this.recordBpm = Math.max(40, Math.min(240, Math.round(bpm ?? this.bpm ?? 112)));
     this.recordStartMs = null;
     this.lastRecordedBendPerfMs = 0;
+    this.lastRecordedNoteOnTimeMs.clear();
     this.recordedEvents = [];
     this.recordedHeldNotes.clear();
     this.recordedNoteCount = 0;
@@ -521,6 +669,7 @@ class AutoSoloEngine {
     this.detachRecordingListener();
 
     if (this.recordedEvents.length === 0) {
+      this.lastRecordedNoteOnTimeMs.clear();
       this.notify();
       return null;
     }
@@ -539,6 +688,7 @@ class AutoSoloEngine {
       });
     });
     this.recordedHeldNotes.clear();
+    this.lastRecordedNoteOnTimeMs.clear();
 
     const monoEvents = enforceMonophonicLead(this.recordedEvents);
     if (monoEvents.length === 0) {

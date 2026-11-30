@@ -41,10 +41,11 @@ import {
 import {
   SmartModelId,
   applySmartModelConfiguration,
+  getSmartModelSetupGuide,
   getSmartModelSpec,
   loadSavedSmartModelId,
 } from './services/protocolRouter';
-import { ShieldAlert, Cpu, Bluetooth, X, HelpCircle, Usb } from 'lucide-react';
+import { ShieldAlert, Cpu, X, HelpCircle, Usb, Bluetooth } from 'lucide-react';
 
 export default function App() {
   const [lang, setLang] = useState<'ar' | 'en'>(() => {
@@ -321,7 +322,10 @@ export default function App() {
   };
 
   const handleChangeSmartModel = (nextId: SmartModelId) => {
-    const spec = applySmartModelConfiguration(nextId, { resetChannelsToFactory: false });
+    const spec = applySmartModelConfiguration(nextId, {
+      resetChannelsToFactory: false,
+      autoRouteChannels: true,
+    });
     setSmartModelId(spec.id);
     setActiveBrand(spec.brand);
     setKeyboardMode(spec.keyboardMode);
@@ -329,6 +333,7 @@ export default function App() {
       setYamahaModel(spec.yamahaModelId);
     }
     setCurrentModel(midiEngine.getModel());
+    setChannels(midiEngine.getChannels());
     const currentLangIsAr = lang === 'ar';
     const noticeText = currentLangIsAr
       ? `${spec.label} · ${spec.protocolSummaryAr}`
@@ -386,6 +391,7 @@ export default function App() {
         onChangeYamahaModel={setYamahaModel}
         smartModelId={smartModelId}
         onChangeSmartModel={handleChangeSmartModel}
+        onOpenSetupGuide={() => setIsConnectionGuideOpen(true)}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
       />
@@ -638,82 +644,59 @@ export default function App() {
         </div>
       )}
 
-      {/* 3-Line Quick Connection Guide Modal (?) */}
-      {isConnectionGuideOpen && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
-          <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/65 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-2xl">
-            <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#FACC15]/30">
-              <h3 className="font-black text-[#FDE047] text-sm sm:text-base flex items-center gap-2">
-                <HelpCircle className="w-4 h-4 text-[#FACC15]" />
-                <span>
-                  {isAr ? 'دليل التوصيل السريع (USB / Bluetooth MIDI)' : 'Quick Connection Guide (USB / BLE MIDI)'}
-                </span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsConnectionGuideOpen(false)}
-                className="text-neutral-400 hover:text-white p-1"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5 text-xs leading-relaxed">
-              <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 flex items-start gap-2.5">
-                <Usb className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-black text-[#FFF08A]">
-                    {isAr ? '1. التوصيل بالكابل (USB OTG):' : '1. USB OTG Cable:'}
-                  </div>
-                  <p className="text-neutral-300 mt-0.5">
-                    {isAr
-                      ? 'صل الكابل بمنفذ USB DEVICE المربع خلف الأورج (وليس USB HOST)، وعلى الهاتف اختر وضع USB: MIDI.'
-                      : 'Plug into the square USB DEVICE port behind the keyboard (not USB HOST), and set phone USB mode to MIDI.'}
-                  </p>
-                </div>
+      {/* 3-Line Model-Aware Quick Setup Guide Modal (? Setup Guide) */}
+      {isConnectionGuideOpen && (() => {
+        const setupGuide = getSmartModelSetupGuide(smartModelId, isAr);
+        const lineIcons = [
+          <Cpu key="cpu" className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />,
+          <Usb key="usb" className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />,
+          <Bluetooth key="ble" className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />,
+        ];
+        return (
+          <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
+            <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/65 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-2xl">
+              <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#FACC15]/30">
+                <h3 className="font-black text-[#FDE047] text-sm sm:text-base flex items-center gap-2">
+                  <HelpCircle className="w-4 h-4 text-[#FACC15] shrink-0" />
+                  <span>{setupGuide.title}</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsConnectionGuideOpen(false)}
+                  className="text-neutral-400 hover:text-white p-1"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
-              <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 flex items-start gap-2.5">
-                <Bluetooth className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-black text-[#FFF08A]">
-                    {isAr ? '2. التوصيل بالبلوتوث (BLE MIDI):' : '2. Bluetooth MIDI (Wireless):'}
+              <div className="space-y-2.5 text-xs leading-relaxed">
+                {setupGuide.lines.map((line, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-[#000000] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 flex items-start gap-2.5"
+                  >
+                    {lineIcons[idx]}
+                    <div>
+                      <div className="font-black text-[#FFF08A]">{line.title}</div>
+                      <p className="text-neutral-300 mt-0.5">{line.detail}</p>
+                    </div>
                   </div>
-                  <p className="text-neutral-300 mt-0.5">
-                    {isAr
-                      ? 'شغّل البلوتوث وإذن «الأجهزة القريبة» ليتم الاقتران التلقائي مع محوّل BLE MIDI في الأورج.'
-                      : 'Enable Bluetooth and Nearby Devices permission so your BLE MIDI adapter auto-pairs automatically.'}
-                  </p>
-                </div>
+                ))}
               </div>
 
-              <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 flex items-start gap-2.5">
-                <Cpu className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-black text-[#FFF08A]">
-                    {isAr ? '3. أين تجد MIDI IN في الأورج:' : '3. Where to find MIDI IN:'}
-                  </div>
-                  <p className="text-neutral-300 mt-0.5">
-                    {isAr
-                      ? 'في الكورج (Korg PA): GLOBAL ← MIDI ← MIDI IN CHANNELS (Ch1 للعزف، Ch5 للباز، Ch16 للإيقاع) · في الياماها (Yamaha): FUNCTION ← MIDI ← Receive.'
-                      : 'On Korg PA: GLOBAL -> MIDI -> MIDI IN CHANNELS (Ch1 Play, Ch5 Bass, Ch16 Control) · On Yamaha: FUNCTION -> MIDI -> Receive.'}
-                  </p>
-                </div>
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsConnectionGuideOpen(false)}
+                  className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#000000] font-black text-xs"
+                >
+                  {isAr ? 'فهمت · إغلاق' : 'Got It · Close'}
+                </button>
               </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setIsConnectionGuideOpen(false)}
-                className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#000000] font-black text-xs"
-              >
-                {isAr ? 'فهمت · إغلاق' : 'Got It · Close'}
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Offline connectivity badge */}
       <OfflineIndicator lang={lang} />

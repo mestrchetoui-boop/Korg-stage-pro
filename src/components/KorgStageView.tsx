@@ -21,7 +21,7 @@ import {
   getButtonFontClasses,
 } from '../data/uiThemes';
 import { Edit3, Check, X, Play, Square, Music, Radio, Volume2, VolumeX, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Maximize2, Minimize2, Palette } from 'lucide-react';
-import { KeyboardEngineMode, sendKronosProgramSelect } from '../services/korgExtraMidi';
+import { KeyboardEngineMode } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
   getYamahaModelSpec,
@@ -29,9 +29,13 @@ import {
   sendYamahaStyleControl,
   sendYamahaStyleSelect,
   sendYamahaStyleStartStop,
-  sendYamahaVoiceSelect,
 } from '../services/yamahaMidi';
-import { loadSavedSmartModelId, sendSmartScaleTuning, SmartModelId } from '../services/protocolRouter';
+import {
+  loadSavedSmartModelId,
+  resolveUnifiedSoundRouting,
+  sendSmartScaleTuning,
+  SmartModelId,
+} from '../services/protocolRouter';
 import { useScrollSafePress } from '../utils/useScrollSafePress';
 
 interface KorgStageViewProps {
@@ -952,31 +956,45 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     const performanceNumber = norm.performanceNumber ?? 1;
     const octaveShift = clampOctave(norm.octave);
     const octLabel = octaveShift !== 0 ? ` · OCT ${octaveShift > 0 ? `+${octaveShift}` : octaveShift}` : '';
+    const effectiveSmartId = (smartModelId || loadSavedSmartModelId()) as SmartModelId;
+    const routing = resolveUnifiedSoundRouting(effectiveSmartId, activeBrand, keyboardMode);
 
-    if (activeBrand === 'yamaha') {
-      const ch = channels.upper1 || 1;
-      const spec = getYamahaModelSpec(yamahaModel);
-      sendYamahaVoiceSelect(spec.defaultVoiceMsb, bankNumber, performanceNumber - 1, ch, norm.name);
-      midiEngine.sendRpnOctaveBurst(octaveShift, [ch]);
+    midiEngine.sendUnifiedSoundBurst({
+      mode: routing.mode,
+      modelLabel: routing.modelLabel,
+      bankNumber,
+      performanceNumber,
+      soundName: norm.name,
+      octaveShift,
+    });
+
+    if (routing.mode === 'synth') {
       showToast(
         isAr
-          ? `${spec.shortLabel} Ch ${ch} · بنك ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
-          : `${spec.shortLabel} Ch ${ch} · Bank ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
+          ? `${routing.modelLabel} Ch 1 · بنك ${bankNumber} · رقم ${performanceNumber - 1}: ${norm.name}${octLabel}`
+          : `${routing.modelLabel} Ch 1 · Bank ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
       );
       return;
     }
-    if (keyboardMode === 'kronos') {
-      sendKronosProgramSelect(bankNumber, performanceNumber, norm.name);
-      midiEngine.sendRpnOctaveBurst(octaveShift, [1]);
+
+    if (routing.mode === 'yamaha') {
       showToast(
         isAr
-          ? `Kronos Ch 1 · بنك ${bankNumber} · رقم ${performanceNumber - 1}: ${norm.name}${octLabel}`
-          : `Kronos Ch 1 · Bank ${bankNumber} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
+          ? `${routing.modelLabel} Ch 16 · بنك ${bankNumber} · رقم ${performanceNumber}: ${norm.name}${octLabel}`
+          : `${routing.modelLabel} Ch 16 Reg · Bank ${bankNumber} · #${performanceNumber}: ${norm.name}${octLabel}`
       );
       return;
     }
-    const targetPerfCh = 16;
-    midiEngine.sendPerformanceBurst(targetPerfCh, bankNumber, performanceNumber, norm.name, octaveShift);
+
+    if (routing.mode === 'korg_kb_set') {
+      showToast(
+        isAr
+          ? `${routing.modelLabel} Ch 16 · Keyboard Set ${bankNumber} · #${performanceNumber}: ${norm.name}${octLabel}`
+          : `${routing.modelLabel} Ch 16 KB Set · Bank ${bankNumber} · #${performanceNumber}: ${norm.name}${octLabel}`
+      );
+      return;
+    }
+
     showToast(
       isAr
         ? `PERFORMANCE Ch 16 · بنك ${bankNumber} · رقم ${performanceNumber}: ${norm.name}${octLabel}`

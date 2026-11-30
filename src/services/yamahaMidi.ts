@@ -61,9 +61,30 @@ export function sendYamahaVoiceSelect(
   const safePc = pc & 0x7f;
   const tag = label || `MSB=${safeMsb} LSB=${safeLsb} PC=${safePc}`;
 
-  midiEngine.sendRaw([0xb0 | ch, 0x00, safeMsb], `Yamaha XG Bank MSB=${safeMsb} (${tag})`, 'cc');
-  midiEngine.sendRaw([0xb0 | ch, 0x20, safeLsb], `Yamaha XG Bank LSB=${safeLsb} (${tag})`, 'cc');
-  midiEngine.sendRaw([0xc0 | ch, safePc], `Yamaha XG Program PC=${safePc} (${tag})`, 'pc');
+  midiEngine.sendRaw([0xb0 | ch, 0x00, safeMsb], `Yamaha XG Bank MSB=${safeMsb} (${tag})`, 'cc', ch + 1);
+  midiEngine.sendRaw([0xb0 | ch, 0x20, safeLsb], `Yamaha XG Bank LSB=${safeLsb} (${tag})`, 'cc', ch + 1);
+  midiEngine.sendRaw([0xc0 | ch, safePc], `Yamaha XG Program PC=${safePc} (${tag})`, 'pc', ch + 1);
+}
+
+/**
+ * Fast Pa3X-style synchronous Registration / Voice recall on Control Channel Ch 16
+ * (MSB=1 so Style MSB=0 is never triggered).
+ */
+export function sendYamahaRegistrationBurst(
+  bankNumber: number,
+  performanceNumber: number,
+  label: string = 'Voice',
+  modelId: YamahaModelId = 'psr_a5000'
+): void {
+  midiEngine.clearPendingSoundQueues();
+  const modelName = getYamahaModelSpec(modelId).shortLabel;
+  const safeBank = Math.max(0, Math.min(15, Math.round(Number(bankNumber) || 0)));
+  const safePerf = Math.max(1, Math.min(32, Math.round(Number(performanceNumber) || 1)));
+  const safePc = safePerf - 1;
+
+  midiEngine.sendRaw([0xbf, 0x00, 0x01], `[Ch 16 Control · ${modelName} Reg/Voice] Bank MSB = 1`, 'cc', 16);
+  midiEngine.sendRaw([0xbf, 0x20, safeBank], `[Ch 16 Control · ${modelName} Reg/Voice] Bank LSB = ${safeBank}`, 'cc', 16);
+  midiEngine.sendRaw([0xcf, safePc], `[Ch 16 Control · ${modelName} Reg/Voice] ${label} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`, 'pc', 16);
 }
 
 /**

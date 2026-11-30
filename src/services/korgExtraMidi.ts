@@ -7,7 +7,7 @@ export type PitchBendRangeSemitones = 2 | 5 | 12;
 export const PITCH_BEND_RANGE_STORAGE_KEY = 'korg_pitch_bend_range_v1';
 
 /**
- * Sends KORG Kronos Program / Combi selection on MIDI Channel 1:
+ * Sends KORG Kronos / M3 / Triton Program / Combi selection directly on MIDI Channel 1 (Global):
  *   CC#0 (MSB) = 0, CC#32 (LSB) = bankIndex (0..15), Program Change = pad - 1
  */
 export function sendKronosProgramSelect(
@@ -15,14 +15,15 @@ export function sendKronosProgramSelect(
   padNumber1Based: number,
   label?: string
 ): void {
+  midiEngine.clearPendingSoundQueues();
   const safeBank = Math.max(0, Math.min(127, Math.round(bankIndex)));
   const safePad = Math.max(1, Math.min(128, Math.round(padNumber1Based)));
   const pc = (safePad - 1) & 0x7f;
   const tag = label || `Bank ${safeBank} · #${safePad}`;
 
-  midiEngine.sendRaw([0xb0, 0x00, 0x00], `Kronos Bank MSB=0 (${tag})`, 'cc');
-  midiEngine.sendRaw([0xb0, 0x20, safeBank & 0x7f], `Kronos Bank LSB=${safeBank} (${tag})`, 'cc');
-  midiEngine.sendRaw([0xc0, pc], `Kronos Prog/Combi PC=${pc} (${tag})`, 'pc');
+  midiEngine.sendRaw([0xb0, 0x00, 0x00], `[Ch 1 Global] Synth Bank MSB=0 (${tag})`, 'cc', 1);
+  midiEngine.sendRaw([0xb0, 0x20, safeBank & 0x7f], `[Ch 1 Global] Synth Bank LSB=${safeBank} (${tag})`, 'cc', 1);
+  midiEngine.sendRaw([0xc0, pc], `[Ch 1 Global] Synth Prog/Combi PC=${pc} (${tag})`, 'pc', 1);
 }
 
 /**

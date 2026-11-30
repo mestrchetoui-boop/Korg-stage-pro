@@ -57,6 +57,7 @@ interface HeaderProps {
   onChangeYamahaModel: (model: YamahaModelId) => void;
   smartModelId: SmartModelId;
   onChangeSmartModel: (modelId: SmartModelId) => void;
+  onOpenSetupGuide?: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
 }
@@ -82,6 +83,7 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeYamahaModel,
   smartModelId,
   onChangeSmartModel,
+  onOpenSetupGuide,
   isFullscreen = false,
   onToggleFullscreen,
 }) => {
@@ -363,8 +365,8 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           </div>
 
-          {/* Unified Smart Model Selector (Auto-Protocol Switcher: Korg PA | Yamaha | Synth) */}
-          <div dir="ltr" className="inline-flex items-center shrink-0">
+          {/* Unified Smart Model Selector (Auto-Protocol Switcher: Korg PA | Yamaha | Synth) + Quick ? Setup Guide */}
+          <div dir="ltr" className="inline-flex items-center gap-1 shrink-0">
             <select
               value={smartModelId}
               onChange={(e) => {
@@ -372,7 +374,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onChangeSmartModel(nextId);
               }}
               aria-label={isAr ? 'اختيار موديل الأورج (المبدل الذكي)' : 'Keyboard Model Auto-Protocol Switcher'}
-              className="px-2.5 py-1 rounded-xl border-[0.5px] border-[#FACC15]/75 bg-[#000000] text-[#FFF08A] text-[10px] sm:text-[11px] font-mono font-bold outline-none transition-all cursor-pointer max-w-[145px] sm:max-w-[205px]"
+              className="px-2.5 py-1 rounded-xl border-[0.5px] border-[#FACC15]/75 bg-[#000000] text-[#FFF08A] text-[10px] sm:text-[11px] font-mono font-bold outline-none transition-all cursor-pointer max-w-[140px] sm:max-w-[200px]"
             >
               <optgroup label="── KORG PA Series ──" className="bg-[#030508] text-[#FACC15]">
                 {SMART_MODELS.filter((m) => m.category === 'korg_pa').map((m) => (
@@ -396,6 +398,18 @@ export const Header: React.FC<HeaderProps> = ({
                 ))}
               </optgroup>
             </select>
+
+            {onOpenSetupGuide && (
+              <button
+                type="button"
+                onClick={onOpenSetupGuide}
+                aria-label={isAr ? 'دليل الربط السريع' : 'Setup Guide'}
+                title={isAr ? 'دليل الربط السريع حسب الموديل (? Setup Guide)' : 'Quick Setup Guide (?)'}
+                className="w-6 h-6 rounded-full bg-[#090909] hover:bg-[#171717] border-[0.5px] border-[#FACC15]/75 text-[#FDE047] font-black text-[11px] inline-flex items-center justify-center transition-all active:scale-95 shrink-0"
+              >
+                ?
+              </button>
+            )}
           </div>
 
           {isPro ? (

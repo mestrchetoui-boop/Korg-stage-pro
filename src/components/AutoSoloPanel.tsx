@@ -370,11 +370,15 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       notifyUser(isAr ? `إيقاف: ${solo.name}` : `Stopped: ${solo.name}`);
       return;
     }
-    autoSoloEngine.startSolo(solo);
+    const resolvedSolo: AutoSoloPreset = {
+      ...solo,
+      channel: solo.channel || selectedSoloChannel || 6,
+    };
+    autoSoloEngine.startSolo(resolvedSolo);
     notifyUser(
       isAr
-        ? `تشغيل سولو: ${solo.name} [Ch ${solo.channel}]`
-        : `Playing Solo: ${solo.name} [Ch ${solo.channel}]`
+        ? `تشغيل سولو: ${resolvedSolo.name} [Ch ${resolvedSolo.channel}]`
+        : `Playing Solo: ${resolvedSolo.name} [Ch ${resolvedSolo.channel}]`
     );
   };
 
@@ -881,7 +885,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             </div>
             <div className="flex items-center gap-2 text-[10px] font-mono text-neutral-400 mt-0.5">
               <span className="text-emerald-400 font-bold">
-                LEGATO · 0x90/0x80/0xE0 ONLY · TRP 0
+                LEGATO +4ms · 0x90/0x80/0xE0 ONLY · TRP 0
               </span>
               <span>•</span>
               <span className="text-[#FACC15]">
@@ -1636,7 +1640,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   >
                     {Array.from({ length: 16 }, (_, i) => i + 1).map((ch) => (
                       <option key={ch} value={ch}>
-                        Ch {ch} {ch === 1 ? (isAr ? '(رئيسية)' : '(Main)') : ch === 16 ? '(Arranger)' : ''}
+                        Ch {ch} {ch === 6 ? (isAr ? '(افتراضي Global)' : '(Default Global)') : ch === 16 ? '(Arranger)' : ''}
                       </option>
                     ))}
                   </select>
@@ -1685,8 +1689,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               {editingSolo.channel === 16 && (
                 <div className="bg-amber-950/50 border-[0.5px] border-amber-400/60 rounded-lg px-2.5 py-1.5 text-[11px] text-amber-200">
                   {isAr
-                    ? 'تنبيه: القناة 16 مخصصة لإيقاعات الأورج — يُنصح باستخدام القناة 1 لعزف السولو بصوت Upper 1.'
-                    : 'Note: Ch 16 is typically Arranger/Style control. Ch 1 is recommended for lead solo voice.'}
+                    ? 'تنبيه: القناة 16 مخصصة لإيقاعات الأورج — يُنصح باستخدام القناة 6 (Global) لعزف السولو بنفس الطبقة والتشريق.'
+                    : 'Note: Ch 16 is typically Arranger/Style control. Ch 6 (Global) is recommended for exact pitch & scale lock.'}
                 </div>
               )}
 
@@ -1777,6 +1781,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                     if (parsed.events.length > 0) {
                       autoSoloEngine.startSolo({
                         ...editingSolo,
+                        channel: editingSolo.channel || selectedSoloChannel || 6,
                         events: parsed.events,
                         lengthBeats: parsed.lengthBeats,
                       });

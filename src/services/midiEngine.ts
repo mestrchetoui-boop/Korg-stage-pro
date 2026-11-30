@@ -1282,6 +1282,85 @@ class MidiEngine {
     this.sendPerformanceBurst(targetChannel, bankNumber, performanceNumber, perfName, octaveShift);
   }
 
+  /**
+   * Unified Pa3X-Style Zero-Latency Sound Recall Engine (Auto-Routed by Selected Model):
+   * - korg_perf (Pa3X / Pa600 / Pa900 / Pa800 / Pa500 / Pa300): Ch 16 Control · Performance (MSB=1, LSB=Bank, PC=Perf-1).
+   * - korg_kb_set (Pa4X / Pa5X / Pa700 / Pa1000): Ch 16 Control · Keyboard Set Library (MSB=1, LSB=Bank, PC=Perf-1).
+   * - yamaha (PSR-A5000 / Genos / SX / A3000 / OR700): Ch 16 Control · Registration / Voice (MSB=1, LSB=Bank, PC=Perf-1).
+   * - synth (Kronos / Triton / M3 / Roland / Nord): Ch 1 Global ONLY · Program / Combi (MSB=0, LSB=Bank, PC=Perf-1), NO Ch 16.
+   * Never sends MSB=0 on Ch 16 so Styles are strictly untouched.
+   */
+  public sendUnifiedSoundBurst(options: {
+    mode: 'korg_perf' | 'korg_kb_set' | 'yamaha' | 'synth';
+    modelLabel: string;
+    bankNumber: number;
+    performanceNumber: number;
+    soundName?: string;
+    octaveShift?: number;
+  }) {
+    this.clearPendingSoundQueues();
+
+    const safeBank = Math.max(0, Math.min(15, Math.round(Number(options.bankNumber) || 0)));
+    const safePerf = Math.max(1, Math.min(32, Math.round(Number(options.performanceNumber) || 1)));
+    const safePc = safePerf - 1;
+    const soundName = options.soundName || 'Sound';
+    const modelLabel = options.modelLabel || 'Keyboard';
+    const octaveShift = options.octaveShift;
+
+    if (options.mode === 'synth') {
+      // Synth Mode (Kronos / M3 / Triton): direct on Ch 1 Global ONLY (NEVER Ch 16 Control)
+      this.sendRaw(
+        [0xB0, 0x00, 0x00],
+        `[Ch 1 Global · ${modelLabel}] Bank MSB = 0`,
+        'cc',
+        1
+      );
+      this.sendRaw(
+        [0xB0, 0x20, safeBank],
+        `[Ch 1 Global · ${modelLabel}] Bank LSB = ${safeBank}`,
+        'cc',
+        1
+      );
+      this.sendRaw(
+        [0xC0, safePc],
+        `[Ch 1 Global · ${modelLabel}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
+        'pc',
+        1
+      );
+
+      if (octaveShift !== undefined && octaveShift !== 0) {
+        this.sendRpnOctaveBurst(octaveShift, [1]);
+      }
+      return;
+    }
+
+    // All Korg PA Arrangers & Yamaha Arrangers: fast synchronous Pa3X-style burst on Ch 16 Control
+    // MSB = 1 strictly guarantees Styles (MSB = 0) are never modified.
+    const modeTag =
+      options.mode === 'korg_kb_set'
+        ? `Ch 16 Control · ${modelLabel} Keyboard Set`
+        : options.mode === 'yamaha'
+        ? `Ch 16 Control · ${modelLabel} Reg/Voice`
+        : `Ch 16 Control · ${modelLabel} Perf`;
+
+    this.sendRaw([0xBF, 0x00, 0x01], `[${modeTag}] Bank Select MSB = 1`, 'cc', 16);
+    this.sendRaw([0xBF, 0x20, safeBank], `[${modeTag}] Bank Select LSB = ${safeBank}`, 'cc', 16);
+    this.sendRaw(
+      [0xCF, safePc],
+      `[${modeTag}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
+      'pc',
+      16
+    );
+
+    if (octaveShift !== undefined && octaveShift !== 0) {
+      const octChannels =
+        options.mode === 'yamaha'
+          ? [this.channels.upper1 || 1]
+          : [this.channels.upper1 || 1, this.channels.upper2 || 2, this.channels.upper3 || 3];
+      this.sendRpnOctaveBurst(octaveShift, octChannels);
+    }
+  }
+
   public sendSound(
     channel: number | string,
     msb: number,
