@@ -181,9 +181,126 @@ function readUint32BE(data: Uint8Array, pos: number): number {
 }
 
 /**
- * Parses a Standard MIDI File (.mid Format 0 or 1) ArrayBuffer into SoloMidiEvents.
- * Extracts Note On (0x90), Note Off (0x80), Pitch Bend (0xE0), Modulation (CC#1),
- * and initial Tempo (BPM).
+ * Enforces a clean Monophonic Lead line on SoloMidiEvents:
+ * - Resolves simultaneous chord notes at the same onset by keeping ONLY the highest melody pitch.
+ * - Closes any previously sounding note cleanly before the next note starts so two notes never overlap.
+ * - Preserves Pitch Bend (0xE0) and Modulation (CC#1) in exact chronological order.
+ */
+export function enforceMonophonicLead(events: SoloMidiEvent[]): SoloMidiEvent[] {
+  if (!events || events.length === 0) return [];
+
+  interface NoteSpan {
+    startBeat: number;
+    endBeat: number;
+    note: number;
+    velocity: number;
+  }
+
+  const sorted = [...events].sort((a, b) => a.beatOffset - b.beatOffset);
+  const spans: NoteSpan[] = [];
+  const openNotes = new Map<number, { startBeat: number; velocity: number }>();
+  const controlEvents: SoloMidiEvent[] = [];
+
+  for (const ev of sorted) {
+    if (ev.type === 'note_on' && typeof ev.note === 'number') {
+      const n = Math.max(0, Math.min(127, Math.round(ev.note)));
+      const prev = openNotes.get(n);
+      if (prev) {
+        spans.push({
+          startBeat: prev.startBeat,
+          endBeat: Math.max(prev.startBeat + 0.04, ev.beatOffset),
+          note: n,
+          velocity: prev.velocity,
+        });
+      }
+      openNotes.set(n, {
+        startBeat: ev.beatOffset,
+        velocity: Math.max(1, Math.min(127, Math.round(ev.velocity ?? 105))),
+      });
+    } else if (ev.type === 'note_off' && typeof ev.note === 'number') {
+      const n = Math.max(0, Math.min(127, Math.round(ev.note)));
+      const open = openNotes.get(n);
+      if (open) {
+        spans.push({
+          startBeat: open.startBeat,
+          endBeat: Math.max(open.startBeat + 0.04, ev.beatOffset),
+          note: n,
+          velocity: open.velocity,
+        });
+        openNotes.delete(n);
+      }
+    } else if (ev.type === 'pitch_bend' || ev.type === 'modulation') {
+      controlEvents.push({ ...ev });
+    }
+  }
+
+  // Close any remaining unclosed notes cleanly
+  const lastBeat = sorted[sorted.length - 1]?.beatOffset ?? 0;
+  openNotes.forEach((open, n) => {
+    spans.push({
+      startBeat: open.startBeat,
+      endBeat: Math.max(open.startBeat + 0.25, lastBeat + 0.1),
+      note: n,
+      velocity: open.velocity,
+    });
+  });
+
+  if (spans.length === 0) return controlEvents;
+
+  spans.sort((a, b) => a.startBeat - b.startBeat || b.note - a.note);
+
+  // Cluster near-simultaneous onsets (chords within 0.035 beats) and pick ONLY the top melody note
+  const topMelodySpans: NoteSpan[] = [];
+  for (const sp of spans) {
+    const prev = topMelodySpans[topMelodySpans.length - 1];
+    if (prev && Math.abs(sp.startBeat - prev.startBeat) <= 0.035) {
+      if (sp.note > prev.note) {
+        topMelodySpans[topMelodySpans.length - 1] = sp;
+      }
+      continue;
+    }
+    topMelodySpans.push(sp);
+  }
+
+  // Trim overlaps so each note ends cleanly before the next lead note begins
+  const monoEvents: SoloMidiEvent[] = [...controlEvents];
+  for (let i = 0; i < topMelodySpans.length; i++) {
+    const curr = topMelodySpans[i];
+    const next = topMelodySpans[i + 1];
+    let endBeat = curr.endBeat;
+    if (next && endBeat > next.startBeat - 0.005) {
+      endBeat = Math.max(curr.startBeat + 0.025, next.startBeat - 0.005);
+    }
+    monoEvents.push({
+      beatOffset: Number(curr.startBeat.toFixed(4)),
+      type: 'note_on',
+      note: curr.note,
+      velocity: curr.velocity,
+    });
+    monoEvents.push({
+      beatOffset: Number(endBeat.toFixed(4)),
+      type: 'note_off',
+      note: curr.note,
+    });
+  }
+
+  monoEvents.sort((a, b) => {
+    if (a.beatOffset !== b.beatOffset) return a.beatOffset - b.beatOffset;
+    // Always fire note_off before note_on at identical timestamps
+    if (a.type === 'note_off' && b.type === 'note_on') return -1;
+    if (a.type === 'note_on' && b.type === 'note_off') return 1;
+    return 0;
+  });
+
+  return monoEvents;
+}
+
+/**
+ * Parses a Standard MIDI File (.mid Format 0 or 1) ArrayBuffer into a clean
+ * Monophonic Lead Solo preset on Ch 1:
+ * - Extracts ONLY the highest-scoring Melody / Lead track & channel.
+ * - Ignores Bass, Drums (Ch 10), Chord/Accompaniment tracks, and Program Changes (0xC0).
+ * - Converts tempo map accurately to real-time seconds/beats and enforces Monophonic Lead.
  */
 export function parseMidiFileToSoloPreset(
   buffer: ArrayBuffer,
@@ -204,11 +321,35 @@ export function parseMidiFileToSoloPreset(
   const division = readUint16BE(bytes, 12);
   const ppqn = (division & 0x8000) === 0 && division > 0 ? division : 480;
 
-  let pos = 8 + headerLen;
-  let detectedBpm = 115;
+  interface RawTickEvent {
+    tick: number;
+    type: SoloMidiEvent['type'];
+    note?: number;
+    velocity?: number;
+    value?: number;
+  }
+
+  interface StreamBucket {
+    key: string;
+    trackIdx: number;
+    channel: number; // 1..16
+    trackName: string;
+    events: RawTickEvent[];
+    noteOnTicks: number[];
+    pitchSum: number;
+    noteCount: number;
+  }
+
+  interface TempoPoint {
+    tick: number;
+    usPerBeat: number;
+    secAtTick: number;
+  }
+
+  const rawTempos: Array<{ tick: number; usPerBeat: number }> = [];
+  const streams = new Map<string, StreamBucket>();
   let detectedTitle = '';
-  const allEvents: SoloMidiEvent[] = [];
-  let maxBeat = 0;
+  let pos = 8 + headerLen;
 
   for (let t = 0; t < trackCount && pos + 8 <= bytes.length; t++) {
     const tag = String.fromCharCode(bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]);
@@ -224,6 +365,28 @@ export function parseMidiFileToSoloPreset(
     const offset = { pos };
     let absTicks = 0;
     let runningStatus = 0;
+    let currentTrackName = '';
+
+    const getBucket = (ch: number): StreamBucket => {
+      const key = `${t}:${ch}`;
+      let b = streams.get(key);
+      if (!b) {
+        b = {
+          key,
+          trackIdx: t,
+          channel: ch,
+          trackName: currentTrackName,
+          events: [],
+          noteOnTicks: [],
+          pitchSum: 0,
+          noteCount: 0,
+        };
+        streams.set(key, b);
+      } else if (!b.trackName && currentTrackName) {
+        b.trackName = currentTrackName;
+      }
+      return b;
+    };
 
     while (offset.pos < trackEnd) {
       const delta = readVarLen(bytes, offset);
@@ -241,8 +404,6 @@ export function parseMidiFileToSoloPreset(
         }
       }
 
-      const beat = Number((absTicks / ppqn).toFixed(4));
-
       if (status === 0xFF) {
         if (offset.pos >= trackEnd) break;
         const metaType = bytes[offset.pos++];
@@ -253,15 +414,18 @@ export function parseMidiFileToSoloPreset(
             (bytes[offset.pos + 1] << 8) |
             bytes[offset.pos + 2];
           if (usPerBeat > 0) {
-            detectedBpm = Math.max(40, Math.min(240, Math.round(60_000_000 / usPerBeat)));
+            rawTempos.push({ tick: absTicks, usPerBeat });
           }
-        } else if (metaType === 0x03 && len > 0 && !detectedTitle && offset.pos + len <= trackEnd) {
+        } else if (metaType === 0x03 && len > 0 && offset.pos + len <= trackEnd) {
           try {
             const rawName = new TextDecoder('utf-8').decode(
               bytes.slice(offset.pos, offset.pos + len)
             );
             const cleanName = rawName.replace(/[\x00-\x1F]/g, '').trim();
-            if (cleanName) detectedTitle = cleanName;
+            if (cleanName) {
+              currentTrackName = cleanName;
+              if (!detectedTitle) detectedTitle = cleanName;
+            }
           } catch (_) {}
         }
         offset.pos = Math.min(trackEnd, offset.pos + len);
@@ -275,81 +439,208 @@ export function parseMidiFileToSoloPreset(
       }
 
       const cmd = status & 0xF0;
+      const channel = (status & 0x0F) + 1;
       const twoByteCmd = cmd === 0xC0 || cmd === 0xD0;
       const d1 = offset.pos < trackEnd ? bytes[offset.pos++] : 0;
       const d2 = !twoByteCmd && offset.pos < trackEnd ? bytes[offset.pos++] : 0;
 
+      // Ignore Program Change (0xC0), Channel Pressure (0xD0), and Bank Select (CC#0/32)
+      if (cmd === 0xC0 || cmd === 0xD0) {
+        continue;
+      }
+      // Never capture GM Drum channel (Ch 10)
+      if (channel === 10) {
+        continue;
+      }
+
       if (cmd === 0x90) {
+        const bucket = getBucket(channel);
+        const note = d1 & 0x7F;
         if (d2 > 0) {
-          allEvents.push({
-            beatOffset: beat,
+          bucket.events.push({
+            tick: absTicks,
             type: 'note_on',
-            note: d1 & 0x7F,
+            note,
             velocity: Math.max(1, Math.min(127, d2)),
           });
+          bucket.noteOnTicks.push(absTicks);
+          bucket.pitchSum += note;
+          bucket.noteCount++;
         } else {
-          allEvents.push({
-            beatOffset: beat,
+          bucket.events.push({
+            tick: absTicks,
             type: 'note_off',
-            note: d1 & 0x7F,
+            note,
           });
         }
-        if (beat > maxBeat) maxBeat = beat;
       } else if (cmd === 0x80) {
-        allEvents.push({
-          beatOffset: beat,
+        const bucket = getBucket(channel);
+        bucket.events.push({
+          tick: absTicks,
           type: 'note_off',
           note: d1 & 0x7F,
         });
-        if (beat > maxBeat) maxBeat = beat;
       } else if (cmd === 0xE0) {
+        const bucket = getBucket(channel);
         const val14 = ((d2 & 0x7F) << 7) | (d1 & 0x7F);
-        allEvents.push({
-          beatOffset: beat,
+        bucket.events.push({
+          tick: absTicks,
           type: 'pitch_bend',
           value: val14,
         });
-        if (beat > maxBeat) maxBeat = beat;
       } else if (cmd === 0xB0 && d1 === 1) {
-        allEvents.push({
-          beatOffset: beat,
+        const bucket = getBucket(channel);
+        bucket.events.push({
+          tick: absTicks,
           type: 'modulation',
           value: d2 & 0x7F,
         });
-        if (beat > maxBeat) maxBeat = beat;
       }
     }
 
     pos = trackEnd;
   }
 
-  if (allEvents.length === 0) {
-    throw new Error('No playable MIDI notes found in file');
+  // Build exact tempo map for true real-time conversion
+  rawTempos.sort((a, b) => a.tick - b.tick);
+  const tempoMap: TempoPoint[] = [];
+  let accumSec = 0;
+  let lastTick = 0;
+  let currentUsPerBeat = rawTempos.find((t) => t.tick === 0)?.usPerBeat ?? 500_000;
+  tempoMap.push({ tick: 0, usPerBeat: currentUsPerBeat, secAtTick: 0 });
+
+  for (const tp of rawTempos) {
+    if (tp.tick <= lastTick) {
+      currentUsPerBeat = tp.usPerBeat;
+      tempoMap[tempoMap.length - 1].usPerBeat = tp.usPerBeat;
+      continue;
+    }
+    accumSec += ((tp.tick - lastTick) / ppqn) * (currentUsPerBeat / 1_000_000);
+    lastTick = tp.tick;
+    currentUsPerBeat = tp.usPerBeat;
+    tempoMap.push({ tick: tp.tick, usPerBeat: tp.usPerBeat, secAtTick: accumSec });
   }
 
-  // Normalize start so the first Note On starts cleanly near beat 0 if leading silence > 0
-  allEvents.sort((a, b) => a.beatOffset - b.beatOffset);
-  const firstBeat = allEvents[0].beatOffset;
+  const detectedBpm = Math.max(
+    40,
+    Math.min(240, Math.round(60_000_000 / (tempoMap[0]?.usPerBeat || 500_000)))
+  );
+
+  const tickToRealSeconds = (tick: number): number => {
+    let seg = tempoMap[0];
+    for (let i = 1; i < tempoMap.length; i++) {
+      if (tempoMap[i].tick <= tick) {
+        seg = tempoMap[i];
+      } else {
+        break;
+      }
+    }
+    return seg.secAtTick + ((tick - seg.tick) / ppqn) * (seg.usPerBeat / 1_000_000);
+  };
+
+  // Score candidate streams to pick ONLY the Lead / Melody stream
+  const candidates = Array.from(streams.values()).filter((s) => s.noteCount > 0);
+  if (candidates.length === 0) {
+    throw new Error('No playable melody notes found in MIDI file');
+  }
+
+  const scoreStream = (s: StreamBucket): number => {
+    const avgPitch = s.pitchSum / Math.max(1, s.noteCount);
+    const nameLower = s.trackName.toLowerCase();
+
+    // Calculate simultaneous chord density (notes starting within 1/16th beat of previous note)
+    const sortedTicks = [...s.noteOnTicks].sort((a, b) => a - b);
+    const simultaneousThresh = Math.max(1, Math.round(ppqn * 0.08));
+    let chordOnsets = 0;
+    for (let i = 1; i < sortedTicks.length; i++) {
+      if (sortedTicks[i] - sortedTicks[i - 1] <= simultaneousThresh) {
+        chordOnsets++;
+      }
+    }
+    const polyphonyRatio = chordOnsets / Math.max(1, sortedTicks.length);
+
+    let score = 0;
+
+    // Track name semantic hints
+    if (/\b(melody|lead|solo|vocal|voice|main|oud|nay|violin|flute|sax|kaman|qanun|synth)\b/i.test(nameLower)) {
+      score += 450;
+    }
+    if (/\b(bass|sub|kick|drum|perc|kit|snare|hihat|hat)\b/i.test(nameLower)) {
+      score -= 800;
+    }
+    if (/\b(chord|pad|accompaniment|comp|rhythm|style|arp|strings?\s*bg)\b/i.test(nameLower)) {
+      score -= 320;
+    }
+
+    // Pitch register scoring: exclude Bass (< E3 / MIDI 52), favor Lead/Melody (57..88)
+    if (avgPitch < 52) {
+      score -= 600;
+    } else if (avgPitch >= 57 && avgPitch <= 88) {
+      score += 240;
+    } else if (avgPitch > 52 && avgPitch < 57) {
+      score += 60;
+    }
+
+    // Monophonic melodic lines score higher than dense block-chord accompaniment
+    score += Math.round((1 - polyphonyRatio) * 260);
+    if (polyphonyRatio > 0.42) {
+      score -= 220;
+    }
+
+    // Reward active phrasing without drowning in 16th-note chord accompaniment
+    score += Math.min(180, s.noteCount * 2);
+
+    // Slight channel preference for Upper/Lead channels (Ch 1..4) over Arranger accompaniment (Ch 9..16)
+    if (s.channel >= 1 && s.channel <= 4) score += 60;
+    if (s.channel >= 9) score -= 180;
+
+    return score;
+  };
+
+  candidates.sort((a, b) => scoreStream(b) - scoreStream(a));
+  const bestStream = candidates[0];
+
+  const beatsPerSec = detectedBpm / 60;
+  const rawLeadEvents: SoloMidiEvent[] = bestStream.events.map((ev) => {
+    const sec = tickToRealSeconds(ev.tick);
+    const beatOffset = Number((sec * beatsPerSec).toFixed(4));
+    return {
+      beatOffset,
+      type: ev.type,
+      ...(ev.note !== undefined ? { note: ev.note } : {}),
+      ...(ev.velocity !== undefined ? { velocity: ev.velocity } : {}),
+      ...(ev.value !== undefined ? { value: ev.value } : {}),
+    };
+  });
+
+  // Enforce clean Monophonic Lead (zero overlapping chords/bass bleed)
+  const monoEvents = enforceMonophonicLead(rawLeadEvents);
+  if (monoEvents.length === 0) {
+    throw new Error('No playable melody notes extracted');
+  }
+
+  // Normalize start so the first event starts cleanly near beat 0 while preserving exact timing
+  const firstBeat = monoEvents[0].beatOffset;
   if (firstBeat > 0.25) {
-    for (const ev of allEvents) {
+    for (const ev of monoEvents) {
       ev.beatOffset = Number((ev.beatOffset - firstBeat).toFixed(4));
     }
-    maxBeat = Math.max(0, maxBeat - firstBeat);
   }
 
+  const maxBeat = monoEvents.reduce((m, ev) => Math.max(m, ev.beatOffset), 0);
   const cleanFileName = fileName.replace(/\.(mid|midi)$/i, '').trim();
-  const finalName = (cleanFileName || detectedTitle || 'MIDI Solo').slice(0, 28);
+  const finalName = (cleanFileName || bestStream.trackName || detectedTitle || 'MIDI Solo').slice(0, 28);
   const roundedLength = Math.max(1, Math.ceil(maxBeat * 4) / 4);
 
   return {
     id: `solo_mid_${Date.now()}`,
     name: finalName,
     category: 'imported',
-    channel: 1, // Default to Ch 1 so Arranger Ch 16 is never disturbed
+    channel: 1, // Always route extracted Lead Solo to Ch 1 (no Program Change)
     bpm: detectedBpm,
     lengthBeats: roundedLength,
     color: 'cyan',
-    events: allEvents,
+    events: monoEvents,
   };
 }
 

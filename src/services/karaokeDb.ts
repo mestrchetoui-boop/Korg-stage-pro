@@ -9,9 +9,21 @@ export interface KaraokeTrackRecord {
   addedAt: number;
 }
 
+export interface KaraokeRecordingRecord {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  durationSec: number;
+  blob: Blob;
+  savedFolder?: string;
+  createdAt: number;
+}
+
 const DB_NAME = 'korg_karaoke_db_v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'tracks';
+const RECORDINGS_STORE = 'recordings';
 const ACTIVE_TRACK_STORAGE_KEY = 'korg_karaoke_active_track_id_v1';
 const SCRATCH_LYRICS_STORAGE_KEY = 'korg_karaoke_scratch_lyrics_v1';
 
@@ -27,6 +39,10 @@ function openKaraokeDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
         store.createIndex('addedAt', 'addedAt', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(RECORDINGS_STORE)) {
+        const recStore = db.createObjectStore(RECORDINGS_STORE, { keyPath: 'id' });
+        recStore.createIndex('createdAt', 'createdAt', { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -104,6 +120,47 @@ export async function deleteKaraokeTrack(id: string): Promise<void> {
     store.delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('Failed to delete track'));
+  });
+}
+
+export async function listKaraokeRecordings(): Promise<KaraokeRecordingRecord[]> {
+  try {
+    const db = await openKaraokeDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(RECORDINGS_STORE, 'readonly');
+      const store = tx.objectStore(RECORDINGS_STORE);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = (req.result as KaraokeRecordingRecord[]) || [];
+        rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        resolve(rows);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveKaraokeRecording(rec: KaraokeRecordingRecord): Promise<void> {
+  const db = await openKaraokeDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(RECORDINGS_STORE, 'readwrite');
+    const store = tx.objectStore(RECORDINGS_STORE);
+    store.put(rec);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Failed to save recording'));
+  });
+}
+
+export async function deleteKaraokeRecording(id: string): Promise<void> {
+  const db = await openKaraokeDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(RECORDINGS_STORE, 'readwrite');
+    const store = tx.objectStore(RECORDINGS_STORE);
+    store.delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Failed to delete recording'));
   });
 }
 

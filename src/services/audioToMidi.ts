@@ -1,8 +1,28 @@
 import { AutoSoloPreset, SoloMidiEvent } from '../types';
+import { enforceMonophonicLead } from './midiFileParser';
+
+/**
+ * First-order High-Pass Filter (~145 Hz) to reject kick drums, sub-bass,
+ * and low accompaniment rumble before lead pitch tracking.
+ */
+function applyHighPassFilter(samples: Float32Array, sampleRate: number, cutoffHz = 145): void {
+  const rc = 1 / (2 * Math.PI * cutoffHz);
+  const dt = 1 / Math.max(8000, sampleRate);
+  const alpha = rc / (rc + dt);
+  let prevY = 0;
+  let prevX = samples.length > 0 ? samples[0] : 0;
+  for (let i = 0; i < samples.length; i++) {
+    const x = samples[i];
+    const y = alpha * (prevY + x - prevX);
+    prevX = x;
+    prevY = y;
+    samples[i] = y;
+  }
+}
 
 /**
  * Autocorrelation pitch detector for monophonic/lead solo segments.
- * Returns frequency in Hz or null if frame is unpitched/silent.
+ * Ignores bass/kick range (<140 Hz) and returns frequency in Hz or null if unpitched/silent.
  */
 function detectPitchHz(frame: Float32Array, sampleRate: number): number | null {
   const n = frame.length;
@@ -14,7 +34,7 @@ function detectPitchHz(frame: Float32Array, sampleRate: number): number | null {
   if (rms < 0.012) return null;
 
   const minLag = Math.max(16, Math.floor(sampleRate / 1200)); // ~1200 Hz (D6)
-  const maxLag = Math.min(Math.floor(n / 2), Math.floor(sampleRate / 70)); // ~70 Hz (C#2)
+  const maxLag = Math.min(Math.floor(n / 2), Math.floor(sampleRate / 140)); // ~140 Hz (C#3) — ignores bass/kick
   if (maxLag <= minLag) return null;
 
   let zeroLagEnergy = 0;
@@ -68,15 +88,15 @@ function hzToMidiFloat(hz: number): number {
 }
 
 /**
- * Decodes a trimmed phone audio clip [startTime, endTime] and extracts raw
- * MIDI Note On / Note Off + expressive micro-bend events at 120 BPM.
+ * Decodes a trimmed phone audio clip [startTime, endTime] and extracts clean
+ * Monophonic Lead MIDI Note On / Note Off events routed to Ch 1 (no bass/kick/chords).
  */
 export async function convertAudioClipToMidiSolo(
   blob: Blob,
   name: string,
   startTime: number,
   endTime: number,
-  channel: number = 1
+  _channel: number = 1
 ): Promise<AutoSoloPreset> {
   const AudioCtx =
     window.AudioContext ||
@@ -97,7 +117,7 @@ export async function convertAudioClipToMidiSolo(
     const endSample = Math.floor(safeEnd * sr);
     const totalSamples = Math.max(2048, endSample - startSample);
 
-    // Mix down channels to mono
+    // Mix down channels to mono & attenuate sub-bass/kick frequencies (<145 Hz)
     const mono = new Float32Array(totalSamples);
     const chCount = audioBuffer.numberOfChannels;
     for (let c = 0; c < chCount; c++) {
@@ -106,6 +126,7 @@ export async function convertAudioClipToMidiSolo(
         mono[i] += chData[startSample + i] / chCount;
       }
     }
+    applyHighPassFilter(mono, sr, 145);
 
     const frameSize = 2048;
     const hopSize = Math.max(256, Math.floor(sr * 0.025)); // 25ms analysis frames
@@ -131,9 +152,9 @@ export async function convertAudioClipToMidiSolo(
       }
       rms = Math.sqrt(rms / frameSize);
       const hz = detectPitchHz(buf, sr);
-      if (hz && hz >= 70 && hz <= 1250) {
+      if (hz && hz >= 140 && hz <= 1250) {
         const mFloat = hzToMidiFloat(hz);
-        const mInt = Math.max(24, Math.min(96, Math.round(mFloat)));
+        const mInt = Math.max(49, Math.min(96, Math.round(mFloat)));
         const cents = (mFloat - mInt) * 100;
         frames.push({
           timeSec: pos / sr,
@@ -217,27 +238,31 @@ export async function convertAudioClipToMidiSolo(
     closeNote(clipDurationSec);
 
     if (events.length === 0) {
-      throw new Error('No clear melodic notes detected in trimmed clip');
+      throw new Error('No clear melodic lead notes detected in trimmed clip');
     }
 
-    events.sort((a, b) => a.beatOffset - b.beatOffset);
-    const firstBeat = events[0].beatOffset;
+    const monoEvents = enforceMonophonicLead(events);
+    if (monoEvents.length === 0) {
+      throw new Error('No clear monophonic lead notes detected in trimmed clip');
+    }
+
+    const firstBeat = monoEvents[0].beatOffset;
     if (firstBeat > 0.05) {
-      for (const ev of events) {
+      for (const ev of monoEvents) {
         ev.beatOffset = Number((ev.beatOffset - firstBeat).toFixed(4));
       }
     }
-    const maxBeat = events.reduce((m, ev) => Math.max(m, ev.beatOffset), 1);
+    const maxBeat = monoEvents.reduce((m, ev) => Math.max(m, ev.beatOffset), 1);
 
     return {
       id: `solo_a2m_${Date.now()}`,
-      name: `${name.slice(0, 20)} (MIDI)`,
+      name: `${name.slice(0, 20)} (Lead)`,
       category: 'imported',
-      channel: Math.max(1, Math.min(16, Math.round(channel || 1))),
+      channel: 1, // Always route MP3-to-MIDI Monophonic Lead to Ch 1 (no Program Change)
       bpm,
       lengthBeats: Math.max(1, Number((Math.ceil(maxBeat * 4) / 4).toFixed(2))),
       color: 'cyan',
-      events,
+      events: monoEvents,
     };
   } finally {
     await ctx.close().catch(() => {});

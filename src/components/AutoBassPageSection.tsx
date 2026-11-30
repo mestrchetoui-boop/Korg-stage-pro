@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { AutoSoloPanel } from './AutoSoloPanel';
 import { useScrollSafePress } from '../utils/useScrollSafePress';
+import { midiEngine } from '../services/midiEngine';
+import { midiNoteToName } from '../services/midiFileParser';
 
 interface AutoBassPageSectionProps {
   lang: 'ar' | 'en';
@@ -29,14 +31,45 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
   const [bassState, setBassState] = useState<AutoBassState>(() => autoBassEngine.getState());
   const [toast, setToast] = useState<string | null>(null);
   const [syncFlash, setSyncFlash] = useState<boolean>(false);
+  const [midiInFlash, setMidiInFlash] = useState<boolean>(false);
+  const [lastMidiInInfo, setLastMidiInInfo] = useState<string>('');
+  const [rxBytesCount, setRxBytesCount] = useState<number>(() => midiEngine.getRxStats().rxBytes);
 
   const { getPressProps } = useScrollSafePress();
   const toastTimerRef = useRef<number | null>(null);
+  const midiInFlashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    midiEngine.refreshNativeMidiIn();
     const unsub = autoBassEngine.subscribe((next) => setBassState(next));
+    const triggerMidiInFlash = () => {
+      setMidiInFlash(true);
+      if (midiInFlashTimerRef.current !== null) {
+        clearTimeout(midiInFlashTimerRef.current);
+      }
+      midiInFlashTimerRef.current = window.setTimeout(() => {
+        setMidiInFlash(false);
+      }, 220);
+    };
+    const unsubRx = midiEngine.subscribeRx((stats) => {
+      setRxBytesCount(stats.rxBytes);
+      if (stats.rxBytes > 0) {
+        triggerMidiInFlash();
+      }
+    });
+    const unsubNotes = midiEngine.subscribeNotes((note, _vel, isNoteOn, ch) => {
+      triggerMidiInFlash();
+      if (isNoteOn) {
+        setLastMidiInInfo(`${midiNoteToName(note)}${ch ? ` Ch${ch}` : ''}`);
+      }
+    });
     return () => {
       unsub();
+      unsubRx();
+      unsubNotes();
+      if (midiInFlashTimerRef.current !== null) {
+        clearTimeout(midiInFlashTimerRef.current);
+      }
     };
   }, []);
 
@@ -45,6 +78,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
     return () => {
       autoBassEngine.stopBass();
       if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
+      if (midiInFlashTimerRef.current !== null) clearTimeout(midiInFlashTimerRef.current);
     };
   }, []);
 
@@ -146,8 +180,47 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
           </div>
         </div>
 
-        {/* 4-Beat Visual LED Bar + Independent Ch 5..15 */}
+        {/* Green MIDI IN Blink Indicator + 4-Beat Visual LED Bar + Independent Ch 5..15 */}
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            dir="ltr"
+            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 border-[0.5px] transition-all duration-75 ${
+              midiInFlash
+                ? 'bg-emerald-950/90 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.75)]'
+                : 'bg-[#080B0F] border-white/10'
+            }`}
+            title={isAr ? 'مؤشر استقبال MIDI IN (Omni Ch 1..16)' : 'MIDI IN Signal Indicator (Omni Ch 1..16)'}
+          >
+            <span
+              className={`w-2.5 h-2.5 rounded-full transition-all duration-75 ${
+                midiInFlash
+                  ? 'bg-emerald-400 shadow-[0_0_10px_#34D399] scale-125'
+                  : 'bg-emerald-950 border border-emerald-700/60'
+              }`}
+            />
+            <span
+              className={`text-[10px] font-mono font-black tracking-wider ${
+                midiInFlash ? 'text-emerald-300' : 'text-neutral-400'
+              }`}
+            >
+              MIDI IN
+            </span>
+            <span
+              className={`text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-black/60 border-[0.5px] ${
+                rxBytesCount > 0
+                  ? 'text-emerald-300 border-emerald-500/40'
+                  : 'text-neutral-500 border-white/10'
+              }`}
+            >
+              RX: {rxBytesCount}
+            </span>
+            {lastMidiInInfo && (
+              <span className="text-[9px] font-mono font-bold text-emerald-400/90">
+                {lastMidiInInfo}
+              </span>
+            )}
+          </div>
+
           <div
             dir="ltr"
             className="flex items-center gap-1 bg-gradient-to-b from-[#111216]/95 to-[#040406] border-[0.5px] border-[#FACC15]/35 rounded-xl px-2.5 py-1.5"

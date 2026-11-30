@@ -1,5 +1,4 @@
 import { midiEngine } from './midiEngine';
-import { getSmartModelSpec, loadSavedSmartModelId } from './protocolRouter';
 
 export interface EqBandState {
   id: number;
@@ -16,6 +15,7 @@ export interface MaxxAudioState {
   maxxBass: number; // 0 .. 100
   maxxTreble: number; // 0 .. 100
   maxxStereo: number; // 0 .. 100
+  maxxReverb: number; // 0 .. 100 (MAXX REVERB / SPACE -> CC#91)
   maxxVolume: number; // 0 .. 100
   inputTrimDb: number; // -12 .. +12
   outputDb: number; // -12 .. +12
@@ -51,6 +51,7 @@ export function createDefaultMasteringState(): MasteringState {
       maxxBass: 35,
       maxxTreble: 30,
       maxxStereo: 40,
+      maxxReverb: 40,
       maxxVolume: 35,
       inputTrimDb: 0,
       outputDb: 0,
@@ -62,7 +63,7 @@ export function createDefaultMasteringState(): MasteringState {
 const clamp7 = (v: number): number => Math.max(0, Math.min(127, Math.round(v)));
 
 /**
- * Converts dB (-12..+12) to MIDI 7-bit byte (centered at 64 = 0dB, ~5.25 steps/dB)
+ * Converts dB (-12..+12) to standard MIDI 7-bit byte (centered at 64 = 0dB, 0 = -12dB, 127 = +12dB)
  */
 function dbToMidi7(db: number): number {
   const clamped = Math.max(-12, Math.min(12, db));
@@ -70,130 +71,181 @@ function dbToMidi7(db: number): number {
 }
 
 /**
- * Logarithmic mapping of 20Hz..20kHz into 0..127 for SysEx parameter transmission
+ * Returns the active playing channels (Ch 1, Ch 2, Ch 3, Ch 4) while strictly
+ * protecting Ch 5 (Auto-Bass) and Ch 16 (Performance/Style control).
  */
-function freqToMidi7(hz: number): number {
-  const safeHz = Math.max(20, Math.min(20000, hz));
-  const norm = Math.log10(safeHz / 20) / Math.log10(20000 / 20);
-  return clamp7(norm * 127);
-}
-
-/**
- * Encodes Q (0.4..10.0) into 0..127
- */
-function qToMidi7(q: number): number {
-  const safeQ = Math.max(0.4, Math.min(10, q));
-  return clamp7(((safeQ - 0.4) / 9.6) * 127);
-}
-
-/**
- * Sends an individual 7-Band Master EQ band update to the hardware keyboard via raw MIDI (USB + BLE MIDI).
- * Does NOT alter Ch 1..16 voice/style channel routing or send Program Changes.
- */
-export function sendMasterEqBandMidi(bandIndex: number, band: EqBandState, masterEqEnabled: boolean): void {
-  const smartModel = getSmartModelSpec(loadSavedSmartModelId());
-  const idx = Math.max(0, Math.min(6, bandIndex));
-  const effectiveGainDb = masterEqEnabled && band.enabled ? band.gainDb : 0;
-  const gainByte = dbToMidi7(effectiveGainDb);
-  const freqByte = freqToMidi7(band.freqHz);
-  const qByte = qToMidi7(band.q);
-  const activeByte = masterEqEnabled && band.enabled ? 1 : 0;
-
-  if (smartModel.category === 'yamaha') {
-    // Yamaha XG Multi-EQ SysEx (F0 43 10 4C 02 40 [addr] [val] F7)
-    const bandBaseAddr = (0x04 + idx * 4) & 0x7f;
-    midiEngine.sendRaw(
-      [0xf0, 0x43, 0x10, 0x4c, 0x02, 0x40, bandBaseAddr, freqByte, gainByte, qByte, activeByte, 0xf7],
-      `Yamaha Master EQ Band ${idx + 1}: ${band.freqHz}Hz ${effectiveGainDb >= 0 ? `+${effectiveGainDb.toFixed(1)}` : effectiveGainDb.toFixed(1)}dB Q=${band.q.toFixed(1)}`,
-      'sysex'
-    );
-    return;
+function getPlayingChannels(): number[] {
+  const chs = midiEngine.getChannels();
+  const candidates = [
+    chs.upper1 || 1,
+    chs.upper2 || 2,
+    chs.upper3 || 3,
+    chs.lower || 4,
+  ];
+  const unique = new Set<number>();
+  for (const c of candidates) {
+    const clamped = Math.max(1, Math.min(15, Math.round(c)));
+    if (clamped !== 5) {
+      unique.add(clamped);
+    }
   }
+  return unique.size > 0 ? Array.from(unique) : [1, 2, 3, 4];
+}
 
-  // Korg PA Global Master EQ Parameter SysEx (F0 42 30 60 01 0E [band] [on] [gain] [freq] [q] F7)
-  midiEngine.sendRaw(
-    [0xf0, 0x42, 0x30, 0x60, 0x01, 0x0e, idx, activeByte, gainByte, freqByte, qByte, 0xf7],
-    `KORG MAXX EQ Band ${idx + 1} (${band.freqHz}Hz): ${activeByte ? `${effectiveGainDb >= 0 ? '+' : ''}${effectiveGainDb.toFixed(1)}dB` : 'BYPASS'} Q=${band.q.toFixed(1)}`,
-    'sysex'
-  );
+function sendCcToPlayingChannels(ccNumber: number, value: number, label: string): void {
+  const val7 = clamp7(value);
+  const channels = getPlayingChannels();
+  for (const ch of channels) {
+    const status = 0xb0 | ((ch - 1) & 0x0f);
+    midiEngine.sendRaw(
+      [status, ccNumber & 0x7f, val7],
+      `[Ch ${ch}] ${label} (CC#${ccNumber}=${val7})`,
+      'cc',
+      ch
+    );
+  }
+}
 
-  // Standard NRPN Master EQ Mirror on Control/Arranger Channel (safe global parameter)
-  const ctrlCh = Math.max(1, Math.min(16, midiEngine.getChannels().arranger || 16));
-  const chIdx = ctrlCh - 1;
-  const cc = 0xb0 | chIdx;
-  midiEngine.sendRaw([cc, 99, 0x20], `[Ch ${ctrlCh}] MAXX EQ NRPN MSB Band ${idx + 1}`, 'cc', ctrlCh);
-  midiEngine.sendRaw([cc, 98, idx], `[Ch ${ctrlCh}] MAXX EQ NRPN LSB Band ${idx + 1}`, 'cc', ctrlCh);
-  midiEngine.sendRaw([cc, 6, gainByte], `[Ch ${ctrlCh}] MAXX EQ Band ${idx + 1} Gain=${effectiveGainDb.toFixed(1)}dB`, 'cc', ctrlCh);
+function getBandGroup(bandIndex: number, freqHz: number): 'bass' | 'mid' | 'treble' {
+  if (bandIndex <= 1 || freqHz < 140) return 'bass';
+  if (bandIndex <= 3 || freqHz < 1500) return 'mid';
+  return 'treble';
+}
+
+function averageGroupDb(bands: EqBandState[], group: 'bass' | 'mid' | 'treble', masterEqEnabled: boolean): number {
+  if (!masterEqEnabled) return 0;
+  let sum = 0;
+  let count = 0;
+  bands.forEach((b, idx) => {
+    if (getBandGroup(idx, b.freqHz) === group) {
+      sum += b.enabled ? b.gainDb : 0;
+      count++;
+    }
+  });
+  return count > 0 ? Math.max(-12, Math.min(12, sum / count)) : 0;
+}
+
+function sendBassGroupCc(bassDb: number, bassPercentBoost = 0): void {
+  const effDb = Math.max(-12, Math.min(12, bassDb + (bassPercentBoost / 100) * 6));
+  const releaseVal = dbToMidi7(effDb); // CC#72 (Release: 0..127)
+  const attackVal = clamp7(64 - (effDb / 12) * 38); // CC#73 (Attack: deeper warmth as bass boosts)
+  const chorusVal = clamp7(20 + Math.max(0, effDb / 12) * 80 + (bassPercentBoost / 100) * 27); // CC#93 (Chorus depth)
+
+  sendCcToPlayingChannels(72, releaseVal, `MAXX Deep Bass Release (${effDb >= 0 ? '+' : ''}${effDb.toFixed(1)}dB)`);
+  sendCcToPlayingChannels(73, attackVal, `MAXX Deep Bass Attack (${effDb >= 0 ? '+' : ''}${effDb.toFixed(1)}dB)`);
+  sendCcToPlayingChannels(93, chorusVal, `MAXX Bass Depth Chorus`);
+}
+
+function sendMidGroupCc(midDb: number, avgQ = 1.4): void {
+  const qBoost = ((Math.max(0.4, Math.min(10, avgQ)) - 1.4) / 8.6) * 14;
+  const resonanceVal = clamp7(dbToMidi7(midDb) + qBoost); // CC#71 (Harmonic Content / Resonance 0..127)
+  sendCcToPlayingChannels(71, resonanceVal, `MAXX Mid Presence Resonance (${midDb >= 0 ? '+' : ''}${midDb.toFixed(1)}dB)`);
+}
+
+function sendTrebleGroupCc(trebleDb: number, treblePercentBoost = 0): void {
+  const effDb = Math.max(-12, Math.min(12, trebleDb + (treblePercentBoost / 100) * 6));
+  const cutoffVal = dbToMidi7(effDb); // CC#74 (Brightness / Filter Cutoff 0..127)
+  sendCcToPlayingChannels(74, cutoffVal, `MAXX Treble Brightness (${effDb >= 0 ? '+' : ''}${effDb.toFixed(1)}dB)`);
 }
 
 /**
- * Sends all 7 EQ bands + Master EQ bypass status as a clean Global Mastering SysEx packet.
+ * Sends real, immediately audible MIDI Control Change (CC) messages to Korg PA & Yamaha
+ * on Ch 1, Ch 2, Ch 3, Ch 4 when any of the 7 EQ bands changes.
+ */
+export function sendMasterEqBandMidi(
+  bandIndex: number,
+  band: EqBandState,
+  masterEqEnabled: boolean,
+  allBands?: EqBandState[]
+): void {
+  const idx = Math.max(0, Math.min(6, bandIndex));
+  const group = getBandGroup(idx, band.freqHz);
+
+  const effectiveGroupDb = allBands
+    ? averageGroupDb(allBands, group, masterEqEnabled)
+    : masterEqEnabled && band.enabled
+      ? band.gainDb
+      : 0;
+
+  if (group === 'treble') {
+    // 2.7kHz, 6.5kHz, 15kHz -> CC#74 (Brightness / Filter Cutoff 0..127)
+    sendTrebleGroupCc(effectiveGroupDb);
+  } else if (group === 'mid') {
+    // 215Hz, 575Hz -> CC#71 (Harmonic Content / Resonance 0..127)
+    sendMidGroupCc(effectiveGroupDb, band.q);
+  } else {
+    // 43Hz, 76Hz -> CC#72 (Release) + CC#73 (Attack) + CC#93 (Chorus)
+    sendBassGroupCc(effectiveGroupDb);
+  }
+}
+
+/**
+ * Sends all 7 EQ band groups immediately using standard MIDI CC on Ch 1..4.
  */
 export function sendFullMasterEqMidi(bands: EqBandState[], masterEqEnabled: boolean): void {
-  const smartModel = getSmartModelSpec(loadSavedSmartModelId());
+  const bassDb = averageGroupDb(bands, 'bass', masterEqEnabled);
+  const midDb = averageGroupDb(bands, 'mid', masterEqEnabled);
+  const trebleDb = averageGroupDb(bands, 'treble', masterEqEnabled);
+  const midAvgQ =
+    ((bands[2]?.q ?? 1.4) + (bands[3]?.q ?? 1.4)) / 2;
 
-  if (smartModel.category === 'yamaha') {
-    bands.forEach((band, idx) => sendMasterEqBandMidi(idx, band, masterEqEnabled));
+  sendBassGroupCc(bassDb);
+  sendMidGroupCc(midDb, midAvgQ);
+  sendTrebleGroupCc(trebleDb);
+}
+
+/**
+ * Sends Waves MaxxAudio & MAXX REVERB / SPACE parameters via standard audible MIDI CC on Ch 1..4:
+ * - MaxxTreble -> CC#74 (Brightness / Filter Cutoff)
+ * - MaxxBass -> CC#72 (Release) + CC#73 (Attack) + CC#93 (Chorus)
+ * - MaxxStereo -> CC#93 (Chorus Stereo Depth)
+ * - MAXX REVERB / SPACE -> CC#91 (Reverb Send Level 0..127)
+ * - MaxxVolume / Output -> CC#11 (Expression)
+ */
+export function sendMaxxAudioMidi(maxx: MaxxAudioState): void {
+  if (!maxx.enabled) {
+    sendCcToPlayingChannels(74, 64, 'MAXX AUDIO Bypass -> Brightness Neutral');
+    sendCcToPlayingChannels(71, 64, 'MAXX AUDIO Bypass -> Resonance Neutral');
+    sendCcToPlayingChannels(72, 64, 'MAXX AUDIO Bypass -> Release Neutral');
+    sendCcToPlayingChannels(73, 64, 'MAXX AUDIO Bypass -> Attack Neutral');
+    sendCcToPlayingChannels(93, 20, 'MAXX AUDIO Bypass -> Chorus Neutral');
+    sendCcToPlayingChannels(91, 40, 'MAXX AUDIO Bypass -> Reverb Neutral');
+    sendCcToPlayingChannels(11, 127, 'MAXX AUDIO Bypass -> Expression Full');
     return;
   }
 
-  // Korg PA 7-Band Master EQ Global Dump SysEx
-  const bandPayload: number[] = [];
-  bands.slice(0, 7).forEach((b) => {
-    const effGain = masterEqEnabled && b.enabled ? b.gainDb : 0;
-    bandPayload.push(
-      masterEqEnabled && b.enabled ? 1 : 0,
-      dbToMidi7(effGain),
-      freqToMidi7(b.freqHz),
-      qToMidi7(b.q)
-    );
-  });
+  // MaxxTreble (0..100%) -> CC#74 (64..127 boost from neutral)
+  const trebleCc = clamp7(56 + (maxx.maxxTreble / 100) * 71);
+  sendCcToPlayingChannels(74, trebleCc, `MAXX Treble ${maxx.maxxTreble}%`);
 
-  midiEngine.sendRaw(
-    [0xf0, 0x42, 0x30, 0x60, 0x01, 0x0f, masterEqEnabled ? 1 : 0, ...bandPayload, 0xf7],
-    `KORG GLOBAL MAXX EQ (${masterEqEnabled ? 'ON' : 'BYPASS'}) · 7 Bands`,
-    'sysex'
-  );
+  // MaxxBass (0..100%) -> CC#72 Release + CC#73 Attack
+  const bassRel = clamp7(58 + (maxx.maxxBass / 100) * 69);
+  const bassAtk = clamp7(68 - (maxx.maxxBass / 100) * 34);
+  sendCcToPlayingChannels(72, bassRel, `MAXX Bass Release ${maxx.maxxBass}%`);
+  sendCcToPlayingChannels(73, bassAtk, `MAXX Bass Attack ${maxx.maxxBass}%`);
 
-  // Also broadcast Universal GM2 Master Parametric EQ summary (Low/High shelf parity)
-  const lowGain = masterEqEnabled && bands[0]?.enabled ? dbToMidi7(bands[0].gainDb) : 64;
-  const highGain = masterEqEnabled && bands[6]?.enabled ? dbToMidi7(bands[6].gainDb) : 64;
-  midiEngine.sendRaw(
-    [0xf0, 0x7f, 0x7f, 0x04, 0x05, 0x00, lowGain, highGain, 0xf7],
-    `Universal Master EQ Trim (Low=${bands[0]?.gainDb.toFixed(1)}dB, High=${bands[6]?.gainDb.toFixed(1)}dB)`,
-    'sysex'
-  );
+  // MaxxStereo + MaxxBass -> CC#93 Chorus / Stereo Width (0..127)
+  const chorusVal = clamp7(((maxx.maxxStereo * 0.75 + maxx.maxxBass * 0.25) / 100) * 127);
+  sendCcToPlayingChannels(93, chorusVal, `MAXX Stereo Width ${maxx.maxxStereo}%`);
+
+  // MAXX REVERB / SPACE (0..100%) -> CC#91 Reverb Send Level (0..127)
+  const reverbVal = clamp7(((maxx.maxxReverb ?? 40) / 100) * 127);
+  sendCcToPlayingChannels(91, reverbVal, `MAXX REVERB / SPACE ${maxx.maxxReverb ?? 40}%`);
+
+  // MaxxVolume + Output Trim -> CC#11 Expression (80..127)
+  const outNorm = Math.max(0, Math.min(1, (maxx.outputDb + 12) / 24));
+  const expVal = clamp7(82 + (maxx.maxxVolume / 100) * 30 + outNorm * 15);
+  sendCcToPlayingChannels(11, expVal, `MAXX Volume/Output`);
 }
 
 /**
- * Sends Waves MaxxAudio Global Mastering parameters (MaxxBass, MaxxTreble, MaxxStereo, MaxxVolume, Trim/Output)
- * via Korg PA Global Mastering SysEx + Universal Master Volume.
- */
-export function sendMaxxAudioMidi(maxx: MaxxAudioState): void {
-  const active = maxx.enabled ? 1 : 0;
-  const bass = clamp7((maxx.maxxBass / 100) * 127);
-  const treble = clamp7((maxx.maxxTreble / 100) * 127);
-  const stereo = clamp7((maxx.maxxStereo / 100) * 127);
-  const vol = clamp7((maxx.maxxVolume / 100) * 127);
-  const inTrim = dbToMidi7(maxx.inputTrimDb);
-  const outTrim = dbToMidi7(maxx.outputDb);
-  const limiter = maxx.limiterEnabled ? 1 : 0;
-
-  midiEngine.sendRaw(
-    [0xf0, 0x42, 0x30, 0x60, 0x01, 0x10, active, bass, treble, stereo, vol, inTrim, outTrim, limiter, 0xf7],
-    `KORG MAXX AUDIO (${active ? 'ON' : 'BYPASS'}): Bass ${maxx.maxxBass}% · Treb ${maxx.maxxTreble}% · Stereo ${maxx.maxxStereo}% · Vol ${maxx.maxxVolume}%`,
-    'sysex'
-  );
-}
-
-/**
- * Sends both Master 7-Band EQ and MaxxAudio Mastering state together (e.g. on Preset recall / Default Preset).
+ * Sends both Master 7-Band EQ and MaxxAudio + Reverb state together via real MIDI CC on Ch 1..4.
  */
 export function sendFullMasteringSuiteMidi(state: MasteringState): void {
   sendFullMasterEqMidi(state.bands, state.masterEqEnabled);
   window.setTimeout(() => {
     sendMaxxAudioMidi(state.maxxAudio);
-  }, 8);
+  }, 10);
 }
 
 /**

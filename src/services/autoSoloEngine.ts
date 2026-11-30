@@ -1,5 +1,6 @@
 import { AutoSoloPreset, SoloMidiEvent } from '../types';
 import { midiEngine } from './midiEngine';
+import { enforceMonophonicLead } from './midiFileParser';
 
 export interface AutoSoloPlaybackState {
   isPlaying: boolean;
@@ -43,9 +44,7 @@ class AutoSoloEngine {
   private recordedHeldNotes = new Set<number>();
   private recordedNoteCount = 0;
   private recordedBendCount = 0;
-  private midiAccessRef: MIDIAccess | null = null;
-  private attachedInputs: MIDIInput[] = [];
-  private unsubFallbackNotes: (() => void) | null = null;
+  private unsubRawMidiIn: (() => void) | null = null;
 
   private listeners = new Set<StateListener>();
 
@@ -336,16 +335,21 @@ class AutoSoloEngine {
   }
 
   // =========================================================================
-  // LIVE MIDI INPUT RECORDING (Non-destructive Web MIDI listener)
-  // Captures Note On (0x90), Note Off (0x80), Pitch Bend (0xE0), Mod (CC#1)
+  // LIVE MIDI INPUT RECORDING (Web MIDI + Native USB MIDI __onNativeMidiIn)
+  // Captures Note On / Note Off / Pitch Bend / Mod across Omni Ch 1..16
+  // Ignores Program Change (0xC0) & Bank Select; outputs clean Monophonic Lead
   // =========================================================================
-  private handleRawMidiMessage = (e: MIDIMessageEvent) => {
-    if (!this.isRecording || !e.data || e.data.length === 0) return;
+  private handleIncomingRawBytes = (bytes: number[], channel: number) => {
+    if (!this.isRecording || !bytes || bytes.length === 0) return;
+    if (channel < 1 || channel > 16) return;
 
-    const status = e.data[0];
+    const status = bytes[0];
     const cmd = status & 0xF0;
-    const d1 = e.data[1] ?? 0;
-    const d2 = e.data[2] ?? 0;
+    const d1 = bytes[1] ?? 0;
+    const d2 = bytes[2] ?? 0;
+
+    // Never capture Program Change (0xC0) or Bank Select (CC#0 / CC#32)
+    if (cmd === 0xC0) return;
 
     const isNoteOn = cmd === 0x90 && d2 > 0;
     const isNoteOff = cmd === 0x80 || (cmd === 0x90 && d2 === 0);
@@ -401,39 +405,11 @@ class AutoSoloEngine {
     this.notify();
   };
 
-  private handleMidiStateChange = () => {
-    if (this.isRecording) {
-      this.attachMidiInputListeners();
+  private detachRecordingListener() {
+    if (this.unsubRawMidiIn) {
+      this.unsubRawMidiIn();
+      this.unsubRawMidiIn = null;
     }
-  };
-
-  private attachMidiInputListeners(): number {
-    this.detachMidiInputListeners();
-    if (!this.midiAccessRef) return 0;
-
-    let count = 0;
-    this.midiAccessRef.inputs.forEach((input) => {
-      if (input.state === 'connected') {
-        try {
-          if (input.connection !== 'open') {
-            void input.open();
-          }
-        } catch (_) {}
-        input.addEventListener('midimessage', this.handleRawMidiMessage as EventListener);
-        this.attachedInputs.push(input);
-        count++;
-      }
-    });
-    return count;
-  }
-
-  private detachMidiInputListeners() {
-    this.attachedInputs.forEach((input) => {
-      try {
-        input.removeEventListener('midimessage', this.handleRawMidiMessage as EventListener);
-      } catch (_) {}
-    });
-    this.attachedInputs = [];
   }
 
   public async startRecording(bpm?: number): Promise<void> {
@@ -441,6 +417,7 @@ class AutoSoloEngine {
       this.stopSolo();
     }
 
+    this.detachRecordingListener();
     this.isRecording = true;
     this.recordBpm = Math.max(40, Math.min(240, Math.round(bpm ?? this.bpm ?? 112)));
     this.recordStartMs = null;
@@ -449,55 +426,23 @@ class AutoSoloEngine {
     this.recordedNoteCount = 0;
     this.recordedBendCount = 0;
 
-    let attachedCount = 0;
-    if (typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator) {
+    midiEngine.refreshNativeMidiIn();
+    if (!midiEngine.getInputs().length && typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator) {
       try {
-        if (!this.midiAccessRef) {
-          this.midiAccessRef = await navigator.requestMIDIAccess({ sysex: false });
-        }
-        attachedCount = this.attachMidiInputListeners();
-        this.midiAccessRef.addEventListener('statechange', this.handleMidiStateChange);
+        await midiEngine.initialize();
       } catch (_) {}
     }
 
-    // Fallback note subscription ONLY when no WebMIDI hardware input port is attached
-    if (attachedCount === 0) {
-      this.unsubFallbackNotes = midiEngine.subscribeNotes((note, velocity, isNoteOn) => {
-        if (!this.isRecording) return;
-        const now = performance.now();
-        if (this.recordStartMs === null) {
-          if (!isNoteOn) return;
-          this.recordStartMs = now;
-        }
-        const elapsedSec = Math.max(0, (now - this.recordStartMs) / 1000);
-        const beatOffset = Number((elapsedSec * (this.recordBpm / 60)).toFixed(4));
-        if (isNoteOn) {
-          this.recordedHeldNotes.add(note);
-          this.recordedNoteCount++;
-          this.recordedEvents.push({ beatOffset, type: 'note_on', note, velocity });
-        } else {
-          this.recordedHeldNotes.delete(note);
-          this.recordedEvents.push({ beatOffset, type: 'note_off', note });
-        }
-        this.notify();
-      });
-    }
+    this.unsubRawMidiIn = midiEngine.subscribeRawMidiIn((bytes, channel) => {
+      this.handleIncomingRawBytes(bytes, channel);
+    });
 
     this.notify();
   }
 
   public stopRecording(customName?: string): AutoSoloPreset | null {
     this.isRecording = false;
-    this.detachMidiInputListeners();
-    if (this.midiAccessRef) {
-      try {
-        this.midiAccessRef.removeEventListener('statechange', this.handleMidiStateChange);
-      } catch (_) {}
-    }
-    if (this.unsubFallbackNotes) {
-      this.unsubFallbackNotes();
-      this.unsubFallbackNotes = null;
-    }
+    this.detachRecordingListener();
 
     if (this.recordedEvents.length === 0) {
       this.notify();
@@ -519,19 +464,36 @@ class AutoSoloEngine {
     });
     this.recordedHeldNotes.clear();
 
-    const sorted = [...this.recordedEvents].sort((a, b) => a.beatOffset - b.beatOffset);
-    const maxBeat = Math.max(endBeat, sorted[sorted.length - 1].beatOffset);
+    const monoEvents = enforceMonophonicLead(this.recordedEvents);
+    if (monoEvents.length === 0) {
+      this.recordedEvents = [];
+      this.recordedNoteCount = 0;
+      this.recordedBendCount = 0;
+      this.recordStartMs = null;
+      this.notify();
+      return null;
+    }
+
+    const firstBeat = monoEvents[0].beatOffset;
+    if (firstBeat > 0.05) {
+      for (const ev of monoEvents) {
+        ev.beatOffset = Number((ev.beatOffset - firstBeat).toFixed(4));
+      }
+    }
+
+    const lastEventBeat = monoEvents[monoEvents.length - 1].beatOffset;
+    const maxBeat = Math.max(1, lastEventBeat);
     const roundedLength = Math.max(1, Math.ceil(maxBeat * 4) / 4);
 
     const preset: AutoSoloPreset = {
       id: `solo_rec_${Date.now()}`,
       name: customName || 'سولو مسجل',
       category: 'recorded',
-      channel: 1, // Default to Ch 1 — never interferes with Ch 16 Arranger
+      channel: 1, // Monophonic Lead always outputs cleanly on Ch 1 (no Program Change)
       bpm: this.recordBpm,
       lengthBeats: roundedLength,
       color: 'crimson',
-      events: sorted,
+      events: monoEvents,
     };
 
     this.recordedEvents = [];

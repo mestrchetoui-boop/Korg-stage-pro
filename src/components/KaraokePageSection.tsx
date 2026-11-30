@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   KaraokeTrackRecord,
+  KaraokeRecordingRecord,
   listKaraokeTracks,
   getKaraokeTrackById,
   saveKaraokeTrack,
   updateKaraokeTrackLyrics,
   deleteKaraokeTrack,
+  listKaraokeRecordings,
+  saveKaraokeRecording,
+  deleteKaraokeRecording,
   getSavedActiveKaraokeTrackId,
   setSavedActiveKaraokeTrackId,
   getSavedScratchLyrics,
@@ -32,7 +36,21 @@ import {
   Sliders,
   Link2,
   FolderOpen,
+  Share2,
+  CheckCircle2,
 } from 'lucide-react';
+
+interface KorgAndroidAudioInterface {
+  isAvailable?: () => boolean;
+  saveAudioToDownloads?: (base64Data: string, filename: string, mimeType: string) => string;
+  shareAudioFile?: (base64Data: string, filename: string, mimeType: string) => string;
+}
+
+declare global {
+  interface Window {
+    KorgAndroidAudio?: KorgAndroidAudioInterface;
+  }
+}
 
 interface KaraokePageSectionProps {
   lang: 'ar' | 'en';
@@ -47,7 +65,20 @@ interface WebAudioKaraokeGraph {
   songRecGain: GainNode;
   micRecGain: GainNode;
   recordMixCompressor: DynamicsCompressorNode;
+  recAnalyser: AnalyserNode;
   recordDest: MediaStreamAudioDestinationNode;
+}
+
+interface RecordingUiItem {
+  id: string;
+  url: string;
+  blob: Blob;
+  filename: string;
+  mimeType: string;
+  size: number;
+  durationSec: number;
+  savedFolder?: string;
+  createdAt: number;
 }
 
 const SPEED_PRESETS = [0.75, 0.85, 1.0, 1.15, 1.25];
@@ -67,6 +98,20 @@ const formatBytes = (bytes: number): string => {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 };
+
+const blobToBase64 = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to encode audio blob'));
+      }
+    };
+    reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+    reader.readAsDataURL(blob);
+  });
 
 export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) => {
   const isAr = lang === 'ar';
@@ -107,7 +152,12 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       return 50;
     }
   });
-  const [lastRecording, setLastRecording] = useState<{ url: string; filename: string; size: number } | null>(null);
+  const [recordings, setRecordings] = useState<RecordingUiItem[]>([]);
+  const [activeRecId, setActiveRecId] = useState<string | null>(null);
+  const [isRecPlaying, setIsRecPlaying] = useState<boolean>(false);
+  const [recPlayTime, setRecPlayTime] = useState<number>(0);
+  const [recPlayDuration, setRecPlayDuration] = useState<number>(0);
+  const [recInputLevel, setRecInputLevel] = useState<number>(0);
   const [lyricsText, setLyricsText] = useState<string>(() => getSavedScratchLyrics());
   const [lyricsFontSize, setLyricsFontSize] = useState<number>(16);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -122,29 +172,42 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mediaRef = useRef<HTMLVideoElement>(null);
+  const recAudioRef = useRef<HTMLAudioElement>(null);
   const audioGraphRef = useRef<WebAudioKaraokeGraph | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const micFilterRef = useRef<BiquadFilterNode | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<BlobPart[]>([]);
   const recordingTimerRef = useRef<number | null>(null);
+  const recordingSecondsRef = useRef<number>(0);
+  const recMeterRafRef = useRef<number | null>(null);
+  const recordingsRef = useRef<RecordingUiItem[]>([]);
   const lyricsSaveTimerRef = useRef<number | null>(null);
   const pointerActionRef = useRef<string | null>(null);
 
   const songRecWeight = mixBalance <= 50 ? 1.0 : Math.max(0.15, 1.0 - ((mixBalance - 50) / 50) * 0.85);
   const organRecWeight = mixBalance >= 50 ? 1.0 : Math.max(0.15, 1.0 - ((50 - mixBalance) / 50) * 0.85);
+  // Scale mastered track down slightly & boost live mic/organ preamp for studio balance
+  const effectiveSongRecGain = songRecWeight * 0.65;
+  const effectiveOrganRecGain = organRecWeight * 1.85;
 
   const activeTrack = tracks.find((t) => t.id === activeTrackId) || null;
   const effectiveMediaUrl = directStreamTrack ? directStreamTrack.url : activeObjectUrl;
   const effectiveIsVideo = directStreamTrack ? directStreamTrack.isVideo : Boolean(activeTrack?.isVideo);
   const effectiveTrackName = directStreamTrack ? directStreamTrack.name : activeTrack?.name || null;
+  const activeRecording = recordings.find((r) => r.id === activeRecId) || recordings[0] || null;
+
+  useEffect(() => {
+    recordingsRef.current = recordings;
+  }, [recordings]);
 
   const showNotice = useCallback((msg: string) => {
     setStatusNotice(msg);
-    window.setTimeout(() => setStatusNotice(null), 2600);
+    window.setTimeout(() => setStatusNotice(null), 3200);
   }, []);
 
-  // Load saved media tracks from IndexedDB on mount (survives Android file manager reload)
+  // Load saved media tracks and recorded mixes from IndexedDB on mount
   useEffect(() => {
     let mounted = true;
     listKaraokeTracks()
@@ -162,6 +225,17 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       .finally(() => {
         if (mounted) setIsLoadingDb(false);
       });
+
+    listKaraokeRecordings().then((savedRecs) => {
+      if (!mounted || savedRecs.length === 0) return;
+      const hydrated: RecordingUiItem[] = savedRecs.map((r) => ({
+        ...r,
+        url: URL.createObjectURL(r.blob),
+      }));
+      setRecordings(hydrated);
+      setActiveRecId(hydrated[0].id);
+    });
+
     return () => {
       mounted = false;
     };
@@ -200,6 +274,10 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
   useEffect(() => {
     try { localStorage.setItem('korg_karaoke_volume', String(volume)); } catch {}
     if (audioGraphRef.current) {
+      if (mediaRef.current) {
+        mediaRef.current.muted = false;
+        mediaRef.current.volume = 1.0;
+      }
       audioGraphRef.current.masterGain.gain.value = volume;
     } else if (mediaRef.current) {
       mediaRef.current.muted = false;
@@ -210,10 +288,10 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
   useEffect(() => {
     try { localStorage.setItem('korg_karaoke_mix_balance', String(mixBalance)); } catch {}
     if (audioGraphRef.current) {
-      audioGraphRef.current.songRecGain.gain.value = songRecWeight;
-      audioGraphRef.current.micRecGain.gain.value = organRecWeight;
+      audioGraphRef.current.songRecGain.gain.value = effectiveSongRecGain;
+      audioGraphRef.current.micRecGain.gain.value = effectiveOrganRecGain;
     }
-  }, [mixBalance, songRecWeight, organRecWeight]);
+  }, [mixBalance, effectiveSongRecGain, effectiveOrganRecGain]);
 
   useEffect(() => {
     const el = mediaRef.current as (HTMLVideoElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean }) | null;
@@ -221,6 +299,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     el.muted = false;
     if (!audioGraphRef.current) {
       el.volume = Math.min(1, Math.max(0, volume));
+    } else {
+      el.volume = 1.0;
     }
     el.playbackRate = playbackRate;
     if ('preservesPitch' in el) el.preservesPitch = true;
@@ -249,6 +329,9 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       if (recordingTimerRef.current !== null) {
         clearInterval(recordingTimerRef.current);
       }
+      if (recMeterRafRef.current !== null) {
+        cancelAnimationFrame(recMeterRafRef.current);
+      }
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         try { mediaRecorderRef.current.stop(); } catch {}
       }
@@ -260,21 +343,21 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
         audioGraphRef.current.ctx.close().catch(() => {});
         audioGraphRef.current = null;
       }
+      recordingsRef.current.forEach((rec) => {
+        try { URL.revokeObjectURL(rec.url); } catch {}
+      });
     };
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (lastRecording?.url) {
-        URL.revokeObjectURL(lastRecording.url);
-      }
-    };
-  }, [lastRecording?.url]);
 
   // Initialize Web Audio API graph ONLY when Vocal Remover (L-R) or Full Mix Recording is activated
   const ensureAudioGraph = useCallback(async () => {
     const el = mediaRef.current;
     if (!el) return null;
+
+    // Force media element at 100% unmuted so masterGain controls speakers while songRecGain always receives full track clarity
+    el.muted = false;
+    el.defaultMuted = false;
+    el.volume = 1.0;
 
     if (audioGraphRef.current) {
       await audioGraphRef.current.ctx.resume().catch(() => {});
@@ -305,18 +388,23 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       const songRecGain = ctx.createGain();
       const micRecGain = ctx.createGain();
       const recordMixCompressor = ctx.createDynamicsCompressor();
-      recordMixCompressor.threshold.value = -6;
+      recordMixCompressor.threshold.value = -8;
       recordMixCompressor.knee.value = 12;
       recordMixCompressor.ratio.value = 4;
       recordMixCompressor.attack.value = 0.003;
       recordMixCompressor.release.value = 0.2;
+
+      const recAnalyser = ctx.createAnalyser();
+      recAnalyser.fftSize = 256;
+      recAnalyser.smoothingTimeConstant = 0.65;
+
       const recordDest = ctx.createMediaStreamDestination();
 
       leftGain.gain.value = 1;
       rightInvertGain.gain.value = -1; // Phase inversion: L - R cancels centered lead vocals
       masterGain.gain.value = volume;
-      songRecGain.gain.value = songRecWeight;
-      micRecGain.gain.value = organRecWeight;
+      songRecGain.gain.value = effectiveSongRecGain;
+      micRecGain.gain.value = effectiveOrganRecGain;
 
       if (vocalRemoverOn) {
         normalGain.gain.value = 0;
@@ -344,10 +432,11 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       songBus.connect(masterGain);
       masterGain.connect(ctx.destination);
 
-      // Output copy to Full Mix Recorder
+      // Output copy to Full Mix Recorder + live analyser meter
       songBus.connect(songRecGain);
       songRecGain.connect(recordMixCompressor);
       micRecGain.connect(recordMixCompressor);
+      recordMixCompressor.connect(recAnalyser);
       recordMixCompressor.connect(recordDest);
 
       const graph: WebAudioKaraokeGraph = {
@@ -359,6 +448,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
         songRecGain,
         micRecGain,
         recordMixCompressor,
+        recAnalyser,
         recordDest,
       };
       audioGraphRef.current = graph;
@@ -366,7 +456,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     } catch {
       return null;
     }
-  }, [vocalRemoverOn, volume, songRecWeight, organRecWeight]);
+  }, [vocalRemoverOn, volume, effectiveSongRecGain, effectiveOrganRecGain]);
 
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
@@ -590,13 +680,178 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     });
   };
 
-  const triggerDownload = (blobUrl: string, filename: string) => {
-    const link = document.createElement('a');
-    link.href = blobUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const saveRecordingToPhone = async (
+    rec: RecordingUiItem,
+    silentIfBrowser?: boolean
+  ): Promise<string | null> => {
+    // 1. Native Android APK Bridge (writes straight to public Downloads/KorgKaraoke via MediaStore)
+    if (window.KorgAndroidAudio?.saveAudioToDownloads) {
+      try {
+        const b64 = await blobToBase64(rec.blob);
+        const rawRes = window.KorgAndroidAudio.saveAudioToDownloads(b64, rec.filename, rec.mimeType);
+        const parsed = JSON.parse(rawRes) as { ok?: boolean; folder?: string; error?: string };
+        if (parsed?.ok) {
+          const folder = parsed.folder || 'Downloads/KorgKaraoke';
+          setRecordings((prev) =>
+            prev.map((item) => (item.id === rec.id ? { ...item, savedFolder: folder } : item))
+          );
+          await saveKaraokeRecording({
+            id: rec.id,
+            filename: rec.filename,
+            mimeType: rec.mimeType,
+            size: rec.size,
+            durationSec: rec.durationSec,
+            blob: rec.blob,
+            savedFolder: folder,
+            createdAt: rec.createdAt,
+          }).catch(() => {});
+          showNotice(
+            isAr
+              ? `✅ تم حفظ التسجيل في الهاتف: ${folder}/${rec.filename}`
+              : `✅ Saved to phone: ${folder}/${rec.filename}`
+          );
+          return folder;
+        }
+      } catch {
+        // Fallback to browser download below
+      }
+    }
+
+    // 2. Standard browser download (<a download>)
+    if (!silentIfBrowser) {
+      const link = document.createElement('a');
+      link.href = rec.url;
+      link.download = rec.filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showNotice(
+        isAr
+          ? `تم تنزيل الملف: ${rec.filename} (${formatBytes(rec.size)})`
+          : `Downloaded: ${rec.filename} (${formatBytes(rec.size)})`
+      );
+    }
+    return null;
+  };
+
+  const shareRecording = async (rec: RecordingUiItem) => {
+    // 1. Native Android APK Share Intent (WhatsApp, Telegram, Files, Drive...)
+    if (window.KorgAndroidAudio?.shareAudioFile) {
+      try {
+        const b64 = await blobToBase64(rec.blob);
+        const rawRes = window.KorgAndroidAudio.shareAudioFile(b64, rec.filename, rec.mimeType);
+        const parsed = JSON.parse(rawRes) as { ok?: boolean; error?: string };
+        if (parsed?.ok) {
+          return;
+        }
+      } catch {
+        // Fallback to Web Share API
+      }
+    }
+
+    // 2. Web Share API with File support (Mobile Chrome / Safari)
+    try {
+      const file = new File([rec.blob], rec.filename, { type: rec.mimeType || 'audio/mp4' });
+      const navShare = navigator as Navigator & {
+        canShare?: (data: ShareData) => boolean;
+      };
+      if (typeof navigator.share === 'function' && (!navShare.canShare || navShare.canShare({ files: [file] }))) {
+        await navigator.share({
+          title: rec.filename,
+          files: [file],
+        });
+        return;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+    }
+
+    // 3. Final fallback: Save to device
+    await saveRecordingToPhone(rec, false);
+  };
+
+  const handleToggleRecPlayback = async (rec: RecordingUiItem) => {
+    const audio = recAudioRef.current;
+    if (!audio) return;
+
+    // Pause main Karaoke track cleanly so recording preview plays clearly
+    if (mediaRef.current && !mediaRef.current.paused) {
+      mediaRef.current.pause();
+      setIsPlaying(false);
+    }
+
+    if (activeRecId === rec.id && !audio.paused) {
+      audio.pause();
+      setIsRecPlaying(false);
+      return;
+    }
+
+    const isSwitching = activeRecId !== rec.id || audio.src !== rec.url;
+    if (isSwitching) {
+      setActiveRecId(rec.id);
+      setRecPlayTime(0);
+      setRecPlayDuration(rec.durationSec || 0);
+      audio.src = rec.url;
+      audio.load();
+    }
+
+    audio.muted = false;
+    audio.defaultMuted = false;
+    audio.volume = 1.0;
+
+    try {
+      await audio.play();
+      setIsRecPlaying(true);
+    } catch {
+      setIsRecPlaying(false);
+      showNotice(
+        isAr ? 'تعذر تشغيل التسجيل على هذا الجهاز' : 'Could not play recording on this device'
+      );
+    }
+  };
+
+  const handleDeleteRecording = async (rec: RecordingUiItem) => {
+    if (activeRecId === rec.id && recAudioRef.current) {
+      recAudioRef.current.pause();
+      setIsRecPlaying(false);
+      setRecPlayTime(0);
+    }
+    try { URL.revokeObjectURL(rec.url); } catch {}
+    await deleteKaraokeRecording(rec.id).catch(() => {});
+    setRecordings((prev) => {
+      const remaining = prev.filter((r) => r.id !== rec.id);
+      if (activeRecId === rec.id) {
+        setActiveRecId(remaining[0]?.id ?? null);
+      }
+      return remaining;
+    });
+    showNotice(isAr ? 'تم حذف التسجيل' : 'Recording deleted');
+  };
+
+  const stopRecLevelMeter = () => {
+    if (recMeterRafRef.current !== null) {
+      cancelAnimationFrame(recMeterRafRef.current);
+      recMeterRafRef.current = null;
+    }
+    setRecInputLevel(0);
+  };
+
+  const startRecLevelMeter = (analyser: AnalyserNode) => {
+    stopRecLevelMeter();
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      analyser.getByteTimeDomainData(data);
+      let sumSq = 0;
+      for (let i = 0; i < data.length; i++) {
+        const centered = (data[i] - 128) / 128;
+        sumSq += centered * centered;
+      }
+      const rms = Math.sqrt(sumSq / data.length);
+      const pct = Math.min(100, Math.round(rms * 280));
+      setRecInputLevel(pct);
+      recMeterRafRef.current = requestAnimationFrame(tick);
+    };
+    recMeterRafRef.current = requestAnimationFrame(tick);
   };
 
   const stopFullMixRecording = () => {
@@ -604,10 +859,30 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = null;
     }
+    stopRecLevelMeter();
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
     }
     setIsRecordingMix(false);
+  };
+
+  const acquireMicOrLineStream = async (): Promise<MediaStream> => {
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: { ideal: 2 },
+        },
+        video: false,
+      });
+    } catch {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false,
+      });
+    }
   };
 
   const startFullMixRecording = async () => {
@@ -620,15 +895,14 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       return;
     }
 
+    // Pause any previous recording playback before starting a new recording
+    if (recAudioRef.current && !recAudioRef.current.paused) {
+      recAudioRef.current.pause();
+      setIsRecPlaying(false);
+    }
+
     try {
-      const micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-        video: false,
-      });
+      const micStream = await acquireMicOrLineStream();
       micStreamRef.current = micStream;
 
       const graph = await ensureAudioGraph();
@@ -645,27 +919,38 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
 
       await graph.ctx.resume().catch(() => {});
 
+      if (micFilterRef.current) {
+        try { micFilterRef.current.disconnect(); } catch {}
+        micFilterRef.current = null;
+      }
       if (micSourceRef.current) {
         try { micSourceRef.current.disconnect(); } catch {}
         micSourceRef.current = null;
       }
 
       const micSource = graph.ctx.createMediaStreamSource(micStream);
-      micSource.connect(graph.micRecGain);
+      // Gentle 50Hz high-pass removes wind/handling thumps without cutting Bass/Organ warmth
+      const hpf = graph.ctx.createBiquadFilter();
+      hpf.type = 'highpass';
+      hpf.frequency.value = 50;
+      micSource.connect(hpf);
+      hpf.connect(graph.micRecGain);
       micSourceRef.current = micSource;
+      micFilterRef.current = hpf;
 
-      graph.songRecGain.gain.value = songRecWeight;
-      graph.micRecGain.gain.value = organRecWeight;
+      graph.songRecGain.gain.value = effectiveSongRecGain;
+      graph.micRecGain.gain.value = effectiveOrganRecGain;
 
       const mimeCandidates = [
+        'audio/mp4;codecs=mp4a.40.2',
         'audio/mp4',
         'audio/webm;codecs=opus',
-        'audio/webm',
         'audio/ogg;codecs=opus',
+        'audio/webm',
       ];
       const chosenMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
       const recorder = chosenMime
-        ? new MediaRecorder(graph.recordDest.stream, { mimeType: chosenMime })
+        ? new MediaRecorder(graph.recordDest.stream, { mimeType: chosenMime, audioBitsPerSecond: 128000 })
         : new MediaRecorder(graph.recordDest.stream);
 
       recordedChunksRef.current = [];
@@ -676,6 +961,11 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       };
 
       recorder.onstop = () => {
+        stopRecLevelMeter();
+        if (micFilterRef.current) {
+          try { micFilterRef.current.disconnect(); } catch {}
+          micFilterRef.current = null;
+        }
         if (micSourceRef.current) {
           try { micSourceRef.current.disconnect(); } catch {}
           micSourceRef.current = null;
@@ -694,33 +984,66 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
           const cleanBase = (activeTrack?.name || 'Korg_Karaoke')
             .replace(/\.[^/.]+$/, '')
             .replace(/[^a-zA-Z0-9\u0600-\u06FF_-]+/g, '_')
-            .slice(0, 32);
+            .slice(0, 28);
           const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-          const filename = `${cleanBase}_FullMix_${stamp}.${ext}`;
+          const filename = `${cleanBase}_Mix_${stamp}.${ext}`;
           const url = URL.createObjectURL(blob);
+          const recId = `kar_rec_${Date.now()}`;
+          const createdAt = Date.now();
+          const durationSec = Math.max(1, recordingSecondsRef.current);
 
-          setLastRecording((prev) => {
-            if (prev?.url) URL.revokeObjectURL(prev.url);
-            return { url, filename, size: blob.size };
+          const newItem: RecordingUiItem = {
+            id: recId,
+            url,
+            blob,
+            filename,
+            mimeType: outMime,
+            size: blob.size,
+            durationSec,
+            createdAt,
+          };
+
+          setRecordings((prev) => [newItem, ...prev].slice(0, 10));
+          setActiveRecId(recId);
+          setRecPlayTime(0);
+          setRecPlayDuration(durationSec);
+
+          const dbRecord: KaraokeRecordingRecord = {
+            id: recId,
+            filename,
+            mimeType: outMime,
+            size: blob.size,
+            durationSec,
+            blob,
+            createdAt,
+          };
+
+          void saveKaraokeRecording(dbRecord).catch(() => {});
+          // Auto-save straight to Android Downloads/KorgKaraoke (and silently register in browser)
+          void saveRecordingToPhone(newItem, true).then((savedFolder) => {
+            if (!savedFolder) {
+              showNotice(
+                isAr
+                  ? `✅ التسجيل جاهز للاستماع والمشاركة والحفظ (${formatBytes(blob.size)})`
+                  : `✅ Recording ready to play, save & share (${formatBytes(blob.size)})`
+              );
+            }
           });
-          triggerDownload(url, filename);
-          showNotice(
-            isAr
-              ? `تم حفظ وتنزيل التسجيل الكامل (${formatBytes(blob.size)})`
-              : `Full mix saved & downloaded (${formatBytes(blob.size)})`
-          );
         }
       };
 
       mediaRecorderRef.current = recorder;
-      recorder.start(250);
+      recorder.start(500);
+      recordingSecondsRef.current = 0;
       setRecordingSeconds(0);
       setIsRecordingMix(true);
+      startRecLevelMeter(graph.recAnalyser);
 
       if (recordingTimerRef.current !== null) {
         clearInterval(recordingTimerRef.current);
       }
       recordingTimerRef.current = window.setInterval(() => {
+        recordingSecondsRef.current += 1;
         setRecordingSeconds((s) => s + 1);
       }, 1000);
 
@@ -732,10 +1055,11 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
 
       showNotice(
         isAr
-          ? 'بدأ تسجيل الأغنية + عزف الأورج معاً (Raw Studio Mode)'
-          : 'Recording Song + Organ Mix (Raw Studio Mode)'
+          ? '🎙️ بدأ تسجيل الأغنية + عزف الأورج معاً بوضوح تام'
+          : '🎙️ Recording Song + Keyboard Mix Live'
       );
     } catch {
+      stopRecLevelMeter();
       if (micStreamRef.current) {
         micStreamRef.current.getTracks().forEach((t) => t.stop());
         micStreamRef.current = null;
@@ -1118,7 +1442,28 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
               </button>
             </div>
 
-            {/* Full Mix Recorder: Song/Video + Live Organ/Mic + Mix Balance */}
+            {/* Hidden Inline Recording Player Audio Element */}
+            <audio
+              ref={recAudioRef}
+              preload="auto"
+              muted={false}
+              onTimeUpdate={() => {
+                if (recAudioRef.current) setRecPlayTime(recAudioRef.current.currentTime);
+              }}
+              onLoadedMetadata={() => {
+                if (recAudioRef.current) {
+                  const d = recAudioRef.current.duration;
+                  if (Number.isFinite(d) && d > 0) setRecPlayDuration(d);
+                }
+              }}
+              onEnded={() => {
+                setIsRecPlaying(false);
+                setRecPlayTime(0);
+              }}
+              className="hidden"
+            />
+
+            {/* Full Mix Recorder: Song/Video + Live Organ/Mic + Mix Balance + Instant Playback & Save/Share */}
             <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/40 rounded-xl p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
@@ -1150,19 +1495,158 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                     </>
                   )}
                 </button>
-
-                {lastRecording && !isRecordingMix && (
-                  <button
-                    type="button"
-                    onClick={() => triggerDownload(lastRecording.url, lastRecording.filename)}
-                    className="py-2.5 px-3 rounded-xl bg-[#000000] hover:bg-[#111111] border-[0.5px] border-[#FACC15]/60 text-[#FFF08A] font-black text-xs flex items-center gap-1.5 active-press shrink-0"
-                    title={lastRecording.filename}
-                  >
-                    <Download className="w-3.5 h-3.5 text-[#FACC15]" />
-                    <span>{isAr ? `تنزيل (${formatBytes(lastRecording.size)})` : `Save (${formatBytes(lastRecording.size)})`}</span>
-                  </button>
-                )}
               </div>
+
+              {/* Live Signal Meter while Recording */}
+              {isRecordingMix && (
+                <div className="bg-[#000000] border-[0.5px] border-rose-500/50 rounded-xl px-3 py-2 space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-rose-300 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                      <span>
+                        {isAr
+                          ? 'جاري دمج الأغنية + صوت الأورج من الميكروفون / الكابل...'
+                          : 'Mixing Track + Organ Mic/Line-In Live...'}
+                      </span>
+                    </span>
+                    <span className="font-mono font-black text-[#FACC15]">{recInputLevel}%</span>
+                  </div>
+                  <div dir="ltr" className="w-full h-1.5 rounded-full bg-[#151515] overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-400 via-[#FACC15] to-rose-500 transition-all duration-75"
+                      style={{ width: `${Math.max(4, recInputLevel)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Instant Recording Playback, Save to Phone Downloads & Native Share (WhatsApp) */}
+              {activeRecording && !isRecordingMix && (
+                <div className="bg-[#000000] border-[0.5px] border-emerald-400/55 rounded-xl p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-black text-emerald-300 truncate">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                        <span className="truncate">{activeRecording.filename}</span>
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span>{formatBytes(activeRecording.size)}</span>
+                        <span>•</span>
+                        <span>
+                          {formatTime(recPlayTime)} / {formatTime(recPlayDuration || activeRecording.durationSec)}
+                        </span>
+                        {activeRecording.savedFolder && (
+                          <>
+                            <span>•</span>
+                            <span className="text-emerald-400 font-bold">{activeRecording.savedFolder}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteRecording(activeRecording)}
+                      title={isAr ? 'حذف التسجيل' : 'Delete recording'}
+                      className="p-1.5 rounded-lg bg-[#090909] border-[0.5px] border-rose-500/40 text-rose-300 hover:bg-rose-950/60 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Playback Seek Bar */}
+                  <input
+                    dir="ltr"
+                    type="range"
+                    min={0}
+                    max={Math.max(1, recPlayDuration || activeRecording.durationSec || 1)}
+                    step={0.1}
+                    value={Math.min(recPlayTime, Math.max(1, recPlayDuration || activeRecording.durationSec || 1))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (recAudioRef.current) {
+                        recAudioRef.current.currentTime = val;
+                        setRecPlayTime(val);
+                      }
+                    }}
+                    className="w-full accent-emerald-400 h-1.5 bg-[#141414] rounded-lg cursor-pointer"
+                  />
+
+                  {/* Instant Listen + Save to Downloads + Share WhatsApp Buttons */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleRecPlayback(activeRecording)}
+                      className={`py-2 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 border-[0.5px] active-press ${
+                        isRecPlaying
+                          ? 'crystal-emerald-jewel-active text-[#030508] border-emerald-200'
+                          : 'hardware-keycap-gold text-[#030508] border-[#FEF9C3]'
+                      }`}
+                    >
+                      {isRecPlaying ? (
+                        <Pause className="w-3.5 h-3.5 fill-current" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      )}
+                      <span>
+                        {isRecPlaying
+                          ? isAr
+                            ? 'إيقاف الاستماع'
+                            : 'Pause Mix'
+                          : isAr
+                          ? '▶ استماع للتسجيل'
+                          : '▶ Play Mix'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void saveRecordingToPhone(activeRecording, false)}
+                      className="py-2 px-3 rounded-xl bg-[#0B121E] hover:bg-[#111C2E] border-[0.5px] border-[#38BDF8]/60 text-[#BAE6FD] font-black text-xs flex items-center justify-center gap-1.5 active-press"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#38BDF8]" />
+                      <span>{isAr ? 'حفظ في الهاتف' : 'Save to Phone'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void shareRecording(activeRecording)}
+                      className="py-2 px-3 rounded-xl bg-[#052E16] hover:bg-[#064E3B] border-[0.5px] border-emerald-400/70 text-emerald-200 font-black text-xs flex items-center justify-center gap-1.5 active-press"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>{isAr ? 'مشاركة (واتساب)' : 'Share (WhatsApp)'}</span>
+                    </button>
+                  </div>
+
+                  {/* Recent Takes Switcher if more than 1 recording exists */}
+                  {recordings.length > 1 && (
+                    <div className="flex flex-wrap gap-1 pt-1 border-t border-white/10">
+                      {recordings.slice(0, 5).map((r, idx) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => {
+                            if (recAudioRef.current && !recAudioRef.current.paused) {
+                              recAudioRef.current.pause();
+                              setIsRecPlaying(false);
+                            }
+                            setActiveRecId(r.id);
+                            setRecPlayTime(0);
+                            setRecPlayDuration(r.durationSec || 0);
+                          }}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border-[0.5px] ${
+                            r.id === activeRecording.id
+                              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                              : 'bg-[#0A0A0A] border-white/15 text-slate-400'
+                          }`}
+                        >
+                          #{idx + 1} · {formatTime(r.durationSec)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Mix Balance Control (Song Level vs Organ/Mic Level) */}
               <div className="space-y-1.5 pt-1 border-t border-[#FACC15]/20">

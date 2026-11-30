@@ -58,19 +58,43 @@ const KORG_PA3X_RESET_SYSEX = [
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF7,
 ];
 
+declare global {
+  interface Window {
+    __onNativeMidiIn?: (bytes: number[]) => void;
+  }
+}
+
+export interface MidiRxStats {
+  rxBytes: number;
+  rxNotes: number;
+  rxMessages: number;
+}
+
 type MidiLogCallback = (message: MidiLogMessage) => void;
-type NoteEventCallback = (note: number, velocity: number, isNoteOn: boolean) => void;
+type NoteEventCallback = (note: number, velocity: number, isNoteOn: boolean, channel?: number) => void;
+type MidiRawInCallback = (bytes: number[], channel: number) => void;
 type StateChangeCallback = () => void;
+type RxStatsCallback = (stats: MidiRxStats) => void;
+
+interface MidiStreamParserState {
+  runningStatus: number;
+  pendingBytes: number[];
+  inSysEx: boolean;
+  sysExBuffer: number[];
+}
 
 class MidiEngine {
   private midiAccess: MIDIAccess | null = null;
   private selectedOutput: MIDIOutput | null = null;
   private selectedInput: MIDIInput | null = null;
+  private attachedOmniInputs: Map<string, MIDIInput> = new Map();
   private isSupported: boolean = false;
   private sysexEnabled: boolean = false;
   private logCallbacks: Set<MidiLogCallback> = new Set();
   private noteCallbacks: Set<NoteEventCallback> = new Set();
+  private rawMidiInCallbacks: Set<MidiRawInCallback> = new Set();
   private stateCallbacks: Set<StateChangeCallback> = new Set();
+  private rxCallbacks: Set<RxStatsCallback> = new Set();
   private isSimulationMode: boolean = false;
   private korgModel: KorgModelProfile | null = null;
   private tuningProtocol: TuningProtocol = 'korg_pa3x_gs';
@@ -91,10 +115,77 @@ class MidiEngine {
   private isAutoConnecting: boolean = false;
   private lastCapturedSysEx: string[] = [];
   private recentLogs: MidiLogMessage[] = [];
+  private nativeMidiInBound: boolean = false;
+  private lastNativeMidiInMs: number = 0;
+  private rxStats: MidiRxStats = { rxBytes: 0, rxNotes: 0, rxMessages: 0 };
+  private nativeStreamParser: MidiStreamParserState = {
+    runningStatus: 0,
+    pendingBytes: [],
+    inSysEx: false,
+    sysExBuffer: [],
+  };
+  private webStreamParser: MidiStreamParserState = {
+    runningStatus: 0,
+    pendingBytes: [],
+    inSysEx: false,
+    sysExBuffer: [],
+  };
 
   constructor() {
     this.checkMidiSupport();
     this.loadSavedSettings();
+    this.bindNativeMidiInListener();
+  }
+
+  private bindNativeMidiInListener() {
+    if (typeof window === 'undefined' || this.nativeMidiInBound) return;
+    this.nativeMidiInBound = true;
+
+    window.__onNativeMidiIn = (bytes: number[]) => {
+      if (!Array.isArray(bytes) || bytes.length === 0) return;
+      this.lastNativeMidiInMs = Date.now();
+      this.processIncomingStream(bytes, this.nativeStreamParser, 'Native USB MIDI');
+    };
+
+    window.addEventListener('native-midi-in', ((e: Event) => {
+      const custom = e as CustomEvent<unknown>;
+      const raw = custom?.detail;
+      if (!Array.isArray(raw) && !(raw instanceof Uint8Array)) return;
+      const bytes = Array.from(raw as ArrayLike<number>).map((b) => Number(b) & 0xFF);
+      if (bytes.length === 0) return;
+      this.lastNativeMidiInMs = Date.now();
+      this.processIncomingStream(bytes, this.nativeStreamParser, 'Native USB MIDI');
+    }) as EventListener);
+  }
+
+  public refreshNativeMidiIn() {
+    if (typeof window === 'undefined') return;
+    try {
+      const bridge = (window as unknown as { KorgAndroidAudio?: { refreshMidiIn?: () => void } })
+        .KorgAndroidAudio;
+      bridge?.refreshMidiIn?.();
+    } catch (_) {}
+  }
+
+  public getRxStats(): MidiRxStats {
+    return { ...this.rxStats };
+  }
+
+  public subscribeRx(cb: RxStatsCallback): () => void {
+    this.rxCallbacks.add(cb);
+    cb({ ...this.rxStats });
+    return () => this.rxCallbacks.delete(cb);
+  }
+
+  private notifyRxCallbacks() {
+    const snap = { ...this.rxStats };
+    this.rxCallbacks.forEach((cb) => {
+      try {
+        cb(snap);
+      } catch (e) {
+        console.error(e);
+      }
+    });
   }
 
   private clampChannel(val: unknown, fallback: number): number {
@@ -312,8 +403,36 @@ class MidiEngine {
           }
         } catch (_) {}
       }
+
+      // Attach Omni MIDI IN listeners across ALL connected Web MIDI inputs (Ch 1..16)
+      await this.syncAllWebMidiInputListeners(currentInputs);
     } finally {
       this.isAutoConnecting = false;
+    }
+  }
+
+  private async syncAllWebMidiInputListeners(inputs: MIDIInput[]) {
+    const activeIds = new Set<string>();
+    for (const input of inputs) {
+      if (input.state !== 'connected') continue;
+      activeIds.add(input.id);
+      if (!this.attachedOmniInputs.has(input.id)) {
+        try {
+          if (input.connection !== 'open') {
+            await input.open();
+          }
+        } catch (_) {}
+        input.onmidimessage = (e) => this.handleIncomingMidi(e);
+        this.attachedOmniInputs.set(input.id, input);
+      }
+    }
+    for (const [id, oldInput] of this.attachedOmniInputs.entries()) {
+      if (!activeIds.has(id)) {
+        try {
+          oldInput.onmidimessage = null;
+        } catch (_) {}
+        this.attachedOmniInputs.delete(id);
+      }
     }
   }
 
@@ -464,11 +583,12 @@ class MidiEngine {
     return false;
   }
 
+  public getLastNativeMidiInMs(): number {
+    return this.lastNativeMidiInMs;
+  }
+
   public async selectInput(id: string, persistSelection: boolean = true): Promise<boolean> {
     if (!this.midiAccess) return false;
-    if (this.selectedInput) {
-      this.selectedInput.onmidimessage = null;
-    }
     const input = this.midiAccess.inputs.get(id);
     if (input) {
       try {
@@ -477,7 +597,8 @@ class MidiEngine {
         }
       } catch (_) {}
       this.selectedInput = input;
-      this.selectedInput.onmidimessage = (e) => this.handleIncomingMidi(e);
+      input.onmidimessage = (e) => this.handleIncomingMidi(e);
+      this.attachedOmniInputs.set(input.id, input);
       if (persistSelection) {
         try { localStorage.setItem(STORAGE_KEYS.IN_ID, id); } catch (_) {}
       }
@@ -490,29 +611,151 @@ class MidiEngine {
 
   private handleIncomingMidi(e: MIDIMessageEvent) {
     if (!e.data || e.data.length === 0) return;
-    const status = e.data[0];
-    const channel = (status & 0x0f) + 1;
-    const command = status & 0xf0;
-    const data1 = e.data[1];
-    const data2 = e.data[2];
+    this.processIncomingStream(Array.from(e.data), this.webStreamParser, 'Web MIDI');
+  }
 
-    const hex = Array.from(e.data).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+  /**
+   * Parses raw MIDI byte streams with full MIDI 1.0 Running Status support
+   * (remembers last statusByte across consecutive data bytes and separate packets)
+   * and dispatches all parsed messages immediately on Omni Ch 1..16.
+   */
+  private processIncomingStream(
+    rawBytes: ArrayLike<number>,
+    parser: MidiStreamParserState,
+    sourceLabel: string
+  ) {
+    const count = rawBytes?.length || 0;
+    if (count === 0) return;
+
+    let addedNonRealtimeBytes = 0;
+
+    for (let i = 0; i < count; i++) {
+      const b = Number(rawBytes[i]) & 0xFF;
+
+      // System Real-Time (0xF8..0xFF): ignore Clock/Active Sensing without clearing Running Status
+      if (b >= 0xF8) {
+        continue;
+      }
+
+      addedNonRealtimeBytes++;
+
+      // SysEx Start (0xF0)
+      if (b === 0xF0) {
+        parser.runningStatus = 0;
+        parser.pendingBytes = [];
+        parser.inSysEx = true;
+        parser.sysExBuffer = [0xF0];
+        continue;
+      }
+
+      // SysEx End (0xF7)
+      if (b === 0xF7) {
+        parser.runningStatus = 0;
+        parser.pendingBytes = [];
+        if (parser.inSysEx) {
+          parser.sysExBuffer.push(0xF7);
+          this.rxStats.rxMessages++;
+          this.handleIncomingMidiBytes(parser.sysExBuffer, sourceLabel);
+          parser.inSysEx = false;
+          parser.sysExBuffer = [];
+        }
+        continue;
+      }
+
+      // System Common (0xF1..0xF6) clears Running Status
+      if (b >= 0xF1 && b <= 0xF6) {
+        parser.runningStatus = 0;
+        parser.inSysEx = false;
+        parser.sysExBuffer = [];
+        if (b === 0xF6) {
+          parser.pendingBytes = [];
+        } else {
+          parser.pendingBytes = [b];
+        }
+        continue;
+      }
+
+      // Channel Voice Status Byte (0x80..0xEF) updates Running Status
+      if (b >= 0x80 && b <= 0xEF) {
+        if (parser.inSysEx) {
+          parser.inSysEx = false;
+          parser.sysExBuffer = [];
+        }
+        parser.runningStatus = b;
+        parser.pendingBytes = [b];
+        continue;
+      }
+
+      // Data Byte (0x00..0x7F)
+      if (parser.inSysEx) {
+        parser.sysExBuffer.push(b);
+        continue;
+      }
+
+      if (parser.pendingBytes.length === 0) {
+        if (parser.runningStatus >= 0x80 && parser.runningStatus <= 0xEF) {
+          // Running Status: reuse remembered statusByte
+          parser.pendingBytes = [parser.runningStatus];
+        } else {
+          continue;
+        }
+      }
+
+      parser.pendingBytes.push(b);
+
+      const st = parser.pendingBytes[0];
+      let expectedLen = 3;
+      if (st >= 0xF0) {
+        expectedLen = st === 0xF2 ? 3 : 2;
+      } else {
+        const cmd = st & 0xF0;
+        expectedLen = cmd === 0xC0 || cmd === 0xD0 ? 2 : 3;
+      }
+
+      if (parser.pendingBytes.length >= expectedLen) {
+        const completed = parser.pendingBytes;
+        parser.pendingBytes = [];
+        if (st < 0xF0) {
+          this.rxStats.rxMessages++;
+          this.handleIncomingMidiBytes(completed, sourceLabel);
+        }
+      }
+    }
+
+    if (addedNonRealtimeBytes > 0) {
+      this.rxStats.rxBytes += addedNonRealtimeBytes;
+      this.notifyRxCallbacks();
+    }
+  }
+
+  private handleIncomingMidiBytes(bytes: number[], sourceLabel: string = 'MIDI') {
+    if (!bytes || bytes.length === 0) return;
+    const status = bytes[0] & 0xFF;
+    const channel = (status & 0x0f) + 1; // Omni Ch 1..16
+    const command = status & 0xf0;
+    const data1 = (bytes[1] ?? 0) & 0x7F;
+    const data2 = (bytes[2] ?? 0) & 0x7F;
+
+    const hex = bytes.map(b => (b & 0xFF).toString(16).padStart(2, '0').toUpperCase()).join(' ');
+
+    this.notifyRawMidiInCallbacks(bytes, channel);
 
     if (status === 0xF0) {
       // Capture incoming SysEx for inspection ONLY — never update tuning UI or echo back (prevents MIDI Loopback)
       this.lastCapturedSysEx = [hex, ...this.lastCapturedSysEx.filter(h => h !== hex)].slice(0, 12);
-      this.log('sysex', 'in', `SysEx وارد من الأورغ (${e.data.length} bytes)`, hex);
+      this.log('sysex', 'in', `SysEx وارد من الأورغ (${bytes.length} bytes)`, hex);
       this.notifyStateCallbacks();
     } else if (command === 0x90 && data2 > 0) {
-      this.log('note_on', 'in', `Note On [Ch ${channel}]: Key ${data1} Vel ${data2}`, hex, channel);
-      this.notifyNoteCallbacks(data1, data2, true);
+      this.rxStats.rxNotes++;
+      this.log('note_on', 'in', `[${sourceLabel} · Ch ${channel}] Note On: Key ${data1} Vel ${data2}`, hex, channel);
+      this.notifyNoteCallbacks(data1, data2, true, channel);
     } else if (command === 0x80 || (command === 0x90 && data2 === 0)) {
-      this.log('note_off', 'in', `Note Off [Ch ${channel}]: Key ${data1}`, hex, channel);
-      this.notifyNoteCallbacks(data1, 0, false);
+      this.log('note_off', 'in', `[${sourceLabel} · Ch ${channel}] Note Off: Key ${data1}`, hex, channel);
+      this.notifyNoteCallbacks(data1, 0, false, channel);
     } else if (command === 0xB0) {
-      this.log('cc', 'in', `CC [Ch ${channel}]: #${data1} = ${data2}`, hex, channel);
+      this.log('cc', 'in', `[${sourceLabel} · Ch ${channel}] CC #${data1} = ${data2}`, hex, channel);
     } else if (command === 0xC0) {
-      this.log('pc', 'in', `Program Change [Ch ${channel}]: ${data1}`, hex, channel);
+      this.log('pc', 'in', `[${sourceLabel} · Ch ${channel}] Program Change: ${data1}`, hex, channel);
     }
   }
 
@@ -526,14 +769,25 @@ class MidiEngine {
     return () => this.noteCallbacks.delete(cb);
   }
 
+  public subscribeRawMidiIn(cb: MidiRawInCallback): () => void {
+    this.rawMidiInCallbacks.add(cb);
+    return () => this.rawMidiInCallbacks.delete(cb);
+  }
+
   public subscribeState(cb: StateChangeCallback): () => void {
     this.stateCallbacks.add(cb);
     return () => this.stateCallbacks.delete(cb);
   }
 
-  private notifyNoteCallbacks(note: number, velocity: number, isNoteOn: boolean) {
+  private notifyNoteCallbacks(note: number, velocity: number, isNoteOn: boolean, channel?: number) {
     this.noteCallbacks.forEach(cb => {
-      try { cb(note, velocity, isNoteOn); } catch (e) { console.error(e); }
+      try { cb(note, velocity, isNoteOn, channel); } catch (e) { console.error(e); }
+    });
+  }
+
+  private notifyRawMidiInCallbacks(bytes: number[], channel: number) {
+    this.rawMidiInCallbacks.forEach(cb => {
+      try { cb(bytes, channel); } catch (e) { console.error(e); }
     });
   }
 

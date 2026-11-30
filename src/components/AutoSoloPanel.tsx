@@ -41,6 +41,8 @@ import {
   FileAudio,
 } from 'lucide-react';
 import { useScrollSafePress } from '../utils/useScrollSafePress';
+import { midiEngine } from '../services/midiEngine';
+import { midiNoteToName } from '../services/midiFileParser';
 
 interface AutoSoloPanelProps {
   lang: 'ar' | 'en';
@@ -240,12 +242,32 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
   const mp3RafRef = useRef<number | null>(null);
   const { getPressProps } = useScrollSafePress();
 
+  const [soloMidiInFlash, setSoloMidiInFlash] = useState<boolean>(false);
+  const [soloRxInfo, setSoloRxInfo] = useState<string>('');
+  const soloMidiInTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     const unsub = autoSoloEngine.subscribe((next) => {
       setEngineState(next);
     });
+    const unsubNotes = midiEngine.subscribeNotes((note, _vel, isNoteOn, ch) => {
+      setSoloMidiInFlash(true);
+      if (isNoteOn) {
+        setSoloRxInfo(`${midiNoteToName(note)}${ch ? ` Ch${ch}` : ''}`);
+      }
+      if (soloMidiInTimerRef.current !== null) {
+        clearTimeout(soloMidiInTimerRef.current);
+      }
+      soloMidiInTimerRef.current = window.setTimeout(() => {
+        setSoloMidiInFlash(false);
+      }, 200);
+    });
     return () => {
       unsub();
+      unsubNotes();
+      if (soloMidiInTimerRef.current !== null) {
+        clearTimeout(soloMidiInTimerRef.current);
+      }
     };
   }, []);
 
@@ -369,18 +391,18 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       const defaultName = isAr ? `سولو مسجل #${recIndex}` : `Recorded Solo #${recIndex}`;
       const recorded = autoSoloEngine.stopRecording(defaultName);
       if (recorded) {
-        const tagged: AutoSoloPreset = { ...recorded, channel: selectedSoloChannel };
+        const tagged: AutoSoloPreset = { ...recorded, channel: 1 };
         persistSolos([tagged, ...solos]);
         notifyUser(
           isAr
-            ? `تم حفظ السولو المسجل (${tagged.events.filter((e) => e.type === 'note_on').length} نوتة)`
-            : `Saved recorded solo (${tagged.events.filter((e) => e.type === 'note_on').length} notes)`
+            ? `تم حفظ السولو الصافي Ch 1 (${tagged.events.filter((e) => e.type === 'note_on').length} نوتة بدون باص/إيقاع)`
+            : `Saved pure Monophonic Lead Ch 1 (${tagged.events.filter((e) => e.type === 'note_on').length} notes)`
         );
       } else {
         notifyUser(
           isAr
-            ? 'لم يتم التقاط أي نوتة من الأورج — تأكد من توصيل MIDI In'
-            : 'No MIDI notes captured — check MIDI In connection'
+            ? 'لم يتم التقاط نوتات سولو — تأكد من توصيل USB MIDI IN'
+            : 'No solo notes captured — check USB MIDI IN connection'
         );
       }
       return;
@@ -391,8 +413,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
     await autoSoloEngine.startRecording(engineState.bpm);
     notifyUser(
       isAr
-        ? 'جاري تسجيل السولو من الأورج... اعزف الآن'
-        : 'Recording MIDI Input... Play on your keyboard now'
+        ? 'جاري تسجيل السولو (Omni Ch 1..16)... اعزف الآن على الأورج'
+        : 'Recording Solo MIDI (Omni Ch 1..16)... Play now'
     );
   };
 
@@ -404,12 +426,12 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
     try {
       const buffer = await file.arrayBuffer();
       const parsed = parseMidiFileToSoloPreset(buffer, file.name);
-      const imported: AutoSoloPreset = { ...parsed, channel: selectedSoloChannel };
+      const imported: AutoSoloPreset = { ...parsed, channel: 1 };
       persistSolos([imported, ...solos]);
       notifyUser(
         isAr
-          ? `تم استيراد ملف MIDI: ${imported.name} (${imported.events.filter((ev) => ev.type === 'note_on').length} نوتة)`
-          : `Imported MIDI: ${imported.name}`
+          ? `تم استيراد اللحن الصافي (Ch 1 Monophonic Lead): ${imported.name} (${imported.events.filter((ev) => ev.type === 'note_on').length} نوتة)`
+          : `Imported clean Lead MIDI (Ch 1): ${imported.name}`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -678,13 +700,13 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
         freshClip.name,
         freshClip.startTime,
         freshClip.endTime,
-        selectedSoloChannel
+        1
       );
       persistSolos([convertedPreset, ...solos]);
       notifyUser(
         isAr
-          ? `✨ تم تحويل "${freshClip.name}" إلى MIDI (${convertedPreset.events.filter((e) => e.type === 'note_on').length} نوتة على Ch ${selectedSoloChannel})`
-          : `✨ Converted "${freshClip.name}" to hardware MIDI preset`
+          ? `✨ تم تحويل "${freshClip.name}" إلى صولو Lead صافي (${convertedPreset.events.filter((e) => e.type === 'note_on').length} نوتة على Ch 1)`
+          : `✨ Converted "${freshClip.name}" to Monophonic Lead MIDI (Ch 1)`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -872,6 +894,28 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           <div
             dir="ltr"
+            className={`flex items-center gap-1 rounded-xl px-2 py-1 border-[0.5px] transition-all duration-75 ${
+              soloMidiInFlash
+                ? 'bg-emerald-950/85 border-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.65)]'
+                : 'bg-[#070707] border-white/10'
+            }`}
+            title={isAr ? 'استقبال سولو MIDI IN (Omni Ch 1..16)' : 'Solo MIDI IN Signal (Omni Ch 1..16)'}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                soloMidiInFlash ? 'bg-emerald-400 shadow-[0_0_8px_#34D399]' : 'bg-emerald-950 border border-emerald-700/60'
+              }`}
+            />
+            <span className={`text-[9px] font-mono font-black ${soloMidiInFlash ? 'text-emerald-300' : 'text-neutral-400'}`}>
+              IN
+            </span>
+            {soloRxInfo && (
+              <span className="text-[9px] font-mono font-bold text-emerald-400">{soloRxInfo}</span>
+            )}
+          </div>
+
+          <div
+            dir="ltr"
             className="flex items-center gap-1 bg-[#070707] border-[0.5px] border-[#FACC15]/40 rounded-xl px-2 py-1"
           >
             <span className="text-[10px] font-mono font-bold text-[#FACC15]">SOLO CH</span>
@@ -960,8 +1004,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
             <span>
               {isAr
-                ? 'في انتظار عزفك الحي من الأورج... يلتقط Note On/Off + Pitch Bend الأصلي تلقائياً'
-                : 'Listening for live keyboard MIDI input (Note On/Off + Original Pitch Bend)...'}
+                ? 'التقاط السولو الحي (Omni Ch 1..16 · حفظ صافي Ch 1 Monophonic)...'
+                : 'Listening for Solo MIDI Input (Omni Ch 1..16 · Saves Ch 1 Monophonic)...'}
             </span>
           </div>
           <div className="font-mono text-[11px] text-[#FDE047] font-bold">

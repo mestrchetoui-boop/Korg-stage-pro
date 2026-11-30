@@ -83,10 +83,8 @@ class AutoBassEngine {
   private recordedHeldNotes: Set<number> = new Set();
   private recordedNoteCount: number = 0;
 
-  // Shared Web MIDI Input management (Recording + Follow-Me)
-  private midiAccessRef: MIDIAccess | null = null;
-  private attachedInputs: MIDIInput[] = [];
-  private unsubFallbackNotes: (() => void) | null = null;
+  // Unified MIDI Input subscription (Web MIDI Omni Ch 1..16 + Android native-midi-in)
+  private unsubMidiNotes: (() => void) | null = null;
   private lastFollowEventPerfMs: number = 0;
   private lastFollowMidiNote: number = -1;
 
@@ -534,8 +532,8 @@ class AutoBassEngine {
   // Captures ONLY Note On (0x90) / Note Off (0x80). Ignores Pitch Bend & PC.
   // =========================================================================
   private processIncomingNote(midi: number, velocity: number, isNoteOn: boolean, sourceChannel?: number) {
-    // Ignore feedback if keyboard echoes back the exact independent Bass channel
-    if (sourceChannel !== undefined && sourceChannel === this.channel) {
+    // Ignore playback echo only while playing back on the Bass channel; during recording accept Omni Ch 1..16
+    if (this.phase === 'playing' && sourceChannel !== undefined && sourceChannel === this.channel) {
       return;
     }
 
@@ -601,87 +599,28 @@ class AutoBassEngine {
     }
   }
 
-  private handleRawMidiMessage = (e: MIDIMessageEvent) => {
-    if (!e.data || e.data.length < 3) return;
-    if (this.phase !== 'recording' && !(this.phase === 'playing' && this.followMeEnabled)) {
-      return;
-    }
-
-    const status = e.data[0];
-    const cmd = status & 0xF0;
-    const ch = (status & 0x0F) + 1;
-    // Strictly Note On (0x90) / Note Off (0x80) only — Pitch Bend & CC ignored
-    if (cmd !== 0x90 && cmd !== 0x80) return;
-
-    const d1 = e.data[1] & 0x7F;
-    const d2 = e.data[2] & 0x7F;
-    const isNoteOn = cmd === 0x90 && d2 > 0;
-    this.processIncomingNote(d1, d2, isNoteOn, ch);
-  };
-
-  private handleMidiStateChange = () => {
-    if (this.phase === 'recording' || (this.phase === 'playing' && this.followMeEnabled)) {
-      this.attachMidiInputListeners();
-    }
-  };
-
-  private attachMidiInputListeners(): number {
-    this.detachMidiInputListeners();
-    if (!this.midiAccessRef) return 0;
-
-    let count = 0;
-    this.midiAccessRef.inputs.forEach((input) => {
-      if (input.state === 'connected') {
-        try {
-          if (input.connection !== 'open') {
-            void input.open();
-          }
-        } catch (_) {}
-        input.addEventListener('midimessage', this.handleRawMidiMessage as EventListener);
-        this.attachedInputs.push(input);
-        count++;
-      }
-    });
-    return count;
-  }
-
   private detachMidiInputListeners() {
-    this.attachedInputs.forEach((input) => {
-      try {
-        input.removeEventListener('midimessage', this.handleRawMidiMessage as EventListener);
-      } catch (_) {}
-    });
-    this.attachedInputs = [];
-
-    if (this.midiAccessRef) {
-      try {
-        this.midiAccessRef.removeEventListener('statechange', this.handleMidiStateChange);
-      } catch (_) {}
-    }
-
-    if (this.unsubFallbackNotes) {
-      this.unsubFallbackNotes();
-      this.unsubFallbackNotes = null;
+    if (this.unsubMidiNotes) {
+      this.unsubMidiNotes();
+      this.unsubMidiNotes = null;
     }
   }
 
   private async ensureMidiInputListeners() {
-    let attachedCount = 0;
-    if (typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator) {
+    midiEngine.refreshNativeMidiIn();
+    if (this.unsubMidiNotes) return;
+    if (!midiEngine.getInputs().length && typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator) {
       try {
-        if (!this.midiAccessRef) {
-          this.midiAccessRef = await navigator.requestMIDIAccess({ sysex: false });
-        }
-        attachedCount = this.attachMidiInputListeners();
-        this.midiAccessRef.addEventListener('statechange', this.handleMidiStateChange);
+        await midiEngine.initialize();
       } catch (_) {}
     }
 
-    if (attachedCount === 0 && !this.unsubFallbackNotes) {
-      this.unsubFallbackNotes = midiEngine.subscribeNotes((note, velocity, isNoteOn) => {
-        this.processIncomingNote(note, velocity, isNoteOn);
-      });
-    }
+    this.unsubMidiNotes = midiEngine.subscribeNotes((note, velocity, isNoteOn, channel) => {
+      if (this.phase !== 'recording' && !(this.phase === 'playing' && this.followMeEnabled)) {
+        return;
+      }
+      this.processIncomingNote(note, velocity, isNoteOn, channel);
+    });
   }
 }
 

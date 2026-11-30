@@ -91,7 +91,7 @@ const FACTORY_PRESETS: MasteringPreset[] = [
     isFactory: true,
     state: makeFactoryPresetState(
       [2.5, 3.0, -1.5, -1.0, 2.5, 3.5, 2.0],
-      { enabled: true, maxxBass: 52, maxxTreble: 44, maxxStereo: 55, maxxVolume: 50, limiterEnabled: true }
+      { enabled: true, maxxBass: 52, maxxTreble: 44, maxxStereo: 55, maxxReverb: 45, maxxVolume: 50, limiterEnabled: true }
     ),
   },
   {
@@ -101,7 +101,7 @@ const FACTORY_PRESETS: MasteringPreset[] = [
     isFactory: true,
     state: makeFactoryPresetState(
       [1.0, 1.5, 2.5, 0.5, 3.0, 2.0, 1.5],
-      { enabled: true, maxxBass: 38, maxxTreble: 35, maxxStereo: 62, maxxVolume: 36, limiterEnabled: true }
+      { enabled: true, maxxBass: 38, maxxTreble: 35, maxxStereo: 62, maxxReverb: 58, maxxVolume: 36, limiterEnabled: true }
     ),
   },
   {
@@ -111,7 +111,7 @@ const FACTORY_PRESETS: MasteringPreset[] = [
     isFactory: true,
     state: makeFactoryPresetState(
       [4.5, 5.0, -2.0, -1.5, 2.0, 4.0, 3.0],
-      { enabled: true, maxxBass: 74, maxxTreble: 52, maxxStereo: 48, maxxVolume: 68, limiterEnabled: true }
+      { enabled: true, maxxBass: 74, maxxTreble: 52, maxxStereo: 48, maxxReverb: 32, maxxVolume: 68, limiterEnabled: true }
     ),
   },
   {
@@ -121,7 +121,7 @@ const FACTORY_PRESETS: MasteringPreset[] = [
     isFactory: true,
     state: makeFactoryPresetState(
       [-1.0, 0.0, -1.5, 1.5, 3.5, 3.0, 2.5],
-      { enabled: true, maxxBass: 28, maxxTreble: 48, maxxStereo: 50, maxxVolume: 42, limiterEnabled: true }
+      { enabled: true, maxxBass: 28, maxxTreble: 48, maxxStereo: 50, maxxReverb: 38, maxxVolume: 42, limiterEnabled: true }
     ),
   },
   {
@@ -131,7 +131,7 @@ const FACTORY_PRESETS: MasteringPreset[] = [
     isFactory: true,
     state: makeFactoryPresetState(
       [1.5, 1.0, -3.0, -2.0, 2.0, 3.5, 4.0],
-      { enabled: true, maxxBass: 45, maxxTreble: 56, maxxStereo: 40, maxxVolume: 54, limiterEnabled: true }
+      { enabled: true, maxxBass: 45, maxxTreble: 56, maxxStereo: 40, maxxReverb: 24, maxxVolume: 54, limiterEnabled: true }
     ),
   },
 ];
@@ -282,18 +282,18 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
   }, []);
 
   const scheduleBandMidi = useCallback(
-    (bandIndex: number, band: EqBandState, masterOn: boolean, immediate = false) => {
+    (bandIndex: number, band: EqBandState, masterOn: boolean, allBands: EqBandState[], immediate = false) => {
       if (eqThrottleRef.current !== null) {
         clearTimeout(eqThrottleRef.current);
         eqThrottleRef.current = null;
       }
       if (immediate) {
-        sendMasterEqBandMidi(bandIndex, band, masterOn);
+        sendMasterEqBandMidi(bandIndex, band, masterOn, allBands);
         return;
       }
       eqThrottleRef.current = window.setTimeout(() => {
         eqThrottleRef.current = null;
-        sendMasterEqBandMidi(bandIndex, band, masterOn);
+        sendMasterEqBandMidi(bandIndex, band, masterOn, allBands);
       }, 42);
     },
     []
@@ -326,7 +326,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
           idx === bandIndex ? { ...b, ...patch } : b
         );
         const updatedBand = nextBands[bandIndex];
-        scheduleBandMidi(bandIndex, updatedBand, prev.masterEqEnabled, immediateMidi);
+        scheduleBandMidi(bandIndex, updatedBand, prev.masterEqEnabled, nextBands, immediateMidi);
         return { ...prev, bands: nextBands };
       });
     },
@@ -1283,9 +1283,9 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               </div>
             </div>
 
-            {/* 4 Signature MaxxAudio Controls Grid */}
+            {/* Signature MaxxAudio + MAXX REVERB / SPACE Controls Grid */}
             <div
-              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 transition-opacity ${
+              className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 transition-opacity ${
                 state.maxxAudio.enabled ? 'opacity-100' : 'opacity-50'
               }`}
             >
@@ -1294,34 +1294,41 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   {
                     key: 'maxxBass' as const,
                     title: 'MaxxBass',
-                    descAr: 'عمق وتجسيم الترددات المنخفضة',
-                    descEn: 'Psychoacoustic Sub-Bass Punch',
+                    descAr: 'عمق الباز CC#72/73/93',
+                    descEn: 'Sub-Bass CC#72/73/93',
                     accent: '#38BDF8',
                   },
                   {
                     key: 'maxxTreble' as const,
                     title: 'MaxxTreble',
-                    descAr: 'بريق ووضوح الترددات العالية',
-                    descEn: 'High-Frequency Air & Sparkle',
+                    descAr: 'بريق التربل CC#74',
+                    descEn: 'Brightness Cutoff CC#74',
                     accent: '#FACC15',
                   },
                   {
                     key: 'maxxStereo' as const,
                     title: 'MaxxStereo',
-                    descAr: 'اتساع المجال الستيريو',
-                    descEn: 'Stereo Width & Spatial Image',
+                    descAr: 'اتساع الكورس CC#93',
+                    descEn: 'Chorus Width CC#93',
                     accent: '#34D399',
+                  },
+                  {
+                    key: 'maxxReverb' as const,
+                    title: 'MAXX REVERB',
+                    descAr: 'الصدى الفوري CC#91',
+                    descEn: 'Space Reverb CC#91',
+                    accent: '#C084FC',
                   },
                   {
                     key: 'maxxVolume' as const,
                     title: 'MaxxVolume',
-                    descAr: 'رفع الحضور وضغط الماسترينغ',
-                    descEn: 'Stage Loudness & Clarity',
+                    descAr: 'حضور الصوت CC#11',
+                    descEn: 'Stage Expression CC#11',
                     accent: '#FB923C',
                   },
                 ] as const
               ).map((mod) => {
-                const value = state.maxxAudio[mod.key];
+                const value = state.maxxAudio[mod.key] ?? 40;
                 return (
                   <div
                     key={mod.key}
