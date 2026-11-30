@@ -55,6 +55,17 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Apply custom app icon (icon.png)
+        run: |
+          ICON_SRC=""
+          if [ -f "icon.png" ]; then ICON_SRC="icon.png";
+          elif [ -f "public/icon.png" ]; then ICON_SRC="public/icon.png"; fi
+          if [ -n "$ICON_SRC" ]; then
+            find android/app/src/main/res -name "ic_launcher*.png" -exec cp -f "$ICON_SRC" {} \;
+            find android/app/src/main/res -name "ic_launcher*.webp" -delete
+            find android/app/src/main/res/mipmap-anydpi-v26 -name "ic_launcher*.xml" -delete || true
+          fi
+
       - name: Install native Android USB MIDI IN bridge & permissions
         run: |
           mkdir -p android/app/src/main/java/com/waelchetoui/clavier/oriental
