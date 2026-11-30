@@ -19,6 +19,9 @@ export interface AutoSoloPlaybackState {
 
 type StateListener = (state: AutoSoloPlaybackState) => void;
 
+const DEFAULT_SOLO_CHANNEL = 6; // Ch 6 (Global)
+const PITCH_BEND_THROTTLE_MS = 25; // Max 1 Pitch Bend (0xE0) every 25ms to prevent USB congestion
+
 class AutoSoloEngine {
   private isPlaying = false;
   private activePreset: AutoSoloPreset | null = null;
@@ -26,20 +29,22 @@ class AutoSoloEngine {
   private nextEventIndex = 0;
 
   private bpm = 112;
-  private transpose = 0;
+  private transpose = 0; // Locked at 0 by default (Exact Pitch & Scale Lock)
   private isLooping = true;
   private currentBeat = 0;
   private lengthBeats = 4;
   private lastTickTimeMs = 0;
   private tickTimer: number | null = null;
 
-  // Tracks active sounding notes so Note Off + All Notes Off always prevents stuck notes
+  // Tracks active sounding notes so Note Off always cleans up without CC#121/CC#123 or stuck notes
   private activeNotes = new Map<string, { channel: number; note: number }>();
+  private lastSentBendPerfMs = 0;
 
   // Recording state
   private isRecording = false;
   private recordBpm = 112;
   private recordStartMs: number | null = null;
+  private lastRecordedBendPerfMs = 0;
   private recordedEvents: SoloMidiEvent[] = [];
   private recordedHeldNotes = new Set<number>();
   private recordedNoteCount = 0;
@@ -53,7 +58,9 @@ class AutoSoloEngine {
       isPlaying: this.isPlaying,
       activePresetId: this.activePreset?.id ?? null,
       activePresetName: this.activePreset?.name ?? '',
-      activeChannel: this.activePreset ? this.clampChannel(this.activePreset.channel) : 1,
+      activeChannel: this.activePreset
+        ? this.clampChannel(this.activePreset.channel)
+        : DEFAULT_SOLO_CHANNEL,
       bpm: this.bpm,
       transpose: this.transpose,
       isLooping: this.isLooping,
@@ -86,7 +93,7 @@ class AutoSoloEngine {
 
   private clampChannel(ch: unknown): number {
     const n = Number(ch);
-    if (!Number.isFinite(n)) return 1;
+    if (!Number.isFinite(n)) return DEFAULT_SOLO_CHANNEL;
     return Math.max(1, Math.min(16, Math.round(n)));
   }
 
@@ -94,7 +101,11 @@ class AutoSoloEngine {
     return Math.max(0, Math.min(127, Math.round(n)));
   }
 
-  private flushActiveNotes(sendAllNotesOff: boolean, resetControllers: boolean) {
+  /**
+   * Sends ONLY pure Note Off (0x80) and optional Pitch Bend center (0xE0).
+   * Strictly NEVER sends SysEx, RPN/NRPN, CC#121, CC#1, or Program Change.
+   */
+  private flushActiveNotes(resetPitchBend: boolean) {
     const channelsToClean = new Set<number>();
     if (this.activePreset) {
       channelsToClean.add(this.clampChannel(this.activePreset.channel));
@@ -112,29 +123,15 @@ class AutoSoloEngine {
     });
     this.activeNotes.clear();
 
-    if (sendAllNotesOff) {
+    if (resetPitchBend) {
       channelsToClean.forEach((ch) => {
         const chIdx = ch - 1;
         midiEngine.sendRaw(
-          [0xB0 | chIdx, 123, 0],
-          `Auto-Solo All Notes Off (CC#123) [Ch ${ch}]`,
-          'cc',
+          [0xE0 | chIdx, 0x00, 0x40],
+          `Auto-Solo Pitch Bend Center [Ch ${ch}]`,
+          'system',
           ch
         );
-        if (resetControllers) {
-          midiEngine.sendRaw(
-            [0xE0 | chIdx, 0x00, 0x40],
-            `Auto-Solo Pitch Bend Center [Ch ${ch}]`,
-            'system',
-            ch
-          );
-          midiEngine.sendRaw(
-            [0xB0 | chIdx, 1, 0],
-            `Auto-Solo Modulation Reset (CC#1=0) [Ch ${ch}]`,
-            'cc',
-            ch
-          );
-        }
       });
     }
   }
@@ -153,9 +150,8 @@ class AutoSoloEngine {
   public setTranspose(semitones: number) {
     const clamped = Math.max(-12, Math.min(12, Math.round(Number(semitones) || 0)));
     if (clamped === this.transpose) return;
-    // Silence any sounding notes at the previous pitch so nothing sticks
     if (this.isPlaying && this.activeNotes.size > 0) {
-      this.flushActiveNotes(false, false);
+      this.flushActiveNotes(false);
     }
     this.transpose = clamped;
     this.notify();
@@ -164,16 +160,34 @@ class AutoSoloEngine {
   public startSolo(preset: AutoSoloPreset, overrideBpm?: number) {
     if (!preset || preset.events.length === 0) return;
 
-    // Cleanly stop any previous solo without hanging notes
-    this.flushActiveNotes(false, true);
+    this.flushActiveNotes(true);
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
       this.tickTimer = null;
     }
 
-    const ch = this.clampChannel(preset.channel);
+    // Always lock default TRP = 0 on start so pitch & quarter-tone scale never shift unexpectedly
+    this.transpose = 0;
+
+    const ch = this.clampChannel(preset.channel || DEFAULT_SOLO_CHANNEL);
     this.activePreset = { ...preset, channel: ch };
-    this.sortedEvents = [...preset.events].sort((a, b) => a.beatOffset - b.beatOffset);
+
+    // Keep strictly Note On, Note Off, and Pitch Bend events only (never CC/PC/SysEx)
+    this.sortedEvents = preset.events
+      .filter(
+        (ev) =>
+          ev.type === 'note_on' ||
+          ev.type === 'note_off' ||
+          ev.type === 'pitch_bend'
+      )
+      .sort((a, b) => {
+        if (a.beatOffset !== b.beatOffset) return a.beatOffset - b.beatOffset;
+        // Monophonic Legato: Note Off strictly before Note On at identical beatOffset
+        if (a.type === 'note_off' && b.type === 'note_on') return -1;
+        if (a.type === 'note_on' && b.type === 'note_off') return 1;
+        return 0;
+      });
+
     this.bpm = Math.max(
       40,
       Math.min(240, Math.round(overrideBpm ?? preset.bpm ?? this.bpm ?? 112))
@@ -182,27 +196,16 @@ class AutoSoloEngine {
     this.lengthBeats = Math.max(0.5, preset.lengthBeats || maxEventBeat || 4);
     this.currentBeat = 0;
     this.nextEventIndex = 0;
+    this.lastSentBendPerfMs = 0;
     this.lastTickTimeMs = performance.now();
     this.isPlaying = true;
 
-    // Only center pitch bend on start if the preset does not already provide its own initial pitch bend
-    const hasInitialBend = this.sortedEvents.some((e) => e.type === 'pitch_bend' && e.beatOffset <= 0.05);
-    const chIdx = ch - 1;
-    if (!hasInitialBend) {
-      midiEngine.sendRaw(
-        [0xE0 | chIdx, 0x00, 0x40],
-        `Auto-Solo Start: ${preset.name} [Ch ${ch}]`,
-        'system',
-        ch
-      );
-    }
-
-    // Fire beat 0 events immediately for zero-latency hardware response
+    // Fire beat 0 events immediately with exact performance.now() timing
     this.processBeatWindow(0.0001);
 
     this.tickTimer = window.setInterval(() => {
       this.tick();
-    }, 15);
+    }, 10);
 
     this.notify();
   }
@@ -212,48 +215,69 @@ class AutoSoloEngine {
       window.clearInterval(this.tickTimer);
       this.tickTimer = null;
     }
-    const wasPlaying = this.isPlaying;
     this.isPlaying = false;
     this.currentBeat = 0;
     this.nextEventIndex = 0;
+    this.lastSentBendPerfMs = 0;
+    this.transpose = 0; // Always return to TRP = 0
 
-    // Always send Note Off + All Notes Off CC#123 on active solo channel
-    this.flushActiveNotes(true, true);
-
-    if (!wasPlaying && !this.activePreset) {
-      // Fallback: ensure Ch 1 gets All Notes Off even if pressed while idle
-      midiEngine.sendRaw([0xB0, 123, 0], 'Auto-Solo All Notes Off (CC#123) [Ch 1]', 'cc', 1);
-    }
+    // Cleanly release all held notes with Note Off (0x80) & center Pitch Bend (0xE0) only
+    this.flushActiveNotes(true);
 
     this.activePreset = null;
     this.notify();
   }
 
-  private dispatchSoloEvent(ev: SoloMidiEvent) {
+  /**
+   * Sends a single Note Off (0x80) + Note On (0x90) atomically in ONE sendRaw packet
+   * for seamless Zero-Glitch Monophonic Legato without gaps or note dropouts.
+   */
+  private sendLegatoTransition(
+    ch: number,
+    prevNotesToClose: number[],
+    nextNote: number,
+    velocity: number
+  ) {
+    const chIdx = ch - 1;
+    const packet: number[] = [];
+
+    for (const prevNote of prevNotesToClose) {
+      const clampedPrev = this.clampNote(prevNote);
+      this.activeNotes.delete(`${ch}:${clampedPrev}`);
+      packet.push(0x80 | chIdx, clampedPrev, 0);
+    }
+
+    const clampedNext = this.clampNote(nextNote);
+    const vel = Math.max(1, Math.min(127, Math.round(velocity)));
+    this.activeNotes.set(`${ch}:${clampedNext}`, { channel: ch, note: clampedNext });
+    packet.push(0x90 | chIdx, clampedNext, vel);
+
+    const desc =
+      prevNotesToClose.length > 0
+        ? `Auto-Solo Legato: Off(${prevNotesToClose.join(',')})→On(${clampedNext}) Vel ${vel} [Ch ${ch}]`
+        : `Auto-Solo Note On: ${clampedNext} Vel ${vel} [Ch ${ch}]`;
+
+    midiEngine.sendRaw(packet, desc, 'note_on', ch);
+  }
+
+  private dispatchSoloEvent(ev: SoloMidiEvent, queuedNoteOffs: number[] = []) {
     if (!this.activePreset) return;
-    const ch = this.clampChannel(this.activePreset.channel);
+    const ch = this.clampChannel(this.activePreset.channel || DEFAULT_SOLO_CHANNEL);
     const chIdx = ch - 1;
 
     if (ev.type === 'note_on' && typeof ev.note === 'number') {
-      const note = this.clampNote(ev.note + this.transpose);
+      const nextNote = this.clampNote(ev.note + this.transpose);
       const vel = Math.max(1, Math.min(127, Math.round(ev.velocity ?? 108)));
-      const key = `${ch}:${note}`;
-      // Retrigger cleanly if already sounding
-      if (this.activeNotes.has(key)) {
-        midiEngine.sendRaw(
-          [0x80 | chIdx, note, 0],
-          `Auto-Solo Retrigger Off: ${note} [Ch ${ch}]`,
-          'note_off',
-          ch
-        );
-      }
-      this.activeNotes.set(key, { channel: ch, note });
-      midiEngine.sendRaw(
-        [0x90 | chIdx, note, vel],
-        `Auto-Solo Note On: ${note} Vel ${vel} [Ch ${ch}]`,
-        'note_on',
-        ch
-      );
+
+      // Collect both explicit queued Note Offs from this tick AND any currently open active note(s)
+      const prevToClose = new Set<number>(queuedNoteOffs);
+      this.activeNotes.forEach((entry) => {
+        if (entry.channel === ch) {
+          prevToClose.add(entry.note);
+        }
+      });
+
+      this.sendLegatoTransition(ch, Array.from(prevToClose), nextNote, vel);
     } else if (ev.type === 'note_off' && typeof ev.note === 'number') {
       const note = this.clampNote(ev.note + this.transpose);
       const key = `${ch}:${note}`;
@@ -266,6 +290,12 @@ class AutoSoloEngine {
       );
     } else if (ev.type === 'pitch_bend' && typeof ev.value === 'number') {
       const raw14 = Math.max(0, Math.min(16383, Math.round(ev.value)));
+      const now = performance.now();
+      // Throttle Pitch Bend to 1 message per 25ms (always allow center reset 8192)
+      if (raw14 !== 8192 && now - this.lastSentBendPerfMs < PITCH_BEND_THROTTLE_MS) {
+        return;
+      }
+      this.lastSentBendPerfMs = now;
       const lsb = raw14 & 0x7F;
       const msb = (raw14 >> 7) & 0x7F;
       midiEngine.sendRaw(
@@ -274,24 +304,62 @@ class AutoSoloEngine {
         'system',
         ch
       );
-    } else if (ev.type === 'modulation' && typeof ev.value === 'number') {
-      const mod = Math.max(0, Math.min(127, Math.round(ev.value)));
-      midiEngine.sendRaw(
-        [0xB0 | chIdx, 1, mod],
-        `Auto-Solo Mod CC#1=${mod} [Ch ${ch}]`,
-        'cc',
-        ch
-      );
     }
   }
 
   private processBeatWindow(targetBeat: number) {
+    if (!this.activePreset) return;
+    const ch = this.clampChannel(this.activePreset.channel || DEFAULT_SOLO_CHANNEL);
+    const chIdx = ch - 1;
+    const pendingOffNotes: number[] = [];
+
     while (
       this.nextEventIndex < this.sortedEvents.length &&
       this.sortedEvents[this.nextEventIndex].beatOffset <= targetBeat
     ) {
-      this.dispatchSoloEvent(this.sortedEvents[this.nextEventIndex]);
+      const ev = this.sortedEvents[this.nextEventIndex];
       this.nextEventIndex++;
+
+      if (ev.type === 'note_off' && typeof ev.note === 'number') {
+        pendingOffNotes.push(this.clampNote(ev.note + this.transpose));
+        continue;
+      }
+
+      if (ev.type === 'note_on' && typeof ev.note === 'number') {
+        // Atomically flush any pending Note Off(s) + this Note On in ONE single sendRaw packet
+        this.dispatchSoloEvent(ev, pendingOffNotes);
+        pendingOffNotes.length = 0;
+        continue;
+      }
+
+      // If Pitch Bend occurs after pending Note Offs, flush Note Offs first
+      if (pendingOffNotes.length > 0) {
+        for (const offNote of pendingOffNotes) {
+          this.activeNotes.delete(`${ch}:${offNote}`);
+          midiEngine.sendRaw(
+            [0x80 | chIdx, offNote, 0],
+            `Auto-Solo Note Off: ${offNote} [Ch ${ch}]`,
+            'note_off',
+            ch
+          );
+        }
+        pendingOffNotes.length = 0;
+      }
+
+      this.dispatchSoloEvent(ev);
+    }
+
+    // Flush any remaining Note Offs (e.g. rest before next phrase or end of loop)
+    if (pendingOffNotes.length > 0) {
+      for (const offNote of pendingOffNotes) {
+        this.activeNotes.delete(`${ch}:${offNote}`);
+        midiEngine.sendRaw(
+          [0x80 | chIdx, offNote, 0],
+          `Auto-Solo Note Off: ${offNote} [Ch ${ch}]`,
+          'note_off',
+          ch
+        );
+      }
     }
   }
 
@@ -306,25 +374,36 @@ class AutoSoloEngine {
     this.currentBeat += dtBeats;
 
     if (this.currentBeat >= this.lengthBeats) {
-      // Flush remaining events up to lengthBeats
       this.processBeatWindow(this.lengthBeats + 0.05);
 
       if (this.isLooping) {
-        // Clean wrap: turn off any hanging notes while preserving expressive Pitch Bend flow
-        this.flushActiveNotes(false, false);
-        const hasPitchBends = this.sortedEvents.some((e) => e.type === 'pitch_bend');
-        if (!hasPitchBends) {
-          const ch = this.clampChannel(this.activePreset.channel);
-          midiEngine.sendRaw([0xE0 | (ch - 1), 0x00, 0x40], `Auto-Solo Loop Reset [Ch ${ch}]`, 'system', ch);
+        const ch = this.clampChannel(this.activePreset.channel || DEFAULT_SOLO_CHANNEL);
+        const nextWrappedBeat = this.currentBeat % this.lengthBeats;
+        this.currentBeat = nextWrappedBeat;
+        this.nextEventIndex = 0;
+
+        // If the loop wraps directly into a beat-0 note, let processBeatWindow bundle active Note Off + new Note On atomically
+        const startsAtZero =
+          this.sortedEvents.length > 0 &&
+          this.sortedEvents[0].beatOffset <= nextWrappedBeat + 0.0001;
+        if (!startsAtZero) {
+          this.flushActiveNotes(false);
         }
 
-        this.currentBeat = this.currentBeat % this.lengthBeats;
-        this.nextEventIndex = 0;
-        this.processBeatWindow(this.currentBeat + 0.0001);
+        const hasPitchBends = this.sortedEvents.some((e) => e.type === 'pitch_bend');
+        if (!hasPitchBends) {
+          midiEngine.sendRaw(
+            [0xE0 | (ch - 1), 0x00, 0x40],
+            `Auto-Solo Pitch Bend Center [Ch ${ch}]`,
+            'system',
+            ch
+          );
+        }
+
+        this.processBeatWindow(nextWrappedBeat + 0.0001);
         this.notify();
         return;
       } else {
-        // One-Shot finished cleanly
         this.stopSolo();
         return;
       }
@@ -336,8 +415,9 @@ class AutoSoloEngine {
 
   // =========================================================================
   // LIVE MIDI INPUT RECORDING (Web MIDI + Native USB MIDI __onNativeMidiIn)
-  // Captures Note On / Note Off / Pitch Bend / Mod across Omni Ch 1..16
-  // Ignores Program Change (0xC0) & Bank Select; outputs clean Monophonic Lead
+  // Captures ONLY Note On (0x90), Note Off (0x80), and Pitch Bend (0xE0)
+  // across Omni Ch 1..16. Strictly ignores SysEx, RPN/NRPN, CCs, and Program Change.
+  // Throttles Pitch Bend to >= 25ms intervals.
   // =========================================================================
   private handleIncomingRawBytes = (bytes: number[], channel: number) => {
     if (!this.isRecording || !bytes || bytes.length === 0) return;
@@ -348,19 +428,15 @@ class AutoSoloEngine {
     const d1 = bytes[1] ?? 0;
     const d2 = bytes[2] ?? 0;
 
-    // Never capture Program Change (0xC0) or Bank Select (CC#0 / CC#32)
-    if (cmd === 0xC0) return;
-
     const isNoteOn = cmd === 0x90 && d2 > 0;
     const isNoteOff = cmd === 0x80 || (cmd === 0x90 && d2 === 0);
     const isPitchBend = cmd === 0xE0;
-    const isModulation = cmd === 0xB0 && d1 === 1;
 
-    if (!isNoteOn && !isNoteOff && !isPitchBend && !isModulation) return;
+    // Strictly reject all CCs (CC#1, CC#121, RPN/NRPN, Bank), Program Change, Channel Pressure, and SysEx
+    if (!isNoteOn && !isNoteOff && !isPitchBend) return;
 
     const now = performance.now();
     if (this.recordStartMs === null) {
-      // Wait for first musical event (avoid recording initial dead silence)
       if (!isNoteOn && !isPitchBend) return;
       this.recordStartMs = now;
     }
@@ -388,17 +464,16 @@ class AutoSoloEngine {
       });
     } else if (isPitchBend) {
       const val14 = ((d2 & 0x7F) << 7) | (d1 & 0x7F);
+      // Throttle Pitch Bend recording to 1 message per 25ms (always allow center 8192)
+      if (val14 !== 8192 && now - this.lastRecordedBendPerfMs < PITCH_BEND_THROTTLE_MS) {
+        return;
+      }
+      this.lastRecordedBendPerfMs = now;
       this.recordedBendCount++;
       this.recordedEvents.push({
         beatOffset,
         type: 'pitch_bend',
         value: val14,
-      });
-    } else if (isModulation) {
-      this.recordedEvents.push({
-        beatOffset,
-        type: 'modulation',
-        value: d2 & 0x7F,
       });
     }
 
@@ -421,6 +496,7 @@ class AutoSoloEngine {
     this.isRecording = true;
     this.recordBpm = Math.max(40, Math.min(240, Math.round(bpm ?? this.bpm ?? 112)));
     this.recordStartMs = null;
+    this.lastRecordedBendPerfMs = 0;
     this.recordedEvents = [];
     this.recordedHeldNotes.clear();
     this.recordedNoteCount = 0;
@@ -450,11 +526,11 @@ class AutoSoloEngine {
     }
 
     const now = performance.now();
-    const endBeat = this.recordStartMs !== null
-      ? Number((((now - this.recordStartMs) / 1000) * (this.recordBpm / 60)).toFixed(4))
-      : this.recordedEvents[this.recordedEvents.length - 1].beatOffset + 0.5;
+    const endBeat =
+      this.recordStartMs !== null
+        ? Number((((now - this.recordStartMs) / 1000) * (this.recordBpm / 60)).toFixed(4))
+        : this.recordedEvents[this.recordedEvents.length - 1].beatOffset + 0.5;
 
-    // Close any dangling held notes cleanly so nothing hangs on playback
     this.recordedHeldNotes.forEach((note) => {
       this.recordedEvents.push({
         beatOffset: endBeat,
@@ -489,7 +565,7 @@ class AutoSoloEngine {
       id: `solo_rec_${Date.now()}`,
       name: customName || 'سولو مسجل',
       category: 'recorded',
-      channel: 1, // Monophonic Lead always outputs cleanly on Ch 1 (no Program Change)
+      channel: DEFAULT_SOLO_CHANNEL, // Always Ch 6 (Global), zero Program Change
       bpm: this.recordBpm,
       lengthBeats: roundedLength,
       color: 'crimson',

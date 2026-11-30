@@ -823,16 +823,33 @@ class MidiEngine {
     if (!Array.isArray(bytes) || bytes.length === 0) return false;
     const isSysExMsg = bytes[0] === 0xF0;
     const clamp7 = (val: unknown): number => Math.max(0, Math.min(127, Math.round(Number(val) || 0)));
-    const sanitized = bytes.map((b, idx) => {
-      if (idx === 0) {
-        const status = Math.round(Number(b) || 0);
-        return Math.max(0x80, Math.min(0xFF, status));
-      }
-      if (isSysExMsg && idx === bytes.length - 1) {
-        return 0xF7;
-      }
-      return clamp7(b);
-    });
+    const sanitized = isSysExMsg
+      ? bytes.map((b, idx) => {
+          if (idx === 0) return 0xF0;
+          if (idx === bytes.length - 1) return 0xF7;
+          return clamp7(b);
+        })
+      : (() => {
+          const out: number[] = [];
+          let expectedDataRemaining = 0;
+          for (let i = 0; i < bytes.length; i++) {
+            const val = Math.round(Number(bytes[i]) || 0);
+            if (expectedDataRemaining === 0) {
+              const st = Math.max(0x80, Math.min(0xFF, val));
+              out.push(st);
+              if (st >= 0xF8) {
+                expectedDataRemaining = 0;
+              } else {
+                const cmd = st & 0xF0;
+                expectedDataRemaining = cmd === 0xC0 || cmd === 0xD0 ? 1 : 2;
+              }
+            } else {
+              out.push(clamp7(val));
+              expectedDataRemaining--;
+            }
+          }
+          return out;
+        })();
     const hex = sanitized.map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
 
     const bleConnected = bleMidiService.isConnected();

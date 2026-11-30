@@ -52,7 +52,7 @@ interface AutoSoloPanelProps {
 
 const AUTO_SOLO_STORAGE_KEY_V2 = 'korg_stage_auto_solos_v2';
 const AUTO_SOLO_STORAGE_KEY_V1 = 'korg_stage_auto_solos_v1';
-const SOLO_CHANNEL_STORAGE_KEY = 'korg_auto_solo_channel_v1';
+const SOLO_CHANNEL_STORAGE_KEY = 'korg_auto_solo_channel_v2_global6';
 
 interface SoloColorStyle {
   id: PadIndividualColorId;
@@ -196,7 +196,7 @@ interface Mp3TrimmerDraft {
 
 export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
   lang,
-  defaultPlayChannel = 1,
+  defaultPlayChannel = 6,
   onToast,
 }) => {
   const isAr = lang === 'ar';
@@ -205,7 +205,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       const saved = Number(localStorage.getItem(SOLO_CHANNEL_STORAGE_KEY));
       if (Number.isFinite(saved) && saved >= 1 && saved <= 16) return Math.round(saved);
     } catch (_) {}
-    return Math.max(1, Math.min(16, defaultPlayChannel || 1));
+    return Math.max(1, Math.min(16, defaultPlayChannel || 6));
   });
   const [solos, setSolos] = useState<AutoSoloPreset[]>(loadSavedSolos);
   const [engineState, setEngineState] = useState<AutoSoloPlaybackState>(() =>
@@ -342,7 +342,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
   };
 
   const handleSoloChannelChange = (nextCh: number) => {
-    const safeCh = Math.max(1, Math.min(16, Math.round(nextCh || 1)));
+    const safeCh = Math.max(1, Math.min(16, Math.round(nextCh || 6)));
     autoSoloEngine.stopSolo();
     setSelectedSoloChannel(safeCh);
     try {
@@ -391,12 +391,13 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       const defaultName = isAr ? `سولو مسجل #${recIndex}` : `Recorded Solo #${recIndex}`;
       const recorded = autoSoloEngine.stopRecording(defaultName);
       if (recorded) {
-        const tagged: AutoSoloPreset = { ...recorded, channel: 1 };
+        const targetCh = Math.max(1, Math.min(16, selectedSoloChannel || 6));
+        const tagged: AutoSoloPreset = { ...recorded, channel: targetCh };
         persistSolos([tagged, ...solos]);
         notifyUser(
           isAr
-            ? `تم حفظ السولو الصافي Ch 1 (${tagged.events.filter((e) => e.type === 'note_on').length} نوتة بدون باص/إيقاع)`
-            : `Saved pure Monophonic Lead Ch 1 (${tagged.events.filter((e) => e.type === 'note_on').length} notes)`
+            ? `تم حفظ السولو الصافي Ch ${targetCh} (${tagged.events.filter((e) => e.type === 'note_on').length} نوتة بدون باص/إيقاع)`
+            : `Saved pure Monophonic Lead Ch ${targetCh} (${tagged.events.filter((e) => e.type === 'note_on').length} notes)`
         );
       } else {
         notifyUser(
@@ -426,12 +427,13 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
     try {
       const buffer = await file.arrayBuffer();
       const parsed = parseMidiFileToSoloPreset(buffer, file.name);
-      const imported: AutoSoloPreset = { ...parsed, channel: 1 };
+      const targetCh = Math.max(1, Math.min(16, selectedSoloChannel || 6));
+      const imported: AutoSoloPreset = { ...parsed, channel: targetCh };
       persistSolos([imported, ...solos]);
       notifyUser(
         isAr
-          ? `تم استيراد اللحن الصافي (Ch 1 Monophonic Lead): ${imported.name} (${imported.events.filter((ev) => ev.type === 'note_on').length} نوتة)`
-          : `Imported clean Lead MIDI (Ch 1): ${imported.name}`
+          ? `تم استيراد اللحن الصافي (Ch ${targetCh} Monophonic Lead): ${imported.name} (${imported.events.filter((ev) => ev.type === 'note_on').length} نوتة)`
+          : `Imported clean Lead MIDI (Ch ${targetCh}): ${imported.name}`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -695,18 +697,19 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
     setConvertingClipId(clip.id);
     try {
       const freshClip = (await getSoloAudioClipById(clip.id)) || clip;
+      const targetCh = Math.max(1, Math.min(16, selectedSoloChannel || 6));
       const convertedPreset = await convertAudioClipToMidiSolo(
         freshClip.blob,
         freshClip.name,
         freshClip.startTime,
         freshClip.endTime,
-        1
+        targetCh
       );
       persistSolos([convertedPreset, ...solos]);
       notifyUser(
         isAr
-          ? `✨ تم تحويل "${freshClip.name}" إلى صولو Lead صافي (${convertedPreset.events.filter((e) => e.type === 'note_on').length} نوتة على Ch 1)`
-          : `✨ Converted "${freshClip.name}" to Monophonic Lead MIDI (Ch 1)`
+          ? `✨ تم تحويل "${freshClip.name}" إلى صولو Legato صافي (${convertedPreset.events.filter((e) => e.type === 'note_on').length} نوتة على Ch ${convertedPreset.channel})`
+          : `✨ Converted "${freshClip.name}" to Monophonic Legato Lead (Ch ${convertedPreset.channel})`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -727,7 +730,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
   };
 
   const openNewSoloModal = () => {
-    const safeCh = Math.max(1, Math.min(16, selectedSoloChannel || 1));
+    const safeCh = Math.max(1, Math.min(16, selectedSoloChannel || 6));
     const draftText = 'D4:0.5 E4:0.5 F4:0.5 G4:0.5 A4:1 D4:1';
     const parsed = parseNoteSequenceText(draftText);
     const fresh: AutoSoloPreset = {
@@ -766,13 +769,17 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       finalLength = Math.max(1, parsed.lengthBeats);
     }
 
+    const cleanEvents = finalEvents.filter(
+      (ev) => ev.type === 'note_on' || ev.type === 'note_off' || ev.type === 'pitch_bend'
+    );
+
     const cleaned: AutoSoloPreset = {
       ...editingSolo,
       name: editingSolo.name.trim() || (isAr ? 'سولو' : 'Solo'),
-      channel: Math.max(1, Math.min(16, Math.round(editingSolo.channel || 1))),
+      channel: Math.max(1, Math.min(16, Math.round(editingSolo.channel || 6))),
       bpm: Math.max(40, Math.min(240, Math.round(editingSolo.bpm || 112))),
       lengthBeats: Math.max(0.5, Number(finalLength) || 4),
-      events: finalEvents,
+      events: cleanEvents,
     };
 
     const exists = solos.some((s) => s.id === cleaned.id);
@@ -874,7 +881,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             </div>
             <div className="flex items-center gap-2 text-[10px] font-mono text-neutral-400 mt-0.5">
               <span className="text-emerald-400 font-bold">
-                ZERO PRESETS · PITCH BEND PRESERVED
+                LEGATO · 0x90/0x80/0xE0 ONLY · TRP 0
               </span>
               <span>•</span>
               <span className="text-[#FACC15]">
@@ -923,11 +930,11 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               value={selectedSoloChannel}
               onChange={(e) => handleSoloChannelChange(Number(e.target.value))}
               className="bg-[#000000] text-[#FFF08A] font-mono font-black text-[11px] px-1.5 py-0.5 rounded border-[0.5px] border-[#FACC15]/40 focus:outline-none"
-              title={isAr ? 'اختر قناة MIDI للسولو (Ch 1 افتراضياً)' : 'Select Solo MIDI Channel (Ch 1 default)'}
+              title={isAr ? 'اختر قناة MIDI للسولو (Ch 6 Global افتراضياً)' : 'Select Solo MIDI Channel (Ch 6 Global default)'}
             >
               {Array.from({ length: 16 }, (_, i) => i + 1).map((ch) => (
                 <option key={ch} value={ch}>
-                  Ch {ch} {ch === 1 ? (isAr ? '(افتراضي)' : '(Default)') : ''}
+                  Ch {ch} {ch === 6 ? (isAr ? '(افتراضي Global)' : '(Default Global)') : ''}
                 </option>
               ))}
             </select>
@@ -1004,8 +1011,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
             <span>
               {isAr
-                ? 'التقاط السولو الحي (Omni Ch 1..16 · حفظ صافي Ch 1 Monophonic)...'
-                : 'Listening for Solo MIDI Input (Omni Ch 1..16 · Saves Ch 1 Monophonic)...'}
+                ? `التقاط السولو الحي (Omni Ch 1..16 · حفظ صافي Ch ${selectedSoloChannel} Monophonic)...`
+                : `Listening for Solo MIDI Input (Omni Ch 1..16 · Saves Ch ${selectedSoloChannel} Monophonic)...`}
             </span>
           </div>
           <div className="font-mono text-[11px] text-[#FDE047] font-bold">

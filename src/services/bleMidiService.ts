@@ -380,7 +380,15 @@ class BleMidiService {
 
     const isSysEx = midiBytes[0] === 0xf0 && midiBytes[midiBytes.length - 1] === 0xf7;
     if (!isSysEx) {
-      return [new Uint8Array([header, tsLow, ...midiBytes])];
+      const packetBytes: number[] = [header];
+      for (let i = 0; i < midiBytes.length; i++) {
+        const b = midiBytes[i] & 0xff;
+        if (b >= 0x80) {
+          packetBytes.push(tsLow);
+        }
+        packetBytes.push(b);
+      }
+      return [new Uint8Array(packetBytes)];
     }
 
     // Per BLE-MIDI 1.0: [header, tsLow, 0xF0, ...data, tsLow, 0xF7]

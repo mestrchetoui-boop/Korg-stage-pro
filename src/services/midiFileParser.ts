@@ -262,14 +262,26 @@ export function enforceMonophonicLead(events: SoloMidiEvent[]): SoloMidiEvent[] 
     topMelodySpans.push(sp);
   }
 
-  // Trim overlaps so each note ends cleanly before the next lead note begins
-  const monoEvents: SoloMidiEvent[] = [...controlEvents];
+  // Trim overlaps and snap close transitions for smooth Monophonic Legato (Note Off == next Note On)
+  const monoEvents: SoloMidiEvent[] = [];
+  let lastPbBeat = -Infinity;
+  for (const ce of controlEvents) {
+    if (ce.type !== 'pitch_bend') continue;
+    // Throttle pitch bends (>= 0.05 beats ~ 25ms at 120 BPM), always keep center reset (8192)
+    if (ce.value === 8192 || ce.beatOffset - lastPbBeat >= 0.05) {
+      monoEvents.push(ce);
+      lastPbBeat = ce.beatOffset;
+    }
+  }
+
   for (let i = 0; i < topMelodySpans.length; i++) {
     const curr = topMelodySpans[i];
     const next = topMelodySpans[i + 1];
     let endBeat = curr.endBeat;
-    if (next && endBeat > next.startBeat - 0.005) {
-      endBeat = Math.max(curr.startBeat + 0.025, next.startBeat - 0.005);
+    if (next) {
+      if (endBeat > next.startBeat || next.startBeat - endBeat <= 0.16) {
+        endBeat = Math.max(curr.startBeat + 0.03, next.startBeat);
+      }
     }
     monoEvents.push({
       beatOffset: Number(curr.startBeat.toFixed(4)),
@@ -488,14 +500,8 @@ export function parseMidiFileToSoloPreset(
           type: 'pitch_bend',
           value: val14,
         });
-      } else if (cmd === 0xB0 && d1 === 1) {
-        const bucket = getBucket(channel);
-        bucket.events.push({
-          tick: absTicks,
-          type: 'modulation',
-          value: d2 & 0x7F,
-        });
       }
+      // Strictly ignore all CCs (CC#1, CC#121, RPN/NRPN, Bank Select), Program Change, and SysEx
     }
 
     pos = trackEnd;
@@ -597,8 +603,15 @@ export function parseMidiFileToSoloPreset(
     return score;
   };
 
-  candidates.sort((a, b) => scoreStream(b) - scoreStream(a));
-  const bestStream = candidates[0];
+  const nonDrumMelodic = candidates.filter((s) => {
+    const avg = s.pitchSum / Math.max(1, s.noteCount);
+    const nameL = s.trackName.toLowerCase();
+    const isExplicitDrumOrBass = /\b(bass|sub|kick|drum|perc|kit|snare|hihat|hat)\b/i.test(nameL);
+    return !isExplicitDrumOrBass && avg >= 48;
+  });
+  const pool = nonDrumMelodic.length > 0 ? nonDrumMelodic : candidates;
+  pool.sort((a, b) => scoreStream(b) - scoreStream(a));
+  const bestStream = pool[0];
 
   const beatsPerSec = detectedBpm / 60;
   const rawLeadEvents: SoloMidiEvent[] = bestStream.events.map((ev) => {
@@ -613,7 +626,7 @@ export function parseMidiFileToSoloPreset(
     };
   });
 
-  // Enforce clean Monophonic Lead (zero overlapping chords/bass bleed)
+  // Enforce clean Monophonic Legato Lead (zero overlapping chords/bass bleed)
   const monoEvents = enforceMonophonicLead(rawLeadEvents);
   if (monoEvents.length === 0) {
     throw new Error('No playable melody notes extracted');
@@ -636,7 +649,7 @@ export function parseMidiFileToSoloPreset(
     id: `solo_mid_${Date.now()}`,
     name: finalName,
     category: 'imported',
-    channel: 1, // Always route extracted Lead Solo to Ch 1 (no Program Change)
+    channel: 6, // Always route extracted Lead Solo to Ch 6 (Global), zero Program Change
     bpm: detectedBpm,
     lengthBeats: roundedLength,
     color: 'cyan',

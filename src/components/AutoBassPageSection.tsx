@@ -522,8 +522,8 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
         </div>
       </div>
 
-      {/* 3. AUTO-SOLO & MIDI / MP3 SOLO LOOP SECTION (Pure Hardware MIDI Out on Ch 1 + Phone MP3 Trimmer) */}
-      <AutoSoloPanel lang={lang} defaultPlayChannel={1} onToast={showToast} />
+      {/* 3. AUTO-SOLO & MIDI / MP3 SOLO LOOP SECTION (Pure Hardware MIDI Out on Ch 6 Global + Phone MP3 Trimmer) */}
+      <AutoSoloPanel lang={lang} defaultPlayChannel={6} onToast={showToast} />
 
       {/* Toast Feedback */}
       {toast && (

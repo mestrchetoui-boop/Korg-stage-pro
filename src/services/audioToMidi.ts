@@ -1,86 +1,149 @@
 import { AutoSoloPreset, SoloMidiEvent } from '../types';
-import { enforceMonophonicLead } from './midiFileParser';
 
 /**
- * First-order High-Pass Filter (~145 Hz) to reject kick drums, sub-bass,
- * and low accompaniment rumble before lead pitch tracking.
+ * 2nd-order Butterworth Biquad Filter (in-place on Float32Array).
+ * Used sequentially for Pre-Analysis Band-Pass filtering (180 Hz High-Pass -> 1800 Hz Low-Pass).
  */
-function applyHighPassFilter(samples: Float32Array, sampleRate: number, cutoffHz = 145): void {
-  const rc = 1 / (2 * Math.PI * cutoffHz);
-  const dt = 1 / Math.max(8000, sampleRate);
-  const alpha = rc / (rc + dt);
-  let prevY = 0;
-  let prevX = samples.length > 0 ? samples[0] : 0;
+function applyBiquadFilter(
+  samples: Float32Array,
+  sampleRate: number,
+  type: 'highpass' | 'lowpass',
+  cutoffHz: number,
+  q = Math.SQRT1_2
+): void {
+  const safeFs = Math.max(8000, sampleRate);
+  const safeFc = Math.max(20, Math.min(safeFs * 0.45, cutoffHz));
+  const omega = (2 * Math.PI * safeFc) / safeFs;
+  const sinW = Math.sin(omega);
+  const cosW = Math.cos(omega);
+  const alpha = sinW / (2 * q);
+
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  const a0 = 1 + alpha;
+  const a1 = -2 * cosW;
+  const a2 = 1 - alpha;
+
+  if (type === 'highpass') {
+    b0 = (1 + cosW) / 2;
+    b1 = -(1 + cosW);
+    b2 = (1 + cosW) / 2;
+  } else {
+    b0 = (1 - cosW) / 2;
+    b1 = 1 - cosW;
+    b2 = (1 - cosW) / 2;
+  }
+
+  const nb0 = b0 / a0;
+  const nb1 = b1 / a0;
+  const nb2 = b2 / a0;
+  const na1 = a1 / a0;
+  const na2 = a2 / a0;
+
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+
   for (let i = 0; i < samples.length; i++) {
-    const x = samples[i];
-    const y = alpha * (prevY + x - prevX);
-    prevX = x;
-    prevY = y;
-    samples[i] = y;
+    const x0 = samples[i];
+    const y0 = nb0 * x0 + nb1 * x1 + nb2 * x2 - na1 * y1 - na2 * y2;
+    x2 = x1;
+    x1 = x0;
+    y2 = y1;
+    y1 = y0;
+    samples[i] = y0;
   }
 }
 
 /**
- * Autocorrelation pitch detector for monophonic/lead solo segments.
- * Ignores bass/kick range (<140 Hz) and returns frequency in Hz or null if unpitched/silent.
+ * Pre-Analysis Band-Pass Filter (180 Hz - 1800 Hz):
+ * Isolates the melodic lead instrument while rejecting bass/kick (<180 Hz)
+ * and cymbals/upper overtones (>1800 Hz).
  */
-function detectPitchHz(frame: Float32Array, sampleRate: number): number | null {
+function applyPreAnalysisBandPass(samples: Float32Array, sampleRate: number): void {
+  applyBiquadFilter(samples, sampleRate, 'highpass', 180, Math.SQRT1_2);
+  applyBiquadFilter(samples, sampleRate, 'lowpass', 1800, Math.SQRT1_2);
+}
+
+/**
+ * YIN Cumulative Mean Normalized Difference pitch detector tuned for 180 Hz - 1800 Hz lead solos.
+ * Eliminates octave-jump artifacts and returns accurate fundamental frequency in Hz or null.
+ */
+function detectPitchHzYin(frame: Float32Array, sampleRate: number, minRms: number): number | null {
   const n = frame.length;
   let rms = 0;
   for (let i = 0; i < n; i++) {
     rms += frame[i] * frame[i];
   }
   rms = Math.sqrt(rms / n);
-  if (rms < 0.012) return null;
+  if (rms < minRms) return null;
 
-  const minLag = Math.max(16, Math.floor(sampleRate / 1200)); // ~1200 Hz (D6)
-  const maxLag = Math.min(Math.floor(n / 2), Math.floor(sampleRate / 140)); // ~140 Hz (C#3) — ignores bass/kick
-  if (maxLag <= minLag) return null;
+  const minLag = Math.max(8, Math.floor(sampleRate / 1800)); // 1800 Hz upper bound
+  const maxLag = Math.min(Math.floor(n / 2), Math.floor(sampleRate / 180)); // 180 Hz lower bound
+  if (maxLag <= minLag + 2) return null;
 
-  let zeroLagEnergy = 0;
-  for (let i = 0; i < n - maxLag; i++) {
-    zeroLagEnergy += frame[i] * frame[i];
+  const windowLen = n - maxLag;
+  if (windowLen < 64) return null;
+
+  const cmnd = new Float32Array(maxLag + 1);
+  cmnd[0] = 1;
+  let runningSum = 0;
+
+  for (let tau = 1; tau <= maxLag; tau++) {
+    let diffSum = 0;
+    for (let i = 0; i < windowLen; i++) {
+      const d = frame[i] - frame[i + tau];
+      diffSum += d * d;
+    }
+    runningSum += diffSum;
+    cmnd[tau] = runningSum > 1e-9 ? (diffSum * tau) / runningSum : 1;
   }
-  if (zeroLagEnergy < 1e-6) return null;
 
-  const corr = new Float32Array(maxLag + 1);
+  // First local dip below absolute threshold (prevents picking 2x sub-octave period)
+  const threshold = 0.18;
   let bestLag = -1;
-  let bestNorm = 0;
 
-  for (let lag = minLag; lag <= maxLag; lag++) {
-    let sum = 0;
-    let energyLag = 0;
-    const limit = n - lag;
-    for (let i = 0; i < limit; i++) {
-      const a = frame[i];
-      const b = frame[i + lag];
-      sum += a * b;
-      energyLag += b * b;
-    }
-    const denom = Math.sqrt(zeroLagEnergy * energyLag) || 1;
-    const norm = sum / denom;
-    corr[lag] = norm;
-    if (norm > bestNorm) {
-      bestNorm = norm;
-      bestLag = lag;
+  for (let tau = minLag; tau <= maxLag; tau++) {
+    if (cmnd[tau] < threshold) {
+      while (tau + 1 <= maxLag && cmnd[tau + 1] < cmnd[tau]) {
+        tau++;
+      }
+      bestLag = tau;
+      break;
     }
   }
 
-  if (bestLag < minLag || bestNorm < 0.58) return null;
+  // Fallback to best global minimum if strongly periodic (< 0.30)
+  if (bestLag === -1) {
+    let minVal = 0.30;
+    for (let tau = minLag; tau <= maxLag; tau++) {
+      if (cmnd[tau] < minVal) {
+        minVal = cmnd[tau];
+        bestLag = tau;
+      }
+    }
+  }
+
+  if (bestLag < minLag) return null;
 
   // Parabolic interpolation around bestLag for sub-sample precision
   let refinedLag = bestLag;
   if (bestLag > minLag && bestLag < maxLag) {
-    const prev = corr[bestLag - 1];
-    const curr = corr[bestLag];
-    const next = corr[bestLag + 1];
+    const prev = cmnd[bestLag - 1];
+    const curr = cmnd[bestLag];
+    const next = cmnd[bestLag + 1];
     const denom = 2 * (2 * curr - prev - next);
     if (Math.abs(denom) > 1e-6) {
       refinedLag += (prev - next) / denom;
     }
   }
 
-  return sampleRate / refinedLag;
+  if (refinedLag <= 0) return null;
+  const hz = sampleRate / refinedLag;
+  if (hz < 180 || hz > 1800) return null;
+  return hz;
 }
 
 function hzToMidiFloat(hz: number): number {
@@ -88,15 +151,16 @@ function hzToMidiFloat(hz: number): number {
 }
 
 /**
- * Decodes a trimmed phone audio clip [startTime, endTime] and extracts clean
- * Monophonic Lead MIDI Note On / Note Off events routed to Ch 1 (no bass/kick/chords).
+ * Decodes a trimmed phone audio clip [startTime, endTime], applies a 180Hz-1800Hz Band-Pass filter,
+ * merges consecutive identical note frames, discards transient noise < 75ms, and emits smooth
+ * Monophonic Legato MIDI (previous Note Off at exact timestamp of next Note On) on Ch 6 (Global).
  */
 export async function convertAudioClipToMidiSolo(
   blob: Blob,
   name: string,
   startTime: number,
   endTime: number,
-  _channel: number = 1
+  channel: number = 6
 ): Promise<AutoSoloPreset> {
   const AudioCtx =
     window.AudioContext ||
@@ -105,6 +169,7 @@ export async function convertAudioClipToMidiSolo(
     throw new Error('Web Audio API unavailable');
   }
 
+  const targetChannel = Math.max(1, Math.min(16, Math.round(channel || 6)));
   const ctx = new AudioCtx();
   try {
     const arrayBuffer = await blob.arrayBuffer();
@@ -117,7 +182,7 @@ export async function convertAudioClipToMidiSolo(
     const endSample = Math.floor(safeEnd * sr);
     const totalSamples = Math.max(2048, endSample - startSample);
 
-    // Mix down channels to mono & attenuate sub-bass/kick frequencies (<145 Hz)
+    // 1. Mix down to mono & apply Pre-Analysis Band-Pass Filter (180Hz - 1800Hz)
     const mono = new Float32Array(totalSamples);
     const chCount = audioBuffer.numberOfChannels;
     for (let c = 0; c < chCount; c++) {
@@ -126,22 +191,36 @@ export async function convertAudioClipToMidiSolo(
         mono[i] += chData[startSample + i] / chCount;
       }
     }
-    applyHighPassFilter(mono, sr, 145);
+    applyPreAnalysisBandPass(mono, sr);
 
-    const frameSize = 2048;
-    const hopSize = Math.max(256, Math.floor(sr * 0.025)); // 25ms analysis frames
+    const frameSize = Math.max(2048, Math.min(4096, Math.floor(sr * 0.042)));
+    const hopSec = 0.015; // 15ms resolution for smooth legato boundaries
+    const hopSize = Math.max(256, Math.floor(sr * hopSec));
     const bpm = 120;
     const beatsPerSec = bpm / 60;
+
+    // Compute peak RMS across the band-passed clip for adaptive noise gating
+    let clipPeakRms = 0;
+    const buf = new Float32Array(frameSize);
+    for (let pos = 0; pos + frameSize <= mono.length; pos += hopSize) {
+      let sumSq = 0;
+      for (let i = 0; i < frameSize; i++) {
+        const s = mono[pos + i];
+        sumSq += s * s;
+      }
+      const r = Math.sqrt(sumSq / frameSize);
+      if (r > clipPeakRms) clipPeakRms = r;
+    }
+    const adaptiveMinRms = Math.max(0.008, clipPeakRms * 0.11);
 
     interface DetectedFrame {
       timeSec: number;
       midi: number | null;
-      centsOffset: number;
       rms: number;
     }
 
     const frames: DetectedFrame[] = [];
-    const buf = new Float32Array(frameSize);
+    let stickyMidi: number | null = null;
 
     for (let pos = 0; pos + frameSize <= mono.length; pos += hopSize) {
       let rms = 0;
@@ -151,28 +230,32 @@ export async function convertAudioClipToMidiSolo(
         rms += s * s;
       }
       rms = Math.sqrt(rms / frameSize);
-      const hz = detectPitchHz(buf, sr);
-      if (hz && hz >= 140 && hz <= 1250) {
+
+      const hz = detectPitchHzYin(buf, sr, adaptiveMinRms);
+      if (hz !== null) {
         const mFloat = hzToMidiFloat(hz);
-        const mInt = Math.max(49, Math.min(96, Math.round(mFloat)));
-        const cents = (mFloat - mInt) * 100;
+        let mInt = Math.max(53, Math.min(94, Math.round(mFloat)));
+        // Pitch hysteresis (±0.62 semitones) so vibrato doesn't chatter between adjacent notes
+        if (stickyMidi !== null && Math.abs(mFloat - stickyMidi) < 0.62) {
+          mInt = stickyMidi;
+        }
+        stickyMidi = mInt;
         frames.push({
           timeSec: pos / sr,
           midi: mInt,
-          centsOffset: cents,
           rms,
         });
       } else {
+        stickyMidi = null;
         frames.push({
           timeSec: pos / sr,
           midi: null,
-          centsOffset: 0,
           rms,
         });
       }
     }
 
-    // Median smooth isolated 1-frame glitches
+    // 2. Smooth 1-frame pitch glitches (A - B - A -> A) & fill tiny <=30ms dropouts (A - null - A -> A)
     for (let i = 1; i < frames.length - 1; i++) {
       const prev = frames[i - 1].midi;
       const curr = frames[i].midi;
@@ -181,88 +264,154 @@ export async function convertAudioClipToMidiSolo(
         frames[i].midi = prev;
       }
     }
-
-    const events: SoloMidiEvent[] = [];
-    let currentNote: number | null = null;
-    let noteStartSec = 0;
-    let peakRms = 0;
-
-    const closeNote = (endSec: number) => {
-      if (currentNote === null) return;
-      const dur = endSec - noteStartSec;
-      if (dur >= 0.045) {
-        const startBeat = Number((noteStartSec * beatsPerSec).toFixed(4));
-        const endBeat = Number((endSec * beatsPerSec).toFixed(4));
-        const vel = Math.max(55, Math.min(125, Math.round(55 + Math.min(1, peakRms * 4) * 70)));
-        events.push({
-          beatOffset: startBeat,
-          type: 'note_on',
-          note: currentNote,
-          velocity: vel,
-        });
-        events.push({
-          beatOffset: Math.max(startBeat + 0.05, endBeat),
-          type: 'note_off',
-          note: currentNote,
-        });
+    for (let i = 1; i < frames.length - 2; i++) {
+      const prev = frames[i - 1].midi;
+      if (
+        prev !== null &&
+        frames[i].midi === null &&
+        frames[i + 1].midi === null &&
+        frames[i + 2].midi === prev
+      ) {
+        frames[i].midi = prev;
+        frames[i + 1].midi = prev;
       }
-      currentNote = null;
-    };
+    }
+
+    // 3. Merge consecutive frames with the exact same MIDI note into continuous spans
+    interface NoteSpan {
+      startSec: number;
+      endSec: number;
+      note: number;
+      peakRms: number;
+    }
+
+    const rawSpans: NoteSpan[] = [];
+    const frameDurSec = hopSize / sr;
+    let activeSpan: NoteSpan | null = null;
 
     for (let i = 0; i < frames.length; i++) {
       const f = frames[i];
       if (f.midi === null) {
-        closeNote(f.timeSec);
+        if (activeSpan) {
+          activeSpan.endSec = f.timeSec;
+          rawSpans.push(activeSpan);
+          activeSpan = null;
+        }
         continue;
       }
 
-      if (currentNote === null) {
-        currentNote = f.midi;
-        noteStartSec = f.timeSec;
-        peakRms = f.rms;
-      } else if (f.midi !== currentNote) {
-        // Confirm pitch change across at least 2 consecutive frames if short
-        const nextSame = i + 1 < frames.length && frames[i + 1].midi === f.midi;
-        if (nextSame || f.timeSec - noteStartSec > 0.08) {
-          closeNote(f.timeSec);
-          currentNote = f.midi;
-          noteStartSec = f.timeSec;
-          peakRms = f.rms;
-        }
+      if (!activeSpan) {
+        activeSpan = {
+          startSec: f.timeSec,
+          endSec: f.timeSec + frameDurSec,
+          note: f.midi,
+          peakRms: f.rms,
+        };
+      } else if (activeSpan.note === f.midi) {
+        activeSpan.endSec = f.timeSec + frameDurSec;
+        if (f.rms > activeSpan.peakRms) activeSpan.peakRms = f.rms;
       } else {
-        if (f.rms > peakRms) peakRms = f.rms;
+        activeSpan.endSec = f.timeSec;
+        rawSpans.push(activeSpan);
+        activeSpan = {
+          startSec: f.timeSec,
+          endSec: f.timeSec + frameDurSec,
+          note: f.midi,
+          peakRms: f.rms,
+        };
       }
     }
 
     const clipDurationSec = safeEnd - safeStart;
-    closeNote(clipDurationSec);
-
-    if (events.length === 0) {
-      throw new Error('No clear melodic lead notes detected in trimmed clip');
+    if (activeSpan) {
+      activeSpan.endSec = Math.min(clipDurationSec, Math.max(activeSpan.startSec + frameDurSec, activeSpan.endSec));
+      rawSpans.push(activeSpan);
     }
 
-    const monoEvents = enforceMonophonicLead(events);
-    if (monoEvents.length === 0) {
-      throw new Error('No clear monophonic lead notes detected in trimmed clip');
+    // 4. Reject short transient noise notes (< 75ms) & re-merge adjacent identical notes
+    const MIN_NOTE_DURATION_SEC = 0.075; // 75ms minimum note length
+    const filteredSpans = rawSpans.filter(
+      (sp) => sp.endSec - sp.startSec >= MIN_NOTE_DURATION_SEC
+    );
+
+    const mergedSpans: NoteSpan[] = [];
+    for (const sp of filteredSpans) {
+      const prev = mergedSpans[mergedSpans.length - 1];
+      // If consecutive surviving spans share the exact same MIDI note within 75ms, merge into one smooth note
+      if (prev && prev.note === sp.note && sp.startSec - prev.endSec <= 0.075) {
+        prev.endSec = sp.endSec;
+        if (sp.peakRms > prev.peakRms) prev.peakRms = sp.peakRms;
+      } else {
+        mergedSpans.push({ ...sp });
+      }
     }
 
-    const firstBeat = monoEvents[0].beatOffset;
+    if (mergedSpans.length === 0) {
+      throw new Error('No clear melodic lead notes (>= 75ms) detected in trimmed clip');
+    }
+
+    // 5. Monophonic Legato Phrasing:
+    // Send Note Off of previous note at the EXACT timestamp of Note On of the next note (zero choppy gaps)
+    const LEGATO_BRIDGE_MAX_SEC = 0.14;
+    const events: SoloMidiEvent[] = [];
+
+    for (let i = 0; i < mergedSpans.length; i++) {
+      const curr = mergedSpans[i];
+      const next = mergedSpans[i + 1];
+
+      let endSec = curr.endSec;
+      if (next) {
+        const gap = next.startSec - curr.endSec;
+        if (gap <= LEGATO_BRIDGE_MAX_SEC) {
+          // Seamless legato connection: prev Note Off == next Note On
+          endSec = next.startSec;
+        }
+      }
+
+      const startBeat = Number((curr.startSec * beatsPerSec).toFixed(4));
+      const endBeat = Number(Math.max(startBeat + 0.02, endSec * beatsPerSec).toFixed(4));
+      const normLoudness = clipPeakRms > 0 ? Math.min(1, curr.peakRms / clipPeakRms) : 0.7;
+      const vel = Math.max(68, Math.min(122, Math.round(68 + normLoudness * 54)));
+
+      events.push({
+        beatOffset: startBeat,
+        type: 'note_on',
+        note: curr.note,
+        velocity: vel,
+      });
+      events.push({
+        beatOffset: endBeat,
+        type: 'note_off',
+        note: curr.note,
+      });
+    }
+
+    // Strict chronological order: Note Off BEFORE Note On at identical timestamps
+    events.sort((a, b) => {
+      if (a.beatOffset !== b.beatOffset) return a.beatOffset - b.beatOffset;
+      if (a.type === 'note_off' && b.type === 'note_on') return -1;
+      if (a.type === 'note_on' && b.type === 'note_off') return 1;
+      return 0;
+    });
+
+    const firstBeat = events[0].beatOffset;
     if (firstBeat > 0.05) {
-      for (const ev of monoEvents) {
+      for (const ev of events) {
         ev.beatOffset = Number((ev.beatOffset - firstBeat).toFixed(4));
       }
     }
-    const maxBeat = monoEvents.reduce((m, ev) => Math.max(m, ev.beatOffset), 1);
+
+    const maxBeat = events.reduce((m, ev) => Math.max(m, ev.beatOffset), 1);
 
     return {
       id: `solo_a2m_${Date.now()}`,
-      name: `${name.slice(0, 20)} (Lead)`,
+      name: `${name.slice(0, 20)} (Legato)`,
       category: 'imported',
-      channel: 1, // Always route MP3-to-MIDI Monophonic Lead to Ch 1 (no Program Change)
+      channel: targetChannel, // Defaults to Ch 6 (Global)
       bpm,
       lengthBeats: Math.max(1, Number((Math.ceil(maxBeat * 4) / 4).toFixed(2))),
       color: 'cyan',
-      events: monoEvents,
+      events,
     };
   } finally {
     await ctx.close().catch(() => {});
