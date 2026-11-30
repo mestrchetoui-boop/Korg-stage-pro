@@ -33,16 +33,13 @@ import {
   createEmptyTargetSet,
   deleteFileFromTargetSet,
   formatFileSize,
-  getNativeSafBridge,
   normalizeSetName,
   patchKorgHeaderFirst32Bytes,
   previewHeaderPatches,
   readSetFromDirectoryHandle,
   readSetFromFileList,
   readSetFromZip,
-  saveZipToAndroidDownloads,
   triggerWebBlobDownload,
-  writeTargetSetToAndroidSaf,
   writeTargetSetToDirectoryHandle,
 } from '../services/korgSetEngine';
 import { YamahaModelId } from '../services/yamahaMidi';
@@ -98,14 +95,6 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const [exportProgress, setExportProgress] = useState<{ current: number; total: number; file: string } | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
-  // Android Native SAF state
-  const nativeSafBridge = useMemo(() => getNativeSafBridge(), []);
-  const [safTreeInfo, setSafTreeInfo] = useState<{ hasTree: boolean; name: string; uri: string }>({
-    hasTree: false,
-    name: '',
-    uri: '',
-  });
-
   const folderInputRef = useRef<HTMLInputElement>(null);
   const zipInputRef = useRef<HTMLInputElement>(null);
 
@@ -116,60 +105,6 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       folderInputRef.current.setAttribute('directory', '');
     }
   }, []);
-
-  // Poll/sync initial SAF tree info & listen to native callback from MainActivity.java
-  useEffect(() => {
-    if (nativeSafBridge?.getSelectedSafTreeInfo) {
-      try {
-        const parsed = JSON.parse(nativeSafBridge.getSelectedSafTreeInfo());
-        if (parsed && typeof parsed.hasTree === 'boolean') {
-          setSafTreeInfo({
-            hasTree: Boolean(parsed.hasTree),
-            name: String(parsed.name || ''),
-            uri: String(parsed.uri || ''),
-          });
-        }
-      } catch {
-        // Ignore malformed native info
-      }
-    }
-
-    const win = window as unknown as {
-      __onNativeSafTreeSelected?: (payload: {
-        ok: boolean;
-        cancelled?: boolean;
-        name?: string;
-        uri?: string;
-        error?: string;
-      }) => void;
-    };
-
-    const prevHandler = win.__onNativeSafTreeSelected;
-    win.__onNativeSafTreeSelected = (payload) => {
-      if (payload.ok && payload.uri) {
-        setSafTreeInfo({
-          hasTree: true,
-          name: payload.name || 'USB / KORG DISK',
-          uri: payload.uri,
-        });
-        setStatusMessage({
-          type: 'ok',
-          text: isAr
-            ? `تم ربط المجلد الهدف بنجاح: ${payload.name || 'USB / KORG DISK'}. اضغط الآن "كتابة السيت مباشرة على USB / KORG DISK".`
-            : `Destination folder linked: ${payload.name || 'USB / KORG DISK'}. Tap "Write .SET Directly to USB / KORG DISK".`,
-        });
-      } else if (!payload.cancelled && payload.error) {
-        setStatusMessage({
-          type: 'err',
-          text: payload.error,
-        });
-      }
-    };
-
-    return () => {
-      win.__onNativeSafTreeSelected = prevHandler;
-    };
-  }, [nativeSafBridge, isAr]);
 
   const applyLoadedSourceSet = (loaded: LoadedKorgSet) => {
     setSourceSet(loaded);
@@ -497,20 +432,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     });
   };
 
-  const handleSelectAndroidSafTree = () => {
-    if (!nativeSafBridge?.openDirectoryTree) {
-      setStatusMessage({
-        type: 'warn',
-        text: isAr
-          ? 'محدد Android SAF متاح داخل تطبيق Android APK عند توصيل فلاشة USB OTG أو قرص الأورج.'
-          : 'Android SAF picker is active inside the Android APK.',
-      });
-      return;
-    }
-    nativeSafBridge.openDirectoryTree();
-  };
-
-  const handleWriteDirectToDiskOrSaf = async () => {
+  const handleWriteDirectToDisk = async () => {
     if (targetSet.files.length === 0) {
       setStatusMessage({
         type: 'warn',
@@ -519,37 +441,6 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       return;
     }
 
-    // 1. Inside Android APK -> use Native SAF Tree Writer
-    if (nativeSafBridge) {
-      if (!safTreeInfo.hasTree) {
-        nativeSafBridge.openDirectoryTree?.();
-        return;
-      }
-      setIsExporting(true);
-      setExportProgress({ current: 0, total: targetSet.files.length, file: '' });
-      try {
-        const res = await writeTargetSetToAndroidSaf(targetSet, targetModel, (current, total, file) => {
-          setExportProgress({ current, total, file });
-        });
-        setStatusMessage({
-          type: 'ok',
-          text: isAr
-            ? `تمت كتابة ${res.writtenFiles} ملفاً داخل ${res.rootName} مباشرة على "${safTreeInfo.name || 'KORG DISK / USB'}" (تحديث ترويسة ${res.patchedCount} ملف).`
-            : `Wrote ${res.writtenFiles} files into ${res.rootName} directly on "${safTreeInfo.name || 'KORG DISK / USB'}" (${res.patchedCount} headers patched).`,
-        });
-      } catch (err) {
-        setStatusMessage({
-          type: 'err',
-          text: err instanceof Error ? err.message : 'Android SAF write failed.',
-        });
-      } finally {
-        setIsExporting(false);
-        setExportProgress(null);
-      }
-      return;
-    }
-
-    // 2. Desktop Chromium / Browser with File System Access API (showDirectoryPicker write)
     const win = window as unknown as {
       showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
     };
@@ -609,20 +500,6 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     setIsExporting(true);
     try {
       const { blob, filename, patchedCount, totalFiles } = await buildTargetSetZipBlob(targetSet, targetModel);
-
-      if (nativeSafBridge) {
-        const saved = await saveZipToAndroidDownloads(blob, filename);
-        if (saved.ok) {
-          setStatusMessage({
-            type: 'ok',
-            text: isAr
-              ? `تم حفظ ${saved.filename || filename} (${totalFiles} ملف · تحديث ترويسة ${patchedCount} ملف) في ${saved.folder || 'Downloads/KorgSetManager'}.`
-              : `Saved ${saved.filename || filename} (${totalFiles} files · ${patchedCount} headers patched) in ${saved.folder || 'Downloads/KorgSetManager'}.`,
-          });
-          return;
-        }
-      }
-
       triggerWebBlobDownload(blob, filename);
       setStatusMessage({
         type: 'ok',
@@ -691,7 +568,6 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
   const selectedModelSpec = KORG_TARGET_MODELS[targetModel];
   const canUseWebDirPickerWrite =
-    !nativeSafBridge &&
     typeof window !== 'undefined' &&
     typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
 
@@ -1303,58 +1179,23 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               </span>
             </h3>
             <p className="text-[11px] text-neutral-400">
-              {nativeSafBridge
-                ? isAr
-                  ? 'لتوصيل الأورج مباشرة: فعّل على الأورج (MEDIA > USB > Enable)، اختر KORG DISK أو فلاشة USB OTG عبر Android SAF، ثم اكتب مجلد .SET مباشرة.'
-                  : 'For direct keyboard disk access: enable MEDIA > USB > Enable on KORG, pick KORG DISK / USB OTG via Android SAF, then write directly.'
-                : isAr
-                ? 'يمكنك حفظ السيت كملف .SET.ZIP مضغوط، أو الكتابة المباشرة إلى القرص/الفلاشة عبر المتصفح الداعم.'
-                : 'Export as compressed .SET.ZIP or write the complete .SET folder directly to disk.'}
+              {isAr
+                ? 'صدّر السيت الجديد كملف .SET.ZIP مضغوط، أو احفظ مجلد .SET مباشرة على القرص/الفلاشة عبر المتصفح الداعم.'
+                : 'Export as compressed .SET.ZIP or write the complete .SET folder directly via supported browsers.'}
             </p>
-            {nativeSafBridge && safTreeInfo.hasTree && (
-              <div className="text-xs font-bold text-emerald-300 font-mono">
-                {isAr ? `القرص/المجلد المرتبط: ${safTreeInfo.name}` : `Linked Destination: ${safTreeInfo.name}`}
-              </div>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {nativeSafBridge && (
-              <button
-                type="button"
-                disabled={isExporting}
-                onClick={handleSelectAndroidSafTree}
-                className="hardware-keycap-dark active-press px-3.5 py-2.5 rounded-xl text-amber-200 font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
-              >
-                <FolderOpen className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>
-                  {safTreeInfo.hasTree
-                    ? isAr
-                      ? `تغيير قرص USB (${safTreeInfo.name})`
-                      : `Change USB (${safTreeInfo.name})`
-                    : isAr
-                    ? '1. اختيار KORG DISK / USB OTG'
-                    : '1. Pick KORG DISK / USB OTG'}
-                </span>
-              </button>
-            )}
-
-            {(nativeSafBridge || canUseWebDirPickerWrite) && (
+            {canUseWebDirPickerWrite && (
               <button
                 type="button"
                 disabled={isExporting || targetSet.files.length === 0}
-                onClick={handleWriteDirectToDiskOrSaf}
+                onClick={handleWriteDirectToDisk}
                 className="hardware-keycap-gold active-press px-4 py-2.5 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
               >
                 <Usb className="w-4 h-4 shrink-0" />
                 <span>
-                  {nativeSafBridge
-                    ? isAr
-                      ? '2. كتابة .SET مباشرة على USB / KORG DISK'
-                      : '2. Write .SET Directly to USB / KORG DISK'
-                    : isAr
-                    ? 'كتابة مجلد .SET مباشرة على القرص'
-                    : 'Write .SET Folder Directly'}
+                  {isAr ? 'كتابة مجلد .SET مباشرة على القرص' : 'Write .SET Folder Directly'}
                 </span>
               </button>
             )}
@@ -1363,9 +1204,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               type="button"
               disabled={isExporting || targetSet.files.length === 0}
               onClick={handleExportZip}
-              className="px-4 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-amber-400/60 text-amber-200 font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active-press disabled:opacity-45"
+              className="hardware-keycap-gold active-press px-4 py-2.5 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
             >
-              <Download className="w-4 h-4 text-amber-400 shrink-0" />
+              <Download className="w-4 h-4 shrink-0" />
               <span>
                 {isExporting
                   ? isAr
