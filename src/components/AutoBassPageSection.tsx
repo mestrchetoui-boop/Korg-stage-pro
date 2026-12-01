@@ -73,10 +73,9 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
     };
   }, []);
 
-  // Cleanly stop Bass hardware MIDI notes on unmount
+  // Clean up UI timers on unmount (keep autoBassEngine playing in the background across tab switches)
   useEffect(() => {
     return () => {
-      autoBassEngine.stopBass();
       if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
       if (midiInFlashTimerRef.current !== null) clearTimeout(midiInFlashTimerRef.current);
     };
