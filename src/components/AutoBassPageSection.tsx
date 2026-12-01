@@ -26,6 +26,8 @@ interface AutoBassPageSectionProps {
   lang: 'ar' | 'en';
 }
 
+const BEAT_NUMBERS = Array.of(1, 2, 3, 4);
+
 export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }) => {
   const isAr = lang === 'ar';
   const [bassState, setBassState] = useState<AutoBassState>(() => autoBassEngine.getState());
@@ -224,7 +226,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
             dir="ltr"
             className="flex items-center gap-1 bg-gradient-to-b from-[#111216]/95 to-[#040406] border-[0.5px] border-[#FACC15]/35 rounded-xl px-2.5 py-1.5"
           >
-            {[1, 2, 3, 4].map((beat) => {
+            {BEAT_NUMBERS.map((beat) => {
               const lit = bassState.isPlaying && bassState.beatNumber === beat;
               return (
                 <div
@@ -254,4 +256,3 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({ lang }
               onChange={(e) => handleGlobalChannelChange(Number(e.target.value))}
               className="bg-[#000000] text-[#FFF08A] font-mono font-black text-xs px-1.5 py-1 rounded border-[0.5px] border-[#FACC15]/40 focus:outline-none"
               title={isAr ? 'قنوات فارغة مستقلة Ch 5..15' : 'Independent empty channels Ch 5..15'}
-            >
