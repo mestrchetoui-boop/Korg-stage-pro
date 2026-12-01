@@ -17,10 +17,9 @@ import {
   DEFAULT_UI_SETTINGS,
   UI_THEME_PRESETS,
   getButtonSizeClasses,
-  getColumnsGridClass,
   getButtonFontClasses,
 } from '../data/uiThemes';
-import { Edit3, Check, X, Play, Square, Music, Radio, Volume2, VolumeX, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Maximize2, Minimize2, Palette } from 'lucide-react';
+import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Maximize2, Minimize2, Palette, ArrowLeftRight } from 'lucide-react';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
@@ -57,43 +56,33 @@ const DEFAULT_LEFT_STYLES: CustomPadButton[] = [
   { id: 'sty_0', slotIndex: 0, page: 1, type: 'style', name: 'saidi 1', msb: 0, lsb: 1, pc: 11, color: 'purple' },
   { id: 'sty_1', slotIndex: 1, page: 1, type: 'style', name: 'wehda 1', msb: 0, lsb: 1, pc: 14, color: 'purple' },
   { id: 'sty_2', slotIndex: 2, page: 1, type: 'style', name: 'RUMBA', msb: 0, lsb: 3, pc: 31, color: 'orange' },
-  
   { id: 'sty_3', slotIndex: 3, page: 1, type: 'style', name: 'BALADI', msb: 0, lsb: 1, pc: 15, color: 'red' },
   { id: 'sty_4', slotIndex: 4, page: 1, type: 'style', name: 'laff 1', msb: 0, lsb: 1, pc: 12, color: 'cyan' },
   { id: 'sty_5', slotIndex: 5, page: 1, type: 'style', name: 'DABKE', msb: 0, lsb: 2, pc: 20, color: 'blue' },
-  
   { id: 'sty_6', slotIndex: 6, page: 1, type: 'style', name: 'laff 2', msb: 0, lsb: 1, pc: 13, color: 'emerald' },
-  { id: 'sty_7', slotIndex: 7, page: 1, type: 'style', name: 'BALADI 2', msb: 0, lsb: 1, pc: 16, color: 'emerald' },
-  { id: 'sty_8', slotIndex: 8, page: 1, type: 'style', name: 'HAJAA', msb: 0, lsb: 2, pc: 22, color: 'blue' },
-  
-  { id: 'sty_9', slotIndex: 9, page: 1, type: 'style', name: 'wehda k', msb: 0, lsb: 1, pc: 10, color: 'purple' },
-  { id: 'sty_10', slotIndex: 10, page: 1, type: 'style', name: 'raiii 1', msb: 0, lsb: 4, pc: 40, color: 'pink' },
-  { id: 'sty_11', slotIndex: 11, page: 1, type: 'style', name: 'chawii', msb: 0, lsb: 4, pc: 41, color: 'orange' },
+  { id: 'sty_7', slotIndex: 7, page: 1, type: 'style', name: 'HAJAA', msb: 0, lsb: 2, pc: 22, color: 'blue' },
 ];
 
 const DEFAULT_RIGHT_SOUNDS: CustomPadButton[] = [
   { id: 'snd_0', slotIndex: 0, page: 1, type: 'sound', name: 'STRING 1', msb: 1, lsb: 0, pc: 0, bankNumber: 0, performanceNumber: 1, color: 'purple', channel: 'ch16' },
   { id: 'snd_1', slotIndex: 1, page: 1, type: 'sound', name: 'STRING 2', msb: 1, lsb: 0, pc: 1, bankNumber: 0, performanceNumber: 2, color: 'purple', channel: 'ch16' },
   { id: 'snd_2', slotIndex: 2, page: 1, type: 'sound', name: 'STRING 3', msb: 1, lsb: 0, pc: 2, bankNumber: 0, performanceNumber: 3, color: 'red', channel: 'ch16' },
-
   { id: 'snd_3', slotIndex: 3, page: 1, type: 'sound', name: 'STRING 4', msb: 1, lsb: 0, pc: 3, bankNumber: 0, performanceNumber: 4, color: 'blue', channel: 'ch16' },
-  { id: 'snd_4', slotIndex: 4, page: 1, type: 'sound', name: 'STRING 5', msb: 1, lsb: 0, pc: 4, bankNumber: 0, performanceNumber: 5, color: 'cyan', channel: 'ch16' },
-  { id: 'snd_5', slotIndex: 5, page: 1, type: 'sound', name: 'NAY 1', msb: 1, lsb: 0, pc: 5, bankNumber: 0, performanceNumber: 6, color: 'emerald', channel: 'ch16' },
-
-  { id: 'snd_6', slotIndex: 6, page: 1, type: 'sound', name: 'STRING 7', msb: 1, lsb: 0, pc: 6, bankNumber: 0, performanceNumber: 7, color: 'blue', channel: 'ch16' },
-  { id: 'snd_7', slotIndex: 7, page: 1, type: 'sound', name: 'TRITON LEAD', msb: 1, lsb: 0, pc: 7, bankNumber: 0, performanceNumber: 8, color: 'pink', channel: 'ch16' },
-  { id: 'snd_8', slotIndex: 8, page: 1, type: 'sound', name: 'OUD 1', msb: 1, lsb: 0, pc: 8, bankNumber: 0, performanceNumber: 9, color: 'purple', channel: 'ch16' },
-
-  { id: 'snd_9', slotIndex: 9, page: 1, type: 'sound', name: 'OUD elec 2', msb: 1, lsb: 0, pc: 9, bankNumber: 0, performanceNumber: 10, color: 'purple', channel: 'ch16' },
-  { id: 'snd_10', slotIndex: 10, page: 1, type: 'sound', name: 'OUD trml 3', msb: 1, lsb: 0, pc: 10, bankNumber: 0, performanceNumber: 11, color: 'pink', channel: 'ch16' },
-  { id: 'snd_11', slotIndex: 11, page: 1, type: 'sound', name: 'kamala', msb: 1, lsb: 0, pc: 11, bankNumber: 0, performanceNumber: 12, color: 'orange', channel: 'ch16' },
+  { id: 'snd_4', slotIndex: 4, page: 1, type: 'sound', name: 'NAY 1', msb: 1, lsb: 0, pc: 4, bankNumber: 0, performanceNumber: 5, color: 'emerald', channel: 'ch16' },
+  { id: 'snd_5', slotIndex: 5, page: 1, type: 'sound', name: 'TRITON LEAD', msb: 1, lsb: 0, pc: 5, bankNumber: 0, performanceNumber: 6, color: 'pink', channel: 'ch16' },
+  { id: 'snd_6', slotIndex: 6, page: 1, type: 'sound', name: 'OUD 1', msb: 1, lsb: 0, pc: 6, bankNumber: 0, performanceNumber: 7, color: 'purple', channel: 'ch16' },
+  { id: 'snd_7', slotIndex: 7, page: 1, type: 'sound', name: 'kamala', msb: 1, lsb: 0, pc: 7, bankNumber: 0, performanceNumber: 8, color: 'orange', channel: 'ch16' },
 ];
 
-const TOTAL_STAGE_BANKS = 16;
-const TOTAL_STYLE_BANKS = 6;
-const SOUND_BANK_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+const TOTAL_STAGE_BANKS = 8;
+const TOTAL_STYLE_BANKS = 8;
+const PADS_PER_BANK = 8;
+const SOUND_BANK_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
+const STYLE_BANK_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
 const BANK_COLORS_STORAGE_KEY = 'korg_stage_bank_colors_v1';
 const ORGAN_MULTIPADS_STORAGE_KEY = 'korg_stage_organ_multipads_v1';
+const SOUND_ONLY_MODE_STORAGE_KEY = 'korg_stage_sound_only_mode_v1';
+const TASHREEQ_SIDE_STORAGE_KEY = 'korg_stage_tashreeq_side_v1';
 
 const DEFAULT_ORGAN_MULTIPADS: OrganMultiPadConfig[] = [
   { id: 1, name: 'PAD 1', mode: 'note', note: 36, pc: 0, channel: 16 },
@@ -257,15 +246,17 @@ const STAGE_PAD_COLORS: CustomPadButton['color'][] = [
 
 const buildExtraStyleBankDefaults = (): CustomPadButton[] => {
   const bankConfigs: Array<{ page: number; lsb: number; prefix: string; names?: string[] }> = [
-    { page: 2, lsb: 27, prefix: 'U1', names: ['RAY RAY', 'STAIFI 1', 'MEZOUED', 'FEZZANI', 'ALLAOUY', 'REGGADA', 'SAIDI U1', 'MAQSOUM', 'WAHDA U1', 'CHAOUI 2', 'KHALIJI', 'MALOUF'] },
-    { page: 3, lsb: 26, prefix: 'U2', names: ['MAGHREB', 'SAMAI', 'GNAWA', 'CHAABI', 'ZENDALI', 'LAFF U2', 'BALADI U2', 'DABKE U2', 'TARAB', 'WALTZ OR', 'SLOW 6/8', 'SIRTO'] },
-    { page: 4, lsb: 29, prefix: 'U3' },
+    { page: 2, lsb: 27, prefix: 'U1', names: ['RAY RAY', 'STAIFI 1', 'MEZOUED', 'FEZZANI', 'ALLAOUY', 'REGGADA', 'MAQSOUM', 'CHAOUI 2'] },
+    { page: 3, lsb: 26, prefix: 'U2', names: ['MAGHREB', 'SAMAI', 'GNAWA', 'CHAABI', 'ZENDALI', 'TARAB', 'WALTZ OR', 'SIRTO'] },
+    { page: 4, lsb: 29, prefix: 'U3', names: ['BALADI 2', 'wehda k', 'raiii 1', 'chawii', 'KHALIJI', 'MALOUF', 'SLOW 6/8', 'DABKE U3'] },
     { page: 5, lsb: 15, prefix: 'FAV1' },
     { page: 6, lsb: 16, prefix: 'FAV2' },
+    { page: 7, lsb: 17, prefix: 'FAV3' },
+    { page: 8, lsb: 18, prefix: 'FAV4' },
   ];
   const out: CustomPadButton[] = [];
   bankConfigs.forEach((cfg) => {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < PADS_PER_BANK; i++) {
       out.push({
         id: `sty_b${cfg.page}_${i}`,
         slotIndex: i,
@@ -289,42 +280,43 @@ const buildExtraSoundBankDefaults = (): CustomPadButton[] => {
       page: 2,
       names: [
         'KANUN 1', 'BOUZOUK', 'ZOURNA', 'ACCORD 1',
-        'KAWALA 2', 'MEJWEZ', 'VIOLIN OR', 'STRINGS U2',
-        'LEAD U2', 'BRASS U2', 'SAX U2', 'PIANO U2',
+        'KAWALA 2', 'MEJWEZ', 'VIOLIN OR', 'OUD trml',
       ],
     },
     {
       page: 3,
-      names: Array.from({ length: 12 }, (_, i) => `PERF B2 · ${i + 1}`),
+      names: [
+        'BRASS 1', 'BRASS 2', 'TRUMPET 1', 'SAX 1',
+        'SAX 2', 'ETHNIC 1', 'ETHNIC 2', 'ETHNIC 3',
+      ],
     },
     {
       page: 4,
-      names: Array.from({ length: 12 }, (_, i) => `PERF B3 · ${i + 1}`),
+      names: [
+        'PIANO 1', 'PIANO 2', 'E.PIANO 1', 'E.PIANO 2',
+        'ORGAN 1', 'SYN PAD 1', 'SYN LEAD 1', 'BELL 1',
+      ],
     },
     {
       page: 5,
       names: [
-        'BRASS 1', 'BRASS 2', 'TRUMPET 1', 'SAX 1',
-        'SAX 2', 'ETHNIC 1', 'ETHNIC 2', 'ETHNIC 3',
-        'GUITAR 1', 'GUITAR 2', 'ACCORD F1', 'ACCORD F2',
+        'STRING 5', 'STRING 7', 'OUD elec 2', 'GUITAR 1',
+        'GUITAR 2', 'ACCORD F1', 'LEAD U2', 'STRINGS U2',
       ],
     },
     {
       page: 6,
-      names: [
-        'PIANO 1', 'PIANO 2', 'E.PIANO 1', 'E.PIANO 2',
-        'ORGAN 1', 'ORGAN 2', 'SYN PAD 1', 'SYN PAD 2',
-        'SYN LEAD 1', 'SYN LEAD 2', 'BASS 1', 'BELL 1',
-      ],
+      names: Array.from({ length: PADS_PER_BANK }, (_, i) => `PERF B5 · ${i + 1}`),
+    },
+    {
+      page: 7,
+      names: Array.from({ length: PADS_PER_BANK }, (_, i) => `PERF B6 · ${i + 1}`),
+    },
+    {
+      page: 8,
+      names: Array.from({ length: PADS_PER_BANK }, (_, i) => `PERF B7 · ${i + 1}`),
     },
   ];
-  for (let page = 7; page <= TOTAL_STAGE_BANKS; page++) {
-    const bankNum = page - 1;
-    bankNames.push({
-      page,
-      names: Array.from({ length: 8 }, (_, i) => `PERF B${bankNum} · ${i + 1}`),
-    });
-  }
 
   const out: CustomPadButton[] = [];
   bankNames.forEach((cfg) => {
@@ -472,7 +464,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const theme = UI_THEME_PRESETS[uiSettings.theme] || UI_THEME_PRESETS.gold;
   const soundTheme = UI_THEME_PRESETS[uiSettings.soundColor] || theme;
   const styleTheme = UI_THEME_PRESETS[uiSettings.styleColor] || theme;
-  const colsClass = getColumnsGridClass(uiSettings.columns);
   const landscapeBtnSize = getButtonSizeClasses(uiSettings.buttonSize, false);
   const portraitBtnSize = getButtonSizeClasses(uiSettings.buttonSize, true);
   const btnFonts = getButtonFontClasses(uiSettings.fontSize);
@@ -590,7 +581,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     } catch {}
   };
 
-  // Active Sound Bank (B1..B16) & Style Bank (B1..B6)
+  // Active Sound Bank (B1..B8) & Style Bank (B1..B8)
   const [activeSoundBank, setActiveSoundBank] = useState<number>(() => {
     try {
       const n = Number(localStorage.getItem('korg_stage_active_sound_bank'));
@@ -605,6 +596,27 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     } catch {}
     return 1;
   });
+
+  // Sound / Performance Only Mode + Tashreeq Box Side (Left or Right)
+  const [soundOnlyMode, setSoundOnlyMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SOUND_ONLY_MODE_STORAGE_KEY) === 'true';
+    } catch {}
+    return false;
+  });
+  const [tashreeqSide, setTashreeqSide] = useState<'left' | 'right'>(() => {
+    try {
+      const s = localStorage.getItem(TASHREEQ_SIDE_STORAGE_KEY);
+      if (s === 'left' || s === 'right') return s;
+    } catch {}
+    return 'right';
+  });
+
+  // Scroll containers & bank jump refs
+  const soundScrollRef = useRef<HTMLDivElement | null>(null);
+  const styleScrollRef = useRef<HTMLDivElement | null>(null);
+  const soundBankRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const styleBankRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   // Orientation and Layout Management
   const [layoutMode, setLayoutMode] = useState<'portrait' | 'landscape'>('portrait');
@@ -631,13 +643,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       return localStorage.getItem('korg_stage_active_memory_slot') || 'P1';
     } catch {}
     return 'P1';
-  });
-  const [soundPreviewEnabled, setSoundPreviewEnabled] = useState<boolean>(() => {
-    try {
-      const s = localStorage.getItem('korg_stage_sound_preview');
-      return s !== null ? s === 'true' : true;
-    } catch {}
-    return true;
   });
   const [isCableConnected, setIsCableConnected] = useState<boolean>(
     () => midiEngine.hasConnectedOutput()
@@ -705,9 +710,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     try { localStorage.setItem('korg_stage_active_memory_slot', activeMemorySlot); } catch {}
   }, [activeMemorySlot]);
   useEffect(() => {
-    try { localStorage.setItem('korg_stage_sound_preview', String(soundPreviewEnabled)); } catch {}
-  }, [soundPreviewEnabled]);
-  useEffect(() => {
     try { localStorage.setItem('korg_stage_active_sound_id', activeSoundId); } catch {}
   }, [activeSoundId]);
   useEffect(() => {
@@ -717,24 +719,50 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     } catch {}
   }, [activeStyleId]);
   useEffect(() => {
+    try { localStorage.setItem(SOUND_ONLY_MODE_STORAGE_KEY, String(soundOnlyMode)); } catch {}
+  }, [soundOnlyMode]);
+  useEffect(() => {
+    try { localStorage.setItem(TASHREEQ_SIDE_STORAGE_KEY, tashreeqSide); } catch {}
+  }, [tashreeqSide]);
+  useEffect(() => {
     try { localStorage.setItem('korg_tashreeq_slots', JSON.stringify(memorySlots)); } catch {}
   }, [memorySlots]);
 
-  const mergeMissingBanks = (
+  const reconcile64Pads = (
     existing: CustomPadButton[],
-    allDefaults: CustomPadButton[]
+    allDefaults: CustomPadButton[],
+    totalBanks: number
   ): CustomPadButton[] => {
-    const withPage = existing.map((p, idx) => ({
-      ...p,
-      page: typeof p.page === 'number' && p.page >= 1 ? p.page : 1,
-      slotIndex: typeof p.slotIndex === 'number' ? p.slotIndex : idx % 12,
-    }));
-    const presentPages = new Set(withPage.map((p) => p.page));
-    const missing = allDefaults.filter((d) => !presentPages.has(d.page));
-    return missing.length > 0 ? [...withPage, ...missing] : withPage;
+    const out: CustomPadButton[] = [];
+    for (let page = 1; page <= totalBanks; page++) {
+      const existingInPage = existing.filter((p) => (p.page ?? 1) === page);
+      for (let slotIndex = 0; slotIndex < PADS_PER_BANK; slotIndex++) {
+        const def =
+          allDefaults.find((d) => (d.page ?? 1) === page && d.slotIndex === slotIndex) ||
+          allDefaults[(page - 1) * PADS_PER_BANK + slotIndex];
+        const match =
+          existing.find((p) => (p.page ?? 1) === page && p.slotIndex === slotIndex) ||
+          (def ? existing.find((p) => p.id === def.id) : undefined) ||
+          existingInPage[slotIndex];
+        if (match) {
+          out.push({
+            ...match,
+            page,
+            slotIndex,
+          });
+        } else if (def) {
+          out.push({
+            ...def,
+            page,
+            slotIndex,
+          });
+        }
+      }
+    }
+    return out;
   };
 
-  // Pads Data (6 Banks x 12 Pads = 72 Styles & 72 Sounds)
+  // Pads Data (8 Banks x 8 Pads = 64 Styles & 64 Sounds)
   const [stylesPads, setStylesPads] = useState<CustomPadButton[]>(() => {
     const allDefaults = [...DEFAULT_LEFT_STYLES, ...EXTRA_DEFAULT_STYLES];
     try {
@@ -746,7 +774,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             ...p,
             type: 'style' as const,
             page: typeof p.page === 'number' && p.page >= 1 ? p.page : 1,
-            slotIndex: typeof p.slotIndex === 'number' ? p.slotIndex : idx % 12,
+            slotIndex: typeof p.slotIndex === 'number' ? p.slotIndex : idx % PADS_PER_BANK,
             messageType: p.messageType === 'pc_only' ? ('pc_only' as const) : ('bank_pc' as const),
             msb: Number.isFinite(Number(p.msb)) ? Math.max(0, Math.min(127, Math.round(Number(p.msb)))) : 0,
             lsb: Number.isFinite(Number(p.lsb)) ? Math.max(0, Math.min(127, Math.round(Number(p.lsb)))) : 0,
@@ -755,12 +783,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               ? { individualColor: p.individualColor }
               : {}),
           }));
-          return mergeMissingBanks(cleaned, allDefaults);
+          return reconcile64Pads(cleaned, allDefaults, TOTAL_STYLE_BANKS);
         }
       }
-      return allDefaults;
+      return reconcile64Pads([], allDefaults, TOTAL_STYLE_BANKS);
     } catch {
-      return allDefaults;
+      return reconcile64Pads([], allDefaults, TOTAL_STYLE_BANKS);
     }
   });
 
@@ -853,20 +881,53 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             normalizeSoundPad({
               ...p,
               page: typeof p.page === 'number' && p.page >= 1 ? p.page : 1,
-              slotIndex: typeof p.slotIndex === 'number' ? p.slotIndex : idx % 12,
+              slotIndex: typeof p.slotIndex === 'number' ? p.slotIndex : idx % PADS_PER_BANK,
             })
           );
-          return mergeMissingBanks(normalized, allDefaults);
+          return reconcile64Pads(normalized, allDefaults, TOTAL_STAGE_BANKS);
         }
       }
-      return allDefaults;
+      return reconcile64Pads([], allDefaults, TOTAL_STAGE_BANKS);
     } catch {
-      return allDefaults;
+      return reconcile64Pads([], allDefaults, TOTAL_STAGE_BANKS);
     }
   });
 
-  const visibleSoundPads = soundsPads.filter((p) => (p.page ?? 1) === activeSoundBank);
-  const visibleStylePads = stylesPads.filter((p) => (p.page ?? 1) === activeStyleBank);
+  // Always keep all 64 Sounds & 64 Styles synced in localStorage so Export Backup captures every bank
+  useEffect(() => {
+    try {
+      localStorage.setItem('korg_arabscale_styles', JSON.stringify(stylesPads));
+    } catch {}
+  }, [stylesPads]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('korg_arabscale_sounds', JSON.stringify(soundsPads));
+    } catch {}
+  }, [soundsPads]);
+
+  const jumpToSoundBank = (bankNum: number) => {
+    setActiveSoundBank(bankNum);
+    const container = soundScrollRef.current;
+    const target = soundBankRefs.current[bankNum];
+    if (container && target) {
+      const offset = Math.max(0, target.offsetTop - container.offsetTop - 4);
+      container.scrollTo({ top: offset, behavior: 'smooth' });
+    }
+  };
+
+  const jumpToStyleBank = (bankNum: number) => {
+    setActiveStyleBank(bankNum);
+    const preferred = styleScrollRef.current;
+    const container =
+      preferred && preferred.scrollHeight > preferred.clientHeight + 2
+        ? preferred
+        : soundScrollRef.current;
+    const target = styleBankRefs.current[bankNum];
+    if (container && target) {
+      const offset = Math.max(0, target.offsetTop - container.offsetTop - 4);
+      container.scrollTo({ top: offset, behavior: 'smooth' });
+    }
+  };
 
   // Editor Modal
   const [editingPad, setEditingPad] = useState<CustomPadButton | null>(null);
@@ -1068,9 +1129,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       else if (lower.includes('kamala') || lower.includes('accord')) audioEngine.setInstrument('accordion');
       else audioEngine.setInstrument('strings');
 
+      setActiveSoundBank(pad.page ?? 1);
       setActiveSoundId(pad.id);
       sendSoundPadToKorg(pad);
     } else {
+      setActiveStyleBank(pad.page ?? 1);
       setActiveStyleId(pad.id);
       sendStylePadToKorg(pad, true);
     }
@@ -1146,10 +1209,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     };
     setTunings(updated);
     audioEngine.setTunings(updated);
-    if (soundPreviewEnabled) {
-      const midiNote = 60 + NOTE_NAMES.indexOf(note);
-      audioEngine.playPreviewNote(midiNote, 420);
-    }
     sendScaleAndToast(
       updated,
       isQuarter
@@ -1162,10 +1221,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     const updated = buildTuningsFromNotes(notes);
     setTunings(updated);
     audioEngine.setTunings(updated);
-    if (soundPreviewEnabled && notes.length > 0) {
-      const midiNote = 60 + NOTE_NAMES.indexOf(notes[0]);
-      audioEngine.playPreviewNote(midiNote, 420);
-    }
     sendScaleAndToast(updated, isAr ? `تفعيل ${label}` : `Applied ${label}`);
   };
 
@@ -1186,9 +1241,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     const updated = buildTuningsFromNotes(notes);
     setTunings(updated);
     audioEngine.setTunings(updated);
-    if (soundPreviewEnabled) {
-      audioEngine.playScaleAudition(60);
-    }
     sendScaleAndToast(
       updated,
       notes.length > 0
@@ -1379,6 +1431,187 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     </div>
   );
 
+  const render64SoundsScrollGrid = (mode: 'landscape' | 'portrait' | 'sound-only') => {
+    const heightClass =
+      mode === 'sound-only'
+        ? 'h-[320px] sm:h-[370px] md:h-[420px] lg:h-[450px]'
+        : mode === 'portrait'
+        ? 'h-[290px] sm:h-[340px] md:h-[380px]'
+        : 'h-[280px] sm:h-[315px] md:h-[350px] lg:h-[380px]';
+    const gridCols =
+      mode === 'sound-only'
+        ? 'grid-cols-2 sm:grid-cols-4'
+        : mode === 'portrait'
+        ? 'grid-cols-2 sm:grid-cols-4'
+        : 'grid-cols-2 md:grid-cols-4';
+    const padSizeClass = mode === 'portrait' ? portraitBtnSize : landscapeBtnSize;
+    const keyPrefix = mode === 'sound-only' ? 'so_snd' : mode === 'portrait' ? 'p_snd' : 'l_snd';
+
+    return (
+      <div
+        ref={soundScrollRef}
+        className={`overflow-y-auto touch-pan-y overscroll-contain stage-smooth-surface ${heightClass} pr-0.5 space-y-2`}
+      >
+        {SOUND_BANK_NUMBERS.map((bankNum) => {
+          const bankPads = soundsPads.filter((p) => (p.page ?? 1) === bankNum);
+          const customColor = bankColors[bankNum] ? BANK_COLOR_PALETTE[bankColors[bankNum]] : null;
+          const isSelectedBank = activeSoundBank === bankNum;
+          return (
+            <div
+              key={`snd_sec_${mode}_${bankNum}`}
+              ref={(el) => {
+                soundBankRefs.current[bankNum] = el;
+              }}
+              className="space-y-1"
+            >
+              <div className="flex items-center justify-between px-1.5 py-0.5 rounded-md bg-[#080B12]/90 border border-[#1E293B]/70">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      customColor
+                        ? customColor.dotClass
+                        : isSelectedBank
+                        ? 'bg-[#FACC15]'
+                        : 'bg-slate-600'
+                    }`}
+                  />
+                  <span
+                    className={`font-mono font-black text-[10px] ${
+                      isSelectedBank ? soundTheme.accentText : 'text-slate-300'
+                    }`}
+                  >
+                    {isAr ? `بنك ${bankNum} · Bank ${bankNum}` : `Bank ${bankNum}`}
+                  </span>
+                </div>
+                <span className="font-mono text-[9px] text-slate-400">
+                  B{bankNum} · 8
+                </span>
+              </div>
+
+              <div className={`grid ${gridCols} gap-1.5 touch-pan-y`}>
+                {bankPads.map((pad, idx) => {
+                  const tierIdx = bankNum === 1 ? idx : 99 + idx;
+                  const isLocked = !isSoundIndexUnlocked(tierIdx, isPro);
+                  const isActive = activeSoundId === pad.id;
+                  const txtColor = getPadTextColor(pad, isActive);
+                  const ptrKey = `${keyPrefix}_${pad.id}`;
+                  return (
+                    <button
+                      key={pad.id}
+                      {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                        onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                      })}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className={`relative ${padSizeClass} rounded-xl flex flex-col justify-center items-center text-center px-1.5 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
+                    >
+                      <span
+                        className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
+                          isActive ? 'bg-emerald-400' : 'bg-[#000000]/40'
+                        }`}
+                      />
+                      {isLocked && (
+                        <span className="absolute top-0.5 end-0.5 inline-flex items-center gap-0.5 px-1 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] text-[7px] font-black">
+                          <Lock className="w-2 h-2" />
+                          PRO
+                        </span>
+                      )}
+                      {!isLocked && (pad.octave ?? 0) !== 0 && (
+                        <span className="absolute top-0.5 end-1 px-1 rounded bg-[#000000]/75 border-[0.5px] border-[#FACC15]/55 text-[#FDE047] font-mono text-[8px] font-black">
+                          {(pad.octave ?? 0) > 0 ? `+${pad.octave}` : pad.octave}
+                        </span>
+                      )}
+                      <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
+                        {pad.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const render64StylesScrollGrid = (mode: 'landscape' | 'portrait') => {
+    const heightClass =
+      mode === 'portrait'
+        ? 'h-[290px] sm:h-[340px] md:h-[380px]'
+        : 'h-[280px] sm:h-[315px] md:h-[350px] lg:h-[380px]';
+    const gridCols = mode === 'portrait' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 md:grid-cols-4';
+    const padSizeClass = mode === 'portrait' ? portraitBtnSize : landscapeBtnSize;
+    const keyPrefix = mode === 'portrait' ? 'p_sty' : 'l_sty';
+
+    return (
+      <div
+        ref={styleScrollRef}
+        className={`overflow-y-auto touch-pan-y overscroll-contain stage-smooth-surface ${heightClass} pr-0.5 space-y-2`}
+      >
+        {STYLE_BANK_NUMBERS.map((bankNum) => {
+          const bankPads = stylesPads.filter((p) => (p.page ?? 1) === bankNum);
+          const isSelectedBank = activeStyleBank === bankNum;
+          return (
+            <div
+              key={`sty_sec_${mode}_${bankNum}`}
+              ref={(el) => {
+                styleBankRefs.current[bankNum] = el;
+              }}
+              className="space-y-1"
+            >
+              <div className="flex items-center justify-between px-1.5 py-0.5 rounded-md bg-[#080B12]/90 border border-[#1E293B]/70">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      isSelectedBank ? 'bg-[#38BDF8]' : 'bg-slate-600'
+                    }`}
+                  />
+                  <span
+                    className={`font-mono font-black text-[10px] ${
+                      isSelectedBank ? styleTheme.accentText : 'text-slate-300'
+                    }`}
+                  >
+                    {isAr ? `بنك ${bankNum} · Bank ${bankNum}` : `Bank ${bankNum}`}
+                  </span>
+                </div>
+                <span className="font-mono text-[9px] text-slate-400">
+                  B{bankNum} · 8
+                </span>
+              </div>
+
+              <div className={`grid ${gridCols} gap-1.5 touch-pan-y`}>
+                {bankPads.map((pad) => {
+                  const isActive = activeStyleId === pad.id;
+                  const txtColor = getPadTextColor(pad, isActive);
+                  const ptrKey = `${keyPrefix}_${pad.id}`;
+                  return (
+                    <button
+                      key={pad.id}
+                      {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                        onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                      })}
+                      onContextMenu={(e) => e.preventDefault()}
+                      className={`relative ${padSizeClass} rounded-xl flex flex-col justify-center items-center text-center px-1.5 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
+                    >
+                      <span
+                        className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
+                          isActive ? 'bg-emerald-400' : 'bg-[#000000]/40'
+                        }`}
+                      />
+                      <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
+                        {pad.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div
       onContextMenu={(e) => {
@@ -1440,8 +1673,42 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
         </div>
 
-        {/* Right: USB Cable Connect, Orientation Switcher & Edit Mode */}
-        <div className="flex items-center gap-1.5">
+        {/* Right: Sound-Only Toggle, Scale Swap (in Sound-Only), USB Cable Connect, Orientation Switcher & Edit Mode */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setSoundOnlyMode((prev) => !prev)}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all active:scale-95 ${
+              soundOnlyMode
+                ? 'hardware-keycap-gold-active text-[#000000] border-[#FEF9C3]'
+                : 'bg-[#111827] border-[#1E293B] text-slate-200 hover:border-[#FACC15]/60'
+            }`}
+            title={
+              isAr
+                ? 'تفعيل/إلغاء وضع تبديل الأصوات فقط (إخفاء الإيقاعات وعرض الـ 64 صوتاً مع التشريق أفقياً)'
+                : 'Toggle Sound / Performance Only Mode (Hide Styles, show 64 Sounds + Scale side-by-side)'
+            }
+          >
+            <Music className="w-3.5 h-3.5" />
+            <span>{isAr ? 'أصوات فقط' : 'Sounds Only'}</span>
+          </button>
+
+          {soundOnlyMode && (
+            <button
+              type="button"
+              onClick={() => setTashreeqSide((prev) => (prev === 'right' ? 'left' : 'right'))}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-[#38BDF8]/15 border-[#38BDF8]/60 text-[#38BDF8] hover:bg-[#38BDF8]/25 transition-all active:scale-95"
+              title={isAr ? 'نقل علبة التشريق بين اليمين واليسار' : 'Swap Scale Box Left / Right'}
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <span>
+                {tashreeqSide === 'right'
+                  ? (isAr ? 'تشريق: يمين' : 'Scale: Right')
+                  : (isAr ? 'تشريق: يسار' : 'Scale: Left')}
+              </span>
+            </button>
+          )}
+
           <button
             onClick={async () => {
               const res = await midiEngine.initialize();
@@ -1499,27 +1766,29 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </button>
           )}
 
-          <button
-            onClick={() => setLayoutMode(layoutMode === 'portrait' ? 'landscape' : 'portrait')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all active:scale-95 ${
-              effectiveIsLandscape
-                ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-[#38BDF8]'
-                : 'bg-[#111827] border-[#1E293B] text-[#FFB703] hover:border-[#FFB703]/60'
-            }`}
-            title={isAr ? 'تدوير الشاشة بين الوضع العامودي والأفقي' : 'Rotate screen between Portrait and Landscape'}
-          >
-            {effectiveIsLandscape ? (
-              <>
-                <Smartphone className="w-3.5 h-3.5 text-[#38BDF8]" />
-                <span>{isAr ? 'عامودي' : 'Portrait'}</span>
-              </>
-            ) : (
-              <>
-                <RotateCcw className="w-3.5 h-3.5 text-[#FFB703]" />
-                <span>{isAr ? 'أفقي 3 أعمدة' : '3-Col Stage'}</span>
-              </>
-            )}
-          </button>
+          {!soundOnlyMode && (
+            <button
+              onClick={() => setLayoutMode(layoutMode === 'portrait' ? 'landscape' : 'portrait')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all active:scale-95 ${
+                effectiveIsLandscape
+                  ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-[#38BDF8]'
+                  : 'bg-[#111827] border-[#1E293B] text-[#FFB703] hover:border-[#FFB703]/60'
+              }`}
+              title={isAr ? 'تدوير الشاشة بين الوضع العامودي والأفقي' : 'Rotate screen between Portrait and Landscape'}
+            >
+              {effectiveIsLandscape ? (
+                <>
+                  <Smartphone className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <span>{isAr ? 'عامودي' : 'Portrait'}</span>
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="w-3.5 h-3.5 text-[#FFB703]" />
+                  <span>{isAr ? 'أفقي 3 أعمدة' : '3-Col Stage'}</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             onClick={() => {
@@ -1548,18 +1817,295 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       </div>
 
       {/* ========================================================================= */}
-      {/* LAYOUT 1: HORIZONTAL 3-COLUMN STAGE (NO SCROLL - شاشة واحدة 3 أعمدة)      */}
-      {/* [ LEFT: SOUNDS ] | [ CENTER: BLUE/BLACK SCALE BOX + MAQAMS ] | [ RIGHT: STYLES ] */}
+      {/* SMART SOUND-ONLY PERFORMANCE MODE (وضع تبديل الأصوات فقط - أفقياً مع التشريق) */}
       {/* ========================================================================= */}
-      {effectiveIsLandscape ? (
+      {soundOnlyMode ? (
+        <div dir="ltr" className="grid grid-cols-12 gap-2 sm:gap-2.5 items-stretch touch-pan-y">
+
+          {/* 64 SOUNDS PANEL (Left when tashreeqSide==='right', Right when tashreeqSide==='left') */}
+          <div
+            className={`${
+              tashreeqSide === 'right' ? 'order-1' : 'order-2'
+            } col-span-7 md:col-span-7 lg:col-span-8 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${soundTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between space-y-2 touch-pan-y min-w-0`}
+          >
+            <div className={`flex items-center justify-between gap-1 pb-1.5 border-b ${soundTheme.panelBorder}`}>
+              <span className={`font-mono font-black text-[11px] sm:text-xs ${soundTheme.accentText} uppercase tracking-wider flex items-center gap-1.5 truncate`}>
+                <Music className={`w-3.5 h-3.5 shrink-0 ${soundTheme.accentText}`} />
+                <span className="truncate">
+                  {isAr ? `الأصـوات (64) · B${activeSoundBank}` : `SOUNDS (64) · B${activeSoundBank}`}
+                </span>
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsBankColorPickerOpen((prev) => !prev)}
+                  className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold flex items-center gap-1 transition-all ${
+                    isBankColorPickerOpen
+                      ? 'bg-white/15 border-white/60 text-white'
+                      : 'bg-[#090D16] border-[#334155] text-slate-300 hover:border-slate-500'
+                  }`}
+                  title={isAr ? `تلوين بنك B${activeSoundBank}` : `Pick color for Bank B${activeSoundBank}`}
+                >
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full border border-white/60 ${
+                      bankColors[activeSoundBank]
+                        ? BANK_COLOR_PALETTE[bankColors[activeSoundBank]].dotClass
+                        : 'bg-[#FDE047]'
+                    }`}
+                  />
+                  <Palette className="w-2.5 h-2.5" />
+                </button>
+                <span className="hidden sm:inline text-[10px] font-mono text-slate-400">
+                  {activeBrand === 'yamaha'
+                    ? `XG · Ch${channels.upper1 || 1}`
+                    : keyboardMode === 'kronos'
+                    ? 'Ch 1 · Prog'
+                    : `Ch ${performanceChannel} · Perf`}
+                </span>
+              </div>
+            </div>
+
+            {isBankColorPickerOpen && (
+              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#05070B] border border-[#1F2937] rounded-lg px-2 py-1.5">
+                <span className="text-[9px] font-bold text-slate-300">
+                  {isAr ? `لون B${activeSoundBank}:` : `B${activeSoundBank} Color:`}
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {BANK_COLOR_OPTIONS.map((opt) => {
+                    const isPicked = bankColors[activeSoundBank] === opt.id;
+                    return (
+                      <button
+                        key={`so_clr_${opt.id}`}
+                        type="button"
+                        onClick={() => setCustomBankColor(activeSoundBank, opt.id)}
+                        title={isAr ? opt.labelAr : opt.labelEn}
+                        className={`w-4 h-4 rounded-full border transition-transform ${opt.swatchClass} ${
+                          isPicked ? 'scale-125 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
+                        }`}
+                      />
+                    );
+                  })}
+                  {bankColors[activeSoundBank] && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomBankColor(activeSoundBank, null)}
+                      className="px-1.5 py-0.5 rounded bg-[#090D16] border border-[#334155] text-[9px] text-slate-300 hover:text-white"
+                      title={isAr ? 'استعادة الافتراضي' : 'Reset'}
+                    >
+                      ↺
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Single-Row Sound Bank Jump Tabs (B1 - B8) */}
+            <div dir="ltr" className="grid grid-cols-8 gap-1 touch-pan-y">
+              {SOUND_BANK_NUMBERS.map((bankNum) => {
+                const isSelected = activeSoundBank === bankNum;
+                const customColor = bankColors[bankNum] ? BANK_COLOR_PALETTE[bankColors[bankNum]] : null;
+                return (
+                  <button
+                    key={`so_snd_bank_${bankNum}`}
+                    type="button"
+                    {...getPressProps(`so_snd_b_${bankNum}`, () => jumpToSoundBank(bankNum))}
+                    className={`relative py-1 rounded-md font-mono font-black text-[10px] border-[0.5px] active-press touch-pan-y ${
+                      customColor
+                        ? isSelected
+                          ? customColor.tabActive
+                          : customColor.tabInactive
+                        : isSelected
+                        ? `${soundTheme.pillActive} font-black`
+                        : 'hardware-keycap-dark text-slate-300 hover:text-[#FDE047]'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 end-0.5 w-1.5 h-1.5 rounded-full ${
+                        isSelected
+                          ? 'bg-emerald-400 border-[0.5px] border-[#000000]'
+                          : 'bg-slate-600/40'
+                      }`}
+                    />
+                    B{bankNum}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Smooth Scrollable 64 Sounds (16 visible on tablet) */}
+            {render64SoundsScrollGrid('sound-only')}
+
+            {/* STS 1 - 4 */}
+            <div className={`pt-1.5 border-t-[0.5px] ${theme.panelBorder} flex items-center justify-between gap-1 text-[10px] font-mono touch-pan-y`}>
+              {[1, 2, 3, 4].map(sts => {
+                const ptrKey = `so_sts_${sts}`;
+                return (
+                <button
+                  key={sts}
+                  {...getPressProps(ptrKey, () => {
+                    midiEngine.sendSTS(sts as any);
+                    showToast(`STS ${sts}`);
+                  })}
+                  className={`flex-1 py-1 rounded-lg hardware-keycap-dark hover:border-[#FDE047]/60 ${theme.secondaryAccentText} font-bold text-center active-press touch-pan-y`}
+                >
+                  STS {sts}
+                </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* SCALE / QUARTER-TONE BOX PANEL (Side-by-Side Left or Right, Never Bottom) */}
+          <div
+            className={`${
+              tashreeqSide === 'right' ? 'order-2' : 'order-1'
+            } col-span-5 md:col-span-5 lg:col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between space-y-1.5 min-w-0`}
+          >
+            {/* Header + Swap Left/Right + Quick Controls */}
+            <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] border-[0.5px] ${theme.panelBorder} rounded-xl py-1 px-1.5 sm:px-2 flex flex-wrap items-center justify-between gap-1 text-xs`}>
+              <span className={`text-[10px] sm:text-[11px] ${theme.accentText} font-black truncate max-w-full`}>
+                {getActiveMaqamLabel(activeTunedNotes, isAr)}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setTashreeqSide((prev) => (prev === 'right' ? 'left' : 'right'))}
+                  className="px-1.5 py-0.5 rounded bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/50 text-[#38BDF8] text-[9px] font-black flex items-center gap-0.5 active:scale-95"
+                  title={isAr ? 'تبديل مكان علبة التشريق يمين / يسار' : 'Move Scale Box Left / Right'}
+                >
+                  <ArrowLeftRight className="w-2.5 h-2.5" />
+                  <span className="hidden sm:inline">
+                    {tashreeqSide === 'right' ? (isAr ? 'يسار' : 'Left') : (isAr ? 'يمين' : 'Right')}
+                  </span>
+                </button>
+                <button
+                  onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
+                  className="px-1.5 py-0.5 rounded bg-[#111827] hover:bg-[#1E293B] border border-[#1E293B] text-[#38BDF8] text-[9px] font-bold flex items-center gap-0.5"
+                  title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
+                >
+                  <Send className="w-2.5 h-2.5" />
+                </button>
+                <button
+                  onClick={resetTashreeq}
+                  className="px-1.5 py-0.5 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-500/60 text-rose-200 text-[9px] font-black"
+                  title={isAr ? 'تصفير التشريق' : 'Reset'}
+                >
+                  0¢
+                </button>
+              </div>
+            </div>
+
+            {isSysExBlocked && (
+              <div className="bg-red-950/60 border border-red-500/50 rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1">
+                <div>
+                  {isAr
+                    ? 'صلاحية SysEx محجوبة في المتصفح.'
+                    : 'SysEx blocked by browser.'}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    onClick={async () => {
+                      const res = await midiEngine.initialize();
+                      setIsSysExBlocked(midiEngine.hasConnectedOutput() && !res.sysex);
+                      sendScaleAndToast(tunings, isAr ? 'تمت إعادة المحاولة وإرسال التشريق' : 'Retried & sent');
+                    }}
+                    className="px-1.5 py-0.5 rounded bg-[#FFB703] text-[#070B14] font-bold"
+                  >
+                    {isAr ? 'السماح بـ SysEx' : 'Allow SysEx'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 12-Key Blue & Black Scale Box */}
+            {renderBlueBlackScaleKeys('h-36 sm:h-44 md:h-48', 'h-20 sm:h-26 md:h-28')}
+
+            {/* Ready Maqam Combos */}
+            <div dir="ltr" className="grid grid-cols-2 sm:grid-cols-5 gap-1 touch-pan-y">
+              {[
+                { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
+                { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
+                { id: 'si_mi', label: 'SI+MI', notes: ['B', 'E'] as NoteName[] },
+                { id: 're_la', label: 'RE+LA', notes: ['D', 'A'] as NoteName[] },
+                { id: 'si_fa', label: 'SI+FA#', notes: ['B', 'F#'] as NoteName[] },
+              ].map((c, idx) => {
+                const isLocked = !isPro && idx >= 2;
+                const isComboActive = c.notes.every(n => tunings[n]?.isQuarterTone) && activeTunedNotes.length === c.notes.length;
+                const ptrKey = `so_combo_${c.id}`;
+                return (
+                  <button
+                    key={c.id}
+                    {...getPressProps(ptrKey, () => {
+                      if (isLocked) {
+                        onRequirePro(c.label);
+                        return;
+                      }
+                      applyCombo(c.notes, c.label);
+                    })}
+                    className={`relative py-1 rounded-md font-mono font-black text-[8px] sm:text-[9px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-pan-y ${
+                      isLocked
+                        ? 'bg-[#000000] text-neutral-500 border-[#FACC15]/20 opacity-75'
+                        : isComboActive
+                        ? theme.pillActive
+                        : 'bg-[#080808] hover:bg-[#141414] text-slate-200 border-[#FACC15]/35'
+                    }`}
+                  >
+                    {isLocked && <Lock className="w-2 h-2 text-[#FACC15] shrink-0" />}
+                    <span className="truncate">{c.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Memory P0 - P7 + SAVE */}
+            <div dir="ltr" className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 touch-pan-y">
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-0.5 flex-1">
+                {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
+                  const isLocked = !canUseProFeature('preset_slots', isPro);
+                  const ptrKey = `so_mem_${p}`;
+                  return (
+                    <button
+                      key={p}
+                      {...getPressProps(ptrKey, () => recallMemorySlot(p))}
+                      className={`py-1 rounded font-mono font-bold text-[9px] border-[0.5px] flex items-center justify-center gap-0.5 active-press touch-pan-y ${
+                        isLocked
+                          ? 'bg-[#000000] text-neutral-500 border-[#FACC15]/20'
+                          : activeMemorySlot === p
+                          ? 'bg-[#38BDF8] text-[#000000] font-black border-sky-200'
+                          : 'bg-[#080808] text-slate-300 border-[#FACC15]/35'
+                      }`}
+                    >
+                      <span>{p}</span>
+                      {isLocked && <Lock className="w-2 h-2 text-[#FACC15]" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                {...getPressProps('so_save_mem', saveMemorySlot)}
+                className="px-2 py-1 rounded bg-[#080808] hover:bg-[#141414] border-[0.5px] border-[#FACC15]/55 text-[#FACC15] font-mono font-bold text-[9px] flex items-center justify-center gap-0.5 shrink-0 touch-pan-y"
+                title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
+              >
+                {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#FACC15]" />}
+                <span>SAVE</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      ) : effectiveIsLandscape ? (
+        /* ========================================================================= */
+        /* LAYOUT 1 (NORMAL MODE): HORIZONTAL 3-COLUMN STAGE                         */
+        /* [ LEFT: 64 SOUNDS ] | [ CENTER: BLUE/BLACK SCALE BOX + MAQAMS ] | [ RIGHT: 64 STYLES ] */
+        /* ========================================================================= */
         <div dir="ltr" className="grid grid-cols-12 gap-2.5 items-stretch touch-pan-y">
 
-          {/* LEFT COLUMN: SOUNDS (أزرار الأصوات B1-B16) */}
+          {/* LEFT COLUMN: SOUNDS (64 Sounds · B1-B8) */}
           <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${soundTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-2 touch-pan-y`}>
             <div className={`flex items-center justify-between pb-1.5 border-b ${soundTheme.panelBorder}`}>
               <span className={`font-mono font-black text-xs ${soundTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
                 <Music className={`w-3.5 h-3.5 ${soundTheme.accentText}`} />
-                <span>{isAr ? `الأصـوات (B${activeSoundBank})` : `SOUNDS (B${activeSoundBank})`}</span>
+                <span>{isAr ? `الأصـوات (64 · B${activeSoundBank})` : `SOUNDS (64 · B${activeSoundBank})`}</span>
               </span>
               <div className="flex items-center gap-1.5">
                 <button
@@ -1625,7 +2171,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            {/* Sound Banks Switcher (B1–B16 in clean 2-row grid of 8 tabs) */}
+            {/* Sound Banks Jump Switcher (B1–B8) */}
             <div dir="ltr" className="grid grid-cols-8 gap-1 touch-pan-y">
               {SOUND_BANK_NUMBERS.map((bankNum) => {
                 const isSelected = activeSoundBank === bankNum;
@@ -1634,7 +2180,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   <button
                     key={`snd_bank_l_${bankNum}`}
                     type="button"
-                    {...getPressProps(`l_snd_b_${bankNum}`, () => setActiveSoundBank(bankNum))}
+                    {...getPressProps(`l_snd_b_${bankNum}`, () => jumpToSoundBank(bankNum))}
                     className={`relative py-1 rounded-md font-mono font-black text-[10px] border-[0.5px] active-press touch-pan-y ${
                       customColor
                         ? isSelected
@@ -1658,48 +2204,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               })}
             </div>
 
-            {/* Dynamic Grid Sound Buttons */}
-            <div className={`grid ${colsClass} gap-1.5 flex-1 touch-pan-y`}>
-              {visibleSoundPads.map((pad, idx) => {
-                const tierIdx = activeSoundBank === 1 ? idx : 99 + idx;
-                const isLocked = !isSoundIndexUnlocked(tierIdx, isPro);
-                const isActive = activeSoundId === pad.id;
-                const txtColor = getPadTextColor(pad, isActive);
-                const ptrKey = `l_snd_${pad.id}`;
-                return (
-                  <button
-                    key={pad.id}
-                    {...getPressProps(ptrKey, () => handlePadClick(pad), {
-                      onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
-                    })}
-                    onContextMenu={(e) => e.preventDefault()}
-                    className={`relative ${landscapeBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
-                  >
-                    <span
-                      className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
-                        isActive
-                          ? 'bg-emerald-400'
-                          : 'bg-[#000000]/40'
-                      }`}
-                    />
-                    {isLocked && (
-                      <span className="absolute top-0.5 end-0.5 inline-flex items-center gap-0.5 px-1 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] text-[7px] font-black">
-                        <Lock className="w-2 h-2" />
-                        PRO
-                      </span>
-                    )}
-                    {!isLocked && (pad.octave ?? 0) !== 0 && (
-                      <span className="absolute top-0.5 end-1 px-1 rounded bg-[#000000]/75 border-[0.5px] border-[#FACC15]/55 text-[#FDE047] font-mono text-[8px] font-black">
-                        {(pad.octave ?? 0) > 0 ? `+${pad.octave}` : pad.octave}
-                      </span>
-                    )}
-                    <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
-                      {pad.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* Smooth Scrollable 64 Sound Buttons */}
+            {render64SoundsScrollGrid('landscape')}
 
             {/* STS 1 - 4 */}
             <div className={`pt-1.5 border-t-[0.5px] ${theme.panelBorder} flex items-center justify-between gap-1 text-[10px] font-mono touch-pan-y`}>
@@ -1721,7 +2227,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
           </div>
 
-          {/* CENTER COLUMN: REAL BLUE/BLACK SCALE BOX & MAQAM PRESETS */}
+          {/* CENTER COLUMN: REAL BLUE/BLACK SCALE BOX & MAQAM PRESETS (UNCHANGED) */}
           <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-1.5`}>
             {/* LCD Readout + Quick Hear/Send/Reset */}
             <div className={`bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-xl py-1 px-2 flex items-center justify-between gap-1 text-xs`}>
@@ -1729,28 +2235,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 {getActiveMaqamLabel(activeTunedNotes, isAr)}
               </span>
               <div className="flex items-center gap-1 shrink-0">
-                <button
-                  onClick={() => setSoundPreviewEnabled(!soundPreviewEnabled)}
-                  className={`p-1 rounded border text-[9px] transition-all ${
-                    soundPreviewEnabled
-                      ? 'bg-[#38BDF8]/20 border-[#38BDF8]/50 text-[#38BDF8]'
-                      : 'bg-[#111827] border-[#1E293B] text-neutral-400'
-                  }`}
-                  title={isAr ? 'تشغيل/كتم صوت النغمة عند الضغط' : 'Toggle tap preview audio'}
-                >
-                  {soundPreviewEnabled ? <Volume2 className="w-2.5 h-2.5" /> : <VolumeX className="w-2.5 h-2.5" />}
-                </button>
-                <button
-                  onClick={() => {
-                    audioEngine.setTunings(tunings);
-                    audioEngine.playScaleAudition(60);
-                  }}
-                  className="px-1.5 py-0.5 rounded bg-[#111827] hover:bg-[#1E293B] border border-[#1E293B] text-[#FFB703] text-[9px] font-bold flex items-center gap-0.5"
-                  title={isAr ? 'سماع السلم المشرق' : 'Audition scale'}
-                >
-                  <Play className="w-2.5 h-2.5 fill-current" />
-                  <span>{isAr ? 'سماع' : 'Hear'}</span>
-                </button>
                 <button
                   onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
                   className="px-1.5 py-0.5 rounded bg-[#111827] hover:bg-[#1E293B] border border-[#1E293B] text-[#38BDF8] text-[9px] font-bold flex items-center gap-0.5"
@@ -1875,12 +2359,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
           </div>
 
-          {/* RIGHT COLUMN: STYLES (أزرار الإيقاعات) */}
+          {/* RIGHT COLUMN: STYLES (64 Styles · B1-B8) */}
           <div className={`col-span-4 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md border-[0.5px] ${styleTheme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] rounded-2xl p-2.5 flex flex-col justify-between space-y-2 touch-pan-y`}>
             <div className={`flex items-center justify-between pb-1.5 border-b-[0.5px] ${styleTheme.panelBorder}`}>
               <span className={`font-mono font-black text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
                 <Radio className={`w-3.5 h-3.5 ${styleTheme.accentText}`} />
-                <span>{isAr ? `الإيقاعات (B${activeStyleBank})` : `STYLES (B${activeStyleBank})`}</span>
+                <span>{isAr ? `الإيقاعات (64 · B${activeStyleBank})` : `STYLES (64 · B${activeStyleBank})`}</span>
               </span>
               <button
                 {...getPressProps('l_start_stop', () => {
@@ -1904,16 +2388,16 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </button>
             </div>
 
-            {/* Style Banks Switcher (B1 - B6) */}
-            <div className="grid grid-cols-6 gap-1 touch-pan-y">
-              {[1, 2, 3, 4, 5, 6].map((bankNum) => {
+            {/* Style Banks Jump Switcher (B1 - B8) */}
+            <div className="grid grid-cols-8 gap-1 touch-pan-y">
+              {STYLE_BANK_NUMBERS.map((bankNum) => {
                 const isSelected = activeStyleBank === bankNum;
                 const ptrKey = `l_sty_b_${bankNum}`;
                 return (
                   <button
                     key={`sty_bank_l_${bankNum}`}
                     type="button"
-                    {...getPressProps(ptrKey, () => setActiveStyleBank(bankNum))}
+                    {...getPressProps(ptrKey, () => jumpToStyleBank(bankNum))}
                     className={`relative py-1 rounded-md font-mono font-black text-[10px] border-[0.5px] active-press touch-pan-y ${
                       isSelected
                         ? `${styleTheme.pillActive} font-black`
@@ -1933,35 +2417,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               })}
             </div>
 
-            {/* Dynamic Grid Style Buttons */}
-            <div className={`grid ${colsClass} gap-1.5 flex-1 touch-pan-y`}>
-              {visibleStylePads.map(pad => {
-                const isActive = activeStyleId === pad.id;
-                const txtColor = getPadTextColor(pad, isActive);
-                const ptrKey = `l_sty_${pad.id}`;
-                return (
-                  <button
-                    key={pad.id}
-                    {...getPressProps(ptrKey, () => handlePadClick(pad), {
-                      onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
-                    })}
-                    onContextMenu={(e) => e.preventDefault()}
-                    className={`relative ${landscapeBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
-                  >
-                    <span
-                      className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
-                        isActive
-                          ? 'bg-emerald-400'
-                          : 'bg-[#000000]/40'
-                      }`}
-                    />
-                    <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
-                      {pad.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* Smooth Scrollable 64 Style Buttons */}
+            {render64StylesScrollGrid('landscape')}
 
             {/* Variations / Main A-D (Sapphire Crystal Glow) & Break (Cyan Crystal Glow) */}
             <div className={`pt-1.5 border-t-[0.5px] ${theme.panelBorder} flex items-center justify-between gap-1 text-[10px] font-mono touch-pan-y`}>
@@ -2011,10 +2468,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         </div>
       ) : (
         /* ========================================================================= */
-        /* LAYOUT 2: VERTICAL PHONE VIEW (الهاتف عامودياً)                            */
-        /* Preserved tabs: Sounds | Styles | All-in-One + Blue/Black Scale Box      */
+        /* LAYOUT 2 (NORMAL MODE): VERTICAL PHONE / TABLET PORTRAIT VIEW             */
+        /* Preserved tabs: Sounds | Styles | All-in-One + Sticky Bottom Scale Box    */
         /* ========================================================================= */
-        <div className="space-y-3 max-w-lg mx-auto touch-pan-y">
+        <div className="space-y-3 max-w-lg md:max-w-2xl mx-auto touch-pan-y">
           
           {/* Vertical Phone Section Switcher */}
           <div className={`grid grid-cols-3 gap-1.5 p-1 bg-gradient-to-b from-[#111216]/95 to-[#040406] backdrop-blur-md rounded-xl border-[0.5px] ${theme.panelBorder} shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] touch-pan-y`}>
@@ -2027,7 +2484,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               }`}
             >
               <Music className="w-3.5 h-3.5" />
-              <span>{isAr ? `الأصـوات B${activeSoundBank}` : `Sounds B${activeSoundBank}`}</span>
+              <span>{isAr ? `الأصـوات (64)` : `Sounds (64)`}</span>
             </button>
 
             <button
@@ -2039,7 +2496,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               }`}
             >
               <Radio className="w-3.5 h-3.5" />
-              <span>{isAr ? `الإيقاعات B${activeStyleBank}` : `Styles B${activeStyleBank}`}</span>
+              <span>{isAr ? `الإيقاعات (64)` : `Styles (64)`}</span>
             </button>
 
             <button
@@ -2069,17 +2526,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 {portraitSection === 'sounds' ? (
                   <>
                     <Music className={`w-3.5 h-3.5 ${soundTheme.accentText}`} />
-                    <span className={soundTheme.accentText}>{isAr ? `أزرار الأصوات · بنك B${activeSoundBank}` : `Sounds · Bank B${activeSoundBank}`}</span>
+                    <span className={soundTheme.accentText}>{isAr ? `أزرار الأصوات (64) · B${activeSoundBank}` : `Sounds (64) · Bank B${activeSoundBank}`}</span>
                   </>
                 ) : portraitSection === 'styles' ? (
                   <>
                     <Radio className={`w-3.5 h-3.5 ${styleTheme.accentText}`} />
-                    <span className={styleTheme.accentText}>{isAr ? `أزرار الإيقاعات · بنك B${activeStyleBank}` : `Styles · Bank B${activeStyleBank}`}</span>
+                    <span className={styleTheme.accentText}>{isAr ? `أزرار الإيقاعات (64) · B${activeStyleBank}` : `Styles (64) · Bank B${activeStyleBank}`}</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className={`w-3.5 h-3.5 ${theme.secondaryAccentText}`} />
-                    <span>{isAr ? `الأصوات (B${activeSoundBank}) والإيقاعات (B${activeStyleBank})` : `Sounds B${activeSoundBank} & Styles B${activeStyleBank}`}</span>
+                    <span>{isAr ? `الأصوات (64) والإيقاعات (64)` : `64 Sounds & 64 Styles`}</span>
                   </>
                 )}
               </span>
@@ -2178,7 +2635,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       key={`p_snd_bank_${bankNum}`}
                       type="button"
-                      {...getPressProps(`p_snd_bank_${bankNum}`, () => setActiveSoundBank(bankNum))}
+                      {...getPressProps(`p_snd_bank_${bankNum}`, () => jumpToSoundBank(bankNum))}
                       className={`relative py-1.5 rounded-lg font-mono font-black text-[11px] border active-press touch-pan-y ${
                         customColor
                           ? isSelected
@@ -2204,14 +2661,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             )}
 
             {portraitSection === 'styles' && (
-              <div className="grid grid-cols-6 gap-1.5 touch-pan-y">
-                {[1, 2, 3, 4, 5, 6].map((bankNum) => {
+              <div dir="ltr" className="grid grid-cols-8 gap-1 touch-pan-y">
+                {STYLE_BANK_NUMBERS.map((bankNum) => {
                   const isSelected = activeStyleBank === bankNum;
                   return (
                     <button
                       key={`p_sty_bank_${bankNum}`}
                       type="button"
-                      {...getPressProps(`p_sty_bank_${bankNum}`, () => setActiveStyleBank(bankNum))}
+                      {...getPressProps(`p_sty_bank_${bankNum}`, () => jumpToStyleBank(bankNum))}
                       className={`relative py-1.5 rounded-lg font-mono font-black text-[11px] border active-press touch-pan-y ${
                         isSelected
                           ? `${styleTheme.pillActive} font-black`
@@ -2225,7 +2682,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                             : 'bg-slate-600/40'
                         }`}
                       />
-                      {isAr ? `بنك ${bankNum}` : `B${bankNum}`}
+                      B{bankNum}
                     </button>
                   );
                 })}
@@ -2236,7 +2693,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <div className="space-y-1.5 touch-pan-y">
                 <div dir="ltr" className="oled-subpanel rounded-lg p-1.5 space-y-1">
                   <div className="flex items-center justify-between text-[9px] font-black px-0.5">
-                    <span className={soundTheme.accentText}>SOUNDS BANKS (B1–B16)</span>
+                    <span className={soundTheme.accentText}>SOUNDS BANKS (B1–B8)</span>
                     <span className="text-slate-400 font-mono">B{activeSoundBank}</span>
                   </div>
                   <div className="grid grid-cols-8 gap-1">
@@ -2247,7 +2704,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         <button
                           key={`all_snd_b_${b}`}
                           type="button"
-                          {...getPressProps(`all_snd_b_${b}`, () => setActiveSoundBank(b))}
+                          {...getPressProps(`all_snd_b_${b}`, () => jumpToSoundBank(b))}
                           className={`relative py-1 rounded font-mono font-black text-[9px] border active-press touch-pan-y ${
                             customColor
                               ? isSel
@@ -2269,16 +2726,16 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     })}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 oled-subpanel rounded-lg p-1">
+                <div dir="ltr" className="flex items-center gap-1 oled-subpanel rounded-lg p-1">
                   <span className={`text-[9px] font-black px-1 ${styleTheme.accentText}`}>STY</span>
-                  <div className="grid grid-cols-6 gap-0.5 flex-1">
-                    {[1, 2, 3, 4, 5, 6].map((b) => {
+                  <div className="grid grid-cols-8 gap-0.5 flex-1">
+                    {STYLE_BANK_NUMBERS.map((b) => {
                       const isSel = activeStyleBank === b;
                       return (
                         <button
                           key={`all_sty_b_${b}`}
                           type="button"
-                          {...getPressProps(`all_sty_b_${b}`, () => setActiveStyleBank(b))}
+                          {...getPressProps(`all_sty_b_${b}`, () => jumpToStyleBank(b))}
                           className={`relative py-0.5 rounded font-mono font-black text-[9px] border active-press touch-pan-y ${
                             isSel
                               ? styleTheme.pillActive
@@ -2294,120 +2751,121 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            <div className={`grid ${colsClass} gap-2 touch-pan-y`}>
-              {portraitSection === 'sounds' && (
-                visibleSoundPads.map((pad, idx) => {
-                  const tierIdx = activeSoundBank === 1 ? idx : 99 + idx;
-                  const isLocked = !isSoundIndexUnlocked(tierIdx, isPro);
-                  const isActive = activeSoundId === pad.id;
-                  const txtColor = getPadTextColor(pad, isActive);
-                  const ptrKey = `p_snd_${pad.id}`;
+            {portraitSection === 'sounds' && render64SoundsScrollGrid('portrait')}
+            {portraitSection === 'styles' && render64StylesScrollGrid('portrait')}
+            {portraitSection === 'all' && (
+              <div
+                ref={soundScrollRef}
+                className="overflow-y-auto touch-pan-y overscroll-contain stage-smooth-surface h-[310px] sm:h-[360px] md:h-[400px] pr-0.5 space-y-3"
+              >
+                {SOUND_BANK_NUMBERS.map((bankNum) => {
+                  const bankSounds = soundsPads.filter((p) => (p.page ?? 1) === bankNum);
                   return (
-                    <button
-                      key={pad.id}
-                      {...getPressProps(ptrKey, () => handlePadClick(pad), {
-                        onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
-                      })}
-                      onContextMenu={(e) => e.preventDefault()}
-                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
+                    <div
+                      key={`all_snd_sec_${bankNum}`}
+                      ref={(el) => {
+                        soundBankRefs.current[bankNum] = el;
+                      }}
+                      className="space-y-1"
                     >
-                      <span
-                        className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
-                          isActive
-                            ? 'bg-emerald-400'
-                            : 'bg-[#000000]/40'
-                        }`}
-                      />
-                      {isLocked && (
-                        <span className="absolute top-1 end-1 inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] text-[8px] font-black">
-                          <Lock className="w-2 h-2" />
-                          PRO
+                      <div className="flex items-center justify-between px-1.5 py-0.5 rounded bg-[#080B12] border border-[#1E293B]">
+                        <span className={`font-mono font-black text-[10px] ${soundTheme.accentText}`}>
+                          {isAr ? `أصوات · بنك ${bankNum}` : `SOUNDS · Bank ${bankNum}`}
                         </span>
-                      )}
-                      {!isLocked && (pad.octave ?? 0) !== 0 && (
-                        <span className="absolute top-1 end-1.5 px-1 rounded bg-[#000000]/75 border-[0.5px] border-[#FACC15]/55 text-[#FDE047] font-mono text-[8px] font-black">
-                          {(pad.octave ?? 0) > 0 ? `+${pad.octave}` : pad.octave}
-                        </span>
-                      )}
-                      <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
-                        {pad.name}
-                      </span>
-                    </button>
+                        <span className="font-mono text-[9px] text-slate-400">B{bankNum}</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 touch-pan-y">
+                        {bankSounds.map((pad, idx) => {
+                          const tierIdx = bankNum === 1 ? idx : 99 + idx;
+                          const isLocked = !isSoundIndexUnlocked(tierIdx, isPro);
+                          const isCurrent = activeSoundId === pad.id;
+                          const txtColor = getPadTextColor(pad, isCurrent);
+                          const ptrKey = `p_all_${pad.id}`;
+                          return (
+                            <button
+                              key={pad.id}
+                              {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                                onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                              })}
+                              onContextMenu={(e) => e.preventDefault()}
+                              className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-1.5 active-press touch-pan-y ${getPadButtonClasses(pad, isCurrent)} ${isLocked ? 'opacity-75' : ''}`}
+                            >
+                              <span
+                                className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
+                                  isCurrent ? 'bg-emerald-400' : 'bg-[#000000]/40'
+                                }`}
+                              />
+                              {isLocked && (
+                                <span className="absolute top-1 end-1 inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] text-[8px] font-black">
+                                  <Lock className="w-2 h-2" />
+                                  PRO
+                                </span>
+                              )}
+                              {!isLocked && (pad.octave ?? 0) !== 0 && (
+                                <span className="absolute top-1 end-1.5 px-1 rounded bg-[#000000]/75 border-[0.5px] border-[#FACC15]/55 text-[#FDE047] font-mono text-[8px] font-black">
+                                  {(pad.octave ?? 0) > 0 ? `+${pad.octave}` : pad.octave}
+                                </span>
+                              )}
+                              <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
+                                {pad.name}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
-                })
-              )}
+                })}
 
-              {portraitSection === 'styles' && (
-                visibleStylePads.map(pad => {
-                  const isActive = activeStyleId === pad.id;
-                  const txtColor = getPadTextColor(pad, isActive);
-                  const ptrKey = `p_sty_${pad.id}`;
-                  return (
-                    <button
-                      key={pad.id}
-                      {...getPressProps(ptrKey, () => handlePadClick(pad), {
-                        onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
-                      })}
-                      onContextMenu={(e) => e.preventDefault()}
-                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
-                    >
-                      <span
-                        className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
-                          isActive
-                            ? 'bg-emerald-400'
-                            : 'bg-[#000000]/40'
-                        }`}
-                      />
-                      <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
-                        {pad.name}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-
-              {portraitSection === 'all' && (
-                [...visibleSoundPads.slice(0, 6), ...visibleStylePads.slice(0, 6)].map((pad, idx) => {
-                  const tierIdx = pad.type === 'sound' ? (activeSoundBank === 1 ? idx : 99 + idx) : 0;
-                  const isLocked = pad.type === 'sound' && !isSoundIndexUnlocked(tierIdx, isPro);
-                  const isCurrent = pad.type === 'sound' ? activeSoundId === pad.id : activeStyleId === pad.id;
-                  const txtColor = getPadTextColor(pad, isCurrent);
-                  const ptrKey = `p_all_${pad.id}`;
-                  return (
-                    <button
-                      key={pad.id}
-                      {...getPressProps(ptrKey, () => handlePadClick(pad), {
-                        onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
-                      })}
-                      onContextMenu={(e) => e.preventDefault()}
-                      className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-2 active-press touch-pan-y ${getPadButtonClasses(pad, isCurrent)} ${isLocked ? 'opacity-75' : ''}`}
-                    >
-                      <span
-                        className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
-                          isCurrent
-                            ? 'bg-emerald-400'
-                            : 'bg-[#000000]/40'
-                        }`}
-                      />
-                      {isLocked && (
-                        <span className="absolute top-1 end-1 inline-flex items-center gap-0.5 px-1 py-0.2 rounded bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] text-[8px] font-black">
-                          <Lock className="w-2 h-2" />
-                          PRO
-                        </span>
-                      )}
-                      {!isLocked && pad.type === 'sound' && (pad.octave ?? 0) !== 0 && (
-                        <span className="absolute top-1 end-1.5 px-1 rounded bg-[#000000]/75 border-[0.5px] border-[#FACC15]/55 text-[#FDE047] font-mono text-[8px] font-black">
-                          {(pad.octave ?? 0) > 0 ? `+${pad.octave}` : pad.octave}
-                        </span>
-                      )}
-                      <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
-                        {pad.name}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+                <div ref={styleScrollRef} className="space-y-3 pt-1 border-t border-[#1E293B]">
+                  {STYLE_BANK_NUMBERS.map((bankNum) => {
+                    const bankStyles = stylesPads.filter((p) => (p.page ?? 1) === bankNum);
+                    return (
+                      <div
+                        key={`all_sty_sec_${bankNum}`}
+                        ref={(el) => {
+                          styleBankRefs.current[bankNum] = el;
+                        }}
+                        className="space-y-1"
+                      >
+                        <div className="flex items-center justify-between px-1.5 py-0.5 rounded bg-[#080B12] border border-[#1E293B]">
+                          <span className={`font-mono font-black text-[10px] ${styleTheme.accentText}`}>
+                            {isAr ? `إيقاعات · بنك ${bankNum}` : `STYLES · Bank ${bankNum}`}
+                          </span>
+                          <span className="font-mono text-[9px] text-slate-400">B{bankNum}</span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 touch-pan-y">
+                          {bankStyles.map((pad) => {
+                            const isCurrent = activeStyleId === pad.id;
+                            const txtColor = getPadTextColor(pad, isCurrent);
+                            const ptrKey = `p_all_${pad.id}`;
+                            return (
+                              <button
+                                key={pad.id}
+                                {...getPressProps(ptrKey, () => handlePadClick(pad), {
+                                  onLongPress: !isEditMode ? () => triggerPadLongPressEdit(pad) : undefined,
+                                })}
+                                onContextMenu={(e) => e.preventDefault()}
+                                className={`relative ${portraitBtnSize} rounded-xl flex flex-col justify-center items-center text-center px-1.5 active-press touch-pan-y ${getPadButtonClasses(pad, isCurrent)}`}
+                              >
+                                <span
+                                  className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full border-[0.5px] border-[#000000]/80 ${
+                                    isCurrent ? 'bg-emerald-400' : 'bg-[#000000]/40'
+                                  }`}
+                                />
+                                <span className={`font-black ${btnFonts.title} tracking-wide truncate w-full text-center leading-tight ${txtColor}`}>
+                                  {pad.name}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
           </div>
 
@@ -2419,27 +2877,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </span>
 
               <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setSoundPreviewEnabled(!soundPreviewEnabled)}
-                  className={`p-1.5 rounded-lg border text-xs transition-all ${
-                    soundPreviewEnabled
-                      ? 'bg-[#38BDF8]/20 border-[#38BDF8]/50 text-[#38BDF8]'
-                      : 'bg-[#111827] border-[#1E293B] text-slate-400'
-                  }`}
-                  title={isAr ? 'تشغيل/كتم صوت النغمة عند الضغط' : 'Toggle tap preview audio'}
-                >
-                  {soundPreviewEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                </button>
-                <button
-                  onClick={() => {
-                    audioEngine.setTunings(tunings);
-                    audioEngine.playScaleAudition(60);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-[#111827] hover:bg-[#1E293B] border border-[#FFB703]/50 text-[#FFB703] text-[11px] font-bold flex items-center gap-1 active:scale-95"
-                >
-                  <Play className="w-3 h-3 fill-current" />
-                  <span>{isAr ? 'سماع' : 'Hear'}</span>
-                </button>
                 <button
                   onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'SysEx Sent')}
                   className="px-2 py-1 rounded-lg bg-[#111827] hover:bg-[#1E293B] border border-[#38BDF8]/50 text-[#38BDF8] text-[11px] font-bold flex items-center gap-1 active:scale-95"

@@ -58,12 +58,9 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
     return next;
   };
 
-  const applyAndSendTunings = (next: Record<NoteName, NoteTuning>, label: string, previewMidi?: number) => {
+  const applyAndSendTunings = (next: Record<NoteName, NoteTuning>, label: string) => {
     setTunings(next);
     audioEngine.setTunings(next);
-    if (previewMidi !== undefined) {
-      audioEngine.playPreviewNote(previewMidi, 420);
-    }
     const resolvedSmartId = smartModelId || loadSavedSmartModelId();
     const res = sendSmartScaleTuning(next, resolvedSmartId);
     const smartSpec = getSmartModelSpec(resolvedSmartId);
@@ -87,11 +84,9 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
     setSelectedMaqamId(maqam.id);
     setSelectedRoot(maqam.rootNote);
     const next = buildTuningsFromNotes(maqam.quarterNotes);
-    const rootIdx = NOTE_NAMES.indexOf(maqam.rootNote);
     applyAndSendTunings(
       next,
-      isAr ? `تم تفعيل مقام: ${maqam.nameAr}` : `Activated: ${maqam.nameEn}`,
-      60 + (rootIdx >= 0 ? rootIdx : 0)
+      isAr ? `تم تفعيل مقام: ${maqam.nameAr}` : `Activated: ${maqam.nameEn}`
     );
   };
 
@@ -111,13 +106,11 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
         cents: nextIsQuarter ? -50 : 0,
       },
     };
-    const midiNote = 60 + NOTE_NAMES.indexOf(note);
     applyAndSendTunings(
       next,
       nextIsQuarter
         ? (isAr ? `تشريق ${NOTE_ARABIC_NAMES[note].ar} (-50¢)` : `Tuned ${note} (-50¢)`)
-        : (isAr ? `إلغاء تشريق ${NOTE_ARABIC_NAMES[note].ar} (0¢)` : `Reset ${note} (0¢)`),
-      midiNote
+        : (isAr ? `إلغاء تشريق ${NOTE_ARABIC_NAMES[note].ar} (0¢)` : `Reset ${note} (0¢)`)
     );
   };
 
