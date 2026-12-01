@@ -16,7 +16,7 @@ import { Cpu, Terminal, RefreshCw, Send, AlertTriangle, ShieldCheck, Trash2, Sli
 interface MidiSettingsSectionProps {
   currentModel: KorgModelProfile;
   setCurrentModel: (model: KorgModelProfile) => void;
-  onBackupRestored?: () => void;
+  onBackupRestored?: (count?: number) => void;
   isPro: boolean;
   onRequirePro: (featureLabel?: string) => void;
   lang: 'ar' | 'en';
@@ -265,7 +265,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
       if (result.ok) {
         syncFromEngine();
         setCurrentModel(midiEngine.getModel());
-        onBackupRestored?.();
+        onBackupRestored?.(result.count);
         showStatus(
           isAr
             ? `تم استيراد واسترجاع ${result.count} إعداداً بنجاح!`

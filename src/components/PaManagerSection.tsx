@@ -697,7 +697,11 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 const spec = KORG_TARGET_MODELS[id];
                 return (
                   <option key={id} value={id}>
-                    {spec.name} ({spec.ramMb} MB RAM)
+                    {spec.ramCompressedMb && spec.maxSamples
+                      ? isAr
+                        ? `${spec.name} (${spec.ramMb} MB / ${spec.ramCompressedMb} MB مضغوط · ${spec.maxSamples} سامبل)`
+                        : `${spec.name} (${spec.ramMb} MB / ${spec.ramCompressedMb} MB compressed · ${spec.maxSamples} samples)`
+                      : `${spec.name} (${spec.ramMb} MB RAM)`}
                   </option>
                 );
               })}
@@ -705,7 +709,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           </div>
 
           <div className="md:col-span-4 space-y-1.5">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[11px] gap-2">
               <span className="font-bold text-neutral-300 flex items-center gap-1.5">
                 <Cpu className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>{isAr ? 'استهلاك ذاكرة السامبل (PCM/KMP)' : 'PCM / KMP RAM Usage'}</span>
@@ -715,13 +719,13 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   targetStats.exceedsRam ? 'text-rose-400' : 'text-amber-300'
                 }`}
               >
-                {targetStats.ramUsedMb.toFixed(2)} MB / {selectedModelSpec.ramMb} MB
+                {targetStats.ramUsedMb.toFixed(2)} MB / {targetStats.ramCapacityMb} MB
               </span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-neutral-900 border border-white/10 overflow-hidden">
               <div
                 className={`h-full transition-all duration-200 ${
-                  targetStats.exceedsRam
+                  targetStats.exceedsRam || targetStats.exceedsSamples
                     ? 'bg-rose-500'
                     : targetStats.ramPercent > 80
                     ? 'bg-amber-400'
@@ -730,18 +734,34 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 style={{ width: `${Math.min(100, Math.max(0, targetStats.ramPercent))}%` }}
               />
             </div>
-            <div className="text-[10px] text-neutral-400 flex items-center justify-between font-mono tabular-nums">
-              <span>
+            <div className="text-[10px] text-neutral-400 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums">
+              <span className={targetStats.exceedsRam || targetStats.exceedsSamples ? 'text-rose-400 font-bold' : ''}>
                 {targetStats.exceedsRam
                   ? isAr
-                    ? `تحذير: يتجاوز سعة ${selectedModelSpec.name}!`
-                    : `Exceeds ${selectedModelSpec.name} RAM!`
+                    ? `تحذير: يتجاوز سعة ${selectedModelSpec.name} (${targetStats.ramCapacityMb} MB)!`
+                    : `Warning: Exceeds ${selectedModelSpec.name} (${targetStats.ramCapacityMb} MB)!`
+                  : targetStats.exceedsSamples
+                  ? isAr
+                    ? `تحذير: يتجاوز حد ${targetStats.maxSamples} سامبل لـ ${selectedModelSpec.name}!`
+                    : `Warning: Exceeds ${targetStats.maxSamples} sample limit!`
                   : isAr
-                  ? `المتبقي: ${Math.max(0, selectedModelSpec.ramMb - targetStats.ramUsedMb).toFixed(2)} MB`
-                  : `Free: ${Math.max(0, selectedModelSpec.ramMb - targetStats.ramUsedMb).toFixed(2)} MB`}
+                  ? `المتبقي: ${Math.max(0, targetStats.ramCapacityMb - targetStats.ramUsedMb).toFixed(2)} MB`
+                  : `Free: ${Math.max(0, targetStats.ramCapacityMb - targetStats.ramUsedMb).toFixed(2)} MB`}
               </span>
+              {targetStats.maxSamples !== null && (
+                <span className={targetStats.exceedsSamples ? 'text-rose-400 font-bold' : 'text-amber-200'}>
+                  {isAr
+                    ? `السامبلات: ${targetStats.samplesCount} / ${targetStats.maxSamples}`
+                    : `Samples: ${targetStats.samplesCount} / ${targetStats.maxSamples}`}
+                </span>
+              )}
               <span>{targetStats.ramPercent.toFixed(1)}%</span>
             </div>
+            {selectedModelSpec.ramSummaryAr && (
+              <div className="text-[10px] text-amber-300/90 font-bold">
+                {isAr ? selectedModelSpec.ramSummaryAr : selectedModelSpec.ramSummaryEn}
+              </div>
+            )}
           </div>
         </div>
 

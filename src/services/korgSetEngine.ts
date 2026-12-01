@@ -25,6 +25,10 @@ export interface KorgTargetModelSpec {
   id: KorgTargetModelId;
   name: string;
   ramMb: number;
+  ramCompressedMb?: number;
+  maxSamples?: number;
+  ramSummaryAr?: string;
+  ramSummaryEn?: string;
   supportsCompressedPcm: boolean;
   headerTag: string;
   modelByteCode: number;
@@ -42,7 +46,11 @@ export const KORG_TARGET_MODELS: Record<KorgTargetModelId, KorgTargetModelSpec> 
   pa4x: {
     id: 'pa4x',
     name: 'Korg Pa4X',
-    ramMb: 400,
+    ramMb: 1500,
+    ramCompressedMb: 3000,
+    maxSamples: 1540,
+    ramSummaryAr: '1500 MB (1.5 GB) / حتى 3000 MB مضغوط · حد أقصى 1540 سامبل',
+    ramSummaryEn: '1500 MB (1.5 GB) / up to 3000 MB compressed · Max 1540 samples',
     supportsCompressedPcm: true,
     headerTag: 'Pa4X',
     modelByteCode: 0x40,
@@ -138,8 +146,14 @@ export interface TargetSetStats {
   totalFiles: number;
   totalBytes: number;
   pcmAndMultismpBytes: number;
+  samplesCount: number;
+  maxSamples: number | null;
+  exceedsSamples: boolean;
+  hasCompressedSamples: boolean;
   ramUsedMb: number;
   ramCapacityMb: number;
+  ramUncompressedLimitMb: number;
+  ramCompressedLimitMb: number | null;
   ramPercent: number;
   exceedsRam: boolean;
   folderCounts: Record<KorgFolderName | 'OTHER', number>;
@@ -897,6 +911,8 @@ export function computeTargetSetStats(
 
   let totalBytes = 0;
   let pcmAndMultismpBytes = 0;
+  let samplesCount = 0;
+  let hasCompressedSamples = false;
   const pa4xCompressedWarnings: TargetSetStats['pa4xCompressedWarnings'] = [];
 
   for (const file of target.files) {
@@ -906,6 +922,11 @@ export function computeTargetSetStats(
 
     if (file.folder === 'PCM' || file.folder === 'MULTISMP') {
       pcmAndMultismpBytes += file.sizeBytes;
+      samplesCount++;
+    }
+
+    if (file.header.isPa4xCompressedOrEncrypted) {
+      hasCompressedSamples = true;
     }
 
     if (!spec.supportsCompressedPcm && file.header.isPa4xCompressedOrEncrypted) {
@@ -923,15 +944,26 @@ export function computeTargetSetStats(
   }
 
   const ramUsedMb = pcmAndMultismpBytes / (1024 * 1024);
-  const ramCapacityMb = spec.ramMb;
+  const ramUncompressedLimitMb = spec.ramMb;
+  const ramCompressedLimitMb = spec.ramCompressedMb ?? null;
+  const ramCapacityMb =
+    hasCompressedSamples && ramCompressedLimitMb ? ramCompressedLimitMb : ramUncompressedLimitMb;
   const ramPercent = ramCapacityMb > 0 ? (ramUsedMb / ramCapacityMb) * 100 : 0;
+  const maxSamples = spec.maxSamples ?? null;
+  const exceedsSamples = maxSamples !== null && samplesCount > maxSamples;
 
   return {
     totalFiles: target.files.length,
     totalBytes,
     pcmAndMultismpBytes,
+    samplesCount,
+    maxSamples,
+    exceedsSamples,
+    hasCompressedSamples,
     ramUsedMb,
     ramCapacityMb,
+    ramUncompressedLimitMb,
+    ramCompressedLimitMb,
     ramPercent,
     exceedsRam: ramUsedMb > ramCapacityMb,
     folderCounts,

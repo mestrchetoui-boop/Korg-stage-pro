@@ -127,6 +127,57 @@ class AutoBassEngine {
     } catch {}
   }
 
+  public reloadFromStorage() {
+    if (this.phase !== 'idle') {
+      this.stopBass(this.channel);
+    }
+    this.savedLoop = null;
+    this.bpm = 115;
+    this.transposeSemitones = 0;
+    this.followMeEnabled = true;
+    this.followRange = 'left_hand';
+    this.channel = DEFAULT_BASS_CHANNEL;
+    this.lastFollowMidiNote = -1;
+    this.lastFollowEventPerfMs = 0;
+
+    try {
+      const savedCh = Number(localStorage.getItem(CHANNEL_STORAGE_KEY));
+      this.channel = clampSafeBassChannel(savedCh || DEFAULT_BASS_CHANNEL);
+    } catch {
+      this.channel = DEFAULT_BASS_CHANNEL;
+    }
+
+    try {
+      const savedFollow = localStorage.getItem(FOLLOW_STORAGE_KEY);
+      if (savedFollow !== null) this.followMeEnabled = savedFollow === 'true';
+    } catch {}
+
+    try {
+      const savedRange = localStorage.getItem(FOLLOW_RANGE_STORAGE_KEY);
+      if (savedRange === 'all_keys' || savedRange === 'left_hand') {
+        this.followRange = savedRange;
+      }
+    } catch {}
+
+    try {
+      const rawLoop = localStorage.getItem(LOOP_STORAGE_KEY);
+      if (rawLoop) {
+        const parsed = JSON.parse(rawLoop) as RecordedBassLoop;
+        if (parsed && Array.isArray(parsed.events) && parsed.events.length > 0) {
+          this.savedLoop = {
+            ...parsed,
+            channel: clampSafeBassChannel(this.channel),
+            baseBpm: Math.max(40, Math.min(240, Number(parsed.baseBpm) || 115)),
+            durationMs: Math.max(250, Number(parsed.durationMs) || 1000),
+          };
+          this.bpm = this.savedLoop.baseBpm;
+        }
+      }
+    } catch {}
+
+    this.notify();
+  }
+
   private clampNote(n: number): number {
     return Math.max(0, Math.min(127, Math.round(n)));
   }

@@ -11,7 +11,6 @@ import { PitchPageSection } from './components/PitchPageSection';
 import { KaraokePageSection } from './components/KaraokePageSection';
 import { AutoBassPageSection } from './components/AutoBassPageSection';
 import { BreathPageSection } from './components/BreathPageSection';
-import { VirtualKeyboard } from './components/VirtualKeyboard';
 import { MidiSettingsSection } from './components/MidiSettingsSection';
 import { PaManagerSection } from './components/PaManagerSection';
 import { EffectsMixerSection } from './components/EffectsMixerSection';
@@ -57,10 +56,10 @@ export default function App() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'keyboard' | 'pa_manager' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'pa_manager' | 'settings'>(() => {
     try {
       const saved = localStorage.getItem('korg_active_tab');
-      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'karaoke' || saved === 'bass' || saved === 'breath' || saved === 'effects' || saved === 'keyboard' || saved === 'pa_manager' || saved === 'settings') {
+      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'karaoke' || saved === 'bass' || saved === 'breath' || saved === 'effects' || saved === 'pa_manager' || saved === 'settings') {
         return saved;
       }
     } catch {}
@@ -292,17 +291,87 @@ export default function App() {
     };
   }, []);
 
-  const handleBackupRestored = () => {
+  const handleBackupRestored = (restoredCount?: number) => {
+    let nextLang: 'ar' | 'en' = lang;
     try {
       const savedLang = localStorage.getItem('korg_lang');
       if (savedLang === 'ar' || savedLang === 'en') {
+        nextLang = savedLang;
         setLang(savedLang);
+        document.documentElement.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
+        document.documentElement.lang = savedLang;
       }
     } catch {}
+
+    const nextSmartId = loadSavedSmartModelId();
+    const spec = getSmartModelSpec(nextSmartId);
+    setSmartModelId(nextSmartId);
+
+    try {
+      const savedBrand = localStorage.getItem('korg_active_brand');
+      setActiveBrand(savedBrand === 'yamaha' || savedBrand === 'korg' ? savedBrand : spec.brand);
+    } catch {
+      setActiveBrand(spec.brand);
+    }
+
+    try {
+      const savedKbMode = localStorage.getItem(KEYBOARD_MODE_STORAGE_KEY);
+      setKeyboardMode(savedKbMode === 'kronos' || savedKbMode === 'pa_series' ? savedKbMode : spec.keyboardMode);
+    } catch {
+      setKeyboardMode(spec.keyboardMode);
+    }
+
+    try {
+      const savedYamaha = localStorage.getItem(YAMAHA_MODEL_STORAGE_KEY);
+      if (savedYamaha === 'psr_a5000' || savedYamaha === 'genos' || savedYamaha === 'psr_sx' || savedYamaha === 'psr_or700_a3000') {
+        setYamahaModel(savedYamaha);
+      } else if (spec.yamahaModelId) {
+        setYamahaModel(spec.yamahaModelId);
+      }
+    } catch {}
+
     setCurrentModel(midiEngine.getModel());
     setChannels(midiEngine.getChannels());
+    setUiSettings(loadUiSettings());
+
+    try {
+      const rawTunings = localStorage.getItem('korg_active_tunings');
+      if (rawTunings) {
+        const parsed = JSON.parse(rawTunings) as Partial<Record<NoteName, NoteTuning>>;
+        const restoredTunings: Record<NoteName, NoteTuning> = {} as Record<NoteName, NoteTuning>;
+        let allValid = true;
+        NOTE_NAMES.forEach((note) => {
+          const item = parsed?.[note];
+          if (item && typeof item.cents === 'number' && typeof item.isQuarterTone === 'boolean') {
+            restoredTunings[note] = {
+              note,
+              nameAr: item.nameAr || NOTE_ARABIC_NAMES[note].ar,
+              nameEn: item.nameEn || note,
+              isQuarterTone: item.isQuarterTone,
+              cents: item.cents,
+            };
+          } else {
+            allValid = false;
+          }
+        });
+        if (allValid) {
+          setTunings(restoredTunings);
+          audioEngine.setTunings(restoredTunings);
+          midiEngine.setInitialTunings(restoredTunings);
+        }
+      }
+    } catch {}
+
     setIsPro(isProActivated());
     setRestoreRevision(r => r + 1);
+
+    const noticeText = nextLang === 'ar'
+      ? `تمت استعادة النسخة الاحتياطية وتطبيق ${typeof restoredCount === 'number' ? restoredCount : 'جميع'} الإعدادات بنجاح!`
+      : `Backup restored and ${typeof restoredCount === 'number' ? restoredCount : 'all'} settings applied!`;
+    setProtocolNotice(noticeText);
+    window.setTimeout(() => {
+      setProtocolNotice((prev) => (prev === noticeText ? null : prev));
+    }, 3500);
   };
 
   const openProModal = (featureLabel?: string) => {
@@ -529,13 +598,6 @@ export default function App() {
           <EffectsMixerSection lang={lang} />
         )}
 
-        {activeTab === 'keyboard' && (
-          <VirtualKeyboard
-            tunings={tunings}
-            lang={lang}
-          />
-        )}
-
         {activeTab === 'pa_manager' && (
           <PaManagerSection
             isPro={isPro}
@@ -592,12 +654,6 @@ export default function App() {
               <span>{isAr ? 'التحكم الاحترافي في أورجات KORG و Yamaha' : 'Pro Workstation Controller for KORG & Yamaha'}</span>
             </div>
             <div className="flex items-center gap-4">
-              <button
-                onClick={() => setActiveTab('keyboard')}
-                className="hover:text-neutral-200 transition-colors"
-              >
-                {isAr ? 'الكلافيي (الأورج)' : 'Organ Keyboard'}
-              </button>
               <button
                 onClick={() => setActiveTab('settings')}
                 className="hover:text-neutral-200 transition-colors"

@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   LayoutGrid,
   Sliders,
-  Piano,
   Settings,
   ShieldAlert,
   FolderCog,
@@ -32,7 +31,6 @@ type AppTabId =
   | 'bass'
   | 'breath'
   | 'effects'
-  | 'keyboard'
   | 'pa_manager'
   | 'settings';
 
@@ -196,14 +194,6 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <Sparkles className="w-5 h-5 text-[#FDE047]" />,
       isActive: activeTab === 'effects',
       onClick: () => setActiveTab('effects'),
-    },
-    {
-      id: 'keyboard',
-      labelAr: 'لوحة العزف',
-      labelEn: 'Play Keys',
-      icon: <Piano className="w-5 h-5" />,
-      isActive: activeTab === 'keyboard',
-      onClick: () => setActiveTab('keyboard'),
     },
     {
       id: 'pa_manager',

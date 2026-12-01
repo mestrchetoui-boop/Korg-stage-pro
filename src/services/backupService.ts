@@ -1,4 +1,5 @@
 import { midiEngine } from './midiEngine';
+import { autoBassEngine } from './autoBassEngine';
 
 export interface KorgBackupPayload {
   app: 'KORG Oriental Commander';
@@ -10,11 +11,13 @@ export interface KorgBackupPayload {
 const BACKUP_KEY_PREFIX = 'korg_';
 const EXCLUDED_KEYS = new Set(['korg_device_id', 'korg_pro_license']);
 
+export const FULL_BACKUP_FILENAME = 'Korg_Yamaha_Pro_Backup.json';
+
 export function createBackupPayload(): KorgBackupPayload {
   const settings: Record<string, string> = {};
 
   if (typeof window !== 'undefined' && window.localStorage) {
-    // Ensure core MIDI engine state is flushed to localStorage before collecting
+    // Ensure core engine state is flushed to localStorage before collecting all keys
     try {
       const model = midiEngine.getModel();
       const protocol = midiEngine.getTuningProtocol();
@@ -27,6 +30,10 @@ export function createBackupPayload(): KorgBackupPayload {
       }
       if (!localStorage.getItem('korg_midi_channels')) {
         localStorage.setItem('korg_midi_channels', JSON.stringify(channels));
+      }
+      const bassState = autoBassEngine.getState();
+      if (!localStorage.getItem('korg_auto_bass_channel_v2')) {
+        localStorage.setItem('korg_auto_bass_channel_v2', String(bassState.channel));
       }
     } catch (_) {}
 
@@ -43,7 +50,7 @@ export function createBackupPayload(): KorgBackupPayload {
 
   return {
     app: 'KORG Oriental Commander',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     settings,
   };
@@ -52,11 +59,10 @@ export function createBackupPayload(): KorgBackupPayload {
 export function downloadBackupFile(): { filename: string; keyCount: number } {
   const payload = createBackupPayload();
   const json = JSON.stringify(payload, null, 2);
-  const blob = new Blob([json], { type: 'application/json' });
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
 
-  const datePart = new Date().toISOString().slice(0, 10);
-  const filename = `korg-commander-backup-${datePart}.json`;
+  const filename = FULL_BACKUP_FILENAME;
 
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -65,7 +71,7 @@ export function downloadBackupFile(): { filename: string; keyCount: number } {
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 
   return {
     filename,
@@ -85,12 +91,13 @@ export function importBackupJson(rawText: string): { ok: boolean; count: number;
         ? (parsed.settings as Record<string, unknown>)
         : (parsed as Record<string, unknown>);
 
-    const entries = Object.entries(rawSettings).filter(
-      ([key, val]) =>
-        key.startsWith(BACKUP_KEY_PREFIX) &&
-        !EXCLUDED_KEYS.has(key) &&
-        typeof val === 'string'
-    ) as [string, string][];
+    const entries: [string, string][] = [];
+    for (const [key, val] of Object.entries(rawSettings)) {
+      if (!key.startsWith(BACKUP_KEY_PREFIX) || EXCLUDED_KEYS.has(key)) continue;
+      if (val === undefined || val === null) continue;
+      const serialized = typeof val === 'string' ? val : JSON.stringify(val);
+      entries.push([key, key === 'korg_active_tab' && serialized === 'keyboard' ? 'stage' : serialized]);
+    }
 
     if (entries.length === 0) {
       return { ok: false, count: 0, error: 'NO_SETTINGS_FOUND' };
@@ -110,8 +117,9 @@ export function importBackupJson(rawText: string): { ok: boolean; count: number;
       localStorage.setItem(key, val);
     });
 
-    // Reload MIDI engine config without emitting any automatic Tashreeq SysEx
+    // Reload MIDI & Auto-Bass singletons from localStorage immediately without sending SysEx
     midiEngine.reloadFromStorage();
+    autoBassEngine.reloadFromStorage();
 
     return { ok: true, count: entries.length };
   } catch {
