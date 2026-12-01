@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { midiEngine } from './midiEngine';
 import { autoBassEngine } from './autoBassEngine';
 
@@ -56,13 +59,52 @@ export function createBackupPayload(): KorgBackupPayload {
   };
 }
 
-export function downloadBackupFile(): { filename: string; keyCount: number } {
+export async function downloadBackupFile(
+  dialogTitle: string = 'Save / Share Korg & Yamaha Pro Backup'
+): Promise<{ filename: string; keyCount: number; isNativeShare: boolean }> {
   const payload = createBackupPayload();
   const json = JSON.stringify(payload, null, 2);
+  const filename = FULL_BACKUP_FILENAME;
+  const keyCount = Object.keys(payload.settings).length;
+
+  let isNative = false;
+  try {
+    isNative = typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform();
+  } catch {
+    isNative = false;
+  }
+
+  if (isNative) {
+    await Filesystem.writeFile({
+      path: filename,
+      data: json,
+      directory: Directory.Cache,
+      encoding: Encoding.UTF8,
+      recursive: true,
+    });
+
+    const { uri } = await Filesystem.getUri({
+      path: filename,
+      directory: Directory.Cache,
+    });
+
+    await Share.share({
+      title: filename,
+      text: `${filename} (${keyCount} settings)`,
+      url: uri,
+      files: [uri],
+      dialogTitle,
+    });
+
+    return {
+      filename,
+      keyCount,
+      isNativeShare: true,
+    };
+  }
+
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-
-  const filename = FULL_BACKUP_FILENAME;
 
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -75,7 +117,8 @@ export function downloadBackupFile(): { filename: string; keyCount: number } {
 
   return {
     filename,
-    keyCount: Object.keys(payload.settings).length,
+    keyCount,
+    isNativeShare: false,
   };
 }
 

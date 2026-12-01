@@ -233,20 +233,29 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
     );
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
     if (!canUseProFeature('backup_export', isPro)) {
       onRequirePro(isAr ? 'تصدير النسخة الاحتياطية' : 'Export Backup');
       return;
     }
     try {
-      const { filename, keyCount } = downloadBackupFile();
+      const { filename, keyCount, isNativeShare } = await downloadBackupFile(
+        isAr ? 'حفظ / مشاركة النسخة الاحتياطية' : 'Save / Share Backup File'
+      );
       showStatus(
-        isAr
+        isNativeShare
+          ? isAr
+            ? `تم حفظ ${filename} (${keyCount} إعداد) وفتح نافذة المشاركة/الحفظ.`
+            : `Saved ${filename} (${keyCount} settings) and opened native share sheet.`
+          : isAr
           ? `تم تصدير النسخة الاحتياطية (${keyCount} إعداد): ${filename}`
           : `Backup exported (${keyCount} settings): ${filename}`
       );
-    } catch {
-      showStatus(isAr ? 'تعذر تصدير النسخة الاحتياطية' : 'Failed to export backup', true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!/cancel|abort/i.test(msg)) {
+        showStatus(isAr ? 'تعذر تصدير النسخة الاحتياطية' : 'Failed to export backup', true);
+      }
     }
   };
 
@@ -268,9 +277,12 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         onBackupRestored?.(result.count);
         showStatus(
           isAr
-            ? `تم استيراد واسترجاع ${result.count} إعداداً بنجاح!`
-            : `Successfully imported & restored ${result.count} settings!`
+            ? `تم استرجاع ${result.count} إعداداً بنجاح! جاري إعادة تحميل التطبيق لتطبيق كل الأصوات والألوان...`
+            : `Restored ${result.count} settings! Reloading app to apply all sounds and colors...`
         );
+        window.setTimeout(() => {
+          window.location.reload();
+        }, 1000);
       } else {
         showStatus(
           isAr ? 'ملف النسخة الاحتياطية غير صالح' : 'Invalid backup JSON file',

@@ -538,7 +538,11 @@ export async function readSetFromFileList(fileList: FileList): Promise<LoadedKor
     relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
     file,
   }));
-  return readSetFromRawEntries(entries, arr[0]?.name || 'KORG_SET', 'folder');
+  const firstStem = arr[0]?.name
+    ? stripExt(arr[0].name).replace(/\.set$/i, '')
+    : 'KORG_BANK';
+  const fallbackSetName = arr.length === 1 ? `${firstStem}.SET` : 'KORG_BANKS.SET';
+  return readSetFromRawEntries(entries, fallbackSetName, 'folder');
 }
 
 export async function readSetFromDirectoryHandle(

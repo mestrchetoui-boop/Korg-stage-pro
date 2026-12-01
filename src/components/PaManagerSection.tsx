@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import {
   FolderOpen,
   FolderPlus,
@@ -107,16 +107,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const [selectedIndividualSoundIds, setSelectedIndividualSoundIds] = useState<Set<string>>(new Set());
   const [soundInspectorSearch, setSoundInspectorSearch] = useState<string>('');
 
-  const folderInputRef = useRef<HTMLInputElement>(null);
+  const bankFilesInputRef = useRef<HTMLInputElement>(null);
   const zipInputRef = useRef<HTMLInputElement>(null);
-
-  // Ensure webkitdirectory attributes are attached reliably for Android WebView & mobile browsers
-  useEffect(() => {
-    if (folderInputRef.current) {
-      folderInputRef.current.setAttribute('webkitdirectory', '');
-      folderInputRef.current.setAttribute('directory', '');
-    }
-  }, []);
 
   const applyLoadedSourceSet = (loaded: LoadedKorgSet) => {
     setSourceSet(loaded);
@@ -162,10 +154,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       } catch (err) {
         setIsLoadingSource(false);
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        // Fallback cleanly to <input webkitdirectory> if blocked by iframe or browser policy
       }
     }
-    folderInputRef.current?.click();
+    bankFilesInputRef.current?.click();
   };
 
   const handleFileListSelected = async (files: FileList | null) => {
@@ -711,11 +702,12 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Hidden Real File & Directory Inputs */}
+      {/* Hidden Real Bank / Set File Inputs (No webkitdirectory for Android WebView compatibility) */}
       <input
-        ref={folderInputRef}
+        ref={bankFilesInputRef}
         type="file"
         multiple
+        accept=".sty,.pcg,.prf,.pad,.kmp,.pcm,.set,.zip"
         onChange={(e) => {
           handleFileListSelected(e.target.files);
           e.target.value = '';
@@ -743,8 +735,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             </h2>
             <p className="text-xs text-neutral-400 mt-1">
               {isAr
-                ? 'قراءة ودمج وتعديل ملفات .SET و .ZIP الحقيقية (.STY / .PCG / .PRF / .PAD / .KMP / .PCM) والكتابة المباشرة إلى فلاشة USB OTG أو قرص الأورج.'
-                : 'Read, merge, edit, inspect headers, and write real KORG .SET folders & .ZIP archives directly to USB OTG or KORG DISK.'}
+                ? 'قراءة ودمج وتعديل ملفات السيت والبنوك الحقيقية (.STY / .PCG / .PRF / .PAD / .KMP / .PCM / .ZIP) والكتابة المباشرة إلى فلاشة USB OTG أو قرص الأورج.'
+                : 'Read, merge, edit, inspect headers, and write real KORG .SET bank files & .ZIP archives directly to USB OTG or KORG DISK.'}
             </p>
           </div>
 
@@ -753,7 +745,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             <button
               type="button"
               disabled={isLoadingSource}
-              onClick={handleOpenFolderViaPicker}
+              onClick={() => bankFilesInputRef.current?.click()}
               className="hardware-keycap-gold active-press px-3.5 py-2.5 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               <FolderOpen className="w-4 h-4 shrink-0" />
@@ -763,20 +755,22 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     ? 'جاري القراءة...'
                     : 'Reading...'
                   : isAr
-                  ? 'فتح مجلد .SET'
-                  : 'Open .SET Folder'}
+                  ? 'فتح بنوك وملفات سيت'
+                  : 'Select .SET / Bank Files'}
               </span>
             </button>
 
-            <button
-              type="button"
-              disabled={isLoadingSource}
-              onClick={() => folderInputRef.current?.click()}
-              className="hardware-keycap-dark active-press px-3.5 py-2.5 rounded-xl text-amber-200 font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
-            >
-              <Layers className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>{isAr ? 'استعراض المجلد (OTG)' : 'Browse Folder (OTG)'}</span>
-            </button>
+            {canUseWebDirPickerWrite && (
+              <button
+                type="button"
+                disabled={isLoadingSource}
+                onClick={handleOpenFolderViaPicker}
+                className="hardware-keycap-dark active-press px-3.5 py-2.5 rounded-xl text-amber-200 font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                <Layers className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>{isAr ? 'استعراض المجلد (OTG)' : 'Browse Folder (OTG)'}</span>
+              </button>
+            )}
 
             <button
               type="button"
