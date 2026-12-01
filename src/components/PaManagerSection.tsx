@@ -18,8 +18,10 @@ import {
   Layers,
   Check,
   X,
+  Music2,
 } from 'lucide-react';
 import {
+  IndividualSoundInspectionResult,
   KORG_CANONICAL_FOLDERS,
   KORG_TARGET_MODELS,
   KorgFolderName,
@@ -29,10 +31,14 @@ import {
   TargetKorgSet,
   buildTargetSetZipBlob,
   computeTargetSetStats,
+  copyIndividualSoundsIntoTargetSet,
   copyItemsIntoTargetSet,
   createEmptyTargetSet,
   deleteFileFromTargetSet,
+  exportTargetSetZipNative,
   formatFileSize,
+  inspectIndividualSoundsInBinaryFile,
+  isCapacitorNativePlatform,
   normalizeSetName,
   patchKorgHeaderFirst32Bytes,
   previewHeaderPatches,
@@ -40,6 +46,7 @@ import {
   readSetFromFileList,
   readSetFromZip,
   triggerWebBlobDownload,
+  writeTargetSetFolderNative,
   writeTargetSetToDirectoryHandle,
 } from '../services/korgSetEngine';
 import { YamahaModelId } from '../services/yamahaMidi';
@@ -94,6 +101,11 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [exportProgress, setExportProgress] = useState<{ current: number; total: number; file: string } | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
+
+  // Individual Sound / Performance Inspector modal state
+  const [soundInspection, setSoundInspection] = useState<IndividualSoundInspectionResult | null>(null);
+  const [selectedIndividualSoundIds, setSelectedIndividualSoundIds] = useState<Set<string>>(new Set());
+  const [soundInspectorSearch, setSoundInspectorSearch] = useState<string>('');
 
   const folderInputRef = useRef<HTMLInputElement>(null);
   const zipInputRef = useRef<HTMLInputElement>(null);
@@ -432,12 +444,119 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     });
   };
 
+  const filteredInspectorSounds = useMemo(() => {
+    if (!soundInspection) return [];
+    const q = soundInspectorSearch.trim().toLowerCase();
+    if (!q) return soundInspection.sounds;
+    return soundInspection.sounds.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        s.locationLabel.toLowerCase().includes(q) ||
+        String(s.programNumber).includes(q)
+    );
+  }, [soundInspection, soundInspectorSearch]);
+
+  const handleOpenSoundInspector = (entry: KorgSetFileEntry) => {
+    const result = inspectIndividualSoundsInBinaryFile(entry, sourceSet);
+    setSoundInspection(result);
+    setSelectedIndividualSoundIds(new Set());
+    setSoundInspectorSearch('');
+  };
+
+  const toggleIndividualSoundSelection = (soundId: string) => {
+    setSelectedIndividualSoundIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(soundId)) next.delete(soundId);
+      else next.add(soundId);
+      return next;
+    });
+  };
+
+  const handleCopySelectedIndividualSounds = () => {
+    if (!sourceSet || !soundInspection || selectedIndividualSoundIds.size === 0) return;
+
+    pushUndoSnapshot(targetSet);
+    const selectedIds = Array.from(selectedIndividualSoundIds);
+    const { nextTarget, summary } = copyIndividualSoundsIntoTargetSet(
+      targetSet,
+      sourceSet,
+      soundInspection,
+      selectedIds,
+      includeDependencies
+    );
+    setTargetSet(nextTarget);
+    setTargetFolderTab(soundInspection.entry.folder);
+
+    const parts: string[] = [];
+    parts.push(
+      isAr
+        ? `تم نسخ ${selectedIds.length} صوتاً فردياً من ${soundInspection.entry.fileName}`
+        : `Copied ${selectedIds.length} individual sound(s) from ${soundInspection.entry.fileName}`
+    );
+    if (summary.copiedKmpCount > 0 || summary.copiedPcmCount > 0) {
+      parts.push(
+        isAr
+          ? `+ ${summary.copiedKmpCount} MULTISMP و ${summary.copiedPcmCount} PCM مرتبطة بها`
+          : `+ ${summary.copiedKmpCount} linked MULTISMP & ${summary.copiedPcmCount} PCM`
+      );
+    }
+    if (summary.reusedDuplicateDepsCount > 0) {
+      parts.push(
+        isAr
+          ? `(تفادي تكرار ${summary.reusedDuplicateDepsCount} عينة موجودة)`
+          : `(${summary.reusedDuplicateDepsCount} existing samples reused)`
+      );
+    }
+
+    setStatusMessage({
+      type: 'ok',
+      text: parts.join(' '),
+    });
+    setSoundInspection(null);
+    setSelectedIndividualSoundIds(new Set());
+  };
+
   const handleWriteDirectToDisk = async () => {
     if (targetSet.files.length === 0) {
       setStatusMessage({
         type: 'warn',
         text: isAr ? 'السيت الهدف فارغ! انسخ ملفاً واحداً على الأقل أولاً.' : 'Target SET is empty.',
       });
+      return;
+    }
+
+    if (isCapacitorNativePlatform()) {
+      try {
+        setIsExporting(true);
+        setExportProgress({ current: 0, total: targetSet.files.length, file: '' });
+        const res = await writeTargetSetFolderNative(
+          targetSet,
+          targetModel,
+          (current, total, file) => setExportProgress({ current, total, file }),
+          isAr ? 'مشاركة وحفظ مجلد السيت .SET' : 'Share & Save KORG .SET Folder'
+        );
+        setStatusMessage({
+          type: 'ok',
+          text: isAr
+            ? `تم حفظ مجلد السيت كاملاً (${res.writtenFiles} ملفاً حقيقياً) في المسار: ${res.fullPathLabel} (تحديث ترويسة ${res.patchedCount} ملف) وفتح نافذة المشاركة.`
+            : `Saved complete .SET folder (${res.writtenFiles} real files) at: ${res.fullPathLabel} (${res.patchedCount} headers patched) and opened share sheet.`,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (!/cancel|abort/i.test(msg)) {
+          setStatusMessage({
+            type: 'err',
+            text:
+              msg ||
+              (isAr
+                ? 'تعذر حفظ مجلد .SET في ذاكرة الهاتف. جرّب تصدير .SET.ZIP.'
+                : 'Failed saving .SET folder to Android storage; try Export .SET.ZIP.'),
+          });
+        }
+      } finally {
+        setIsExporting(false);
+        setExportProgress(null);
+      }
       return;
     }
 
@@ -499,19 +618,36 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
     setIsExporting(true);
     try {
-      const { blob, filename, patchedCount, totalFiles } = await buildTargetSetZipBlob(targetSet, targetModel);
-      triggerWebBlobDownload(blob, filename);
-      setStatusMessage({
-        type: 'ok',
-        text: isAr
-          ? `تم تصدير ${filename} بنجاح (${totalFiles} ملف · تحديث ترويسة ${patchedCount} ملف لموديل ${KORG_TARGET_MODELS[targetModel].name}).`
-          : `Exported ${filename} (${totalFiles} files · ${patchedCount} headers patched for ${KORG_TARGET_MODELS[targetModel].name}).`,
-      });
+      if (isCapacitorNativePlatform()) {
+        const res = await exportTargetSetZipNative(
+          targetSet,
+          targetModel,
+          isAr ? 'حفظ / مشاركة ملف .SET.ZIP (OTG / ZArchiver)' : 'Save / Share .SET.ZIP'
+        );
+        setStatusMessage({
+          type: 'ok',
+          text: isAr
+            ? `تم حفظ ${res.filename} في Cache (${res.totalFiles} ملف · تحديث ${res.patchedCount} ترويسة) وفتح نافذة الحفظ/المشاركة.`
+            : `Saved ${res.filename} to Cache (${res.totalFiles} files · ${res.patchedCount} headers patched) and opened share sheet.`,
+        });
+      } else {
+        const { blob, filename, patchedCount, totalFiles } = await buildTargetSetZipBlob(targetSet, targetModel);
+        triggerWebBlobDownload(blob, filename);
+        setStatusMessage({
+          type: 'ok',
+          text: isAr
+            ? `تم تصدير ${filename} بنجاح (${totalFiles} ملف · تحديث ترويسة ${patchedCount} ملف لموديل ${KORG_TARGET_MODELS[targetModel].name}).`
+            : `Exported ${filename} (${totalFiles} files · ${patchedCount} headers patched for ${KORG_TARGET_MODELS[targetModel].name}).`,
+        });
+      }
     } catch (err) {
-      setStatusMessage({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'ZIP export failed',
-      });
+      const msg = err instanceof Error ? err.message : 'ZIP export failed';
+      if (!/cancel|abort/i.test(msg)) {
+        setStatusMessage({
+          type: 'err',
+          text: msg,
+        });
+      }
     } finally {
       setIsExporting(false);
     }
@@ -567,9 +703,11 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   };
 
   const selectedModelSpec = KORG_TARGET_MODELS[targetModel];
+  const isNativeAndroid = isCapacitorNativePlatform();
   const canUseWebDirPickerWrite =
     typeof window !== 'undefined' &&
     typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
+  const canWriteDirectFolder = isNativeAndroid || canUseWebDirPickerWrite;
 
   return (
     <div className="space-y-4">
@@ -953,14 +1091,33 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               </div>
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => handleCopyPathsToTarget([file.relativePath])}
-                              className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                            >
-                              <Copy className="w-3 h-3" />
-                              <span>{isAr ? 'نسخ' : 'Copy'}</span>
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {(file.folder === 'SOUND' ||
+                                file.folder === 'PERFORM' ||
+                                file.ext === 'PCG' ||
+                                file.ext === 'PRF' ||
+                                file.ext === 'KST') && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenSoundInspector(file)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-amber-400/55 text-amber-300 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                                >
+                                  <Music2 className="w-3 h-3" />
+                                  <span>
+                                    {isAr ? 'استعراض الأصوات بالداخل' : 'Inspect Individual Sounds'}
+                                  </span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleCopyPathsToTarget([file.relativePath])}
+                                className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                              >
+                                <Copy className="w-3 h-3" />
+                                <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                              </button>
+                            </div>
                           </div>
 
                           {renderHeaderInspector(file)}
@@ -1206,7 +1363,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {canUseWebDirPickerWrite && (
+            {canWriteDirectFolder && (
               <button
                 type="button"
                 disabled={isExporting || targetSet.files.length === 0}
@@ -1264,6 +1421,176 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           </div>
         )}
       </section>
+
+      {/* Individual Sound / Performance Binary Inspector Modal */}
+      {soundInspection && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
+          <div className="oled-metal-panel border border-amber-500/60 rounded-2xl p-4 sm:p-5 max-w-2xl w-full max-h-[88dvh] flex flex-col space-y-3 shadow-2xl">
+            <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-white/10">
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
+                  <Music2 className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>
+                    {isAr
+                      ? `الأصوات الفردية داخل ${soundInspection.entry.fileName}`
+                      : `Individual Sounds inside ${soundInspection.entry.fileName}`}
+                  </span>
+                </h3>
+                <div className="text-[11px] text-neutral-400 font-mono mt-0.5">
+                  {soundInspection.bankLabel} · MSB {soundInspection.msb} / LSB {soundInspection.lsb} ·{' '}
+                  {soundInspection.sounds.length} {isAr ? 'صوت مكتشف' : 'sound(s) found'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSoundInspection(null);
+                  setSelectedIndividualSoundIds(new Set());
+                }}
+                className="text-neutral-400 hover:text-white p-1"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Search & Batch Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 text-neutral-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                <input
+                  type="text"
+                  value={soundInspectorSearch}
+                  onChange={(e) => setSoundInspectorSearch(e.target.value)}
+                  placeholder={isAr ? 'ابحث باسم الصوت أو رقمه...' : 'Filter by sound name or #...'}
+                  className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={filteredInspectorSounds.length === 0}
+                onClick={() =>
+                  setSelectedIndividualSoundIds((prev) => {
+                    const next = new Set(prev);
+                    filteredInspectorSounds.forEach((s) => next.add(s.id));
+                    return next;
+                  })
+                }
+                className="px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-white/15 text-[11px] font-bold text-neutral-200 hover:border-amber-400/50 disabled:opacity-40 whitespace-nowrap"
+              >
+                {isAr ? 'تحديد الكل' : 'Select All'}
+              </button>
+              <button
+                type="button"
+                disabled={selectedIndividualSoundIds.size === 0}
+                onClick={() => setSelectedIndividualSoundIds(new Set())}
+                className="px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-white/15 text-[11px] font-bold text-neutral-400 hover:text-white disabled:opacity-40 whitespace-nowrap"
+              >
+                {isAr ? 'إلغاء' : 'Clear'}
+              </button>
+            </div>
+
+            {/* Extracted Individual Sounds List */}
+            <div
+              className="flex-1 min-h-[200px] max-h-[48dvh] overflow-y-auto space-y-1.5 pe-1 stage-smooth-surface"
+              style={{ touchAction: 'pan-y' }}
+            >
+              {filteredInspectorSounds.length === 0 ? (
+                <div className="py-10 px-4 text-center text-xs text-neutral-400 border border-dashed border-white/15 rounded-xl">
+                  {soundInspection.sounds.length === 0
+                    ? isAr
+                      ? 'لم يتم العثور على أسماء أصوات مقروءة داخل هذا الملف (قد يكون مشفراً أو فارغاً). يمكنك نسخ الملف كاملاً من القائمة الرئيسية.'
+                      : 'No readable unencrypted sound slots detected inside this binary file. You can still copy the full bank file.'
+                    : isAr
+                    ? 'لا توجد أصوات تطابق البحث.'
+                    : 'No sounds match your filter.'}
+                </div>
+              ) : (
+                filteredInspectorSounds.map((snd) => {
+                  const checked = selectedIndividualSoundIds.has(snd.id);
+                  const totalLinkedCount = snd.linkedKmpPaths.length + snd.linkedPcmPaths.length;
+                  return (
+                    <button
+                      key={snd.id}
+                      type="button"
+                      onClick={() => toggleIndividualSoundSelection(snd.id)}
+                      className={`w-full text-start p-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2.5 ${
+                        checked
+                          ? 'bg-amber-500/15 border-amber-400/70'
+                          : 'bg-neutral-950/90 border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                            checked
+                              ? 'bg-amber-400 border-amber-300 text-black'
+                              : 'bg-black border-neutral-600'
+                          }`}
+                        >
+                          {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-amber-200 truncate" dir="ltr">
+                            #{String(snd.programNumber).padStart(2, '0')} · {snd.name}
+                          </div>
+                          <div className="text-[10px] text-neutral-400 font-mono truncate">
+                            {snd.locationLabel}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-end shrink-0 font-mono tabular-nums text-[10px]">
+                        {totalLinkedCount > 0 ? (
+                          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-300">
+                            {snd.linkedKmpPaths.length} KMP · {snd.linkedPcmPaths.length} PCM (
+                            {formatFileSize(snd.linkedSamplesBytes)})
+                          </span>
+                        ) : (
+                          <span className="text-neutral-500">
+                            {isAr ? 'داخلي / بدون PCM' : 'Internal / No PCM'}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer Action */}
+            <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeDependencies}
+                  onChange={(e) => setIncludeDependencies(e.target.checked)}
+                  className="accent-amber-400 w-3.5 h-3.5"
+                />
+                <span>
+                  {isAr
+                    ? 'نسخ MULTISMP و PCM الخاصة بالأصوات المحددة فقط'
+                    : 'Copy MULTISMP & PCM for selected sounds only'}
+                </span>
+              </label>
+
+              <button
+                type="button"
+                disabled={selectedIndividualSoundIds.size === 0}
+                onClick={handleCopySelectedIndividualSounds}
+                className="hardware-keycap-gold active-press px-4 py-2 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>
+                  {isAr
+                    ? `نسخ الأصوات المحددة إلى السيت الهدف (${selectedIndividualSoundIds.size})`
+                    : `Copy Selected Sounds to Target (${selectedIndividualSoundIds.size})`}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
