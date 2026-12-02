@@ -20,13 +20,36 @@ jobs:
       - name: Install dependencies and build web app
         run: |
           npm install --legacy-peer-deps
-          npm install @capacitor/ios capacitor-musetrainer-midi --legacy-peer-deps
+          CORE_VER=$(node -p "require('./package.json').dependencies['@capacitor/core'] || '^6.0.0'")
+          npm install @capacitor/ios@"$CORE_VER" capacitor-musetrainer-midi --legacy-peer-deps
           npm run build
 
       - name: Add iOS platform and sync
         run: |
-          npx cap add ios || true
+          npm uninstall @capacitor/filesystem @capacitor/share --legacy-peer-deps || true
+          rm -rf ios
+          npx cap add ios
           npx cap sync ios
+          if [ -f "ios/App/CapApp-SPM/Package.swift" ]; then
+            sed -i '' 's/from: "9\.0\.0"/from: "6.0.0"/g' ios/App/CapApp-SPM/Package.swift || true
+          fi
+
+      - name: Apply custom app icon (icon.png) to iOS
+        run: |
+          ICON_SRC=""
+          if [ -f "icon.png" ]; then ICON_SRC="icon.png";
+          elif [ -f "public/icon.png" ]; then ICON_SRC="public/icon.png"; fi
+          if [ -n "$ICON_SRC" ]; then
+            ICON_SET="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+            if [ -d "$ICON_SET" ]; then
+              for img in "$ICON_SET"/*.png; do
+                [ -f "$img" ] || continue
+                W=$(sips -g pixelWidth "$img" | awk '/pixelWidth:/{print $2}')
+                H=$(sips -g pixelHeight "$img" | awk '/pixelHeight:/{print $2}')
+                sips -s format png -z "$H" "$W" "$ICON_SRC" --out "$img"
+              done
+            fi
+          fi
 
       - name: Build Unsigned iOS App & Package IPA
         run: |

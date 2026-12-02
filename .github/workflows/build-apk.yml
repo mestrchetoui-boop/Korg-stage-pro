@@ -117,6 +117,25 @@ jobs:
             }
           '
 
+      - name: Persistent Signing Key & Auto Version Increment
+        run: |
+          mkdir -p android-native
+          if [ ! -f "android-native/wael-persistent.keystore" ]; then
+            keytool -genkey -v -keystore android-native/wael-persistent.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=WaelChetoui,O=KorgPro,C=TN"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@://github.com"
+            git add android-native/wael-persistent.keystore
+            git commit -m "Save persistent Android signing keystore" || true
+            git push || true
+          fi
+          mkdir -p ~/.android
+          cp -f android-native/wael-persistent.keystore ~/.android/debug.keystore
+          if [ -f "android/app/build.gradle" ]; then
+            NEW_CODE=$((30 + ${{ github.run_number }}))
+            sed -i "s/versionCode [0-9]*/versionCode ${NEW_CODE}/g" android/app/build.gradle
+            sed -i "s/versionName \"[^\"]*\"/versionName \"3.${{ github.run_number }}.0\"/g" android/app/build.gradle
+          fi
+
       - name: Build Debug APK
         run: |
           cd android
