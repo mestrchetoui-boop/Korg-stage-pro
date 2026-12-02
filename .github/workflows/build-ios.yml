@@ -20,21 +20,24 @@ jobs:
       - name: Install dependencies and build web app
         run: |
           npm install --legacy-peer-deps
-          npm uninstall @capacitor/filesystem @capacitor/share --legacy-peer-deps || true
           CORE_VER=$(node -p "require('./package.json').dependencies['@capacitor/core'] || '^6.0.0'")
           npm install @capacitor/ios@"$CORE_VER" capacitor-musetrainer-midi --legacy-peer-deps
           npm run build
 
       - name: Add iOS platform and sync
         run: |
+          npm uninstall @capacitor/filesystem @capacitor/share --legacy-peer-deps || true
           rm -rf ios
           npx cap add ios
           npx cap sync ios
+          if [ -f "ios/App/CapApp-SPM/Package.swift" ]; then
+            sed -i '' 's/from: "9\.0\.0"/from: "6.0.0"/g' ios/App/CapApp-SPM/Package.swift || true
+          fi
 
       - name: Build Unsigned iOS App & Package IPA
         run: |
           cd ios/App
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build SYMROOT=build
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" build SYMROOT=build
           mkdir -p Payload
           cp -r build/Release-iphoneos/App.app Payload/
           zip -r ../../Korg-Yamaha-Pro-iOS.ipa Payload
