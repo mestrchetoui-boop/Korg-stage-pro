@@ -17,12 +17,23 @@ interface PitchRibbonProps {
 type ReturnSpeedMode = 'fast' | 'medium' | 'slow';
 
 const RETURN_SPEED_MS: Record<ReturnSpeedMode, number> = {
-  fast: 0,
-  medium: 160,
-  slow: 360,
+  fast: 75,
+  medium: 170,
+  slow: 340,
 };
 
 const PITCH_BEND_RANGES: PitchBendRangeSemitones[] = [2, 5, 12];
+
+const clampValue = (v: number, min: number, max: number): number =>
+  Math.max(min, Math.min(max, v));
+
+const normalizedToRaw14 = (normalized: number): number => {
+  const clamped = clampValue(normalized, -1, 1);
+  if (clamped === 0) return 8192;
+  return clamped > 0
+    ? Math.min(16383, Math.round(8192 + clamped * 8191))
+    : Math.max(0, Math.round(8192 + clamped * 8192));
+};
 
 export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, compact = false }) => {
   const isAr = lang === 'ar';
@@ -81,6 +92,16 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   const lastModStepRef = useRef<number>(0);
   const currentPitchRef = useRef<number>(0);
   const returnRafRef = useRef<number | null>(null);
+  const activePitchPointerIdRef = useRef<number | null>(null);
+  const wheelModeRef = useRef(wheelMode);
+  const channelRef = useRef(channel);
+  const sendAllUpperRef = useRef(sendAllUpper);
+  const pbRangeRef = useRef(pbRange);
+
+  wheelModeRef.current = wheelMode;
+  channelRef.current = channel;
+  sendAllUpperRef.current = sendAllUpper;
+  pbRangeRef.current = pbRange;
 
   const cancelReturnAnim = useCallback(() => {
     if (returnRafRef.current !== null) {
@@ -90,47 +111,54 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   }, []);
 
   useEffect(() => {
-    return () => cancelReturnAnim();
+    return () => {
+      cancelReturnAnim();
+      if (wheelModeRef.current === 'pitch' && currentPitchRef.current !== 0) {
+        currentPitchRef.current = 0;
+        lastPitchStepRef.current = 8192;
+        midiEngine.sendPitchBend(0, channelRef.current, sendAllUpperRef.current, 8192);
+        audioEngine.setPitchBend(0, pbRangeRef.current);
+      }
+    };
   }, [cancelReturnAnim]);
 
   const updatePitchFromClientX = useCallback((clientX: number, forceSend: boolean = false) => {
     if (!pitchRef.current) return;
     const rect = pitchRef.current.getBoundingClientRect();
     if (rect.width <= 0) return;
-    const relativeX = clientX - rect.left;
-    const clampedX = Math.max(0, Math.min(rect.width, relativeX));
-    const normalized = (clampedX / rect.width) * 2 - 1;
-    const raw14 = Math.round(8192 + normalized * 8191);
+    const ratio = clampValue((clientX - rect.left) / rect.width, 0, 1);
+    const normalized = ratio * 2 - 1;
+    const raw14 = normalizedToRaw14(normalized);
 
     currentPitchRef.current = normalized;
     setPitchBend(normalized);
-    audioEngine.setPitchBend(normalized);
+    audioEngine.setPitchBend(normalized, pbRange);
 
-    if (forceSend || Math.abs(raw14 - lastPitchStepRef.current) >= 48) {
+    if (forceSend || raw14 !== lastPitchStepRef.current) {
       lastPitchStepRef.current = raw14;
-      midiEngine.sendPitchBend(normalized, channel, sendAllUpper);
+      midiEngine.sendPitchBend(normalized, channel, sendAllUpper, raw14);
     }
-  }, [channel, sendAllUpper]);
+  }, [channel, sendAllUpper, pbRange]);
 
   const snapPitchToZero = useCallback(() => {
     cancelReturnAnim();
     currentPitchRef.current = 0;
     setPitchBend(0);
     lastPitchStepRef.current = 8192;
-    midiEngine.sendPitchBend(0, channel, sendAllUpper);
-    audioEngine.setPitchBend(0);
-  }, [cancelReturnAnim, channel, sendAllUpper]);
+    midiEngine.sendPitchBend(0, channel, sendAllUpper, 8192);
+    audioEngine.setPitchBend(0, pbRange);
+  }, [cancelReturnAnim, channel, sendAllUpper, pbRange]);
 
   const releasePitch = useCallback(() => {
+    activePitchPointerIdRef.current = null;
     setIsPitchDragging(false);
     if (wheelMode === 'ribbon') {
-      // Ribbon mode holds current position until tapped/reset
       return;
     }
 
     const durationMs = RETURN_SPEED_MS[returnSpeed];
     const startVal = currentPitchRef.current;
-    if (durationMs <= 0 || Math.abs(startVal) < 0.015) {
+    if (durationMs <= 0 || normalizedToRaw14(startVal) === 8192) {
       snapPitchToZero();
       return;
     }
@@ -140,26 +168,26 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
     const step = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / durationMs);
-      const eased = 1 - Math.pow(1 - progress, 2);
-      const nextVal = startVal * (1 - eased);
+      const remaining = Math.pow(1 - progress, 2.4);
+      const nextVal = startVal * remaining;
+      const nextRaw14 = normalizedToRaw14(nextVal);
 
-      if (progress >= 1 || Math.abs(nextVal) < 0.008) {
+      if (progress >= 1 || nextRaw14 === 8192) {
         snapPitchToZero();
         return;
       }
 
       currentPitchRef.current = nextVal;
       setPitchBend(nextVal);
-      audioEngine.setPitchBend(nextVal);
-      const raw14 = Math.round(8192 + nextVal * 8191);
-      if (Math.abs(raw14 - lastPitchStepRef.current) >= 64) {
-        lastPitchStepRef.current = raw14;
-        midiEngine.sendPitchBend(nextVal, channel, sendAllUpper);
+      audioEngine.setPitchBend(nextVal, pbRange);
+      if (nextRaw14 !== lastPitchStepRef.current) {
+        lastPitchStepRef.current = nextRaw14;
+        midiEngine.sendPitchBend(nextVal, channel, sendAllUpper, nextRaw14);
       }
       returnRafRef.current = requestAnimationFrame(step);
     };
     returnRafRef.current = requestAnimationFrame(step);
-  }, [wheelMode, returnSpeed, snapPitchToZero, cancelReturnAnim, channel, sendAllUpper]);
+  }, [wheelMode, returnSpeed, snapPitchToZero, cancelReturnAnim, channel, sendAllUpper, pbRange]);
 
   const cycleReturnSpeed = () => {
     setReturnSpeed((prev) => (prev === 'fast' ? 'medium' : prev === 'medium' ? 'slow' : 'fast'));
@@ -194,6 +222,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
 
   const semitoneSteps = Array.from({ length: pbRange * 2 + 1 }, (_, i) => i - pbRange);
   const currentSemitones = pitchBend * pbRange;
+  const currentRaw14 = normalizedToRaw14(pitchBend);
 
   return (
     <div className={`w-full oled-metal-panel rounded-xl border-[1.5px] border-white/15 select-none ${compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3.5 py-3 space-y-2.5'}`}>
@@ -202,12 +231,12 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
       <div className={compact ? 'space-y-1' : 'space-y-2'}>
         <div className="flex flex-wrap items-center justify-between text-xs gap-1.5">
           <span className="font-bold text-[#FFF08A] flex items-center gap-1.5">
-            <span className={`w-1.5 h-1.5 rounded-full ${Math.abs(pitchBend) > 0.02 ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]' : 'bg-[#FACC15] shadow-[0_0_6px_#FACC15]'}`} />
+            <span className={`w-1.5 h-1.5 rounded-full ${currentRaw14 !== 8192 ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]' : 'bg-[#FACC15] shadow-[0_0_6px_#FACC15]'}`} />
             <MoveHorizontal className="w-3.5 h-3.5" />
             <span>
               {wheelMode === 'ribbon'
-                ? (isAr ? 'شريط البيتش ريبون (Ribbon Hold)' : 'Oriental Ribbon (Hold)')
-                : (isAr ? 'عجلة البيتش المعدنية (Spring Pitch)' : 'Hardware Pitch Wheel (Spring)')}
+                ? (isAr ? 'بيتش ريبون (Ribbon)' : 'Pitch (Ribbon)')
+                : (isAr ? 'عجلة البيتش (Spring)' : 'Pitch (Spring)')}
             </span>
           </span>
 
@@ -216,7 +245,6 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             <div
               dir="ltr"
               className="inline-flex items-center rounded-lg overflow-hidden border-[1.5px] border-white/15 bg-[#030508] text-[10px] font-mono font-black shadow-inner"
-              title={isAr ? 'مدى البيتش بيند (يرسل RPN CC101/100/6/38 على القناة 1)' : 'Pitch Bend Range (sends RPN on Ch 1)'}
             >
               <span className="px-1.5 py-0.5 text-slate-500 border-e border-white/10">RNG</span>
               {PITCH_BEND_RANGES.map((rng) => (
@@ -269,7 +297,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               type="button"
               onClick={snapPitchToZero}
               className={`px-2 py-0.5 rounded text-[10px] font-mono font-black border flex items-center gap-1 active-press ${
-                wheelMode === 'ribbon' || Math.abs(pitchBend) > 0.01
+                wheelMode === 'ribbon' || currentRaw14 !== 8192
                   ? 'bg-sky-500/20 hover:bg-sky-500/30 border-[#38BDF8]/80 text-[#38BDF8] shadow-[0_0_10px_rgba(56,189,248,0.25)]'
                   : 'hardware-keycap-dark border-[#334155] text-slate-300 hover:text-white'
               }`}
@@ -290,7 +318,6 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                   ? 'bg-[#0B1120] border-[#38BDF8]/50 text-[#38BDF8]'
                   : 'bg-[#FDE047]/15 border-[#FDE047]/50 text-[#FDE047]'
               }`}
-              title={isAr ? 'سرعة رجوع البيتش للمركز' : 'Spring Return Speed'}
             >
               {returnSpeedLabel}
             </button>
@@ -303,17 +330,16 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                   ? 'bg-[#FDE047]/15 border-[#FDE047]/60 text-[#FDE047]'
                   : 'bg-[#0B1120] border-[#1F2937] text-neutral-400'
               }`}
-              title={isAr ? 'إرسال البيتش لقنوات Upper 1-3 معاً أو القناة 1 فقط' : 'Send to Upper 1-3 or Ch 1 only'}
             >
               {sendAllUpper ? 'Ch 1-3 (Upper)' : `Ch ${channel}`}
             </button>
 
-            <span dir="ltr" className="font-mono text-[11px] font-black text-[#FFF08A] bg-[#030508] border-[1.5px] border-white/15 px-2 py-0.5 rounded min-w-[66px] text-center shadow-inner">
-              {currentSemitones > 0.02
+            <span dir="ltr" className="font-mono text-[11px] font-black text-[#FFF08A] bg-[#030508] border-[1.5px] border-white/15 px-2 py-0.5 rounded min-w-[66px] text-center shadow-inner tabular-nums">
+              {currentRaw14 === 8192 || Math.abs(currentSemitones) < 0.05
+                ? '0.0 ST'
+                : currentSemitones > 0
                 ? `+${currentSemitones.toFixed(1)} ST`
-                : currentSemitones < -0.02
-                ? `${currentSemitones.toFixed(1)} ST`
-                : '0.0 ST'}
+                : `${currentSemitones.toFixed(1)} ST`}
             </span>
           </div>
         </div>
@@ -325,22 +351,24 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           onPointerDown={(e) => {
             e.preventDefault();
             cancelReturnAnim();
+            activePitchPointerIdRef.current = e.pointerId;
             try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
             setIsPitchDragging(true);
             updatePitchFromClientX(e.clientX, true);
           }}
           onPointerMove={(e) => {
-            if (!isPitchDragging) return;
+            if (!isPitchDragging || activePitchPointerIdRef.current !== e.pointerId) return;
             e.preventDefault();
             updatePitchFromClientX(e.clientX, false);
           }}
           onPointerUp={(e) => {
-            if (!isPitchDragging) return;
+            if (!isPitchDragging || activePitchPointerIdRef.current !== e.pointerId) return;
             try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
             releasePitch();
           }}
-          onPointerCancel={() => {
-            if (isPitchDragging) releasePitch();
+          onPointerCancel={(e) => {
+            if (!isPitchDragging || activePitchPointerIdRef.current !== e.pointerId) return;
+            releasePitch();
           }}
           className={`relative w-full ${compact ? 'h-14 sm:h-16' : 'h-28 sm:h-32'} oled-subpanel border-[1.5px] border-white/20 rounded-xl cursor-ew-resize overflow-hidden flex items-center touch-none`}
         >
@@ -353,7 +381,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               left: pitchBend >= 0 ? '50%' : `${((pitchBend + 1) / 2) * 100}%`,
               width: `${Math.abs(pitchBend) * 50}%`,
             }}
-            className={`absolute top-0 bottom-0 pointer-events-none transition-colors ${
+            className={`absolute top-0 bottom-0 pointer-events-none ${
               wheelMode === 'ribbon'
                 ? 'bg-gradient-to-r from-[#38BDF8]/30 via-[#0EA5E9]/20 to-[#38BDF8]/35'
                 : 'bg-gradient-to-r from-[#FFF08A]/25 via-[#FACC15]/18 to-[#B45309]/35'
@@ -432,7 +460,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           </div>
 
           {/* Floating Reset 0 inside Ribbon strip when deflected */}
-          {wheelMode === 'ribbon' && Math.abs(pitchBend) > 0.02 && (
+          {wheelMode === 'ribbon' && currentRaw14 !== 8192 && (
             <button
               type="button"
               onPointerDown={(e) => e.stopPropagation()}

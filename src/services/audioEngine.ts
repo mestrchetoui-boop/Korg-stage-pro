@@ -31,8 +31,9 @@ class AudioEngine {
     // Lazy AudioContext creation on first user interaction
   }
 
-  public setPitchBend(normalized: number) {
-    this.currentPitchBendCents = normalized * 200; // +/- 2 semitones standard bend
+  public setPitchBend(normalized: number, rangeSemitones: number = 2) {
+    const safeRange = Math.max(1, Math.min(24, rangeSemitones));
+    this.currentPitchBendCents = normalized * safeRange * 100;
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     this.activeVoices.forEach((voice) => {

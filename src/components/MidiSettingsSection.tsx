@@ -5,13 +5,9 @@ import { midiEngine, TuningProtocol } from '../services/midiEngine';
 import { bleMidiService } from '../services/bleMidiService';
 import { downloadBackupFile, importBackupJson } from '../services/backupService';
 import { canUseProFeature } from '../services/licenseService';
+import { UiCustomizationSettings } from '../data/uiThemes';
 import { applySmartModelConfiguration, loadSavedSmartModelId, SmartModelId } from '../services/protocolRouter';
-import {
-  UiCustomizationSettings,
-  UiThemeId,
-  UI_THEME_PRESETS,
-} from '../data/uiThemes';
-import { Cpu, Terminal, RefreshCw, Send, AlertTriangle, ShieldCheck, Trash2, Sliders, Info, Radio, Play, Copy, Download, Upload, RotateCcw, Lock, Palette, Check, Bluetooth } from 'lucide-react';
+import { Cpu, Terminal, RefreshCw, Send, AlertTriangle, ShieldCheck, Trash2, Sliders, Info, Radio, Play, Copy, Download, Upload, RotateCcw, Lock, Bluetooth } from 'lucide-react';
 
 interface MidiSettingsSectionProps {
   currentModel: KorgModelProfile;
@@ -34,9 +30,6 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
   isPro,
   onRequirePro,
   lang,
-  uiSettings,
-  onChangeUiSettings,
-  onOpenUiSettings,
   smartModelId,
   onResetToModelDefaults,
 }) => {
@@ -309,153 +302,6 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
 
   return (
     <div className="space-y-6">
-
-      {/* Sound vs Style Colors Card in Settings */}
-      {uiSettings && onChangeUiSettings && (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 sm:p-6 shadow-xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-neutral-800">
-            <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Palette className="w-5 h-5 text-amber-400" />
-                <span>{isAr ? 'ألوان أزرار الأصوات والإيقاعات (Stage Colors)' : 'Sound & Style Button Colors'}</span>
-              </h2>
-              <p className="text-xs text-neutral-400 mt-0.5">
-                {isAr
-                  ? 'اختر لوناً مستقلاً لأزرار الأصوات ولوناً مختلفاً لأزرار الإيقاعات لتمييزهما بسهولة على المسرح.'
-                  : 'Pick distinct studio colors for Sound buttons vs Style buttons.'}
-              </p>
-            </div>
-            {onOpenUiSettings && (
-              <button
-                type="button"
-                onClick={onOpenUiSettings}
-                className="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-xs font-bold text-amber-300 flex items-center gap-1.5"
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span>{isAr ? 'كل إعدادات الواجهة والحجم' : 'Full UI Settings'}</span>
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Sound Buttons Color */}
-            <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-200">
-                  {isAr ? 'لون أزرار الأصوات (SOUNDS):' : 'Sound Buttons Color:'}
-                </span>
-                <span className={`font-bold text-[11px] ${(UI_THEME_PRESETS[uiSettings.soundColor] || UI_THEME_PRESETS.gold).accentText}`}>
-                  {isAr
-                    ? (UI_THEME_PRESETS[uiSettings.soundColor] || UI_THEME_PRESETS.gold).nameAr
-                    : (UI_THEME_PRESETS[uiSettings.soundColor] || UI_THEME_PRESETS.gold).nameEn}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(Object.keys(UI_THEME_PRESETS) as UiThemeId[]).map((colorId) => {
-                  const preset = UI_THEME_PRESETS[colorId];
-                  const selected = uiSettings.soundColor === colorId && !uiSettings.useIndividualPadColors;
-                  return (
-                    <button
-                      key={`settings_snd_${colorId}`}
-                      type="button"
-                      onClick={() =>
-                        onChangeUiSettings({
-                          ...uiSettings,
-                          soundColor: colorId,
-                          useIndividualPadColors: false,
-                        })
-                      }
-                      className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 transition-all active:scale-95 ${
-                        selected
-                          ? 'bg-neutral-800 border-white ring-1 ring-white/70'
-                          : 'bg-neutral-900 border-neutral-800 hover:border-neutral-600'
-                      }`}
-                    >
-                      <span className={`w-6 h-6 rounded-md ${preset.swatchColor} border border-white/25 flex items-center justify-center`}>
-                        {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
-                      </span>
-                      <span className="text-[10px] font-bold text-slate-300 truncate w-full text-center">
-                        {isAr ? preset.nameAr.split(' (')[0] : preset.nameEn.split(' ')[1] || preset.nameEn}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Style Buttons Color */}
-            <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-200">
-                  {isAr ? 'لون أزرار الإيقاعات (STYLES):' : 'Style Buttons Color:'}
-                </span>
-                <span className={`font-bold text-[11px] ${(UI_THEME_PRESETS[uiSettings.styleColor] || UI_THEME_PRESETS.cyan).accentText}`}>
-                  {isAr
-                    ? (UI_THEME_PRESETS[uiSettings.styleColor] || UI_THEME_PRESETS.cyan).nameAr
-                    : (UI_THEME_PRESETS[uiSettings.styleColor] || UI_THEME_PRESETS.cyan).nameEn}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(Object.keys(UI_THEME_PRESETS) as UiThemeId[]).map((colorId) => {
-                  const preset = UI_THEME_PRESETS[colorId];
-                  const selected = uiSettings.styleColor === colorId && !uiSettings.useIndividualPadColors;
-                  return (
-                    <button
-                      key={`settings_sty_${colorId}`}
-                      type="button"
-                      onClick={() =>
-                        onChangeUiSettings({
-                          ...uiSettings,
-                          styleColor: colorId,
-                          useIndividualPadColors: false,
-                        })
-                      }
-                      className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 transition-all active:scale-95 ${
-                        selected
-                          ? 'bg-neutral-800 border-white ring-1 ring-white/70'
-                          : 'bg-neutral-900 border-neutral-800 hover:border-neutral-600'
-                      }`}
-                    >
-                      <span className={`w-6 h-6 rounded-md ${preset.swatchColor} border border-white/25 flex items-center justify-center`}>
-                        {selected && <Check className="w-3.5 h-3.5 text-white drop-shadow" />}
-                      </span>
-                      <span className="text-[10px] font-bold text-slate-300 truncate w-full text-center">
-                        {isAr ? preset.nameAr.split(' (')[0] : preset.nameEn.split(' ')[1] || preset.nameEn}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-800 text-xs">
-            <span className="text-neutral-300">
-              {isAr
-                ? 'أو فعّل ألوان مختلفة لكل زر على حدة (من نافذة تعديل الزر):'
-                : 'Or enable individual color per button (from Button Edit modal):'}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                onChangeUiSettings({
-                  ...uiSettings,
-                  useIndividualPadColors: !uiSettings.useIndividualPadColors,
-                })
-              }
-              className={`px-3 py-1.5 rounded-lg font-black border transition-all ${
-                uiSettings.useIndividualPadColors
-                  ? 'bg-emerald-500 text-neutral-950 border-emerald-300'
-                  : 'bg-neutral-800 text-slate-300 border-neutral-700'
-              }`}
-            >
-              {uiSettings.useIndividualPadColors
-                ? (isAr ? 'ألوان فردية لكل زر: مفعّل ✓' : 'Individual Pad Colors: ON ✓')
-                : (isAr ? 'ألوان فردية لكل زر: معطّل' : 'Individual Pad Colors: OFF')}
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Compact Bluetooth Wireless MIDI Card (BLE MIDI) */}
       <div className="bg-neutral-900 border border-sky-500/35 rounded-xl p-4 shadow-xl space-y-3">

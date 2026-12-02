@@ -16,6 +16,8 @@ import {
   uint8ArrayToBase64,
 } from './korgSetEngine';
 
+export type KorgSampleCategory = 'instrument' | 'drum';
+
 export interface ExtractedKorgAudioSample {
   id: string;
   name: string;
@@ -23,6 +25,7 @@ export interface ExtractedKorgAudioSample {
   instrumentName: string | null;
   multisampleName: string | null;
   programName: string | null;
+  sampleCategory: KorgSampleCategory;
   rootKeyMidi: number | null;
   rootKeyLabel: string | null;
   sourceFileName: string;
@@ -41,6 +44,49 @@ export interface ExtractedKorgAudioSample {
   wavBytes: Uint8Array;
   wavBlob: Blob;
   suggestedFileName: string;
+}
+
+const DRUM_OR_KIT_KEYWORD_RE =
+  /(?:^|[\s_\-./])(DRUM|DRUMS|DK|KIT|PERC|PERCUSSION|TABLA|DARBUKA|DERBAKE|DERBUKA|DOUM|DUM|TAK|TEK|RIQ|RIQQ|DAFF|DEF|BENDIR|MAZHAR|KICK|BD|SNARE|SD|HIHAT|HH|HAT|CLAP|RIM|TOM|CYMBAL|CRASH|RIDE|SHAKER|TAMB|TAMBOURINE|CONGA|BONGO|CAJON|TIMBALE|AGOGO|COWBELL|MARACA|GUIRO|CLAVE|ZILL|SAGAT|RAQ|USERDK|D_KIT)(?:$|[\s_\-./0-9])/i;
+
+const MELODIC_INSTRUMENT_KEYWORD_RE =
+  /(?:^|[\s_\-./])(OUD|UD|VIOLIN|VIOLINS|VLN|STRINGS|STR|STRG|NAY|NEY|KAWALA|QANUN|KANUN|PIANO|EP|EPNO|ACCORDION|ACCORD|SAX|CLARINET|FLUTE|OBOE|BASSOON|TRUMPET|TROMBONE|BRASS|GUITAR|GTR|ORGAN|ORG|SYNTH|LEAD|PAD|CHOIR|VOX|BASS|SAZ|BAGLAMA|BAZOUKI|BOUZOUKI|ZURNA|MEJWIZ|MIJWIZ|RABABA|REBABA|KEMANCHE|KAMANCHA|TAR|SETAR|SITAR|HARP|CELLO|VIOLA|MANDOLIN|MARIMBA|VIBES|SOLO)(?:$|[\s_\-./0-9])/i;
+
+export function classifySampleCategory(info: {
+  name?: string | null;
+  instrumentName?: string | null;
+  multisampleName?: string | null;
+  programName?: string | null;
+  sourceFileName?: string | null;
+  rootKeyMidi?: number | null;
+  durationSeconds: number;
+}): KorgSampleCategory {
+  const combinedText = [
+    info.programName || '',
+    info.instrumentName || '',
+    info.multisampleName || '',
+    info.name || '',
+    info.sourceFileName || '',
+  ]
+    .join(' ')
+    .trim();
+
+  const hasDrumKeyword = DRUM_OR_KIT_KEYWORD_RE.test(combinedText);
+  const hasMelodicKeyword = MELODIC_INSTRUMENT_KEYWORD_RE.test(combinedText);
+
+  if (hasDrumKeyword && (!hasMelodicKeyword || info.durationSeconds < 0.75)) {
+    return 'drum';
+  }
+  if (hasMelodicKeyword && info.durationSeconds >= 0.28) {
+    return 'instrument';
+  }
+  if (info.rootKeyMidi != null && info.durationSeconds >= 0.35 && !hasDrumKeyword) {
+    return 'instrument';
+  }
+  if (info.durationSeconds < 0.45) {
+    return 'drum';
+  }
+  return 'instrument';
 }
 
 export interface KorgPcmExtractionResult {
@@ -183,11 +229,6 @@ function readU32LE(view: DataView, offset: number): number {
   return view.getUint32(offset, true);
 }
 
-function readU16BE(view: DataView, offset: number): number {
-  if (offset < 0 || offset + 2 > view.byteLength) return 0;
-  return view.getUint16(offset, false);
-}
-
 function findTagOffset(bytes: Uint8Array, tag: string, start: number, maxEnd: number): number {
   const limit = Math.min(bytes.length - tag.length, maxEnd);
   for (let i = Math.max(0, start); i <= limit; i++) {
@@ -197,8 +238,8 @@ function findTagOffset(bytes: Uint8Array, tag: string, start: number, maxEnd: nu
 }
 
 /**
- * Verifies whether a byte region contains real 16-bit Big-Endian signed PCM audio
- * rather than ASCII text, zero padding, or high-entropy encrypted/compressed noise.
+ * Verifies whether a byte region contains real 16-bit signed PCM audio (Big-Endian Korg standard
+ * or Little-Endian linear PCM) rather than ASCII text, zero padding, or high-entropy encrypted noise.
  */
 function analyzeBigEndianPcmRegion(
   bytes: Uint8Array,
@@ -206,6 +247,7 @@ function analyzeBigEndianPcmRegion(
   lengthBytes: number
 ): {
   isValidAudio: boolean;
+  isLittleEndian: boolean;
   peak: number;
   rms: number;
   beScore: number;
@@ -214,7 +256,7 @@ function analyzeBigEndianPcmRegion(
   const safeStart = Math.max(0, start);
   const safeLen = Math.min(lengthBytes, bytes.length - safeStart) & ~1;
   if (safeLen < 128) {
-    return { isValidAudio: false, peak: 0, rms: 0, beScore: 0, leScore: 0 };
+    return { isValidAudio: false, isLittleEndian: false, peak: 0, rms: 0, beScore: 0, leScore: 0 };
   }
 
   const view = new DataView(bytes.buffer, bytes.byteOffset + safeStart, safeLen);
@@ -222,8 +264,10 @@ function analyzeBigEndianPcmRegion(
   const checkSamples = Math.min(totalSamples, 16384);
   const step = totalSamples > checkSamples ? Math.max(1, Math.floor(totalSamples / checkSamples)) : 1;
 
-  let peak = 0;
-  let sumSq = 0;
+  let peakBE = 0;
+  let peakLE = 0;
+  let sumSqBE = 0;
+  let sumSqLE = 0;
   let diffBE = 0;
   let diffLE = 0;
   let count = 0;
@@ -236,8 +280,11 @@ function analyzeBigEndianPcmRegion(
     const sampleBE = view.getInt16(bytePos, false);
     const sampleLE = view.getInt16(bytePos, true);
     const absBE = Math.abs(sampleBE);
-    if (absBE > peak) peak = absBE;
-    sumSq += sampleBE * sampleBE;
+    const absLE = Math.abs(sampleLE);
+    if (absBE > peakBE) peakBE = absBE;
+    if (absLE > peakLE) peakLE = absLE;
+    sumSqBE += sampleBE * sampleBE;
+    sumSqLE += sampleLE * sampleLE;
 
     if (s > 0 && step === 1) {
       diffBE += Math.abs(sampleBE - prevBE);
@@ -258,21 +305,38 @@ function analyzeBigEndianPcmRegion(
     count++;
   }
 
-  const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+  const rmsBE = count > 0 ? Math.sqrt(sumSqBE / count) : 0;
+  const rmsLE = count > 0 ? Math.sqrt(sumSqLE / count) : 0;
   const avgDiffBE = count > 0 ? diffBE / count : 0;
   const avgDiffLE = count > 0 ? diffLE / count : 0;
-  const mostlyAsciiOrZero = count > 0 && asciiCount / (count * 2) > 0.94 && peak < 18000;
+  const isLittleEndian = avgDiffLE < avgDiffBE * 0.72 && avgDiffLE < 15000;
+  const peak = isLittleEndian ? peakLE : peakBE;
+  const rms = isLittleEndian ? rmsLE : rmsBE;
+  const bestDiff = isLittleEndian ? avgDiffLE : avgDiffBE;
+  const otherDiff = isLittleEndian ? avgDiffBE : avgDiffLE;
 
-  const notEncryptedWhiteNoise = avgDiffBE < 17500 || avgDiffBE <= avgDiffLE * 0.85;
+  const mostlyAsciiOrZero = count > 0 && asciiCount / (count * 2) > 0.94 && peak < 18000;
+  const notEncryptedWhiteNoise = bestDiff < 16800 && (bestDiff <= otherDiff * 0.88 || bestDiff < 9500);
   const isValidAudio = peak >= 48 && rms >= 10 && !mostlyAsciiOrZero && notEncryptedWhiteNoise;
 
   return {
     isValidAudio,
+    isLittleEndian,
     peak,
     rms,
     beScore: avgDiffBE,
     leScore: avgDiffLE,
   };
+}
+
+function swap16BitToBigEndian(leBytes: Uint8Array): Uint8Array {
+  const evenLen = leBytes.byteLength & ~1;
+  const out = new Uint8Array(evenLen);
+  for (let i = 0; i < evenLen; i += 2) {
+    out[i] = leBytes[i + 1];
+    out[i + 1] = leBytes[i];
+  }
+  return out;
 }
 
 /**
@@ -403,7 +467,12 @@ async function tryDecompressZlibPcm(bytes: Uint8Array): Promise<{
     if (off + 6 >= bytes.length) continue;
     const b0 = bytes[off];
     const b1 = bytes[off + 1];
-    if (b0 === 0x78 && (b1 === 0x9c || b1 === 0xda || b1 === 0x01 || b1 === 0x5e)) {
+    // Strict RFC 1950 zlib header validation: CM=8, CINFO<=7, (CMF*256+FLG) % 31 === 0
+    if (
+      b0 === 0x78 &&
+      (b1 === 0x9c || b1 === 0xda || b1 === 0x01 || b1 === 0x5e) &&
+      ((b0 * 256 + b1) % 31 === 0)
+    ) {
       try {
         const compressedSlice = new Uint8Array(bytes.subarray(off));
         const ds = new DecompressionStream('deflate');
@@ -431,6 +500,7 @@ interface RawDetectedSampleBlock {
   bitDepth: 8 | 16;
   channels: 1 | 2;
   rootKeyMidi?: number | null;
+  isLittleEndian?: boolean;
 }
 
 function detectSampleRateInWindow(bytes: Uint8Array, start: number, end: number): number {
@@ -439,10 +509,14 @@ function detectSampleRateInWindow(bytes: Uint8Array, start: number, end: number)
   const safeEnd = Math.min(bytes.length - 4, end);
 
   for (let i = safeStart; i <= safeEnd; i++) {
-    const u32 = view.getUint32(i, false);
-    if (VALID_KORG_SAMPLE_RATES.has(u32)) return u32;
-    const u16 = view.getUint16(i, false);
-    if (VALID_KORG_SAMPLE_RATES.has(u16)) return u16;
+    const u32BE = view.getUint32(i, false);
+    if (VALID_KORG_SAMPLE_RATES.has(u32BE)) return u32BE;
+    const u32LE = view.getUint32(i, true);
+    if (VALID_KORG_SAMPLE_RATES.has(u32LE)) return u32LE;
+    const u16BE = view.getUint16(i, false);
+    if (VALID_KORG_SAMPLE_RATES.has(u16BE)) return u16BE;
+    const u16LE = view.getUint16(i, true);
+    if (VALID_KORG_SAMPLE_RATES.has(u16LE)) return u16LE;
   }
   return 44100;
 }
@@ -456,34 +530,247 @@ function findPcmPayloadStart(bytes: Uint8Array, minOffset: number, maxScanEnd: n
       off,
       Math.min(probeSize, bytes.length - off)
     );
-    if (check.isValidAudio && check.beScore <= check.leScore * 1.15) {
+    if (check.isValidAudio) {
       return off;
     }
   }
   return Math.max(0, minOffset & ~1);
 }
 
-/**
- * Strategy 1: Official Korg .KSF (Kronos/Triton/OASYS) & Pa IFF chunks:
- * Handles SMP1 + optional DSP1/MSP1/PDL1 + SMD1 (exact 12-byte SMD1 header:
- * sampleRate BE u32, attr u8, bitDepth u8, channels u8, reserved u8, numSamples BE u32)
- * as well as KORG/KORF PCM1/KSF1 chunks.
- */
-function scanKorgSmp1Smd1Chunks(bytes: Uint8Array): RawDetectedSampleBlock[] {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const found: RawDetectedSampleBlock[] = [];
-  let pos = 0;
+const STRICT_OFFICIAL_KORG_CONTAINER_TAGS = new Set([
+  'SMP1', 'SMD1', 'KMP1', 'KORF', 'KORG', 'PCM1', 'KSF1', 'KSD1', 'KSD2', 'OC31', 'OC32',
+]);
 
+function hasOfficialKorgSubChunkInside(bytes: Uint8Array, startOffset: number, limitOffset: number): boolean {
+  const safeEnd = Math.min(bytes.length - 8, limitOffset);
+  for (let p = Math.max(0, startOffset); p <= safeEnd; p++) {
+    const b = bytes[p];
+    if (b !== 0x53 && b !== 0x4b && b !== 0x50 && b !== 0x4f && b !== 0x4d && b !== 0x52) {
+      continue;
+    }
+    if (
+      matchTagAt(bytes, p, 'SMP1') ||
+      matchTagAt(bytes, p, 'SMD1') ||
+      matchTagAt(bytes, p, 'KMP1') ||
+      matchTagAt(bytes, p, 'KORF') ||
+      matchTagAt(bytes, p, 'KORG') ||
+      matchTagAt(bytes, p, 'PCM1') ||
+      matchTagAt(bytes, p, 'KSF1') ||
+      matchTagAt(bytes, p, 'KSD1') ||
+      matchTagAt(bytes, p, 'KSD2') ||
+      matchTagAt(bytes, p, 'OC31') ||
+      matchTagAt(bytes, p, 'OC32') ||
+      matchTagAt(bytes, p, 'MSP1') ||
+      matchTagAt(bytes, p, 'RLP1')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function readOfficialHeaderMetadata(
+  bytes: Uint8Array,
+  headerStart: number,
+  payloadStart: number,
+  fallbackName: string
+): { name: string; sampleRate: number; rootKeyMidi: number | null } {
+  let detectedName = '';
+  const scanNameEnd = Math.min(payloadStart, headerStart + 160);
+  for (let o = headerStart + 8; o < scanNameEnd; o++) {
+    const b = bytes[o];
+    const prev = o > 0 ? bytes[o - 1] : 0;
+    const isAlnum =
+      (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || (b >= 0x30 && b <= 0x39);
+    if (isAlnum && (prev === 0x00 || prev < 0x20 || o === headerStart + 8)) {
+      const cand = readAscii(bytes, o, 24);
+      if (isCleanSampleLabel(cand)) {
+        detectedName = cand;
+        break;
+      }
+    }
+  }
+
+  const finalName = detectedName || fallbackName;
+  const sampleRate = detectSampleRateInWindow(
+    bytes,
+    headerStart + 8,
+    Math.min(payloadStart, headerStart + 128)
+  );
+  let rootKeyMidi: number | null = parseExplicitNoteFromLabel(finalName)?.midi ?? null;
+  if (rootKeyMidi === null) {
+    const rkLimit = Math.min(bytes.length - 2, payloadStart, headerStart + 96);
+    for (let k = headerStart + 8; k <= rkLimit; k++) {
+      if (isReasonableKeyPair(bytes[k], bytes[k + 1])) {
+        rootKeyMidi = bytes[k] & 0x7f;
+        break;
+      }
+    }
+  }
+
+  return { name: finalName, sampleRate, rootKeyMidi };
+}
+
+function countZeroBytes(bytes: Uint8Array, start: number, end: number): number {
+  let zeros = 0;
+  const safeEnd = Math.min(bytes.length, end);
+  for (let i = Math.max(0, start); i < safeEnd; i++) {
+    if (bytes[i] === 0) zeros++;
+  }
+  return zeros;
+}
+
+function isLikelyKorgHeaderTagAt(bytes: Uint8Array, pos: number, tag: string): boolean {
+  if (pos === 0) return true;
+  if (pos + 16 >= bytes.length) return false;
+
+  // Real Korg Pa / Kronos sample headers contain null-padded ASCII names / BE fields or SMD1/DATA markers
+  const windowEnd = Math.min(bytes.length, pos + 64);
+  const zeroCount = countZeroBytes(bytes, pos + 4, windowEnd);
+  if (tag === 'SMP1') {
+    if (zeroCount >= 2) return true;
+    for (let s = pos + 12; s <= Math.min(bytes.length - 4, pos + 160); s++) {
+      if (matchTagAt(bytes, s, 'SMD1') || matchTagAt(bytes, s, 'DATA') || matchTagAt(bytes, s, 'SDAT')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return pos % 2 === 0 && zeroCount >= 2;
+}
+
+/**
+ * Strict Official Korg Binary Chunk Scanner (ZERO fixed-size 320 KB cutting or silence guessing).
+ * Finds ALL sequential official Korg headers (`SMP1`, `KORF`, `KORG`, `KMP1`, `PCM1`, `KSF1`,
+ * `KSD1`, `KSD2`, `OC31`, `OC32`, `SMD1`, `RIFF/WAVE`) inside a `.PCM` / `.KSF` / `.KMP` file
+ * and extracts each sample strictly by its real boundary:
+ * - If `SMP1` + `SMD1` declares valid sample frames, slices `[smdPos + 20, min(end, nextHeader))`.
+ * - Otherwise slices from `+64` bytes after header `i` strictly up to the start of header `i + 1` (or EOF).
+ */
+function scanStrictOfficialKorgBinaryChunks(
+  bytes: Uint8Array,
+  entry: KorgSetFileEntry,
+  hintNames: string[]
+): RawDetectedSampleBlock[] {
+  if (bytes.length < 160) return [];
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const stem = stripExtension(entry.fileName);
+  const found: RawDetectedSampleBlock[] = [];
+  const usedRanges: Array<{ start: number; end: number }> = [];
+
+  const recordNonOverlapping = (block: RawDetectedSampleBlock): boolean => {
+    const start = block.byteOffset;
+    const end = block.byteOffset + block.byteLength;
+    if (block.byteLength < 128 || end > bytes.length) return false;
+    if (usedRanges.some((r) => start < r.end && end > r.start)) return false;
+    usedRanges.push({ start, end });
+    found.push(block);
+    return true;
+  };
+
+  // Optional KORF offset directory table at offset 0x10..0x40 when targets point to raw audio (no inner SMP1/KORF tags)
+  if (matchTagAt(bytes, 0, 'KORF') || matchTagAt(bytes, 0, 'KORG')) {
+    for (const littleEndian of [false, true]) {
+      for (const baseStart of [0x10, 0x18, 0x20, 0x24, 0x30, 0x40]) {
+        if (baseStart + 16 >= bytes.length) continue;
+        const offsets: number[] = [];
+        for (let p = baseStart; p + 4 <= Math.min(bytes.length, 4096); p += 4) {
+          const val = view.getUint32(p, littleEndian);
+          if (val === 0) break;
+          if (val >= baseStart + 16 && val < bytes.length - 128 && (val & 1) === 0) {
+            if (offsets.length === 0 || val - offsets[offsets.length - 1] >= 256) {
+              offsets.push(val);
+            } else {
+              break;
+            }
+          } else {
+            break;
+          }
+        }
+        if (offsets.length >= 2) {
+          const anyTargetHasOfficialTag = offsets.some((off) =>
+            hasOfficialKorgSubChunkInside(bytes, off, Math.min(bytes.length, off + 64))
+          );
+          if (!anyTargetHasOfficialTag) {
+            let tableHits = 0;
+            for (let k = 0; k < offsets.length; k++) {
+              const segStart = offsets[k];
+              const segEnd = k + 1 < offsets.length ? offsets[k + 1] : bytes.length;
+              const startAt64 = segStart + 64;
+              const payloadStart =
+                startAt64 + 128 <= segEnd &&
+                analyzeBigEndianPcmRegion(bytes, startAt64, Math.min(2048, segEnd - startAt64)).isValidAudio
+                  ? startAt64
+                  : findPcmPayloadStart(bytes, segStart, Math.min(segEnd - 128, segStart + 256));
+              const payloadLen = Math.max(0, segEnd - payloadStart) & ~1;
+              if (payloadLen < 128) continue;
+              const check = analyzeBigEndianPcmRegion(bytes, payloadStart, Math.min(payloadLen, 16384));
+              if (check.isValidAudio) {
+                const meta = readOfficialHeaderMetadata(
+                  bytes,
+                  segStart,
+                  payloadStart,
+                  hintNames[k] || `${stem}_#${String(k + 1).padStart(2, '0')}`
+                );
+                if (
+                  recordNonOverlapping({
+                    name: meta.name,
+                    byteOffset: payloadStart,
+                    byteLength: payloadLen,
+                    sampleRate: meta.sampleRate,
+                    bitDepth: 16,
+                    channels: 1,
+                    rootKeyMidi: meta.rootKeyMidi,
+                    isLittleEndian: check.isLittleEndian,
+                  })
+                ) {
+                  tableHits++;
+                }
+              }
+            }
+            if (tableHits >= 2) return found;
+          }
+        }
+      }
+    }
+  }
+
+  // Pass 1: Locate ALL sequential official Korg headers (`SMP1`, `KORF`, `KORG`, `KMP1`, `PCM1`, etc.)
+  interface OfficialHeaderHit {
+    tag: string;
+    offset: number;
+    smdPos: number | null;
+    riffEnd: number | null;
+  }
+
+  const rawHits: OfficialHeaderHit[] = [];
+  let pos = 0;
   while (pos + 16 < bytes.length) {
-    if (matchTagAt(bytes, pos, 'SMP1')) {
+    const b = bytes[pos];
+    if (b !== 0x53 && b !== 0x4b && b !== 0x50 && b !== 0x4f && b !== 0x52) {
+      pos++;
+      continue;
+    }
+
+    if (matchTagAt(bytes, pos, 'RIFF') && matchTagAt(bytes, pos + 8, 'WAVE')) {
+      const riffSize = readU32LE(view, pos + 4);
+      const riffEnd =
+        riffSize >= 36 && pos + 8 + riffSize <= bytes.length
+          ? pos + 8 + riffSize
+          : null;
+      rawHits.push({ tag: 'RIFF', offset: pos, smdPos: null, riffEnd });
+      pos = riffEnd ? Math.max(pos + 4, riffEnd + (riffSize % 2)) : pos + 64;
+      continue;
+    }
+
+    if (matchTagAt(bytes, pos, 'SMP1') && isLikelyKorgHeaderTagAt(bytes, pos, 'SMP1')) {
       const smpSize = readU32BE(view, pos + 4);
       const validSmpSize = smpSize >= 16 && smpSize <= 4096 && pos + 8 + smpSize <= bytes.length;
-      const nameCandidate = readAscii(bytes, pos + 8, 16);
       const afterSmp = validSmpSize ? pos + 8 + smpSize + (smpSize % 2) : pos + 32;
 
-      // Walk intermediate chunks (e.g. DSP1 / MSP1 / PDL1) until SMD1 or DATA
       let scanPos = afterSmp;
-      let smdPos = -1;
+      let smdPos: number | null = null;
       for (let hops = 0; hops < 6 && scanPos + 8 < bytes.length; hops++) {
         if (
           matchTagAt(bytes, scanPos, 'SMD1') ||
@@ -493,16 +780,15 @@ function scanKorgSmp1Smd1Chunks(bytes: Uint8Array): RawDetectedSampleBlock[] {
           smdPos = scanPos;
           break;
         }
-        const tag = readAscii(bytes, scanPos, 4);
+        const subTag = readAscii(bytes, scanPos, 4);
         const sz = readU32BE(view, scanPos + 4);
-        if (/^[A-Z0-9]{4}$/.test(tag) && sz >= 4 && scanPos + 8 + sz <= bytes.length) {
+        if (/^[A-Z0-9]{4}$/.test(subTag) && sz >= 4 && scanPos + 8 + sz <= bytes.length) {
           scanPos = scanPos + 8 + sz + (sz % 2);
         } else {
           break;
         }
       }
-
-      if (smdPos < 0) {
+      if (smdPos === null) {
         const searchMax = Math.min(bytes.length - 12, afterSmp + 256);
         for (let s = Math.max(pos + 12, afterSmp - 8); s <= searchMax; s++) {
           if (matchTagAt(bytes, s, 'SMD1') || matchTagAt(bytes, s, 'DATA') || matchTagAt(bytes, s, 'SDAT')) {
@@ -512,319 +798,232 @@ function scanKorgSmp1Smd1Chunks(bytes: Uint8Array): RawDetectedSampleBlock[] {
         }
       }
 
-      if (smdPos >= 0 && smdPos + 20 < bytes.length) {
-        const smdSize = readU32BE(view, smdPos + 4);
-        const chunkEnd =
-          smdSize >= 24 && smdPos + 8 + smdSize <= bytes.length
-            ? smdPos + 8 + smdSize
-            : bytes.length;
-
-        const hdrRate = readU32BE(view, smdPos + 8);
-        const hdrBits = bytes[smdPos + 13];
-        const hdrChannels = bytes[smdPos + 14];
-        const hdrReservedKey = bytes[smdPos + 15];
-        const hdrSamples = readU32BE(view, smdPos + 16);
-
-        const resolvedName = isCleanSampleLabel(nameCandidate)
-          ? nameCandidate
-          : `SAMPLE_${String(found.length + 1).padStart(2, '0')}`;
-        const labelNote = parseExplicitNoteFromLabel(resolvedName)?.midi ?? null;
-        const smdKey =
-          hdrReservedKey >= 21 && hdrReservedKey <= 108 ? hdrReservedKey : null;
-        const rootKeyMidi = smdKey ?? labelNote;
-
-        const isExactSmd1Header =
-          matchTagAt(bytes, smdPos, 'SMD1') &&
-          VALID_KORG_SAMPLE_RATES.has(hdrRate) &&
-          (hdrBits === 8 || hdrBits === 16) &&
-          (hdrChannels === 1 || hdrChannels === 2) &&
-          hdrSamples >= 64 &&
-          smdPos + 20 + hdrSamples * (hdrBits / 8) * hdrChannels <= bytes.length + 16;
-
-        if (isExactSmd1Header) {
-          const byteLen = Math.min(
-            hdrSamples * (hdrBits / 8) * hdrChannels,
-            bytes.length - (smdPos + 20)
-          );
-          if (byteLen >= 128) {
-            found.push({
-              name: resolvedName,
-              byteOffset: smdPos + 20,
-              byteLength: byteLen,
-              sampleRate: hdrRate,
-              bitDepth: hdrBits as 8 | 16,
-              channels: hdrChannels as 1 | 2,
-              rootKeyMidi,
-            });
-            pos = chunkEnd;
-            continue;
-          }
-        }
-
-        const sampleRate = detectSampleRateInWindow(bytes, smdPos + 8, smdPos + 32);
-        const payloadStart = findPcmPayloadStart(bytes, smdPos + 16, smdPos + 64);
-        const payloadLen = (chunkEnd - payloadStart) & ~1;
-
-        if (payloadLen >= 128) {
-          const check = analyzeBigEndianPcmRegion(bytes, payloadStart, Math.min(payloadLen, 16384));
-          if (check.isValidAudio) {
-            found.push({
-              name: resolvedName,
-              byteOffset: payloadStart,
-              byteLength: payloadLen,
-              sampleRate,
-              bitDepth: 16,
-              channels: 1,
-              rootKeyMidi,
-            });
-            pos = chunkEnd;
-            continue;
-          }
-        }
-      }
-      pos += 4;
+      rawHits.push({ tag: 'SMP1', offset: pos, smdPos, riffEnd: null });
+      pos = smdPos !== null ? Math.max(pos + 64, smdPos + 20) : pos < 128 ? pos + 8 : pos + 64;
       continue;
     }
 
+    const tag4 = readAscii(bytes, pos, 4);
     if (
-      matchTagAt(bytes, pos, 'SMD1') ||
-      matchTagAt(bytes, pos, 'PCM1') ||
-      matchTagAt(bytes, pos, 'KSF1')
+      STRICT_OFFICIAL_KORG_CONTAINER_TAGS.has(tag4) &&
+      isLikelyKorgHeaderTagAt(bytes, pos, tag4)
     ) {
-      const chunkSize = readU32BE(view, pos + 4);
-      if (chunkSize >= 256 && pos + 8 + chunkSize <= bytes.length) {
-        const chunkEnd = pos + 8 + chunkSize;
-        const maybeName = readAscii(bytes, pos + 8, 24);
-        const sampleRate = detectSampleRateInWindow(bytes, pos + 8, pos + 64);
-        const payloadStart = findPcmPayloadStart(bytes, pos + 16, pos + 128);
-        const payloadLen = (chunkEnd - payloadStart) & ~1;
-        if (payloadLen >= 128) {
-          const check = analyzeBigEndianPcmRegion(bytes, payloadStart, Math.min(payloadLen, 16384));
-          if (check.isValidAudio) {
-            found.push({
-              name: isCleanSampleLabel(maybeName)
-                ? maybeName
-                : `SAMPLE_${String(found.length + 1).padStart(2, '0')}`,
-              byteOffset: payloadStart,
-              byteLength: payloadLen,
-              sampleRate,
-              bitDepth: 16,
-              channels: 1,
-            });
-            pos = chunkEnd;
-            continue;
-          }
-        }
-      }
+      rawHits.push({ tag: tag4, offset: pos, smdPos: null, riffEnd: null });
+      pos += pos < 128 ? 8 : 64;
+      continue;
     }
 
     pos++;
   }
 
-  return found;
-}
+  if (rawHits.length === 0) return [];
 
-/**
- * Strategy 2: Korg Pa KORF / Multi-Sample embedded sample header scanner.
- */
-function scanKorgPaSampleHeaders(bytes: Uint8Array): RawDetectedSampleBlock[] {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const found: RawDetectedSampleBlock[] = [];
-  const usedOffsets = new Set<number>();
-
-  let i = 0;
-  while (i + 64 < bytes.length) {
-    const b = bytes[i];
-    const prev = i > 0 ? bytes[i - 1] : 0;
-    if (b >= 0x41 && b <= 0x7a && (prev === 0x00 || i % 16 === 0 || prev < 0x20)) {
-      let j = i;
-      while (j < bytes.length && j - i < 24 && bytes[j] >= 0x20 && bytes[j] <= 0x7e) {
-        j++;
+  // Collapse outer container wrappers (e.g., `KORF` file header at 0x00 followed immediately by `SMP1`/`KORF` at < 192 bytes)
+  const sampleHits: OfficialHeaderHit[] = [];
+  let containerFallbackHint: string | null = null;
+  for (let i = 0; i < rawHits.length; i++) {
+    const cur = rawHits[i];
+    const next = i + 1 < rawHits.length ? rawHits[i + 1] : null;
+    if (next && next.offset - cur.offset < 192) {
+      const meta = readOfficialHeaderMetadata(bytes, cur.offset, next.offset, '');
+      if (meta.name && isCleanSampleLabel(meta.name)) {
+        containerFallbackHint = meta.name;
       }
-      const next = j < bytes.length ? bytes[j] : 0;
-      const rawName = readAscii(bytes, i, j - i);
-      if ((next === 0x00 || j - i >= 8) && isCleanSampleLabel(rawName)) {
-        const metaEnd = Math.min(bytes.length - 8, j + 64);
-        let detectedRate = 0;
-        let candidateByteLen = 0;
+      continue;
+    }
+    sampleHits.push(cur);
+  }
 
-        for (let m = j; m <= metaEnd; m++) {
-          const r32 = readU32BE(view, m);
-          if (!detectedRate && VALID_KORG_SAMPLE_RATES.has(r32)) {
-            detectedRate = r32;
-          } else if (!detectedRate) {
-            const r16 = readU16BE(view, m);
-            if (VALID_KORG_SAMPLE_RATES.has(r16)) {
-              detectedRate = r16;
+  // Pass 2: Extract each sample strictly bounded from its own header (+64B or SMD1) up to the NEXT header
+  for (let i = 0; i < sampleHits.length; i++) {
+    const h = sampleHits[i];
+    const nextHeaderOffset = i + 1 < sampleHits.length ? sampleHits[i + 1].offset : bytes.length;
+    if (nextHeaderOffset - h.offset < 160) continue;
+
+    // 1) RIFF/WAVE
+    if (h.tag === 'RIFF') {
+      const riffEnd = Math.min(nextHeaderOffset, h.riffEnd ?? nextHeaderOffset);
+      const fmtOff = findTagOffset(bytes, 'fmt ', h.offset + 12, Math.min(riffEnd, h.offset + 128));
+      const dataOff = findTagOffset(bytes, 'data', h.offset + 12, Math.min(riffEnd, h.offset + 512));
+      if (fmtOff > 0 && dataOff > 0 && dataOff + 8 < riffEnd) {
+        const srcRate = readU32LE(view, fmtOff + 12) || 44100;
+        const srcChannels = view.getUint16(fmtOff + 10, true) === 2 ? 2 : 1;
+        const srcBits = view.getUint16(fmtOff + 22, true);
+        const rawDataLen = readU32LE(view, dataOff + 4);
+        const dataLen = Math.min(rawDataLen, riffEnd - (dataOff + 8)) & ~1;
+        if ((srcBits === 8 || srcBits === 16) && dataLen >= 128) {
+          const check = analyzeBigEndianPcmRegion(bytes, dataOff + 8, Math.min(dataLen, 16384));
+          if (check.isValidAudio || srcBits === 8) {
+            const smplOff = findTagOffset(bytes, 'smpl', h.offset + 12, Math.min(riffEnd, dataOff));
+            let rootMidi: number | null = null;
+            if (smplOff > 0 && smplOff + 24 <= riffEnd) {
+              const unity = readU32LE(view, smplOff + 20);
+              if (unity >= 21 && unity <= 108) rootMidi = unity;
             }
-          }
-        }
-
-        if (detectedRate > 0) {
-          for (let m = j; m <= metaEnd; m += 2) {
-            const valBE = readU32BE(view, m);
-            const valLE = readU32LE(view, m);
-            if (valBE === detectedRate || valLE === detectedRate) continue;
-
-            for (const candidateFrames of [valBE, valBE / 2, valLE, valLE / 2]) {
-              if (!Number.isInteger(candidateFrames)) continue;
-              const byteLen = candidateFrames * 2;
-              if (byteLen >= 512 && i + 32 + byteLen <= bytes.length + 128) {
-                candidateByteLen = Math.min(byteLen, bytes.length - (i + 32)) & ~1;
-                break;
-              }
-            }
-            if (candidateByteLen > 0) break;
-          }
-
-          if (candidateByteLen >= 512) {
-            const payloadStart = findPcmPayloadStart(bytes, j + 8, Math.min(bytes.length - 256, j + 128));
-            const safeLen = Math.min(candidateByteLen, bytes.length - payloadStart) & ~1;
-            if (safeLen >= 256 && !usedOffsets.has(payloadStart)) {
-              const check = analyzeBigEndianPcmRegion(bytes, payloadStart, Math.min(safeLen, 16384));
-              if (check.isValidAudio) {
-                usedOffsets.add(payloadStart);
-                found.push({
-                  name: rawName,
-                  byteOffset: payloadStart,
-                  byteLength: safeLen,
-                  sampleRate: detectedRate,
-                  bitDepth: 16,
-                  channels: 1,
-                });
-                i = payloadStart + safeLen;
-                continue;
-              }
-            }
+            const nameHint = hintNames[found.length] || hintNames[0] || `${stem}_#${found.length + 1}`;
+            recordNonOverlapping({
+              name: nameHint,
+              byteOffset: dataOff + 8,
+              byteLength: dataLen,
+              sampleRate: VALID_KORG_SAMPLE_RATES.has(srcRate) ? srcRate : 44100,
+              bitDepth: srcBits === 8 ? 8 : 16,
+              channels: srcChannels,
+              rootKeyMidi: rootMidi ?? parseExplicitNoteFromLabel(nameHint)?.midi ?? null,
+              isLittleEndian: srcBits === 16,
+            });
           }
         }
       }
+      continue;
     }
-    i++;
-  }
 
-  return found;
-}
+    // 2) SMP1 + SMD1 (Kronos / Triton / Korg Pa when SMD1 chunk is present)
+    if (h.tag === 'SMP1' && h.smdPos !== null && h.smdPos + 20 < nextHeaderOffset) {
+      const smdPos = h.smdPos;
+      const smdSize = readU32BE(view, smdPos + 4);
+      const hasExactIffSmdSize =
+        smdSize >= 24 &&
+        smdPos + 8 + smdSize <= nextHeaderOffset &&
+        (smdSize & 0xffff) !== 0x0100;
+      const chunkEnd = hasExactIffSmdSize ? smdPos + 8 + smdSize : nextHeaderOffset;
 
-/**
- * Strategy 3: Direct KORG .PCM / .KSF single contiguous 16-bit Big-Endian PCM extractor.
- */
-function extractSingleContinuousKorgPcm(
-  bytes: Uint8Array,
-  entry: KorgSetFileEntry,
-  hintNames: string[]
-): RawDetectedSampleBlock[] {
-  if (bytes.length < 256) return [];
+      const nameCandidate = readAscii(bytes, h.offset + 8, 16);
+      const hdrRate = readU32BE(view, smdPos + 8);
+      const hdrBits = bytes[smdPos + 13];
+      const hdrChannels = bytes[smdPos + 14];
+      const hdrReservedKey = bytes[smdPos + 15];
+      const hdrSamples = readU32BE(view, smdPos + 16);
 
-  const headerScanLimit = Math.min(bytes.length, 512);
-  let detectedName = '';
-  for (let off = 8; off < headerScanLimit - 4; off++) {
-    const b = bytes[off];
-    const prev = bytes[off - 1];
-    if (b >= 0x41 && b <= 0x7a && (prev === 0x00 || prev < 0x20 || off === 8 || off === 16 || off === 32)) {
-      const candidate = readAscii(bytes, off, 24);
-      if (isCleanSampleLabel(candidate)) {
-        detectedName = candidate;
-        break;
+      const resolvedName = isCleanSampleLabel(nameCandidate)
+        ? nameCandidate
+        : hintNames[found.length] ||
+          containerFallbackHint ||
+          `SAMPLE_${String(found.length + 1).padStart(2, '0')}`;
+      const labelNote = parseExplicitNoteFromLabel(resolvedName)?.midi ?? null;
+      const smdKey = hdrReservedKey >= 21 && hdrReservedKey <= 108 ? hdrReservedKey : null;
+      const rootKeyMidi = smdKey ?? labelNote;
+
+      const maxAvailable = Math.max(0, chunkEnd - (smdPos + 20));
+      const isExactSmd1Header =
+        matchTagAt(bytes, smdPos, 'SMD1') &&
+        VALID_KORG_SAMPLE_RATES.has(hdrRate) &&
+        (hdrBits === 8 || hdrBits === 16) &&
+        (hdrChannels === 1 || hdrChannels === 2) &&
+        hdrSamples >= 48 &&
+        maxAvailable >= 128;
+
+      if (isExactSmd1Header) {
+        const declaredDataBytes = hdrSamples * (hdrBits / 8) * hdrChannels;
+        const byteLen = Math.min(declaredDataBytes, maxAvailable) & ~1;
+        if (byteLen >= 128) {
+          recordNonOverlapping({
+            name: resolvedName,
+            byteOffset: smdPos + 20,
+            byteLength: byteLen,
+            sampleRate: hdrRate,
+            bitDepth: hdrBits as 8 | 16,
+            channels: hdrChannels as 1 | 2,
+            rootKeyMidi,
+          });
+          continue;
+        }
       }
     }
-  }
 
-  if (!detectedName && hintNames.length > 0) {
-    detectedName = hintNames[0];
-  }
-  if (!detectedName) {
-    detectedName = stripExtension(entry.fileName);
-  }
+    // 3) Sequential SMP1 / KORF / KMP1 / PCM1 / KSF1 / KSD1 / KSD2 / OC31 / OC32 blocks:
+    // NEVER use KORF's version word (0x00050100 = 320.3 KB!) as byte length!
+    // Slice cleanly from +64 bytes after header `h` right up to `nextHeaderOffset` (or EOF).
+    let chunkEnd = nextHeaderOffset;
+    if (h.tag !== 'KORF' && h.tag !== 'KORG' && h.tag !== 'SMP1' && h.tag !== 'KMP1') {
+      const szBE = readU32BE(view, h.offset + 4);
+      const szLE = readU32LE(view, h.offset + 4);
+      const candSize =
+        szBE >= 128 && h.offset + 8 + szBE <= nextHeaderOffset && (szBE & 0xffff) !== 0x0100
+          ? szBE
+          : szLE >= 128 && h.offset + 8 + szLE <= nextHeaderOffset && (szLE & 0xffff) !== 0x0100
+          ? szLE
+          : 0;
+      if (
+        candSize >= 128 &&
+        (Math.abs(h.offset + 8 + candSize - nextHeaderOffset) <= 16 ||
+          i === sampleHits.length - 1)
+      ) {
+        chunkEnd = h.offset + 8 + candSize;
+      }
+    }
 
-  const sampleRate = detectSampleRateInWindow(bytes, 0, headerScanLimit);
-  const isKorgHeader = matchTagAt(bytes, 0, 'KORF') || matchTagAt(bytes, 0, 'KORG');
-  const minStart = isKorgHeader ? 32 : 0;
-  const payloadStart = findPcmPayloadStart(bytes, minStart, Math.min(bytes.length - 128, 2048));
-  const payloadLen = (bytes.length - payloadStart) & ~1;
-  if (payloadLen < 128) return [];
+    const startAt64 = h.offset + 64;
+    if (startAt64 + 128 > chunkEnd) continue;
 
-  const check = analyzeBigEndianPcmRegion(bytes, payloadStart, Math.min(payloadLen, 32768));
-  if (!check.isValidAudio) {
-    return [];
-  }
+    const checkAt64 = analyzeBigEndianPcmRegion(
+      bytes,
+      startAt64,
+      Math.min(2048, chunkEnd - startAt64)
+    );
+    const payloadStart = checkAt64.isValidAudio
+      ? startAt64
+      : findPcmPayloadStart(bytes, startAt64, Math.min(chunkEnd - 128, h.offset + 256));
 
-  return [
-    {
-      name: detectedName,
+    const payloadLen = Math.max(0, chunkEnd - payloadStart) & ~1;
+    if (payloadLen < 128) continue;
+
+    const check = analyzeBigEndianPcmRegion(bytes, payloadStart, Math.min(payloadLen, 16384));
+    if (!check.isValidAudio) continue;
+
+    const fallbackName =
+      hintNames[found.length] ||
+      (sampleHits.length === 1 && containerFallbackHint ? containerFallbackHint : '') ||
+      `SAMPLE_${String(found.length + 1).padStart(2, '0')}`;
+    const meta = readOfficialHeaderMetadata(bytes, h.offset, payloadStart, fallbackName);
+
+    recordNonOverlapping({
+      name: meta.name,
       byteOffset: payloadStart,
       byteLength: payloadLen,
-      sampleRate,
+      sampleRate: meta.sampleRate,
       bitDepth: 16,
       channels: 1,
-    },
-  ];
+      rootKeyMidi: meta.rootKeyMidi,
+      isLittleEndian: check.isLittleEndian,
+    });
+  }
+
+  return found;
 }
 
 /**
- * Extracts all real, non-synthetic audio samples from a Korg .PCM or Kronos .KSF file
- * and converts each into a real 16-bit Little-Endian Mono 44100 Hz .WAV file.
+ * Extracts all real audio samples strictly from official Korg binary chunks
+ * (`KORF` / `SMP1` / `KMP1` / `SMD1`) or `.KMP` Start/End offset tables, and converts
+ * each into a compliant 16-bit Little-Endian Mono 44100 Hz .WAV file.
  */
 export async function extractRealSamplesFromPcmEntry(
   entry: KorgSetFileEntry,
-  hintNames: string[] = []
+  hintNames: string[] = [],
+  sourceSet?: LoadedKorgSet | null
 ): Promise<KorgPcmExtractionResult> {
-  const { bytes: workingBytes, wasDecompressed } = await tryDecompressZlibPcm(entry.bytes);
+  const isPaPcmBank = entry.ext.toUpperCase() === 'PCM' || entry.folder === 'PCM';
 
-  // Special case: file already wraps a valid RIFF/WAVE stream
-  if (matchTagAt(workingBytes, 0, 'RIFF') && matchTagAt(workingBytes, 8, 'WAVE')) {
-    const view = new DataView(workingBytes.buffer, workingBytes.byteOffset, workingBytes.byteLength);
-    const fmtOff = findTagOffset(workingBytes, 'fmt ', 12, 128);
-    const dataOff = findTagOffset(workingBytes, 'data', 12, 512);
-    if (fmtOff > 0 && dataOff > 0 && dataOff + 8 < workingBytes.length) {
-      const srcRate = readU32LE(view, fmtOff + 12) || 44100;
-      const srcChannels = view.getUint16(fmtOff + 10, true) || 1;
-      const srcBits = view.getUint16(fmtOff + 22, true) || 16;
-      const dataLen = Math.min(readU32LE(view, dataOff + 4), workingBytes.length - (dataOff + 8));
-      if (srcBits === 16 && dataLen >= 128) {
-        const frameStride = srcChannels * 2;
-        const frames = Math.floor(dataLen / frameStride);
-        const monoBe = new Uint8Array(frames * 2);
-        for (let f = 0; f < frames; f++) {
-          const p = dataOff + 8 + f * frameStride;
-          monoBe[f * 2] = workingBytes[p + 1];
-          monoBe[f * 2 + 1] = workingBytes[p];
-        }
-        const wav = buildWavFromBigEndianPcm(monoBe, srcRate, 16, 1);
-        const name = hintNames[0] || stripExtension(entry.fileName);
-        const rootNote =
-          parseExplicitNoteFromLabel(name) ||
-          parseExplicitNoteFromLabel(entry.fileName);
+  if (isPaPcmBank && sourceSet) {
+    const kmpEntries = sourceSet.files.filter(
+      (f) => f.ext.toUpperCase() === 'KMP' || f.folder === 'MULTISMP'
+    );
+    if (kmpEntries.length > 0) {
+      const subsetSet: LoadedKorgSet = {
+        ...sourceSet,
+        files: [
+          ...kmpEntries,
+          ...sourceSet.files.filter((f) => f.ext.toUpperCase() === 'PCG' || f.folder === 'SOUND'),
+          entry,
+        ],
+      };
+      const indexedOutcome = await extractAllRealSamplesFromLoadedSet(subsetSet);
+      const matchingSamples = indexedOutcome.samples.filter(
+        (s) => s.sourceRelativePath === entry.relativePath || s.sourceFileName === entry.fileName
+      );
+      if (matchingSamples.length > 0) {
         return {
           sourceEntry: entry,
-          samples: [
-            {
-              id: `${entry.relativePath}::riff_0`,
-              name,
-              displayTitle: buildDisplayTitleForSample(hintNames[0] || null, name, entry.fileName, 1),
-              instrumentName: hintNames[0] || null,
-              multisampleName: null,
-              programName: null,
-              rootKeyMidi: rootNote?.midi ?? null,
-              rootKeyLabel: rootNote?.label ?? null,
-              sourceFileName: entry.fileName,
-              sourceRelativePath: entry.relativePath,
-              sourceSampleRate: srcRate,
-              targetSampleRate: 44100,
-              bitDepth: 16,
-              channels: 1,
-              byteOffset: dataOff + 8,
-              rawPcmByteLength: dataLen,
-              sampleCount: wav.sampleCount,
-              durationSeconds: wav.durationSeconds,
-              sizeKb: wav.wavBytes.byteLength / 1024,
-              peakAmplitude: wav.peakAmplitude,
-              wasDecompressed,
-              wavBytes: wav.wavBytes,
-              wavBlob: wav.wavBlob,
-              suggestedFileName: sanitizeWavFileName(name),
-            },
-          ],
+          samples: matchingSamples,
           errorAr: null,
           errorEn: null,
         };
@@ -832,13 +1031,8 @@ export async function extractRealSamplesFromPcmEntry(
     }
   }
 
-  let rawBlocks = scanKorgSmp1Smd1Chunks(workingBytes);
-  if (rawBlocks.length === 0) {
-    rawBlocks = scanKorgPaSampleHeaders(workingBytes);
-  }
-  if (rawBlocks.length === 0) {
-    rawBlocks = extractSingleContinuousKorgPcm(workingBytes, entry, hintNames);
-  }
+  const { bytes: workingBytes, wasDecompressed } = await tryDecompressZlibPcm(entry.bytes);
+  const rawBlocks = scanStrictOfficialKorgBinaryChunks(workingBytes, entry, hintNames);
 
   if (rawBlocks.length === 0) {
     const isEncryptedOrCompressed = entry.header.isPa4xCompressedOrEncrypted;
@@ -846,21 +1040,26 @@ export async function extractRealSamplesFromPcmEntry(
       sourceEntry: entry,
       samples: [],
       errorAr: isEncryptedOrCompressed
-        ? `ملف ${entry.fileName} مشفّر أو مضغوط بتشفير KCRYPT مغلق ولا يحتوي بيانات PCM خطية غير مشفرة.`
-        : `لم يتم العثور على كتل صوت PCM حقيقية غير مشفرة داخل ${entry.fileName}.`,
+        ? `ملف ${entry.fileName} مشفّر أو مضغوط بتشفير KCRYPT/KCP1 مغلق ولا يحتوي كتل Korg رسمية غير مشفرة.`
+        : isPaPcmBank
+        ? `لم يتم العثور على ترويسات Korg ثنائية رسمية (KORF / SMP1 / KMP1) أو فهرس .KMP غير مشفّر داخل ${entry.fileName}.`
+        : `لم يتم العثور على ترويسات Korg ثنائية رسمية (KORF / SMP1 / KMP1 / SMD1) غير مشفرة داخل ${entry.fileName}.`,
       errorEn: isEncryptedOrCompressed
-        ? `${entry.fileName} uses proprietary encryption/compression with no unencrypted linear PCM payload.`
-        : `No valid unencrypted linear PCM audio blocks detected inside ${entry.fileName}.`,
+        ? `${entry.fileName} uses proprietary KCRYPT/KCP1 encryption with no unencrypted official Korg chunks.`
+        : isPaPcmBank
+        ? `No official Korg binary headers (KORF / SMP1 / KMP1) or unencrypted .KMP index found for ${entry.fileName}.`
+        : `No unencrypted official Korg binary headers (KORF / SMP1 / KMP1 / SMD1) detected inside ${entry.fileName}.`,
     };
   }
 
   const samples: ExtractedKorgAudioSample[] = [];
   for (let idx = 0; idx < rawBlocks.length; idx++) {
     const blk = rawBlocks[idx];
-    const pcmSlice = workingBytes.subarray(
+    const rawSlice = workingBytes.subarray(
       blk.byteOffset,
       Math.min(workingBytes.length, blk.byteOffset + blk.byteLength)
     );
+    const pcmSlice = blk.isLittleEndian ? swap16BitToBigEndian(rawSlice) : rawSlice;
     const wav = buildWavFromBigEndianPcm(pcmSlice, blk.sampleRate, blk.bitDepth, blk.channels);
     if (wav.peakAmplitude < 24 || wav.sampleCount < 48) continue;
 
@@ -883,6 +1082,13 @@ export async function extractRealSamplesFromPcmEntry(
       instrumentName: hintInst,
       multisampleName: null,
       programName: null,
+      sampleCategory: classifySampleCategory({
+        name: blk.name,
+        instrumentName: hintInst,
+        sourceFileName: entry.fileName,
+        rootKeyMidi,
+        durationSeconds: wav.durationSeconds,
+      }),
       rootKeyMidi,
       rootKeyLabel,
       sourceFileName: entry.fileName,
@@ -927,10 +1133,15 @@ interface ParsedKmpZoneInfo {
   sampleRefUpper: string;
   origKeyMidi: number | null;
   topKeyMidi: number | null;
+  multisampleLabel?: string | null;
+  explicitOffsetStart?: number | null;
+  explicitOffsetEnd?: number | null;
+  explicitSampleRate?: number | null;
 }
 
 interface ParsedKmpDetailed {
   multiSampleName: string | null;
+  allMultiSampleNames: string[];
   referencedSampleNames: string[];
   zones: ParsedKmpZoneInfo[];
 }
@@ -1089,9 +1300,19 @@ function parseKmpDetailed(bytes: Uint8Array, fileName: string): ParsedKmpDetaile
     if (isCleanSampleLabel(stem)) multiSampleName = stem;
   }
 
-  // 2. General ASCII .KSF / .PCM / sample token scan + nearby root-key inspection
-  const maxBytes = Math.min(bytes.length, 512 * 1024);
+  // 2. General ASCII .KSF / .PCM / Korg Pa RAM.KMP Multisample + sample token scan (O(N) via Set dedup)
+  const allMultiSampleNames: string[] = [];
+  const seenMultiNames = new Set<string>();
+  const seenZoneKeys = new Set<string>();
+  if (multiSampleName) {
+    allMultiSampleNames.push(multiSampleName);
+    seenMultiNames.add(multiSampleName);
+  }
+
+  const maxBytes = Math.min(bytes.length, 1024 * 1024);
   let i = 0;
+  let activePaMultisample = multiSampleName || '';
+
   while (i < maxBytes) {
     if (bytes[i] >= 0x20 && bytes[i] <= 0x7e) {
       let j = i;
@@ -1106,39 +1327,66 @@ function parseKmpDetailed(bytes: Uint8Array, fileName: string): ParsedKmpDetaile
           refs.add(cleanUpper);
           refs.add(stripExtension(cleanUpper));
 
-          if (!zones.some((z) => z.sampleRefUpper === cleanUpper)) {
-            let detectedOrig: number | null = null;
-            let detectedTop: number | null = null;
-            for (let k = Math.max(0, i - 8); k <= i - 2; k++) {
-              if (isReasonableKeyPair(bytes[k], bytes[k + 1])) {
-                detectedOrig = bytes[k] & 0x7f;
-                detectedTop = bytes[k + 1] & 0x7f;
-                break;
-              }
+          let detectedOrig: number | null = null;
+          let detectedTop: number | null = null;
+          let detectedStart: number | null = null;
+          let detectedEnd: number | null = null;
+          let detectedRate: number | null = null;
+
+          for (let k = Math.max(0, i - 16); k <= Math.min(maxBytes - 2, j + 48); k++) {
+            if (detectedOrig === null && isReasonableKeyPair(bytes[k], bytes[k + 1])) {
+              detectedOrig = bytes[k] & 0x7f;
+              detectedTop = bytes[k + 1] & 0x7f;
             }
-            if (detectedOrig === null) {
-              for (let k = j + 1; k < Math.min(maxBytes - 1, j + 10); k++) {
-                if (isReasonableKeyPair(bytes[k], bytes[k + 1])) {
-                  detectedOrig = bytes[k] & 0x7f;
-                  detectedTop = bytes[k + 1] & 0x7f;
-                  break;
-                }
-              }
+          }
+          for (let mOff = Math.max(0, i - 24); mOff + 8 <= Math.min(maxBytes, j + 48); mOff += 2) {
+            const u32a = readU32BE(view, mOff);
+            const u32b = readU32BE(view, mOff + 4);
+            if (VALID_KORG_SAMPLE_RATES.has(u32a)) detectedRate = u32a;
+            if (
+              detectedStart === null &&
+              u32a >= 32 &&
+              u32b > u32a + 256 &&
+              u32b < 64 * 1024 * 1024 &&
+              (u32a & 1) === 0 &&
+              (u32b & 1) === 0 &&
+              !VALID_KORG_SAMPLE_RATES.has(u32a) &&
+              !VALID_KORG_SAMPLE_RATES.has(u32b)
+            ) {
+              detectedStart = u32a;
+              detectedEnd = u32b;
             }
+          }
+
+          const zoneKey = `${cleanUpper}::${detectedStart ?? 'null'}`;
+          if (!seenZoneKeys.has(zoneKey)) {
+            seenZoneKeys.add(zoneKey);
             zones.push({
               sampleRefUpper: cleanUpper,
               origKeyMidi: detectedOrig,
               topKeyMidi: detectedTop,
+              multisampleLabel: activePaMultisample || multiSampleName,
+              explicitOffsetStart: detectedStart,
+              explicitOffsetEnd: detectedEnd,
+              explicitSampleRate: detectedRate,
             });
           }
         }
-      } else if (isCleanSampleLabel(chunk) && chunk !== multiSampleName) {
+      } else if (isCleanSampleLabel(chunk)) {
         const cleanUpper = chunk.toUpperCase();
         refs.add(cleanUpper);
-        if (!zones.some((z) => z.sampleRefUpper === cleanUpper)) {
+        if (!seenMultiNames.has(chunk) && chunk.length >= 3 && allMultiSampleNames.length < 512) {
+          seenMultiNames.add(chunk);
+          allMultiSampleNames.push(chunk);
+        }
+        if (chunk !== multiSampleName) {
+          activePaMultisample = chunk;
+        }
+        const zoneKey = `${cleanUpper}::label`;
+        if (!seenZoneKeys.has(zoneKey)) {
           let detectedOrig: number | null = null;
           let detectedTop: number | null = null;
-          for (let k = Math.max(0, i - 6); k <= i - 2; k++) {
+          for (let k = Math.max(0, i - 8); k <= i - 2; k++) {
             if (isReasonableKeyPair(bytes[k], bytes[k + 1])) {
               detectedOrig = bytes[k] & 0x7f;
               detectedTop = bytes[k + 1] & 0x7f;
@@ -1146,7 +1394,7 @@ function parseKmpDetailed(bytes: Uint8Array, fileName: string): ParsedKmpDetaile
             }
           }
           if (detectedOrig === null) {
-            for (let k = j + 1; k < Math.min(maxBytes - 1, j + 10); k++) {
+            for (let k = j + 1; k < Math.min(maxBytes - 1, j + 16); k++) {
               if (isReasonableKeyPair(bytes[k], bytes[k + 1])) {
                 detectedOrig = bytes[k] & 0x7f;
                 detectedTop = bytes[k + 1] & 0x7f;
@@ -1154,11 +1402,13 @@ function parseKmpDetailed(bytes: Uint8Array, fileName: string): ParsedKmpDetaile
               }
             }
           }
-          if (detectedOrig !== null) {
+          if (detectedOrig !== null || allMultiSampleNames.length <= 256) {
+            seenZoneKeys.add(zoneKey);
             zones.push({
               sampleRefUpper: cleanUpper,
               origKeyMidi: detectedOrig,
               topKeyMidi: detectedTop,
+              multisampleLabel: activePaMultisample || multiSampleName,
             });
           }
         }
@@ -1171,6 +1421,7 @@ function parseKmpDetailed(bytes: Uint8Array, fileName: string): ParsedKmpDetaile
 
   return {
     multiSampleName,
+    allMultiSampleNames,
     referencedSampleNames: Array.from(refs),
     zones,
   };
@@ -1254,8 +1505,27 @@ export async function extractSamplesForKmpEntry(
   let lastErrorAr: string | null = null;
   let lastErrorEn: string | null = null;
 
-  for (const audioFile of candidateAudioFiles.slice(0, 12)) {
-    const res = await extractRealSamplesFromPcmEntry(audioFile, [hintStem]);
+  // If this KMP indexes .PCM banks (Korg Pa), extract strictly via KMP Start/End index
+  const kmpScopedSet: LoadedKorgSet = {
+    ...sourceSet,
+    files: [
+      entry,
+      ...candidateAudioFiles,
+      ...sourceSet.files.filter((f) => f.ext.toUpperCase() === 'PCG' || f.folder === 'SOUND'),
+    ],
+  };
+  const indexedBatch = await extractAllRealSamplesFromLoadedSet(kmpScopedSet);
+  if (indexedBatch.samples.length > 0) {
+    return {
+      sourceEntry: entry,
+      samples: indexedBatch.samples,
+      errorAr: null,
+      errorEn: null,
+    };
+  }
+
+  for (const audioFile of candidateAudioFiles.filter((f) => f.ext.toUpperCase() === 'KSF').slice(0, 12)) {
+    const res = await extractRealSamplesFromPcmEntry(audioFile, [hintStem], sourceSet);
     if (res.samples.length > 0) {
       for (const s of res.samples) {
         const z =
@@ -1288,6 +1558,14 @@ export async function extractSamplesForKmpEntry(
     } else {
       lastErrorAr = res.errorAr;
       lastErrorEn = res.errorEn;
+    }
+  }
+
+  // Also check if the .KMP file itself embeds official Korg audio chunks (e.g. KORF / SMP1 / SMD1)
+  if (allSamples.length === 0) {
+    const directKmpAudio = await extractRealSamplesFromPcmEntry(entry, [hintStem], sourceSet);
+    if (directKmpAudio.samples.length > 0) {
+      allSamples.push(...directKmpAudio.samples);
     }
   }
 
@@ -1326,6 +1604,11 @@ export async function extractAllRealSamplesFromLoadedSet(
   const kmpMetaByAudioKey = new Map<string, KmpAudioMeta>();
   const kmpNameByPath = new Map<string, string>();
   const orderedRefFiles: string[] = [];
+  const ramKmpSampleHints: string[] = [];
+  const ramKmpExplicitOffsetsByPcmUpper = new Map<
+    string,
+    Array<{ name: string; rootKeyMidi: number | null; start: number; end: number; sampleRate: number }>
+  >();
 
   for (const ksc of kscEntries) {
     orderedRefFiles.push(...parseKscScriptEntries(ksc.bytes));
@@ -1336,17 +1619,39 @@ export async function extractAllRealSamplesFromLoadedSet(
     const label = parsed.multiSampleName || stripExtension(kmp.fileName);
     kmpNameByPath.set(kmp.relativePath, label);
 
+    for (const msName of parsed.allMultiSampleNames) {
+      if (!ramKmpSampleHints.includes(msName)) ramKmpSampleHints.push(msName);
+    }
+
     for (const z of parsed.zones) {
+      const zoneLabel = z.multisampleLabel || label;
       const existing = kmpMetaByAudioKey.get(z.sampleRefUpper);
       const nextMeta: KmpAudioMeta = {
         kmpPath: kmp.relativePath,
-        multisampleName: existing?.multisampleName || label,
+        multisampleName: existing?.multisampleName || zoneLabel,
         rootKeyMidi: existing?.rootKeyMidi ?? z.origKeyMidi,
       };
       kmpMetaByAudioKey.set(z.sampleRefUpper, nextMeta);
       const stem = stripExtension(z.sampleRefUpper);
       if (!kmpMetaByAudioKey.has(stem) || (kmpMetaByAudioKey.get(stem)?.rootKeyMidi == null && nextMeta.rootKeyMidi != null)) {
         kmpMetaByAudioKey.set(stem, nextMeta);
+      }
+
+      if (
+        z.explicitOffsetStart != null &&
+        z.explicitOffsetEnd != null &&
+        z.explicitOffsetEnd > z.explicitOffsetStart + 256 &&
+        z.sampleRefUpper.endsWith('.PCM')
+      ) {
+        const list = ramKmpExplicitOffsetsByPcmUpper.get(z.sampleRefUpper) || [];
+        list.push({
+          name: zoneLabel || stripExtension(z.sampleRefUpper),
+          rootKeyMidi: z.origKeyMidi,
+          start: z.explicitOffsetStart,
+          end: z.explicitOffsetEnd,
+          sampleRate: z.explicitSampleRate || 44100,
+        });
+        ramKmpExplicitOffsetsByPcmUpper.set(z.sampleRefUpper, list);
       }
     }
 
@@ -1373,6 +1678,7 @@ export async function extractAllRealSamplesFromLoadedSet(
   const programByPcmPath = new Map<string, string>();
   const programByKmpPath = new Map<string, string>();
   const programByToken = new Map<string, string>();
+  const allPcgProgramNames: string[] = [];
 
   for (const pcg of pcgEntries) {
     try {
@@ -1380,6 +1686,7 @@ export async function extractAllRealSamplesFromLoadedSet(
       for (const snd of inspection.sounds) {
         const cleanProg = snd.name.trim();
         if (!cleanProg || NOISE_SAMPLE_NAMES.has(cleanProg.toUpperCase())) continue;
+        if (!allPcgProgramNames.includes(cleanProg)) allPcgProgramNames.push(cleanProg);
 
         for (const kmpPath of snd.linkedKmpPaths) {
           if (!programByKmpPath.has(kmpPath)) {
@@ -1418,20 +1725,478 @@ export async function extractAllRealSamplesFromLoadedSet(
     };
   }
 
+  // Build numeric + filename lookup for Korg Pa PCM files (e.g. 01.PCM -> #1, 02.PCM -> #2)
+  const pcmEntries = audioEntries.filter((f) => f.ext.toUpperCase() === 'PCM' || f.folder === 'PCM');
+  const pcmByNumber = new Map<number, KorgSetFileEntry>();
+  const pcmByUpperName = new Map<string, KorgSetFileEntry>();
+  let maxPcmFileBytes = 0;
+
+  for (let pIdx = 0; pIdx < pcmEntries.length; pIdx++) {
+    const pe = pcmEntries[pIdx];
+    pcmByUpperName.set(pe.fileName.toUpperCase(), pe);
+    if (pe.bytes.length > maxPcmFileBytes) maxPcmFileBytes = pe.bytes.length;
+    const numMatch = pe.fileName.match(/(\d+)/);
+    if (numMatch) {
+      const parsedNum = parseInt(numMatch[1], 10);
+      if (!pcmByNumber.has(parsedNum)) pcmByNumber.set(parsedNum, pe);
+    }
+  }
+
+  interface KmpIndexedPcmSlice {
+    pcmEntry: KorgSetFileEntry;
+    name: string;
+    multisampleName: string | null;
+    rootKeyMidi: number | null;
+    startOffset: number;
+    endOffset: number;
+    sampleRate: number;
+  }
+
+  // Parse authentic Korg Pa .KMP index records (Sample Name + PCM File # + Start Offset + End Offset + Root Key)
+  // NEVER fall back to blind scanning inside 01.PCM / 02.PCM!
+  const kmpIndexedSlicesByPcmPath = new Map<string, KmpIndexedPcmSlice[]>();
+  const seenIndexedKey = new Set<string>();
+
+  if (pcmEntries.length > 0 && kmpEntries.length > 0) {
+    for (const kmp of kmpEntries) {
+      const parsed = parseKmpDetailed(kmp.bytes, kmp.fileName);
+      const fallbackMs =
+        parsed.multiSampleName && !/^RAM$/i.test(parsed.multiSampleName)
+          ? parsed.multiSampleName
+          : null;
+
+      // 1) Explicit .PCM zones discovered in parseKmpDetailed
+      for (const z of parsed.zones) {
+        if (
+          z.explicitOffsetStart != null &&
+          z.explicitOffsetEnd != null &&
+          z.explicitOffsetEnd > z.explicitOffsetStart + 256 &&
+          z.sampleRefUpper.endsWith('.PCM')
+        ) {
+          const targetPcm = pcmByUpperName.get(z.sampleRefUpper);
+          if (!targetPcm || z.explicitOffsetEnd > targetPcm.bytes.length) continue;
+          const key = `${targetPcm.relativePath}::${z.explicitOffsetStart}::${z.explicitOffsetEnd}`;
+          if (seenIndexedKey.has(key)) continue;
+          seenIndexedKey.add(key);
+
+          const cleanLabel =
+            z.multisampleLabel && !/^RAM$/i.test(z.multisampleLabel)
+              ? z.multisampleLabel
+              : fallbackMs || stripExtension(z.sampleRefUpper);
+          const arr = kmpIndexedSlicesByPcmPath.get(targetPcm.relativePath) || [];
+          arr.push({
+            pcmEntry: targetPcm,
+            name: cleanLabel,
+            multisampleName: cleanLabel,
+            rootKeyMidi: z.origKeyMidi,
+            startOffset: z.explicitOffsetStart,
+            endOffset: z.explicitOffsetEnd,
+            sampleRate: z.explicitSampleRate || 44100,
+          });
+          kmpIndexedSlicesByPcmPath.set(targetPcm.relativePath, arr);
+        }
+      }
+
+      // 2) Structured Korg Pa RAM.KMP binary index table scan (sample name + PCM file index + Start/End Offsets)
+      const kBytes = kmp.bytes;
+      const kView = new DataView(kBytes.buffer, kBytes.byteOffset, kBytes.byteLength);
+      const scanLimit = Math.min(kBytes.length, 2 * 1024 * 1024);
+      let activeMsName: string | null = fallbackMs;
+      let cursor = 8;
+
+      while (cursor + 32 < scanLimit) {
+        const b = kBytes[cursor];
+        const prev = kBytes[cursor - 1];
+        const isStart = (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || (b >= 0x30 && b <= 0x39);
+        if (isStart && (prev === 0x00 || prev < 0x20 || cursor % 8 === 0)) {
+          let endAscii = cursor;
+          while (endAscii < scanLimit && endAscii - cursor < 24 && kBytes[endAscii] >= 0x20 && kBytes[endAscii] <= 0x7e) {
+            endAscii++;
+          }
+          const label = readAscii(kBytes, cursor, endAscii - cursor);
+          if (label.length >= 2 && isCleanSampleLabel(label) && !/\.(KMP|KSF|PCM|PCG)$/i.test(label)) {
+            const nameZoneMatch =
+              kmpMetaByAudioKey.get(label.toUpperCase()) ||
+              kmpMetaByAudioKey.get(stripExtension(label).toUpperCase());
+
+            // Check binary window after (and slightly before) the sample name for Start/End offsets + PCM File #
+            const winStart = Math.max(0, cursor - 16);
+            const winEnd = Math.min(scanLimit, endAscii + 72);
+            let resolvedSlice: KmpIndexedPcmSlice | null = null;
+
+            for (const littleEndian of [false, true]) {
+              if (resolvedSlice) break;
+              for (let p = Math.max(winStart, endAscii); p + 8 <= winEnd; p += 2) {
+                const rawA = kView.getUint32(p, littleEndian);
+                const rawB = kView.getUint32(p + 4, littleEndian);
+                if (VALID_KORG_SAMPLE_RATES.has(rawA) || VALID_KORG_SAMPLE_RATES.has(rawB)) continue;
+                if ((rawB & 0xffff) === 0x0100 || rawB - rawA === 327936) continue;
+
+                // Candidate Start/End byte offsets (or 16-bit word offsets * 2)
+                const offsetPairs: Array<[number, number]> = [];
+                if (
+                  rawA >= 16 &&
+                  rawB > rawA + 1024 &&
+                  rawB <= maxPcmFileBytes &&
+                  (rawA & 1) === 0 &&
+                  (rawB & 1) === 0
+                ) {
+                  offsetPairs.push([rawA, rawB]);
+                }
+                if (
+                  rawA >= 8 &&
+                  rawB > rawA + 512 &&
+                  rawB * 2 <= maxPcmFileBytes
+                ) {
+                  offsetPairs.push([rawA * 2, rawB * 2]);
+                }
+
+                for (const [startOff, endOff] of offsetPairs) {
+                  // Determine candidate target .PCM file(s) from nearby PCM file number byte/uint16
+                  const candPcms: KorgSetFileEntry[] = [];
+                  if (pcmEntries.length === 1) {
+                    if (endOff <= pcmEntries[0].bytes.length) candPcms.push(pcmEntries[0]);
+                  } else {
+                    for (let fOff = Math.max(winStart, endAscii); fOff < winEnd; fOff++) {
+                      const val = kBytes[fOff];
+                      const byExact = pcmByNumber.get(val);
+                      if (byExact && endOff <= byExact.bytes.length && !candPcms.includes(byExact)) {
+                        candPcms.push(byExact);
+                      }
+                      const byOneBased = pcmByNumber.get(val + 1);
+                      if (
+                        !pcmByNumber.has(0) &&
+                        byOneBased &&
+                        endOff <= byOneBased.bytes.length &&
+                        !candPcms.includes(byOneBased)
+                      ) {
+                        candPcms.push(byOneBased);
+                      }
+                      if (candPcms.length >= 3) break;
+                    }
+                  }
+
+                  for (const targetPcm of candPcms) {
+                    const segLen = endOff - startOff;
+                    if (segLen < 1024 || endOff > targetPcm.bytes.length) continue;
+                    const check = analyzeBigEndianPcmRegion(
+                      targetPcm.bytes,
+                      startOff,
+                      Math.min(segLen, 16384)
+                    );
+                    if (!check.isValidAudio) continue;
+
+                    const sampleRate = detectSampleRateInWindow(kBytes, winStart, winEnd);
+                    let rootMidi: number | null =
+                      nameZoneMatch?.rootKeyMidi ??
+                      parseExplicitNoteFromLabel(label)?.midi ??
+                      null;
+                    if (rootMidi === null) {
+                      for (let rk = Math.max(winStart, endAscii); rk + 1 < winEnd; rk++) {
+                        if (isReasonableKeyPair(kBytes[rk], kBytes[rk + 1])) {
+                          rootMidi = kBytes[rk] & 0x7f;
+                          break;
+                        }
+                      }
+                    }
+
+                    const msName =
+                      (nameZoneMatch?.multisampleName && !/^RAM$/i.test(nameZoneMatch.multisampleName)
+                        ? nameZoneMatch.multisampleName
+                        : null) ||
+                      activeMsName ||
+                      label;
+
+                    resolvedSlice = {
+                      pcmEntry: targetPcm,
+                      name: label,
+                      multisampleName: msName,
+                      rootKeyMidi: rootMidi,
+                      startOffset: startOff,
+                      endOffset: endOff,
+                      sampleRate,
+                    };
+                    break;
+                  }
+                  if (resolvedSlice) break;
+                }
+                if (resolvedSlice) break;
+              }
+            }
+
+            if (resolvedSlice) {
+              const key = `${resolvedSlice.pcmEntry.relativePath}::${resolvedSlice.startOffset}::${resolvedSlice.endOffset}`;
+              if (!seenIndexedKey.has(key)) {
+                seenIndexedKey.add(key);
+                const list = kmpIndexedSlicesByPcmPath.get(resolvedSlice.pcmEntry.relativePath) || [];
+                list.push(resolvedSlice);
+                kmpIndexedSlicesByPcmPath.set(resolvedSlice.pcmEntry.relativePath, list);
+              }
+            } else if (label.length >= 3 && !/^RAM$/i.test(label)) {
+              activeMsName = label;
+            }
+            cursor = endAscii + 1;
+            continue;
+          }
+        }
+        cursor++;
+      }
+    }
+  }
+
   const samples: ExtractedKorgAudioSample[] = [];
   const skippedEncryptedFiles: string[] = [];
   const seenIds = new Set<string>();
 
-  for (const audioFile of audioEntries) {
+  for (let fileIdx = 0; fileIdx < audioEntries.length; fileIdx++) {
+    if (fileIdx > 0) {
+      // Yield to browser UI thread between .PCM/.KSF files so Android/iOS WebView stays responsive
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    }
+    const audioFile = audioEntries[fileIdx];
+    const isPaPcmBank = audioFile.ext.toUpperCase() === 'PCM' || audioFile.folder === 'PCM';
     const upperName = audioFile.fileName.toUpperCase();
     const upperStem = stripExtension(audioFile.fileName).toUpperCase();
     const kmpMeta = kmpMetaByAudioKey.get(upperName) || kmpMetaByAudioKey.get(upperStem);
     const hintList: string[] = [];
-    if (kmpMeta?.multisampleName) hintList.push(kmpMeta.multisampleName);
+    if (kmpMeta?.multisampleName && !/^RAM$/i.test(kmpMeta.multisampleName)) {
+      hintList.push(kmpMeta.multisampleName);
+    }
     const directProg = programByPcmPath.get(audioFile.relativePath);
     if (directProg && !hintList.includes(directProg)) hintList.push(directProg);
 
-    const res = await extractRealSamplesFromPcmEntry(audioFile, hintList);
+    // KORG PA .PCM FILES (01.PCM / RAM85.PCM...):
+    // 1) Scan sequential official Korg headers (`SMP1` / `KORF` / `KMP1` / `SMD1`) inside `.PCM` FIRST
+    //    so real sequential sample boundaries are NEVER overwritten or truncated to a fixed size (e.g. 320.3 KB).
+    // 2) Only apply `.KMP` Start/End offset slicing for non-overlapping byte regions when `.PCM` itself does not
+    //    delimit multiple headers AND the `.KMP` offsets do not collapse to a bogus constant length.
+    if (isPaPcmBank) {
+      const { bytes: workingBytes, wasDecompressed } = await tryDecompressZlibPcm(audioFile.bytes);
+      const occupiedRanges: Array<{ start: number; end: number }> = [];
+      let extractedFromThisPcm = 0;
+
+      const fallbackHints =
+        hintList.length > 0
+          ? hintList
+          : ramKmpSampleHints.length > 0
+          ? ramKmpSampleHints
+          : allPcgProgramNames;
+      const officialBlocks = scanStrictOfficialKorgBinaryChunks(
+        workingBytes,
+        audioFile,
+        fallbackHints
+      );
+
+      const rawIndexedSlices = (kmpIndexedSlicesByPcmPath.get(audioFile.relativePath) || [])
+        .slice()
+        .sort((a, b) => a.startOffset - b.startOffset || b.endOffset - a.endOffset);
+      const uniqueIndexedLengths = new Set(
+        rawIndexedSlices.map((s) => (s.endOffset - s.startOffset) & ~1)
+      );
+      const looksLikeConstantBogusKmpSlices =
+        rawIndexedSlices.length >= 2 && uniqueIndexedLengths.size <= 1;
+
+      const preferOfficialChunksFirst =
+        officialBlocks.length >= 2 ||
+        looksLikeConstantBogusKmpSlices ||
+        rawIndexedSlices.length === 0;
+
+      if (preferOfficialChunksFirst && officialBlocks.length > 0) {
+        for (let bIdx = 0; bIdx < officialBlocks.length; bIdx++) {
+          const blk = officialBlocks[bIdx];
+          const blkStart = blk.byteOffset;
+          const blkEnd = blk.byteOffset + blk.byteLength;
+          if (occupiedRanges.some((r) => blkStart < r.end && blkEnd > r.start)) {
+            continue;
+          }
+          const rawSlice = workingBytes.subarray(
+            blkStart,
+            Math.min(workingBytes.length, blkEnd)
+          );
+          const pcmSlice = blk.isLittleEndian ? swap16BitToBigEndian(rawSlice) : rawSlice;
+          const wav = buildWavFromBigEndianPcm(pcmSlice, blk.sampleRate, blk.bitDepth, blk.channels);
+          if (wav.peakAmplitude < 24 || wav.sampleCount < 48) continue;
+
+          occupiedRanges.push({ start: blkStart, end: blkEnd });
+          const id = `${audioFile.relativePath}::korf_${bIdx}_${blkStart}`;
+          if (seenIds.has(id)) continue;
+          seenIds.add(id);
+
+          const blockMeta =
+            kmpMetaByAudioKey.get(blk.name.toUpperCase()) ||
+            kmpMetaByAudioKey.get(stripExtension(blk.name).toUpperCase()) ||
+            (officialBlocks.length === 1 ? kmpMeta : undefined);
+          const rawMs = blockMeta?.multisampleName || null;
+          const msName = rawMs && !/^RAM$/i.test(rawMs) ? rawMs : null;
+          const progFromToken =
+            programByToken.get(blk.name.toUpperCase()) ||
+            (msName ? programByToken.get(msName.toUpperCase()) : undefined);
+          const programName =
+            progFromToken || (officialBlocks.length === 1 ? directProg || null : null);
+          const instrumentName =
+            programName || msName || (officialBlocks.length === 1 ? hintList[0] ?? null : null);
+          const rootKeyMidi =
+            blk.rootKeyMidi ??
+            blockMeta?.rootKeyMidi ??
+            parseExplicitNoteFromLabel(blk.name)?.midi ??
+            null;
+          const rootKeyLabel = midiNoteToNoteName(rootKeyMidi);
+
+          extractedFromThisPcm++;
+          samples.push({
+            id,
+            name: blk.name,
+            displayTitle: buildDisplayTitleForSample(
+              instrumentName,
+              blk.name,
+              audioFile.fileName,
+              officialBlocks.length
+            ),
+            instrumentName,
+            multisampleName: msName,
+            programName,
+            sampleCategory: classifySampleCategory({
+              name: blk.name,
+              instrumentName,
+              multisampleName: msName,
+              programName,
+              sourceFileName: audioFile.fileName,
+              rootKeyMidi,
+              durationSeconds: wav.durationSeconds,
+            }),
+            rootKeyMidi,
+            rootKeyLabel,
+            sourceFileName: audioFile.fileName,
+            sourceRelativePath: audioFile.relativePath,
+            sourceSampleRate: blk.sampleRate,
+            targetSampleRate: 44100,
+            bitDepth: 16,
+            channels: 1,
+            byteOffset: blkStart,
+            rawPcmByteLength: pcmSlice.byteLength,
+            sampleCount: wav.sampleCount,
+            durationSeconds: wav.durationSeconds,
+            sizeKb: wav.wavBytes.byteLength / 1024,
+            peakAmplitude: wav.peakAmplitude,
+            wasDecompressed,
+            wavBytes: wav.wavBytes,
+            wavBlob: wav.wavBlob,
+            suggestedFileName: sanitizeWavFileName(
+              rootKeyLabel
+                ? `${instrumentName ? `${instrumentName}_` : ''}${blk.name}_${rootKeyLabel}`
+                : `${instrumentName ? `${instrumentName}_` : ''}${blk.name}`
+            ),
+          });
+        }
+      } else if (rawIndexedSlices.length > 0 && !looksLikeConstantBogusKmpSlices) {
+        let prevAcceptedEnd = -1;
+
+        for (let eIdx = 0; eIdx < rawIndexedSlices.length; eIdx++) {
+          const slice = rawIndexedSlices[eIdx];
+          if (slice.startOffset < prevAcceptedEnd - 64) {
+            continue;
+          }
+          if (slice.startOffset >= workingBytes.length || slice.endOffset > workingBytes.length) continue;
+          const len = (slice.endOffset - slice.startOffset) & ~1;
+          if (len < 256) continue;
+
+          const check = analyzeBigEndianPcmRegion(workingBytes, slice.startOffset, Math.min(len, 16384));
+          if (!check.isValidAudio) continue;
+
+          const rawSlice = workingBytes.subarray(slice.startOffset, slice.startOffset + len);
+          const pcmSlice = check.isLittleEndian ? swap16BitToBigEndian(rawSlice) : rawSlice;
+          const wav = buildWavFromBigEndianPcm(pcmSlice, slice.sampleRate, 16, 1);
+          if (wav.peakAmplitude < 24 || wav.sampleCount < 48) continue;
+
+          prevAcceptedEnd = slice.startOffset + len;
+          occupiedRanges.push({ start: slice.startOffset, end: prevAcceptedEnd });
+          const id = `${audioFile.relativePath}::kmp_idx_${eIdx}_${slice.startOffset}`;
+          if (seenIds.has(id)) continue;
+          seenIds.add(id);
+
+          const msName =
+            slice.multisampleName && !/^RAM$/i.test(slice.multisampleName)
+              ? slice.multisampleName
+              : null;
+          const progFromToken =
+            programByToken.get(slice.name.toUpperCase()) ||
+            (msName ? programByToken.get(msName.toUpperCase()) : undefined);
+          const programName = directProg || progFromToken || null;
+          const instrumentName =
+            programName && msName && programName.toUpperCase() !== msName.toUpperCase()
+              ? msName.length >= 3 && !/^USER\d+$/i.test(msName)
+                ? msName
+                : programName
+              : programName || msName || slice.name;
+
+          const rootKeyMidi =
+            slice.rootKeyMidi ??
+            parseExplicitNoteFromLabel(slice.name)?.midi ??
+            null;
+          const rootKeyLabel = midiNoteToNoteName(rootKeyMidi);
+
+          extractedFromThisPcm++;
+          samples.push({
+            id,
+            name: slice.name,
+            displayTitle: buildDisplayTitleForSample(
+              instrumentName,
+              slice.name,
+              audioFile.fileName,
+              rawIndexedSlices.length
+            ),
+            instrumentName,
+            multisampleName: msName,
+            programName,
+            sampleCategory: classifySampleCategory({
+              name: slice.name,
+              instrumentName,
+              multisampleName: msName,
+              programName,
+              sourceFileName: audioFile.fileName,
+              rootKeyMidi,
+              durationSeconds: wav.durationSeconds,
+            }),
+            rootKeyMidi,
+            rootKeyLabel,
+            sourceFileName: audioFile.fileName,
+            sourceRelativePath: audioFile.relativePath,
+            sourceSampleRate: slice.sampleRate,
+            targetSampleRate: 44100,
+            bitDepth: 16,
+            channels: 1,
+            byteOffset: slice.startOffset,
+            rawPcmByteLength: len,
+            sampleCount: wav.sampleCount,
+            durationSeconds: wav.durationSeconds,
+            sizeKb: wav.wavBytes.byteLength / 1024,
+            peakAmplitude: wav.peakAmplitude,
+            wasDecompressed,
+            wavBytes: wav.wavBytes,
+            wavBlob: wav.wavBlob,
+            suggestedFileName: sanitizeWavFileName(
+              rootKeyLabel
+                ? `${instrumentName}_${slice.name}_${rootKeyLabel}`
+                : `${instrumentName}_${slice.name}`
+            ),
+          });
+        }
+      }
+
+      if (extractedFromThisPcm === 0) {
+        skippedEncryptedFiles.push(audioFile.fileName);
+      }
+      continue;
+    }
+
+    // Standalone .KSF (Kronos / Triton individual single-sample files) via strict SMP1/SMD1/KORF/KMP1
+    const fallbackHints =
+      hintList.length > 0
+        ? hintList
+        : ramKmpSampleHints.length > 0
+        ? ramKmpSampleHints
+        : allPcgProgramNames;
+    const res = await extractRealSamplesFromPcmEntry(audioFile, fallbackHints, loaded);
     if (res.samples.length > 0) {
       const sameFileCount = res.samples.length;
       for (const s of res.samples) {
@@ -1443,20 +2208,20 @@ export async function extractAllRealSamplesFromLoadedSet(
           kmpMetaByAudioKey.get(s.name.toUpperCase()) ||
           kmpMetaByAudioKey.get(stripExtension(s.name).toUpperCase());
 
-        const multisampleName = sampleMeta?.multisampleName || s.multisampleName || null;
+        const rawMultisample = sampleMeta?.multisampleName || s.multisampleName || null;
+        const multisampleName = rawMultisample && !/^RAM$/i.test(rawMultisample) ? rawMultisample : null;
         const progFromKmp = sampleMeta?.kmpPath ? programByKmpPath.get(sampleMeta.kmpPath) : undefined;
         const progFromToken =
           programByToken.get(s.name.toUpperCase()) ||
           (multisampleName ? programByToken.get(multisampleName.toUpperCase()) : undefined);
         const programName = directProg || progFromKmp || progFromToken || null;
 
-        // Prefer authentic Multisample or Program name for the musician-facing instrument label
         const instrumentName =
           programName && multisampleName && programName.toUpperCase() !== multisampleName.toUpperCase()
             ? multisampleName.length >= 3 && !/^USER\d+$/i.test(multisampleName)
               ? multisampleName
               : programName
-            : programName || multisampleName || s.instrumentName;
+            : programName || multisampleName || (s.instrumentName && !/^RAM$/i.test(s.instrumentName) ? s.instrumentName : null);
 
         const rootKeyMidi =
           sampleMeta?.rootKeyMidi ??
@@ -1486,6 +2251,15 @@ export async function extractAllRealSamplesFromLoadedSet(
           instrumentName,
           multisampleName,
           programName,
+          sampleCategory: classifySampleCategory({
+            name: s.name,
+            instrumentName,
+            multisampleName,
+            programName,
+            sourceFileName: s.sourceFileName,
+            rootKeyMidi,
+            durationSeconds: s.durationSeconds,
+          }),
           rootKeyMidi,
           rootKeyLabel,
           displayTitle,
@@ -1498,6 +2272,20 @@ export async function extractAllRealSamplesFromLoadedSet(
       }
     } else {
       skippedEncryptedFiles.push(audioFile.fileName);
+    }
+  }
+
+  // Also inspect .KMP files directly in case a .KMP file embeds official Korg KORF/SMP1/SMD1 chunks
+  for (const kmp of kmpEntries) {
+    const directKmpRes = await extractRealSamplesFromPcmEntry(
+      kmp,
+      [kmpNameByPath.get(kmp.relativePath) || stripExtension(kmp.fileName)],
+      loaded
+    );
+    for (const s of directKmpRes.samples) {
+      if (seenIds.has(s.id)) continue;
+      seenIds.add(s.id);
+      samples.push(s);
     }
   }
 
@@ -1522,14 +2310,14 @@ export async function extractAllRealSamplesFromLoadedSet(
     errorAr:
       samples.length === 0
         ? skippedEncryptedFiles.length > 0
-          ? `تعذر فك تشفير العينات في: ${skippedEncryptedFiles.slice(0, 4).join('، ')} (قد تكون محمية بتشفير Pa4X/Kronos مغلق).`
-          : 'لم يتم العثور على عينات صوتية صالحة داخل الملفات المختارة.'
+          ? `لم يتم العثور على ترويسات Korg ثنائية رسمية (KORF / SMP1 / KMP1) غير مشفّرة في: ${skippedEncryptedFiles.slice(0, 4).join('، ')}`
+          : 'لم يتم العثور على كتل Korg ثنائية رسمية (KORF / SMP1 / KMP1 / SMD1) داخل الملفات المختارة.'
         : null,
     errorEn:
       samples.length === 0
         ? skippedEncryptedFiles.length > 0
-          ? `Could not decode samples in: ${skippedEncryptedFiles.slice(0, 4).join(', ')} (proprietary encryption/compression).`
-          : 'No valid linear PCM audio samples detected in the selected files.'
+          ? `No unencrypted official Korg binary chunks (KORF / SMP1 / KMP1) found in: ${skippedEncryptedFiles.slice(0, 4).join(', ')}.`
+          : 'No official Korg binary chunks (KORF / SMP1 / KMP1 / SMD1) detected in the selected files.'
         : null,
   };
 }
@@ -1680,7 +2468,7 @@ export async function extractBestSampleForIndividualSound(
   let lastErrorEn: string | null = null;
 
   for (const pcm of pcmEntries.slice(0, 6)) {
-    const res = await extractRealSamplesFromPcmEntry(pcm, [sound.name]);
+    const res = await extractRealSamplesFromPcmEntry(pcm, [sound.name], sourceSet);
     if (res.samples.length > 0) {
       allLinkedSamples.push(...res.samples);
     } else {

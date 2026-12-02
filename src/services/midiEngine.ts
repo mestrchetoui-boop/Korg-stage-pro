@@ -117,6 +117,7 @@ class MidiEngine {
   private recentLogs: MidiLogMessage[] = [];
   private nativeMidiInBound: boolean = false;
   private lastNativeMidiInMs: number = 0;
+  private lastPitchBendLogMs: number = 0;
   private rxStats: MidiRxStats = { rxBytes: 0, rxNotes: 0, rxMessages: 0 };
   private nativeStreamParser: MidiStreamParserState = {
     runningStatus: 0,
@@ -1537,11 +1538,24 @@ class MidiEngine {
     this.sendRaw([0xB0 | ch, ccNum, val], `${name}: ${val} [قناة ${channel}]`, 'cc', channel);
   }
 
-  public sendPitchBend(normalized: number, channel: number = this.channels.upper1, sendAllUpper: boolean = true) {
+  public sendPitchBend(
+    normalized: number,
+    channel: number = this.channels.upper1,
+    sendAllUpper: boolean = true,
+    exactRaw14?: number
+  ) {
     const clamped = Math.max(-1, Math.min(1, normalized));
-    const rawVal = Math.round(8192 + clamped * 8191);
-    const lsb = Math.max(0, Math.min(127, Number(rawVal & 0x7F) || 0));
-    const msb = Math.max(0, Math.min(127, Number((rawVal >> 7) & 0x7F) || 0));
+    const rawVal =
+      typeof exactRaw14 === 'number' && Number.isFinite(exactRaw14)
+        ? Math.max(0, Math.min(16383, Math.round(exactRaw14)))
+        : clamped === 0
+        ? 8192
+        : clamped > 0
+        ? Math.min(16383, Math.round(8192 + clamped * 8191))
+        : Math.max(0, Math.round(8192 + clamped * 8192));
+
+    const lsb = rawVal & 0x7F;
+    const msb = (rawVal >> 7) & 0x7F;
 
     const channels = sendAllUpper
       ? [
@@ -1552,21 +1566,90 @@ class MidiEngine {
       : [channel];
 
     const uniqueChannels = Array.from(new Set(channels));
-    uniqueChannels.forEach((chNum, i) => {
-      const ch = Math.max(0, Math.min(15, chNum - 1));
-      if (i === 0) {
-        this.sendRaw([0xE0 | ch, lsb, msb], `Pitch Bend: ${(normalized * 100).toFixed(0)}% [Ch ${chNum}]`, 'system', chNum);
-      } else {
-        if (this.selectedOutput && this.selectedOutput.state === 'connected') {
-          try {
-            this.selectedOutput.send([0xE0 | ch, lsb, msb]);
-          } catch (_) {}
-        }
-        if (bleMidiService.isConnected()) {
-          bleMidiService.sendMidi([0xE0 | ch, lsb, msb]);
+    const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const shouldLog = rawVal === 8192 || nowPerf - this.lastPitchBendLogMs >= 75;
+
+    const targetOut =
+      this.selectedOutput && this.selectedOutput.state === 'connected' ? this.selectedOutput : null;
+    const bleConnected = bleMidiService.isConnected();
+
+    if (targetOut && targetOut.connection === 'open') {
+      for (let i = 0; i < uniqueChannels.length; i++) {
+        const chNum = uniqueChannels[i];
+        const ch = Math.max(0, Math.min(15, chNum - 1));
+        const msg = [0xE0 | ch, lsb, msb];
+        try {
+          targetOut.send(msg);
+        } catch (_) {}
+        if (bleConnected) {
+          bleMidiService.sendMidi(msg);
         }
       }
-    });
+      if (shouldLog) {
+        this.lastPitchBendLogMs = nowPerf;
+        const primaryCh = uniqueChannels[0];
+        const ch = Math.max(0, Math.min(15, primaryCh - 1));
+        const hex = `${(0xE0 | ch).toString(16).padStart(2, '0').toUpperCase()} ${lsb.toString(16).padStart(2, '0').toUpperCase()} ${msb.toString(16).padStart(2, '0').toUpperCase()}`;
+        this.log(
+          'system',
+          'out',
+          rawVal === 8192
+            ? `Pitch Bend Center: 8192 (0.0 ST) [Ch ${primaryCh}]`
+            : `Pitch Bend 14-bit: ${rawVal} [Ch ${primaryCh}]`,
+          hex,
+          primaryCh
+        );
+      }
+      return;
+    }
+
+    if (targetOut && targetOut.connection !== 'open') {
+      uniqueChannels.forEach((chNum, i) => {
+        const ch = Math.max(0, Math.min(15, chNum - 1));
+        if (i === 0) {
+          if (shouldLog) this.lastPitchBendLogMs = nowPerf;
+          this.sendRaw(
+            [0xE0 | ch, lsb, msb],
+            rawVal === 8192
+              ? `Pitch Bend Center: 8192 (0.0 ST) [Ch ${chNum}]`
+              : `Pitch Bend 14-bit: ${rawVal} [Ch ${chNum}]`,
+            'system',
+            chNum
+          );
+        } else {
+          if (bleConnected) {
+            bleMidiService.sendMidi([0xE0 | ch, lsb, msb]);
+          }
+        }
+      });
+      return;
+    }
+
+    if (bleConnected) {
+      for (let i = 0; i < uniqueChannels.length; i++) {
+        const chNum = uniqueChannels[i];
+        const ch = Math.max(0, Math.min(15, chNum - 1));
+        bleMidiService.sendMidi([0xE0 | ch, lsb, msb]);
+      }
+    }
+
+    if (shouldLog) {
+      this.lastPitchBendLogMs = nowPerf;
+      const primaryCh = uniqueChannels[0];
+      const ch = Math.max(0, Math.min(15, primaryCh - 1));
+      const hex = `${(0xE0 | ch).toString(16).padStart(2, '0').toUpperCase()} ${lsb.toString(16).padStart(2, '0').toUpperCase()} ${msb.toString(16).padStart(2, '0').toUpperCase()}`;
+      const desc =
+        rawVal === 8192
+          ? `Pitch Bend Center: 8192 (0.0 ST) [Ch ${primaryCh}]`
+          : `Pitch Bend 14-bit: ${rawVal} [Ch ${primaryCh}]`;
+      this.log(
+        'system',
+        'out',
+        bleConnected ? `[BLE · ${bleMidiService.getDeviceName() || 'Bluetooth'}] ${desc}` : `[محاكاة KORG] ${desc}`,
+        hex,
+        primaryCh
+      );
+    }
   }
 
   public sendModulation(value: number, channel: number = this.channels.upper1, sendAllUpper: boolean = true) {

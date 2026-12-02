@@ -24,6 +24,10 @@ import {
   Volume2,
   FileAudio,
   Upload,
+  Scissors,
+  Minus,
+  Plus,
+  Repeat,
 } from 'lucide-react';
 import {
   IndividualSoundInspectionResult,
@@ -64,13 +68,21 @@ import {
   extractSamplesForKmpEntry,
 } from '../services/korgPcmWavExtractor';
 import {
-  UnifiedExtractorCategory,
   UnifiedExtractorItem,
   UnifiedExtractorOutcome,
-  exportUnifiedExtractorItem,
-  extractUnifiedMediaFromFileList,
-  extractUnifiedMediaFromLoadedSet,
+  exportUnifiedVoiceItem,
+  extractUnifiedVoicesFromFileList,
+  extractUnifiedVoicesFromLoadedSet,
 } from '../services/yamahaAndStyleExtractor';
+import {
+  MAX_CUTTER_VIDEO_BYTES,
+  OpenedCutterMedia,
+  ensureUnlockedAudioContext,
+  exportCroppedWavForKeyboard,
+  exportSelectedMediaSegmentToWav,
+  isVideoLikeFile,
+  openExternalMediaForCutter,
+} from '../services/audioLoopCutter';
 import { YamahaModelId } from '../services/yamahaMidi';
 
 interface PaManagerSectionProps {
@@ -139,29 +151,60 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const previewObjectUrlRef = useRef<string | null>(null);
   const previewCtxRef = useRef<AudioContext | null>(null);
   const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const previewSessionCounterRef = useRef<number>(0);
 
-  // Independent Workspace Tab & Standalone Kronos / Korg Pa / Yamaha Audio & Style Extractor Panel
+  // Independent Workspace Tab & Standalone Kronos / Korg Pa / Yamaha Voices Extractor + External Loop Cutter
   const [paWorkspaceTab, setPaWorkspaceTab] = useState<'manager' | 'extractor'>('manager');
+  const [extractorSubMode, setExtractorSubMode] = useState<'voices' | 'cutter'>('voices');
   const [unifiedOutcome, setUnifiedOutcome] = useState<UnifiedExtractorOutcome | null>(null);
-  const [extractorFilter, setExtractorFilter] = useState<'all' | UnifiedExtractorCategory>('all');
+  const [voiceCategoryFilter, setVoiceCategoryFilter] = useState<'all' | 'instrument' | 'drum'>('all');
+  const [onlyLongVoicesFilter, setOnlyLongVoicesFilter] = useState<boolean>(true);
   const [batchSearch, setBatchSearch] = useState<string>('');
   const [isBatchExtracting, setIsBatchExtracting] = useState<boolean>(false);
-  const stylePreviewTimersRef = useRef<number[]>([]);
+
+  // External Audio / Loop Cutter state (ObjectURL instant preview + segment-only WAV export)
+  const [cutterAudio, setCutterAudio] = useState<OpenedCutterMedia | null>(null);
+  const [cutterStartMs, setCutterStartMs] = useState<number>(0);
+  const [cutterEndMs, setCutterEndMs] = useState<number>(0);
+  const [cutterOutputName, setCutterOutputName] = useState<string>('');
+  const [isCutterDecoding, setIsCutterDecoding] = useState<boolean>(false);
+  const [cutterError, setCutterError] = useState<string | null>(null);
+  const [isCutterPlaying, setIsCutterPlaying] = useState<boolean>(false);
+  const [isCutterExporting, setIsCutterExporting] = useState<boolean>(false);
+  const [cutterPlayheadMs, setCutterPlayheadMs] = useState<number | null>(null);
+  const cutterDecodeSessionRef = useRef<number>(0);
+  const cutterAbortRef = useRef<AbortController | null>(null);
+  const cutterMediaRef = useRef<HTMLVideoElement | null>(null);
+  const cutterObjectUrlRef = useRef<string | null>(null);
+  const cutterLoopBoundsRef = useRef<{ startMs: number; endMs: number }>({ startMs: 0, endMs: 0 });
 
   const bankFilesInputRef = useRef<HTMLInputElement>(null);
   const zipInputRef = useRef<HTMLInputElement>(null);
   const extractorFilesInputRef = useRef<HTMLInputElement>(null);
   const extractorZipInputRef = useRef<HTMLInputElement>(null);
+  const cutterFileInputRef = useRef<HTMLInputElement>(null);
+  const cutterCanvasRef = useRef<HTMLCanvasElement>(null);
+  const loopAnimFrameRef = useRef<number | null>(null);
+  const cutterDragTargetRef = useRef<'start' | 'end' | null>(null);
 
   const stopWavPreview = () => {
-    if (stylePreviewTimersRef.current.length > 0) {
-      stylePreviewTimersRef.current.forEach((tid) => window.clearTimeout(tid));
-      stylePreviewTimersRef.current = [];
+    previewSessionCounterRef.current += 1;
+    if (loopAnimFrameRef.current !== null) {
+      window.cancelAnimationFrame(loopAnimFrameRef.current);
+      loopAnimFrameRef.current = null;
+    }
+    if (cutterMediaRef.current) {
+      try {
+        cutterMediaRef.current.pause();
+      } catch {}
     }
     if (previewAudioRef.current) {
       try {
+        previewAudioRef.current.onended = null;
+        previewAudioRef.current.onerror = null;
         previewAudioRef.current.pause();
         previewAudioRef.current.src = '';
+        previewAudioRef.current.load();
       } catch {}
       previewAudioRef.current = null;
     }
@@ -173,17 +216,26 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     }
     if (previewSourceRef.current) {
       try {
+        previewSourceRef.current.onended = null;
         previewSourceRef.current.stop();
         previewSourceRef.current.disconnect();
       } catch {}
       previewSourceRef.current = null;
     }
     setPlayingSampleId(null);
+    setIsCutterPlaying(false);
+    setCutterPlayheadMs(null);
   };
 
   useEffect(() => {
     return () => {
       stopWavPreview();
+      if (cutterObjectUrlRef.current) {
+        try {
+          URL.revokeObjectURL(cutterObjectUrlRef.current);
+        } catch {}
+        cutterObjectUrlRef.current = null;
+      }
       if (previewCtxRef.current) {
         previewCtxRef.current.close().catch(() => {});
         previewCtxRef.current = null;
@@ -197,20 +249,39 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       return;
     }
     stopWavPreview();
+    const myToken = previewSessionCounterRef.current;
 
     try {
       const url = URL.createObjectURL(sample.wavBlob);
+      if (previewSessionCounterRef.current !== myToken) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+        return;
+      }
       previewObjectUrlRef.current = url;
       const audio = new Audio(url);
       previewAudioRef.current = audio;
-      audio.onended = () => stopWavPreview();
-      audio.onerror = () => stopWavPreview();
+      audio.onended = () => {
+        if (previewSessionCounterRef.current === myToken) stopWavPreview();
+      };
+      audio.onerror = () => {
+        if (previewSessionCounterRef.current === myToken) stopWavPreview();
+      };
       setPlayingSampleId(playKey);
       await audio.play();
+      if (previewSessionCounterRef.current !== myToken) {
+        try {
+          audio.pause();
+          audio.src = '';
+        } catch {}
+      }
     } catch {
+      if (previewSessionCounterRef.current !== myToken) return;
       // Fallback: decode the exact WAV bytes via WebAudio AudioContext
       try {
         stopWavPreview();
+        const fallbackToken = previewSessionCounterRef.current;
         const AudioCtx =
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -221,22 +292,28 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         if (ctx.state === 'suspended') {
           await ctx.resume();
         }
+        if (previewSessionCounterRef.current !== fallbackToken) return;
         const decoded = await ctx.decodeAudioData(sample.wavBytes.slice().buffer);
+        if (previewSessionCounterRef.current !== fallbackToken) return;
         const src = ctx.createBufferSource();
         src.buffer = decoded;
         src.connect(ctx.destination);
-        src.onended = () => stopWavPreview();
+        src.onended = () => {
+          if (previewSessionCounterRef.current === fallbackToken) stopWavPreview();
+        };
         previewSourceRef.current = src;
         setPlayingSampleId(playKey);
         src.start(0);
       } catch {
-        stopWavPreview();
-        setStatusMessage({
-          type: 'err',
-          text: isAr
-            ? `تعذر تشغيل معاينة ${sample.name} على هذا المتصفح، يمكنك تصديره كملف .WAV مباشرة.`
-            : `Audio preview failed for ${sample.name}; you can still export the real .WAV file directly.`,
-        });
+        if (previewSessionCounterRef.current === myToken) {
+          stopWavPreview();
+          setStatusMessage({
+            type: 'err',
+            text: isAr
+              ? `تعذر تشغيل معاينة ${sample.name} على هذا المتصفح، يمكنك تصديره كملف .WAV مباشرة.`
+              : `Audio preview failed for ${sample.name}; you can still export the real .WAV file directly.`,
+          });
+        }
       }
     }
   };
@@ -249,7 +326,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
     const result =
       entry.folder === 'PCM' || entry.ext === 'PCM'
-        ? await extractRealSamplesFromPcmEntry(entry)
+        ? await extractRealSamplesFromPcmEntry(entry, [], sourceSet)
         : await extractSamplesForKmpEntry(entry, sourceSet);
 
     if (result.samples.length === 0) {
@@ -270,7 +347,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     try {
       const result =
         entry.folder === 'PCM' || entry.ext === 'PCM'
-          ? await extractRealSamplesFromPcmEntry(entry)
+          ? await extractRealSamplesFromPcmEntry(entry, [], sourceSet)
           : await extractSamplesForKmpEntry(entry, sourceSet);
       setPcmExtractorSearch('');
       setPcmExtractorResult(result);
@@ -305,7 +382,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     try {
       const result =
         entry.folder === 'PCM' || entry.ext === 'PCM'
-          ? await extractRealSamplesFromPcmEntry(entry)
+          ? await extractRealSamplesFromPcmEntry(entry, [], sourceSet)
           : await extractSamplesForKmpEntry(entry, sourceSet);
 
       if (result.samples.length === 0) {
@@ -387,14 +464,15 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     }
   };
 
-  const handleExtractorFilesSelected = async (files: FileList | null) => {
+  const handleExtractorFilesSelected = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     stopWavPreview();
+    setExtractorSubMode('voices');
     setIsBatchExtracting(true);
     setBatchSearch('');
-    setExtractorFilter('all');
+    setVoiceCategoryFilter('all');
     try {
-      const outcome = await extractUnifiedMediaFromFileList(files);
+      const outcome = await extractUnifiedVoicesFromFileList(files);
       setUnifiedOutcome(outcome);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -403,8 +481,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         filesScanned: files.length,
         items: [],
         skippedEncryptedFiles: [],
-        errorAr: msg || 'تعذر قراءة الملفات المختارة لاستخراج العينات والإيقاعات.',
-        errorEn: msg || 'Failed to read selected files for audio & style extraction.',
+        errorAr: msg || 'تعذر قراءة الملفات المختارة لاستخراج الأصوات.',
+        errorEn: msg || 'Failed to read selected files for voice extraction.',
       });
     } finally {
       setIsBatchExtracting(false);
@@ -414,11 +492,12 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const handleExtractFromOpenedSourceSet = async () => {
     if (!sourceSet) return;
     stopWavPreview();
+    setExtractorSubMode('voices');
     setIsBatchExtracting(true);
     setBatchSearch('');
-    setExtractorFilter('all');
+    setVoiceCategoryFilter('all');
     try {
-      const outcome = await extractUnifiedMediaFromLoadedSet(sourceSet);
+      const outcome = await extractUnifiedVoicesFromLoadedSet(sourceSet);
       setUnifiedOutcome(outcome);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -427,15 +506,15 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         filesScanned: sourceSet.files.length,
         items: [],
         skippedEncryptedFiles: [],
-        errorAr: msg || 'تعذر استخراج العينات الصوتية والإيقاعات من السيت المفتوح.',
-        errorEn: msg || 'Failed to extract audio samples and styles from loaded SET.',
+        errorAr: msg || 'تعذر استخراج الأصوات من السيت المفتوح.',
+        errorEn: msg || 'Failed to extract voice samples from loaded SET.',
       });
     } finally {
       setIsBatchExtracting(false);
     }
   };
 
-  const handleExtractorDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+  const handleExtractorDrop = async (e: React.DragEvent<HTMLElement>) => {
     e.preventDefault();
     e.stopPropagation();
     const dtFiles = e.dataTransfer?.files;
@@ -486,7 +565,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       stopWavPreview();
       setIsBatchExtracting(true);
       setBatchSearch('');
-      setExtractorFilter('all');
+      setVoiceCategoryFilter('all');
       try {
         for (let i = 0; i < items.length; i++) {
           const entry = items[i].webkitGetAsEntry?.();
@@ -496,17 +575,17 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           const { readSetFromRawEntries } = await import('../services/korgSetEngine');
           const loaded = await readSetFromRawEntries(
             collected,
-            collected[0].relativePath.split('/')[0] || 'KORG_YAMAHA_PACK',
+            collected[0].relativePath.split('/')[0] || 'KORG_YAMAHA_VOICES',
             'folder'
           );
-          const outcome = await extractUnifiedMediaFromLoadedSet(loaded);
+          const outcome = await extractUnifiedVoicesFromLoadedSet(loaded);
           setUnifiedOutcome(outcome);
           return;
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : '';
         setUnifiedOutcome({
-          sourceLabel: 'PACK',
+          sourceLabel: 'VOICES',
           filesScanned: 0,
           items: [],
           skippedEncryptedFiles: [],
@@ -523,101 +602,18 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     }
   };
 
-  const playStyleMidiPreview = async (item: UnifiedExtractorItem) => {
-    if (playingSampleId === item.id) {
-      stopWavPreview();
-      return;
-    }
-    stopWavPreview();
-
-    const events = (item.previewEvents || []).filter((e) => e.timeSec <= 16);
-    if (events.length === 0) return;
-
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!previewCtxRef.current) {
-        previewCtxRef.current = new AudioCtx();
-      }
-      const ctx = previewCtxRef.current;
-      if (ctx.state === 'suspended') {
-        await ctx.resume();
-      }
-
-      setPlayingSampleId(item.id);
-      const t0 = ctx.currentTime + 0.04;
-      let maxEnd = 0.5;
-
-      events.slice(0, 600).forEach((ev) => {
-        const startAt = t0 + ev.timeSec;
-        const velGain = Math.max(0.05, Math.min(0.42, (ev.velocity / 127) * 0.35));
-        const dur = Math.max(0.05, Math.min(0.8, ev.durationSec));
-        if (ev.timeSec + dur > maxEnd) maxEnd = ev.timeSec + dur;
-
-        if (ev.channel === 10 || ev.channel === 9) {
-          // Real MIDI percussion preview mapped by drum note
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          const isKick = ev.note === 35 || ev.note === 36 || ev.note === 61 || ev.note === 64;
-          const isHat = ev.note === 42 || ev.note === 44 || ev.note === 46 || ev.note === 49;
-          osc.type = isKick ? 'sine' : isHat ? 'square' : 'triangle';
-          const baseFreq = isKick ? 135 : isHat ? 620 : 240 + (ev.note % 16) * 24;
-          osc.frequency.setValueAtTime(baseFreq, startAt);
-          if (isKick) {
-            osc.frequency.exponentialRampToValueAtTime(48, startAt + 0.11);
-          } else {
-            osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.55, startAt + 0.08);
-          }
-          gain.gain.setValueAtTime(velGain * 0.9, startAt);
-          gain.gain.exponentialRampToValueAtTime(0.001, startAt + (isKick ? 0.14 : 0.09));
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(startAt);
-          osc.stop(startAt + (isKick ? 0.16 : 0.1));
-        } else {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = ev.channel === 2 ? 'triangle' : 'sine';
-          const freq = 440 * Math.pow(2, (ev.note - 69) / 12);
-          osc.frequency.setValueAtTime(freq, startAt);
-          gain.gain.setValueAtTime(0.001, startAt);
-          gain.gain.linearRampToValueAtTime(velGain * 0.55, startAt + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.001, startAt + dur);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(startAt);
-          osc.stop(startAt + dur + 0.02);
-        }
-      });
-
-      const endTimer = window.setTimeout(() => {
-        setPlayingSampleId((cur) => (cur === item.id ? null : cur));
-      }, Math.ceil((maxEnd + 0.25) * 1000));
-      stylePreviewTimersRef.current.push(endTimer);
-    } catch {
-      stopWavPreview();
-    }
-  };
-
   const handlePlayUnifiedItem = async (item: UnifiedExtractorItem) => {
-    if (item.category === 'style_mid') {
-      await playStyleMidiPreview(item);
-      return;
-    }
-    if (item.wavSample) {
-      await playExtractedWavSample(item.id, item.wavSample);
-    }
+    await playExtractedWavSample(item.id, item.wavSample);
   };
 
   const handleExportUnifiedItem = async (item: UnifiedExtractorItem) => {
     setBusyWavId(`sample_export_${item.id}`);
     try {
-      const exp = await exportUnifiedExtractorItem(
+      const exp = await exportUnifiedVoiceItem(
         item,
         isAr
-          ? `حفظ / مشاركة ${item.displayTitle}`
-          : `Save / Share ${item.displayTitle}`
+          ? `حفظ / مشاركة ${item.displayTitle} (.WAV للأورج)`
+          : `Save / Share ${item.displayTitle} (.WAV)`
       );
       setStatusMessage({
         type: 'ok',
@@ -626,19 +622,374 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             ? `تم حفظ ${exp.fileName} في Cache وفتح نافذة المشاركة للأورج.`
             : `Saved ${exp.fileName} to Cache and opened native share sheet.`
           : isAr
-          ? `تم تصدير ${exp.fileName} جاهزاً للاستيراد في الأورج.`
-          : `Exported ${exp.fileName} ready for keyboard import.`,
+          ? `تم تصدير ${exp.fileName} جاهزاً لـ Import WAV في الأورج.`
+          : `Exported ${exp.fileName} ready for keyboard Import WAV.`,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (!/cancel|abort/i.test(msg)) {
         setStatusMessage({
           type: 'err',
-          text: msg || (isAr ? 'تعذر تصدير الملف.' : 'Export failed.'),
+          text: msg || (isAr ? 'تعذر تصدير ملف .WAV.' : 'WAV export failed.'),
         });
       }
     } finally {
       setBusyWavId(null);
+    }
+  };
+
+  // External Audio / Loop Cutter handlers
+  const openCutterFilePicker = () => {
+    try {
+      previewCtxRef.current = ensureUnlockedAudioContext(previewCtxRef.current);
+    } catch {
+      // Ignore if AudioContext creation is deferred
+    }
+    cutterFileInputRef.current?.click();
+  };
+
+  const cancelCutterDecode = () => {
+    cutterDecodeSessionRef.current += 1;
+    if (cutterAbortRef.current) {
+      try {
+        cutterAbortRef.current.abort();
+      } catch {}
+      cutterAbortRef.current = null;
+    }
+    setIsCutterDecoding(false);
+    setCutterError(
+      isAr
+        ? 'تم إلغاء قراءة الملف. يمكنك اختيار ملف صوتي أو فيديو آخر الآن.'
+        : 'Decoding cancelled. You can choose another audio or video file now.'
+    );
+  };
+
+  const handleCutterFileSelected = async (files: FileList | File[] | null) => {
+    if (!files || files.length === 0) return;
+    const file = files[0];
+    stopWavPreview();
+    setExtractorSubMode('cutter');
+    setCutterError(null);
+
+    if (cutterAbortRef.current) {
+      try {
+        cutterAbortRef.current.abort();
+      } catch {}
+    }
+
+    const videoLike = isVideoLikeFile(file);
+    if (videoLike && file.size > MAX_CUTTER_VIDEO_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      setIsCutterDecoding(false);
+      setCutterError(
+        isAr
+          ? `حجم الفيديو كبير جداً (${sizeMb} MB — الحد الأقصى 500 MB). يرجى اختيار فيديو أقصر.`
+          : `Video is too large (${sizeMb} MB — max 500 MB). Please choose a shorter video.`
+      );
+      return;
+    }
+
+    const sessionToken = ++cutterDecodeSessionRef.current;
+    const abortController = new AbortController();
+    cutterAbortRef.current = abortController;
+    setIsCutterDecoding(true);
+
+    try {
+      const opened = await openExternalMediaForCutter(file, abortController.signal);
+      if (cutterDecodeSessionRef.current !== sessionToken) {
+        try {
+          URL.revokeObjectURL(opened.objectUrl);
+        } catch {}
+        return;
+      }
+
+      if (cutterObjectUrlRef.current && cutterObjectUrlRef.current !== opened.objectUrl) {
+        try {
+          URL.revokeObjectURL(cutterObjectUrlRef.current);
+        } catch {}
+      }
+      cutterObjectUrlRef.current = opened.objectUrl;
+
+      setCutterAudio(opened);
+      setCutterStartMs(0);
+      setCutterEndMs(opened.durationMs);
+      cutterLoopBoundsRef.current = { startMs: 0, endMs: opened.durationMs };
+      setCutterOutputName(`${opened.baseName}_LOOP`);
+    } catch (err) {
+      if (cutterDecodeSessionRef.current !== sessionToken) return;
+      const rawMsg = err instanceof Error ? err.message : '';
+      if (rawMsg === 'DECODE_ABORTED') return;
+      setCutterAudio(null);
+
+      if (rawMsg.startsWith('VIDEO_TOO_LARGE:')) {
+        const sizeMb = rawMsg.split(':')[1] || '> 500';
+        setCutterError(
+          isAr
+            ? `حجم الفيديو كبير جداً (${sizeMb} MB — الحد الأقصى 500 MB).`
+            : `Video is too large (${sizeMb} MB — max 500 MB).`
+        );
+      } else if (rawMsg === 'EMPTY_AUDIO_FILE') {
+        setCutterError(
+          isAr ? 'الملف المختار فارغ (0 بايت).' : 'The selected file is empty (0 bytes).'
+        );
+      } else {
+        setCutterError(
+          isAr
+            ? `تعذر فتح ملف الصوت/الفيديو للمعاينة${rawMsg ? ` (${rawMsg})` : ''}.`
+            : `Could not open this audio/video file for preview${rawMsg ? ` (${rawMsg})` : ''}.`
+        );
+      }
+    } finally {
+      if (cutterAbortRef.current === abortController) {
+        cutterAbortRef.current = null;
+      }
+      if (cutterDecodeSessionRef.current === sessionToken) {
+        setIsCutterDecoding(false);
+      }
+    }
+  };
+
+  const formatTimeMs = (ms: number): string => {
+    const safe = Math.max(0, Math.round(ms));
+    const minutes = Math.floor(safe / 60000);
+    const seconds = Math.floor((safe % 60000) / 1000);
+    const millis = safe % 1000;
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
+  };
+
+  const nudgeCutterStartMs = (deltaMs: number) => {
+    if (!cutterAudio) return;
+    setCutterStartMs((prev) => Math.max(0, Math.min(cutterEndMs - 20, prev + deltaMs)));
+  };
+
+  const nudgeCutterEndMs = (deltaMs: number) => {
+    if (!cutterAudio) return;
+    setCutterEndMs((prev) => Math.max(cutterStartMs + 20, Math.min(cutterAudio.durationMs, prev + deltaMs)));
+  };
+
+  const handleToggleCutterLoopPreview = async () => {
+    if (!cutterAudio) return;
+    if (isCutterPlaying) {
+      stopWavPreview();
+      return;
+    }
+
+    stopWavPreview();
+    const myToken = previewSessionCounterRef.current;
+    const media = cutterMediaRef.current;
+    if (!media) return;
+
+    try {
+      if (media.src !== cutterAudio.objectUrl) {
+        media.src = cutterAudio.objectUrl;
+      }
+      media.muted = false;
+      media.loop = false;
+      media.currentTime = Math.max(0, cutterLoopBoundsRef.current.startMs / 1000);
+      setIsCutterPlaying(true);
+
+      await media.play();
+      if (previewSessionCounterRef.current !== myToken) return;
+
+      const tickPlayhead = () => {
+        if (previewSessionCounterRef.current !== myToken || !cutterMediaRef.current) return;
+        const m = cutterMediaRef.current;
+        const { startMs, endMs } = cutterLoopBoundsRef.current;
+        const curMs = m.currentTime * 1000;
+
+        if (curMs >= endMs - 14 || curMs < startMs - 40 || m.ended) {
+          m.currentTime = Math.max(0, startMs / 1000);
+          if (m.paused) {
+            m.play().catch(() => {});
+          }
+          setCutterPlayheadMs(startMs);
+        } else {
+          setCutterPlayheadMs(Math.round(Math.max(startMs, Math.min(endMs, curMs))));
+        }
+
+        loopAnimFrameRef.current = window.requestAnimationFrame(tickPlayhead);
+      };
+      loopAnimFrameRef.current = window.requestAnimationFrame(tickPlayhead);
+    } catch {
+      if (previewSessionCounterRef.current === myToken) {
+        stopWavPreview();
+      }
+    }
+  };
+
+  // Sync Start/End bounds live for seamless <video>/<audio> loop preview
+  useEffect(() => {
+    cutterLoopBoundsRef.current = { startMs: cutterStartMs, endMs: cutterEndMs };
+    if (!isCutterPlaying || !cutterMediaRef.current || !cutterAudio) return;
+    const curMs = cutterMediaRef.current.currentTime * 1000;
+    if (curMs < cutterStartMs - 20 || curMs > cutterEndMs) {
+      try {
+        cutterMediaRef.current.currentTime = Math.max(0, cutterStartMs / 1000);
+      } catch {}
+    }
+  }, [cutterStartMs, cutterEndMs, isCutterPlaying, cutterAudio]);
+
+  // Draw crisp Pa5X Black & Gold Waveform + Start/End Trim Markers + Live Playhead
+  useEffect(() => {
+    if (paWorkspaceTab !== 'extractor' || extractorSubMode !== 'cutter' || !cutterAudio) return;
+    const canvas = cutterCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const midY = h / 2;
+    const duration = Math.max(1, cutterAudio.durationMs);
+    const startX = (cutterStartMs / duration) * w;
+    const endX = (cutterEndMs / duration) * w;
+
+    // OLED Black Background
+    ctx.fillStyle = '#060608';
+    ctx.fillRect(0, 0, w, h);
+
+    // Highlighted Loop Region
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
+    ctx.fillRect(startX, 0, Math.max(2, endX - startX), h);
+
+    // Subtle Center Line
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, midY);
+    ctx.lineTo(w, midY);
+    ctx.stroke();
+
+    // Waveform Bars
+    const peaks = cutterAudio.waveformPeaks;
+    const barW = w / peaks.length;
+    for (let i = 0; i < peaks.length; i++) {
+      const x = i * barW;
+      const barCenter = x + barW * 0.5;
+      const inSelection = barCenter >= startX && barCenter <= endX;
+      const amp = Math.max(0.03, peaks[i]) * (h * 0.42);
+      ctx.fillStyle = inSelection ? '#fbbf24' : 'rgba(163, 163, 163, 0.28)';
+      ctx.fillRect(x, midY - amp, Math.max(1.5, barW - 0.8), amp * 2);
+    }
+
+    // Playhead Marker
+    if (cutterPlayheadMs !== null) {
+      const phX = (cutterPlayheadMs / duration) * w;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(phX, 0);
+      ctx.lineTo(phX, h);
+      ctx.stroke();
+    }
+
+    // Start Marker (Emerald)
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, 0);
+    ctx.lineTo(startX, h);
+    ctx.stroke();
+    ctx.fillStyle = '#34d399';
+    ctx.fillRect(Math.min(w - 18, Math.max(0, startX)), 0, 18, 16);
+    ctx.fillStyle = '#000000';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('S', Math.min(w - 13, Math.max(5, startX + 5)), 12);
+
+    // End Marker (Rose)
+    ctx.strokeStyle = '#fb7185';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(endX, 0);
+    ctx.lineTo(endX, h);
+    ctx.stroke();
+    ctx.fillStyle = '#fb7185';
+    ctx.fillRect(Math.max(0, Math.min(w - 18, endX - 18)), h - 16, 18, 16);
+    ctx.fillStyle = '#000000';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('E', Math.max(5, Math.min(w - 13, endX - 13)), h - 4);
+  }, [
+    paWorkspaceTab,
+    extractorSubMode,
+    cutterAudio,
+    cutterStartMs,
+    cutterEndMs,
+    cutterPlayheadMs,
+  ]);
+
+  const updateMarkerFromCanvasPointer = (clientX: number, targetMode?: 'start' | 'end') => {
+    if (!cutterAudio || !cutterCanvasRef.current) return;
+    const rect = cutterCanvasRef.current.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const clickedMs = Math.round(ratio * cutterAudio.durationMs);
+    const chosen =
+      targetMode ||
+      (Math.abs(clickedMs - cutterStartMs) <= Math.abs(clickedMs - cutterEndMs)
+        ? 'start'
+        : 'end');
+    cutterDragTargetRef.current = chosen;
+    if (chosen === 'start') {
+      setCutterStartMs(Math.max(0, Math.min(cutterEndMs - 20, clickedMs)));
+    } else {
+      setCutterEndMs(Math.max(cutterStartMs + 20, Math.min(cutterAudio.durationMs, clickedMs)));
+    }
+  };
+
+  const handleExportCroppedLoopWav = async () => {
+    if (!cutterAudio) return;
+    stopWavPreview();
+    setIsCutterExporting(true);
+    setCutterError(null);
+    const abortController = new AbortController();
+    cutterAbortRef.current = abortController;
+
+    try {
+      previewCtxRef.current = ensureUnlockedAudioContext(previewCtxRef.current);
+      const cropped = await exportSelectedMediaSegmentToWav(
+        cutterAudio,
+        cutterStartMs,
+        cutterEndMs,
+        cutterOutputName || `${cutterAudio.baseName}_LOOP`,
+        previewCtxRef.current,
+        abortController.signal
+      );
+      const exp = await exportCroppedWavForKeyboard(
+        cropped,
+        isAr ? 'حفظ / مشاركة المقطع الصوتي (.WAV للأورج)' : 'Save / Share Cut Loop (.WAV)'
+      );
+      setStatusMessage({
+        type: 'ok',
+        text: exp.nativeShared
+          ? isAr
+            ? `تم قص وتصدير ${exp.fileName} (44100 Hz 16-bit Mono · ${cropped.durationSeconds.toFixed(2)}s) في Cache وفتح نافذة المشاركة.`
+            : `Cropped & saved ${exp.fileName} (44100 Hz 16-bit Mono · ${cropped.durationSeconds.toFixed(2)}s) to Cache.`
+          : isAr
+          ? `تم قص وتنزيل ${exp.fileName} (44100 Hz 16-bit Mono WAV) جاهزاً للاستيراد في الأورج.`
+          : `Cropped & exported ${exp.fileName} (44100 Hz 16-bit Mono WAV) for keyboard Import WAV.`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'DECODE_ABORTED' || /cancel|abort/i.test(msg)) return;
+      const friendly =
+        msg === 'VIDEO_HAS_NO_AUDIO'
+          ? isAr
+            ? 'هذا الفيديو صامت ولا يحتوي على مسار صوتي لاستخراجه.'
+            : 'This video has no audio track to extract.'
+          : msg === 'SEGMENT_TOO_LONG_45S'
+          ? isAr
+            ? 'المقطع المحدد أطول من 45 ثانية؛ يرجى تضييق البداية والنهاية ثم إعادة التصدير.'
+            : 'Selected segment is over 45s; narrow Start/End points and export again.'
+          : msg || (isAr ? 'تعذر استخراج المقطع وتحويله إلى .WAV.' : 'Failed exporting cropped .WAV file.');
+      setCutterError(friendly);
+      setStatusMessage({
+        type: 'err',
+        text: friendly,
+      });
+    } finally {
+      if (cutterAbortRef.current === abortController) {
+        cutterAbortRef.current = null;
+      }
+      setIsCutterExporting(false);
     }
   };
 
@@ -660,35 +1011,58 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     return fields.some((f) => f.toLowerCase().includes(q));
   };
 
-  const extractorCounts = useMemo(() => {
-    const items = unifiedOutcome?.items || [];
+  const unifiedDurationStats = useMemo(() => {
+    if (!unifiedOutcome) return { total: 0, longCount: 0, shortCount: 0 };
+    let longCount = 0;
+    for (const item of unifiedOutcome.items) {
+      if (item.durationSeconds >= 0.45) longCount++;
+    }
     return {
-      all: items.length,
-      voice_wav: items.filter((i) => i.category === 'voice_wav').length,
-      drum_wav: items.filter((i) => i.category === 'drum_wav').length,
-      style_mid: items.filter((i) => i.category === 'style_mid').length,
+      total: unifiedOutcome.items.length,
+      longCount,
+      shortCount: unifiedOutcome.items.length - longCount,
     };
   }, [unifiedOutcome]);
+
+  const unifiedCategoryCounts = useMemo(() => {
+    if (!unifiedOutcome) return { all: 0, instrument: 0, drum: 0 };
+    let all = 0;
+    let instrument = 0;
+    let drum = 0;
+    for (const item of unifiedOutcome.items) {
+      if (onlyLongVoicesFilter && item.durationSeconds < 0.45) continue;
+      all++;
+      if (item.sampleCategory === 'drum') drum++;
+      else instrument++;
+    }
+    return { all, instrument, drum };
+  }, [unifiedOutcome, onlyLongVoicesFilter]);
 
   const filteredUnifiedItems = useMemo(() => {
     if (!unifiedOutcome) return [];
     const q = batchSearch.trim().toLowerCase();
     return unifiedOutcome.items.filter((item) => {
-      if (extractorFilter !== 'all' && item.category !== extractorFilter) return false;
+      if (onlyLongVoicesFilter && item.durationSeconds < 0.45) {
+        return false;
+      }
+      if (voiceCategoryFilter !== 'all' && item.sampleCategory !== voiceCategoryFilter) {
+        return false;
+      }
       if (!q) return true;
-      if (item.wavSample && matchesSampleQuery(item.wavSample, q)) return true;
+      if (matchesSampleQuery(item.wavSample, q)) return true;
+      const categoryTokens =
+        item.sampleCategory === 'drum' ? 'drum kit perc طبلة إيقاع كيت' : 'instrument voice آلة صوت';
       const fields = [
         item.displayTitle,
         item.sourceFileName,
         item.platformBadge,
-        item.styleName || '',
+        categoryTokens,
         item.rootKeyLabel || '',
         item.suggestedFileName,
-        ...(item.sectionNames || []),
       ];
       return fields.some((f) => f.toLowerCase().includes(q));
     });
-  }, [unifiedOutcome, extractorFilter, batchSearch]);
+  }, [unifiedOutcome, batchSearch, voiceCategoryFilter, onlyLongVoicesFilter]);
 
   const resolveIndividualSoundWavSample = async (
     snd: IndividualSoundEntry
@@ -1374,20 +1748,32 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         ref={extractorFilesInputRef}
         type="file"
         multiple
-        accept=".ksc,.ksf,.kmp,.pcm,.pcg,.sty,.ppf,.uvn,.uvd,.tvn,.tvd,.udr,.tdr,.wav,.zip,.set"
         onChange={(e) => {
-          handleExtractorFilesSelected(e.target.files);
+          const picked = e.target.files ? Array.from(e.target.files) : [];
           e.target.value = '';
+          handleExtractorFilesSelected(picked);
         }}
         className="hidden"
       />
       <input
         ref={extractorZipInputRef}
         type="file"
-        accept=".zip,.ppf,application/zip"
+        accept=".zip,.ppf,application/zip,application/x-zip-compressed,application/octet-stream"
         onChange={(e) => {
-          handleExtractorFilesSelected(e.target.files);
+          const picked = e.target.files ? Array.from(e.target.files) : [];
           e.target.value = '';
+          handleExtractorFilesSelected(picked);
+        }}
+        className="hidden"
+      />
+      <input
+        ref={cutterFileInputRef}
+        type="file"
+        accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.mp4,.mov,.m4v,.3gp"
+        onChange={(e) => {
+          const picked = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = '';
+          handleCutterFileSelected(picked);
         }}
         className="hidden"
       />
@@ -1396,7 +1782,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       <div className="oled-metal-panel border border-amber-500/45 rounded-2xl p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-2 shadow-xl">
         <button
           type="button"
-          onClick={() => setPaWorkspaceTab('manager')}
+          onClick={() => {
+            stopWavPreview();
+            setPaWorkspaceTab('manager');
+          }}
           className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all active-press ${
             paWorkspaceTab === 'manager'
               ? 'hardware-keycap-gold text-black shadow-lg'
@@ -1409,7 +1798,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
         <button
           type="button"
-          onClick={() => setPaWorkspaceTab('extractor')}
+          onClick={() => {
+            stopWavPreview();
+            setPaWorkspaceTab('extractor');
+          }}
           className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all active-press ${
             paWorkspaceTab === 'extractor'
               ? 'hardware-keycap-gold text-black shadow-lg'
@@ -1419,8 +1811,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           <FileAudio className="w-4 h-4 shrink-0" />
           <span>
             {isAr
-              ? 'مستخرج الأصوات والطبلة والإيقاعات (Kronos / Pa / Yamaha)'
-              : 'Kronos, Korg Pa & Yamaha Audio & Style Extractor'}
+              ? 'مستخرج الأصوات WAV ومقصّ الدورة (Kronos / Pa / Yamaha)'
+              : 'Voices WAV Extractor & Loop Cutter (Kronos / Pa / Yamaha)'}
           </span>
         </button>
       </div>
@@ -2229,340 +2621,774 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             e.preventDefault();
             e.stopPropagation();
           }}
-          onDrop={handleExtractorDrop}
+          onDrop={(e) => {
+            if (extractorSubMode === 'voices') handleExtractorDrop(e);
+            else {
+              e.preventDefault();
+              e.stopPropagation();
+              const f = e.dataTransfer?.files;
+              if (f && f.length > 0) handleCutterFileSelected(f);
+            }
+          }}
           className="oled-metal-panel border border-amber-500/45 rounded-2xl p-4 sm:p-6 space-y-5 shadow-2xl"
         >
-          {/* Header & Primary Large Action Buttons */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-amber-500/20">
-            <div>
-              <h2 className="text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2.5">
-                <FileAudio className="w-5 h-5 text-amber-400 shrink-0" />
+          {/* Sub-Mode Switcher: Voices Extractor WAV vs External Audio / Loop Cutter */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-amber-500/20">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1">
+              <button
+                type="button"
+                onClick={() => {
+                  stopWavPreview();
+                  setExtractorSubMode('voices');
+                }}
+                className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 border transition-all active-press ${
+                  extractorSubMode === 'voices'
+                    ? 'hardware-keycap-gold text-black border-amber-300 shadow-lg'
+                    : 'bg-black/75 hover:bg-neutral-900 text-amber-200 border-amber-500/30'
+                }`}
+              >
+                <FileAudio className="w-4 h-4 shrink-0" />
                 <span>
                   {isAr
-                    ? 'مستخرج الأصوات والطبلة والإيقاعات — Kronos, Korg Pa & Yamaha'
-                    : 'Kronos, Korg Pa & Yamaha Real Audio & Style Extractor'}
+                    ? 'مستخرج الأصوات والآلات WAV'
+                    : 'Voices & Instruments WAV Extractor'}
                 </span>
-              </h2>
-              <p className="text-xs text-neutral-400 mt-1">
-                {isAr
-                  ? 'استخراج الأصوات وضربات الطبلة واللوبات بصيغة 44100 Hz 16-bit Mono WAV، وتحويل إيقاعات .STY إلى .MID قياسي جاهز للأورج.'
-                  : 'Extract genuine voices, drum hits & loops as 44100 Hz 16-bit Mono WAV, and convert Korg Pa & Yamaha .STY styles into clean .MID.'}
-              </p>
-            </div>
+              </button>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                disabled={isBatchExtracting}
-                onClick={() => extractorFilesInputRef.current?.click()}
-                className="hardware-keycap-gold active-press px-4 py-3 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                onClick={() => {
+                  stopWavPreview();
+                  setExtractorSubMode('cutter');
+                }}
+                className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 border transition-all active-press ${
+                  extractorSubMode === 'cutter'
+                    ? 'hardware-keycap-gold text-black border-amber-300 shadow-lg'
+                    : 'bg-black/75 hover:bg-neutral-900 text-amber-200 border-amber-500/30'
+                }`}
               >
-                <Upload className="w-4 h-4 shrink-0" />
+                <Scissors className="w-4 h-4 shrink-0" />
                 <span>
-                  {isBatchExtracting
-                    ? isAr
-                      ? 'جاري الاستخراج...'
-                      : 'Extracting...'
-                    : isAr
-                    ? 'استيراد ملفات (Kronos / Pa / Yamaha)'
-                    : 'Import Files (Kronos / Pa / Yamaha)'}
+                  {isAr
+                    ? 'قصّ إيقاع أو صوت خارجي (MP3 / WAV / MP4)'
+                    : 'Cut External Audio / Loop to WAV'}
                 </span>
               </button>
-
-              <button
-                type="button"
-                disabled={isBatchExtracting}
-                onClick={() => extractorZipInputRef.current?.click()}
-                className="hardware-keycap-dark active-press px-4 py-3 rounded-xl text-amber-200 font-bold text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
-              >
-                <FileArchive className="w-4 h-4 shrink-0 text-amber-400" />
-                <span>{isAr ? 'فتح سيت .ZIP / .PPF' : 'Open .ZIP / .PPF'}</span>
-              </button>
-
-              {sourceSet && (
-                <button
-                  type="button"
-                  disabled={isBatchExtracting}
-                  onClick={handleExtractFromOpenedSourceSet}
-                  className="px-4 py-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
-                >
-                  <FolderOpen className="w-4 h-4 shrink-0 text-amber-300" />
-                  <span>
-                    {isAr
-                      ? `استخراج من السيت المفتوح (${sourceSet.setName})`
-                      : `Extract from Loaded Set (${sourceSet.setName})`}
-                  </span>
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Warning / Error Banner (shown only if extraction failed or hit encrypted files) */}
-          {unifiedOutcome && (unifiedOutcome.errorAr || unifiedOutcome.skippedEncryptedFiles.length > 0) && (
-            <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                {unifiedOutcome.errorAr && (
-                  <div className="font-bold">
-                    {isAr ? unifiedOutcome.errorAr : unifiedOutcome.errorEn}
-                  </div>
-                )}
-                {unifiedOutcome.skippedEncryptedFiles.length > 0 && (
-                  <div className="text-amber-300/90">
+          {extractorSubMode === 'voices' ? (
+            <div className="space-y-5">
+              {/* Header & Primary Action Buttons */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2.5">
+                    <Music2 className="w-5 h-5 text-amber-400 shrink-0" />
+                    <span>
+                      {isAr
+                        ? 'مستخرج الأصوات والآلات الحقيقية WAV — Kronos · Korg Pa · Yamaha'
+                        : 'Kronos, Korg Pa & Yamaha Real Voices WAV Extractor'}
+                    </span>
+                  </h2>
+                  <p className="text-xs text-neutral-400 mt-1">
                     {isAr
-                      ? `ملفات محمية أو غير مدعومة تم تجاوزها: ${unifiedOutcome.skippedEncryptedFiles.slice(0, 6).join('، ')}`
-                      : `Skipped protected/unsupported files: ${unifiedOutcome.skippedEncryptedFiles.slice(0, 6).join(', ')}`}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+                      ? 'استخراج الأصوات الموسيقية الحقيقية (16-bit Mono 44100 Hz WAV) من Kronos (.ksc / .ksf / .kmp) وKorg Pa (.pcm / .kmp / .pcg / .zip) وYamaha (.ppf / .uvn / .tvn).'
+                      : 'Extract genuine musical instrument voices (44100 Hz 16-bit Mono WAV) from Kronos, Korg Pa, and Yamaha files.'}
+                  </p>
+                </div>
 
-          {/* Empty / Drop State vs Real Extracted Items */}
-          {!unifiedOutcome ? (
-            <div className="py-12 px-4 rounded-2xl border-2 border-dashed border-amber-500/35 bg-black/55 text-center space-y-4">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center">
-                <Volume2 className="w-7 h-7 text-amber-400" />
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-sm sm:text-base font-black text-amber-200">
-                  {isAr
-                    ? 'اختر ملفات Kronos أو Korg Pa أو Yamaha أو أسقط مجلد السيت هنا'
-                    : 'Select Korg Kronos, Korg Pa, or Yamaha files or drop a folder here'}
-                </div>
-                <div className="text-xs text-neutral-400 leading-relaxed">
-                  {isAr
-                    ? 'Korg Pa (.sty · .pcm · .kmp · .pcg · .zip) | Yamaha (.ppf · .uvn · .uvd · .tvn · .tvd · .udr · .tdr · .sty) | Kronos (.ksc · .ksf · .kmp)'
-                    : 'Korg Pa (.sty, .pcm, .kmp, .pcg, .zip) | Yamaha (.ppf, .uvn, .uvd, .tvn, .tvd, .udr, .tdr, .sty) | Kronos (.ksc, .ksf, .kmp)'}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => extractorFilesInputRef.current?.click()}
-                  className="hardware-keycap-gold active-press px-5 py-3 rounded-xl text-black font-black text-sm inline-flex items-center gap-2"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>{isAr ? 'اختر ملفات الأصوات والطبلة والإيقاعات' : 'Choose Audio / Style Files'}</span>
-                </button>
-                {sourceSet && (
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <button
                     type="button"
-                    onClick={handleExtractFromOpenedSourceSet}
-                    className="hardware-keycap-dark active-press px-5 py-3 rounded-xl text-amber-200 font-bold text-sm inline-flex items-center gap-2"
+                    disabled={isBatchExtracting}
+                    onClick={() => extractorFilesInputRef.current?.click()}
+                    className="hardware-keycap-gold active-press px-4 py-3 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
                   >
-                    <FolderOpen className="w-4 h-4 text-amber-400" />
-                    <span>{isAr ? 'استخراج من السيت المفتوح' : 'Use Opened Set'}</span>
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isBatchExtracting
+                        ? isAr
+                          ? 'جاري الاستخراج...'
+                          : 'Extracting...'
+                        : isAr
+                        ? 'استيراد أصوات السيتات'
+                        : 'Import Voice / SET Files'}
+                    </span>
                   </button>
-                )}
+
+                  <button
+                    type="button"
+                    disabled={isBatchExtracting}
+                    onClick={() => extractorZipInputRef.current?.click()}
+                    className="hardware-keycap-dark active-press px-4 py-3 rounded-xl text-amber-200 font-bold text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                  >
+                    <FileArchive className="w-4 h-4 shrink-0 text-amber-400" />
+                    <span>{isAr ? 'فتح سيت .ZIP / .PPF' : 'Open .ZIP / .PPF'}</span>
+                  </button>
+
+                  {sourceSet && (
+                    <button
+                      type="button"
+                      disabled={isBatchExtracting}
+                      onClick={handleExtractFromOpenedSourceSet}
+                      className="px-4 py-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                    >
+                      <FolderOpen className="w-4 h-4 shrink-0 text-amber-300" />
+                      <span>
+                        {isAr
+                          ? `استخراج من السيت المفتوح (${sourceSet.setName})`
+                          : `Extract from Loaded Set (${sourceSet.setName})`}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ) : unifiedOutcome.items.length === 0 ? (
-            <div className="py-10 px-4 rounded-2xl border border-dashed border-white/15 bg-black/45 text-center text-xs text-neutral-400">
-              {isAr
-                ? 'لم يتم العثور على عينات صوتية أو إيقاعات غير مشفرة في الملفات المختارة.'
-                : 'No unencrypted audio samples or styles found in the selected files.'}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {/* Quick Category Filter Bar + Search */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  {(
-                    [
-                      {
-                        id: 'all',
-                        labelAr: `الكل (${extractorCounts.all})`,
-                        labelEn: `All (${extractorCounts.all})`,
-                      },
-                      {
-                        id: 'voice_wav',
-                        labelAr: `أصوات WAV (${extractorCounts.voice_wav})`,
-                        labelEn: `Voices WAV (${extractorCounts.voice_wav})`,
-                      },
-                      {
-                        id: 'drum_wav',
-                        labelAr: `طبلة ولوبات WAV (${extractorCounts.drum_wav})`,
-                        labelEn: `Drums & Loops WAV (${extractorCounts.drum_wav})`,
-                      },
-                      {
-                        id: 'style_mid',
-                        labelAr: `إيقاعات STY → MID (${extractorCounts.style_mid})`,
-                        labelEn: `Styles STY → MID (${extractorCounts.style_mid})`,
-                      },
-                    ] as const
-                  ).map((tab) => {
-                    const active = extractorFilter === tab.id;
-                    return (
+
+              {/* Warning / Error Banner */}
+              {unifiedOutcome && (unifiedOutcome.errorAr || unifiedOutcome.skippedEncryptedFiles.length > 0) && (
+                <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    {unifiedOutcome.errorAr && (
+                      <div className="font-bold">
+                        {isAr ? unifiedOutcome.errorAr : unifiedOutcome.errorEn}
+                      </div>
+                    )}
+                    {unifiedOutcome.skippedEncryptedFiles.length > 0 && (
+                      <div className="text-amber-300/90">
+                        {isAr
+                          ? `ملفات محمية بتشفير تجاري تم تجاوزها: ${unifiedOutcome.skippedEncryptedFiles.slice(0, 6).join('، ')}`
+                          : `Skipped encrypted/protected files: ${unifiedOutcome.skippedEncryptedFiles.slice(0, 6).join(', ')}`}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Empty / Drop State vs Real Extracted Voices */}
+              {!unifiedOutcome ? (
+                <div className="py-12 px-4 rounded-2xl border-2 border-dashed border-amber-500/35 bg-black/55 text-center space-y-4">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center">
+                    <Volume2 className="w-7 h-7 text-amber-400" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-sm sm:text-base font-black text-amber-200">
+                      {isAr
+                        ? 'اختر ملفات الأصوات (Kronos / Korg Pa / Yamaha) أو أسقطها هنا'
+                        : 'Select Voice files (Kronos / Korg Pa / Yamaha) or drop them here'}
+                    </div>
+                    <div className="text-xs text-neutral-400 leading-relaxed">
+                      {isAr
+                        ? 'Kronos (.ksc · .ksf · .kmp) | Korg Pa (.pcm · .kmp · .pcg · .zip) | Yamaha (.ppf · .uvn · .tvn)'
+                        : 'Kronos (.ksc, .ksf, .kmp) | Korg Pa (.pcm, .kmp, .pcg, .zip) | Yamaha (.ppf, .uvn, .tvn)'}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => extractorFilesInputRef.current?.click()}
+                      className="hardware-keycap-gold active-press px-5 py-3 rounded-xl text-black font-black text-sm inline-flex items-center gap-2"
+                    >
+                      <Upload className="w-4 h-4" />
+                      <span>{isAr ? 'اختر ملفات الأصوات والآلات' : 'Choose Voice / SET Files'}</span>
+                    </button>
+                    {sourceSet && (
                       <button
-                        key={tab.id}
                         type="button"
-                        onClick={() => setExtractorFilter(tab.id)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all whitespace-nowrap border ${
-                          active
-                            ? 'hardware-keycap-gold text-black border-amber-300 shadow-md'
-                            : 'bg-black/80 hover:bg-neutral-900 text-amber-200/85 border-amber-500/30'
-                        }`}
+                        onClick={handleExtractFromOpenedSourceSet}
+                        className="hardware-keycap-dark active-press px-5 py-3 rounded-xl text-amber-200 font-bold text-sm inline-flex items-center gap-2"
                       >
-                        {isAr ? tab.labelAr : tab.labelEn}
+                        <FolderOpen className="w-4 h-4 text-amber-400" />
+                        <span>{isAr ? 'استخراج من السيت المفتوح' : 'Use Opened Set'}</span>
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
                 </div>
-
-                <div className="relative w-full lg:w-80 shrink-0">
-                  <Search className="w-4 h-4 text-neutral-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={batchSearch}
-                    onChange={(e) => setBatchSearch(e.target.value)}
-                    placeholder={
-                      isAr
-                        ? 'ابحث بالاسم أو رقم الملف أو الدرجة (C4 / Violin / Maksum)...'
-                        : 'Search instrument, style, file #, or note (C4, Violin)...'
-                    }
-                    className="w-full ps-9 pe-3 py-2 rounded-xl bg-black border border-amber-500/30 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-              </div>
-
-              {/* Clean Pa5X Black & Gold Sample & Style Cards */}
-              {filteredUnifiedItems.length === 0 ? (
-                <div className="py-8 text-center text-xs text-neutral-400 border border-dashed border-white/10 rounded-xl">
-                  {isAr ? 'لا توجد عناصر تطابق الفلتر أو البحث.' : 'No items match the selected filter or search.'}
+              ) : unifiedOutcome.items.length === 0 ? (
+                <div className="py-10 px-4 rounded-2xl border border-dashed border-white/15 bg-black/45 text-center text-xs text-neutral-400">
+                  {isAr
+                    ? 'لم يتم العثور على عينات أصوات غير مشفرة في الملفات المختارة.'
+                    : 'No unencrypted voice samples found in the selected files.'}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[62dvh] overflow-y-auto pe-1 stage-smooth-surface">
-                  {filteredUnifiedItems.map((item) => {
-                    const isPlayingThis = playingSampleId === item.id;
-                    const isBusyExport = busyWavId === `sample_export_${item.id}`;
-                    const platformBadgeClass =
-                      item.platformBadge === 'YAMAHA'
-                        ? 'bg-sky-500/15 border-sky-400/60 text-sky-300'
-                        : item.platformBadge === 'KRONOS'
-                        ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300'
-                        : 'bg-amber-500/15 border-amber-400/60 text-amber-300';
+                <div className="space-y-4">
+                  {/* Count + Smart Category Filter + Long-Sample Filter + Search Bar */}
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>
+                          {onlyLongVoicesFilter
+                            ? isAr
+                              ? `${unifiedDurationStats.longCount} عينة طويلة صالحة للأورج (≥ 0.45s · 44100 Hz WAV)`
+                              : `${unifiedDurationStats.longCount} long valid sample(s) ready (≥ 0.45s)`
+                            : isAr
+                            ? `${unifiedDurationStats.total} عينة حقيقية مستخرجة (${unifiedDurationStats.longCount} طويلة ≥ 0.45s)`
+                            : `${unifiedDurationStats.total} sample(s) shown (${unifiedDurationStats.longCount} ≥ 0.45s)`}
+                        </span>
+                      </div>
 
-                    const categoryBadgeLabel =
-                      item.category === 'style_mid'
-                        ? isAr
-                          ? 'إيقاع STY → MID'
-                          : 'STYLE MID'
-                        : item.category === 'drum_wav'
-                        ? isAr
-                          ? 'طبلة/لوب WAV'
-                          : 'DRUM / LOOP WAV'
-                        : isAr
-                        ? 'صوت WAV'
-                        : 'VOICE WAV';
+                      <div className="relative w-full sm:w-80 shrink-0">
+                        <Search className="w-4 h-4 text-neutral-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={batchSearch}
+                          onChange={(e) => setBatchSearch(e.target.value)}
+                          placeholder={
+                            isAr
+                              ? 'ابحث باسم الآلة أو الطبلة أو الدرجة (C4 / Violin)...'
+                              : 'Search instrument, drum hit, or root note (C4, Violin)...'
+                          }
+                          className="w-full ps-9 pe-3 py-2 rounded-xl bg-black border border-amber-500/30 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+                    </div>
 
-                    return (
-                      <div
-                        key={item.id}
-                        className={`rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
-                          isPlayingThis
-                            ? 'bg-amber-500/15 border-amber-400 shadow-lg shadow-amber-500/10'
-                            : 'bg-neutral-950/95 border-amber-500/25 hover:border-amber-400/60'
+                    {/* Smart Category Filter + Long-Sample (>= 0.45s) Toggle */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(
+                          [
+                            {
+                              id: 'all',
+                              labelAr: 'الكل',
+                              labelEn: 'All',
+                              count: unifiedCategoryCounts.all,
+                            },
+                            {
+                              id: 'instrument',
+                              labelAr: 'أصوات آلات',
+                              labelEn: 'Instruments',
+                              count: unifiedCategoryCounts.instrument,
+                            },
+                            {
+                              id: 'drum',
+                              labelAr: 'كيتات وطبلة',
+                              labelEn: 'Drums & Kits',
+                              count: unifiedCategoryCounts.drum,
+                            },
+                          ] as const
+                        ).map((tab) => {
+                          const active = voiceCategoryFilter === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setVoiceCategoryFilter(tab.id)}
+                              className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all active-press inline-flex items-center gap-2 ${
+                                active
+                                  ? 'hardware-keycap-gold text-black border-amber-300 shadow-md'
+                                  : 'bg-black/75 hover:bg-neutral-900 text-amber-200/90 border-amber-500/25'
+                              }`}
+                            >
+                              <span>{isAr ? tab.labelAr : tab.labelEn}</span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+                                  active
+                                    ? 'bg-black/20 text-black'
+                                    : 'bg-amber-500/15 text-amber-300'
+                                }`}
+                              >
+                                {tab.count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setOnlyLongVoicesFilter((prev) => !prev)}
+                        className={`px-3 py-2 rounded-xl text-xs font-black border transition-all active-press inline-flex items-center gap-2 ${
+                          onlyLongVoicesFilter
+                            ? 'bg-emerald-500/15 border-emerald-400/70 text-emerald-200 shadow-sm'
+                            : 'bg-black/75 hover:bg-neutral-900 border-amber-500/25 text-neutral-300'
                         }`}
                       >
-                        <div className="min-w-0 space-y-2">
-                          {/* Top Badges Row: Platform + Category + Root Key / BPM */}
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`rounded-md border px-2 py-0.5 text-[10px] font-black tracking-wide ${platformBadgeClass}`}
-                              >
-                                {item.platformBadge}
-                              </span>
-                              <span className="rounded-md bg-white/5 border border-white/15 text-neutral-300 px-2 py-0.5 text-[10px] font-bold">
-                                {categoryBadgeLabel}
-                              </span>
-                            </div>
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            onlyLongVoicesFilter ? 'bg-emerald-400' : 'bg-neutral-500'
+                          }`}
+                        />
+                        <span>
+                          {isAr
+                            ? `عرض العينات الطويلة فقط (≥ 0.45s)`
+                            : `Long Samples Only (≥ 0.45s)`}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
+                            onlyLongVoicesFilter
+                              ? 'bg-emerald-500/25 text-emerald-100'
+                              : 'bg-white/10 text-neutral-300'
+                          }`}
+                        >
+                          {onlyLongVoicesFilter
+                            ? `ON · ${unifiedDurationStats.longCount}`
+                            : `OFF · ${unifiedDurationStats.total}`}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
 
-                            {item.rootKeyLabel && (
-                              <span
-                                className="shrink-0 rounded-md bg-amber-500/20 border border-amber-400/70 text-amber-300 font-black px-2 py-0.5 text-[11px] font-mono tabular-nums whitespace-nowrap"
-                                dir="auto"
-                              >
-                                {item.category === 'style_mid'
-                                  ? item.rootKeyLabel
-                                  : isAr
-                                  ? `درجة: ${item.rootKeyLabel}`
-                                  : `Root: ${item.rootKeyLabel}`}
-                              </span>
-                            )}
-                          </div>
+                  {/* Clean Pa5X Black & Gold Voice Cards */}
+                  {filteredUnifiedItems.length === 0 ? (
+                    <div className="py-8 px-4 text-center text-xs text-neutral-400 border border-dashed border-white/10 rounded-xl space-y-2.5">
+                      <div>
+                        {onlyLongVoicesFilter && unifiedDurationStats.longCount === 0 && unifiedDurationStats.shortCount > 0
+                          ? isAr
+                            ? `جميع العينات المستخرجة (${unifiedDurationStats.shortCount}) قصيرة أقل من 0.45 ثانية (نقرات Key-Off أو ضربات قصيرة).`
+                            : `All ${unifiedDurationStats.shortCount} extracted sample(s) are shorter than 0.45s.`
+                          : isAr
+                          ? 'لا توجد عينات تطابق البحث أو الفلتر.'
+                          : 'No samples match your current filter or search.'}
+                      </div>
+                      {onlyLongVoicesFilter && unifiedDurationStats.shortCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setOnlyLongVoicesFilter(false)}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 font-bold text-[11px]"
+                        >
+                          {isAr
+                            ? `إظهار العينات القصيرة (< 0.45s) (${unifiedDurationStats.shortCount})`
+                            : `Show Short Samples (< 0.45s) (${unifiedDurationStats.shortCount})`}
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[62dvh] overflow-y-auto pe-1 stage-smooth-surface">
+                      {filteredUnifiedItems.map((item) => {
+                        const isPlayingThis = playingSampleId === item.id;
+                        const isBusyExport = busyWavId === `sample_export_${item.id}`;
+                        const platformBadgeClass =
+                          item.platformBadge === 'YAMAHA'
+                            ? 'bg-sky-500/15 border-sky-400/60 text-sky-300'
+                            : item.platformBadge === 'KRONOS'
+                            ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300'
+                            : 'bg-amber-500/15 border-amber-400/60 text-amber-300';
+                        const isDrum = item.sampleCategory === 'drum';
 
-                          {/* Real Instrument / Drum / Style Name */}
+                        return (
                           <div
-                            className="text-sm sm:text-base font-black text-amber-200 truncate"
-                            dir="ltr"
-                            title={item.displayTitle}
-                          >
-                            {item.displayTitle}
-                          </div>
-
-                          {/* Technical Summary Row */}
-                          <div className="text-xs text-neutral-400 font-mono tabular-nums flex flex-wrap items-center gap-x-2" dir="ltr">
-                            <span>{item.durationSeconds.toFixed(2)} s</span>
-                            <span>· {item.sizeKb.toFixed(1)} KB</span>
-                            {item.category === 'style_mid' ? (
-                              <span>
-                                · {item.noteCount || 0} MIDI events
-                              </span>
-                            ) : (
-                              <span>· 44100 Hz 16-bit WAV</span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => handlePlayUnifiedItem(item)}
-                            className={`px-3 py-2.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 border transition-colors ${
+                            key={item.id}
+                            className={`rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
                               isPlayingThis
-                                ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                                : 'bg-black hover:bg-neutral-900 border-amber-500/40 text-amber-200'
+                                ? 'bg-amber-500/15 border-amber-400 shadow-lg shadow-amber-500/10'
+                                : 'bg-neutral-950/95 border-amber-500/25 hover:border-amber-400/60'
                             }`}
                           >
-                            {isPlayingThis ? (
-                              <Square className="w-3.5 h-3.5 fill-current" />
-                            ) : (
-                              <Play className="w-3.5 h-3.5 fill-current" />
-                            )}
-                            <span>
-                              {isPlayingThis
-                                ? isAr
-                                  ? 'إيقاف'
-                                  : 'Stop'
-                                : isAr
-                                ? '▶ استماع'
-                                : '▶ Listen'}
-                            </span>
-                          </button>
+                            <div className="min-w-0 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-black tracking-wide ${platformBadgeClass}`}
+                                  >
+                                    {item.platformBadge}
+                                  </span>
 
-                          <button
-                            type="button"
-                            disabled={isBusyExport}
-                            onClick={() => handleExportUnifiedItem(item)}
-                            className="hardware-keycap-gold active-press px-3 py-2.5 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-                          >
-                            <Download className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {item.category === 'style_mid'
-                                ? isAr
-                                  ? 'تصدير MID للأورج'
-                                  : 'Export .MID'
-                                : isAr
-                                ? 'تصدير WAV للأورج'
-                                : 'Export WAV'}
-                            </span>
-                          </button>
-                        </div>
+                                  <span
+                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${
+                                      isDrum
+                                        ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
+                                        : 'bg-neutral-800/90 border-amber-500/35 text-amber-200'
+                                    }`}
+                                  >
+                                    {isDrum
+                                      ? isAr
+                                        ? 'طبلة / إيقاع'
+                                        : 'Drum / Kit'
+                                      : isAr
+                                      ? 'آلة موسيقية'
+                                      : 'Instrument'}
+                                  </span>
+                                </div>
+
+                                {item.rootKeyLabel && (
+                                  <span
+                                    className="shrink-0 rounded-md bg-amber-500/20 border border-amber-400/70 text-amber-300 font-black px-2 py-0.5 text-[11px] font-mono tabular-nums whitespace-nowrap"
+                                    dir="auto"
+                                  >
+                                    {isAr ? `درجة: ${item.rootKeyLabel}` : `Root: ${item.rootKeyLabel}`}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div
+                                className="text-sm sm:text-base font-black text-amber-200 truncate"
+                                dir="ltr"
+                                title={item.displayTitle}
+                              >
+                                {item.displayTitle}
+                              </div>
+
+                              <div className="text-xs text-neutral-400 font-mono tabular-nums" dir="ltr">
+                                {item.durationSeconds.toFixed(2)} s · {item.sizeKb.toFixed(1)} KB · 44100 Hz WAV
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => handlePlayUnifiedItem(item)}
+                                className={`px-3 py-2.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 border transition-colors ${
+                                  isPlayingThis
+                                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                                    : 'bg-black hover:bg-neutral-900 border-amber-500/40 text-amber-200'
+                                }`}
+                              >
+                                {isPlayingThis ? (
+                                  <Square className="w-3.5 h-3.5 fill-current" />
+                                ) : (
+                                  <Play className="w-3.5 h-3.5 fill-current" />
+                                )}
+                                <span>
+                                  {isPlayingThis
+                                    ? isAr
+                                      ? 'إيقاف'
+                                      : 'Stop'
+                                    : isAr
+                                    ? '▶ استماع'
+                                    : '▶ Listen'}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isBusyExport}
+                                onClick={() => handleExportUnifiedItem(item)}
+                                className="hardware-keycap-gold active-press px-3 py-2.5 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                              >
+                                <Download className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isAr ? 'تصدير WAV للأورج' : 'Export WAV'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* External Audio / Loop Cutter -> Korg 44.1kHz 16-bit Mono WAV */
+            <div className="space-y-5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2.5">
+                    <Scissors className="w-5 h-5 text-amber-400 shrink-0" />
+                    <span>
+                      {isAr
+                        ? 'مقصّ الدورة والصوت الخارجي — Loop & Voice Cutter (.WAV)'
+                        : 'External Audio & Loop Cutter → 44.1kHz 16-bit WAV'}
+                    </span>
+                  </h2>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    {isAr
+                      ? 'قصّ أي إيقاع أو لوب أو صوت خارجي (MP3 / WAV / M4A / OGG / MP4) بدقة الملي ثانية مع تجربة التكرار المتصل وتصديره للأورج.'
+                      : 'Cut any external MP3, WAV, M4A, OGG, or MP4 with millisecond precision, preview seamless loops, and export 44100 Hz 16-bit Mono WAV.'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isCutterDecoding}
+                    onClick={openCutterFilePicker}
+                    className="hardware-keycap-gold active-press px-4 py-3 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-50"
+                  >
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isCutterDecoding
+                        ? isAr
+                          ? 'جاري قراءة الصوت...'
+                          : 'Decoding Audio...'
+                        : isAr
+                        ? 'اختر ملف صوت أو فيديو (MP3 / WAV / MP4)'
+                        : 'Choose Audio / Video (MP3 / WAV / MP4)'}
+                    </span>
+                  </button>
+                  {isCutterDecoding && (
+                    <button
+                      type="button"
+                      onClick={cancelCutterDecode}
+                      className="px-3.5 py-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-rose-200 font-black text-xs inline-flex items-center gap-1.5"
+                    >
+                      <X className="w-4 h-4" />
+                      <span>{isAr ? 'إلغاء' : 'Cancel'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {cutterError && (
+                <div className="px-4 py-3 rounded-xl bg-rose-500/15 border border-rose-500/45 text-rose-200 text-xs flex items-center gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{cutterError}</span>
+                </div>
+              )}
+
+              {!cutterAudio ? (
+                <div className="py-12 px-4 rounded-2xl border-2 border-dashed border-amber-500/35 bg-black/55 text-center space-y-4">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center">
+                    <Scissors className="w-7 h-7 text-amber-400" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-sm sm:text-base font-black text-amber-200">
+                      {isAr
+                        ? 'اختر ملف إيقاع أو صوت أو فيديو من ذاكرة الهاتف لقصّه بدقة'
+                        : 'Select an audio or video file from your device to trim precisely'}
+                    </div>
+                    <div className="text-xs text-neutral-400">
+                      {isAr
+                        ? 'تشغيل فوري بدون تحميل الفيديو بالذاكرة — قصّ البداية والنهاية ثم استخرج المقطع فقط بصيغة 44100 Hz 16-bit Mono WAV'
+                        : 'Instant playback without loading video into RAM — set Start/End points and export only the selection as 44100 Hz 16-bit Mono WAV'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isCutterDecoding}
+                    onClick={openCutterFilePicker}
+                    className="hardware-keycap-gold active-press px-5 py-3 rounded-xl text-black font-black text-sm inline-flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>{isAr ? 'فتح ملف صوتي / فيديو الآن' : 'Open Audio / Video File'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4 rounded-2xl bg-black/70 border border-amber-500/35 p-4 sm:p-5">
+                  <video
+                    ref={cutterMediaRef}
+                    src={cutterAudio.objectUrl}
+                    playsInline
+                    preload="auto"
+                    className="hidden"
+                  />
+                  {/* Loaded File Meta + Cut Name */}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-white/10">
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-amber-300 truncate" dir="ltr">
+                        {cutterAudio.fileName}
                       </div>
-                    );
-                  })}
+                      <div className="text-xs text-neutral-400 font-mono tabular-nums mt-0.5" dir="ltr">
+                        {formatTimeMs(cutterAudio.durationMs)} · {cutterAudio.sampleRate} Hz ·{' '}
+                        {cutterAudio.channels === 2 ? 'Stereo → Mono' : 'Mono'}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[11px] font-bold text-neutral-400 whitespace-nowrap">
+                        {isAr ? 'اسم ملف WAV:' : 'Output Name:'}
+                      </span>
+                      <input
+                        type="text"
+                        value={cutterOutputName}
+                        onChange={(e) => setCutterOutputName(e.target.value)}
+                        dir="ltr"
+                        className="w-48 px-3 py-1.5 rounded-lg bg-black border border-amber-500/40 text-xs font-bold text-amber-200 focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Interactive Waveform Canvas */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                      <span>
+                        {isAr
+                          ? 'اضغط أو اسحب على الموجة لتحديد البداية (أخضر S) والنهاية (أحمر E)'
+                          : 'Click or drag on waveform to place Start (S) and End (E)'}
+                      </span>
+                      <span className="font-mono tabular-nums text-amber-300 font-bold" dir="ltr">
+                        {isAr ? 'طول المقطع:' : 'Selection:'}{' '}
+                        {((cutterEndMs - cutterStartMs) / 1000).toFixed(3)} s (~
+                        {Math.max(
+                          1,
+                          Math.round((((cutterEndMs - cutterStartMs) / 1000) * 44100 * 2 + 44) / 1024)
+                        )}{' '}
+                        KB)
+                      </span>
+                    </div>
+
+                    <canvas
+                      ref={cutterCanvasRef}
+                      width={900}
+                      height={150}
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        updateMarkerFromCanvasPointer(e.clientX);
+                      }}
+                      onPointerMove={(e) => {
+                        if (cutterDragTargetRef.current) {
+                          updateMarkerFromCanvasPointer(e.clientX, cutterDragTargetRef.current);
+                        }
+                      }}
+                      onPointerUp={() => {
+                        cutterDragTargetRef.current = null;
+                      }}
+                      onPointerCancel={() => {
+                        cutterDragTargetRef.current = null;
+                      }}
+                      className="w-full h-36 rounded-xl border border-amber-500/35 cursor-crosshair touch-none block bg-black"
+                    />
+                  </div>
+
+                  {/* Dual Precision Start & End Trim Controls */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Start Point Control */}
+                    <div className="p-3.5 rounded-xl bg-neutral-950/90 border border-emerald-500/35 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-emerald-300">
+                          {isAr ? 'نقطة البداية (Start)' : 'Start Point'}
+                        </span>
+                        <span className="text-xs font-mono font-black tabular-nums text-emerald-200" dir="ltr">
+                          {formatTimeMs(cutterStartMs)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(0, cutterEndMs - 20)}
+                        step={1}
+                        value={cutterStartMs}
+                        onChange={(e) => setCutterStartMs(Number(e.target.value))}
+                        className="w-full accent-emerald-400 cursor-pointer"
+                      />
+                      <div className="grid grid-cols-4 gap-1.5 text-[11px] font-mono">
+                        <button
+                          type="button"
+                          onClick={() => nudgeCutterStartMs(-10)}
+                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-white/15 text-neutral-200 inline-flex items-center justify-center gap-0.5"
+                        >
+                          <Minus className="w-3 h-3" />
+                          <span>10ms</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeCutterStartMs(-1)}
+                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-white/15 text-neutral-200 inline-flex items-center justify-center gap-0.5"
+                        >
+                          <Minus className="w-3 h-3" />
+                          <span>1ms</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeCutterStartMs(1)}
+                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-emerald-500/35 text-emerald-200 inline-flex items-center justify-center gap-0.5"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>1ms</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeCutterStartMs(10)}
+                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-emerald-500/35 text-emerald-200 inline-flex items-center justify-center gap-0.5"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>10ms</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* End Point Control */}
+                    <div className="p-3.5 rounded-xl bg-neutral-950/90 border border-rose-500/35 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-rose-300">
+                          {isAr ? 'نقطة النهاية (End)' : 'End Point'}
+                        </span>
+                        <span className="text-xs font-mono font-black tabular-nums text-rose-200" dir="ltr">
+                          {formatTimeMs(cutterEndMs)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={Math.min(cutterAudio.durationMs, cutterStartMs + 20)}
+                        max={cutterAudio.durationMs}
+                        step={1}
+                        value={cutterEndMs}
+                        onChange={(e) => setCutterEndMs(Number(e.target.value))}
+                        className="w-full accent-rose-400 cursor-pointer"
+                      />
+                      <div className="grid grid-cols-4 gap-1.5 text-[11px] font-mono">
+                        <button
+                          type="button"
+                          onClick={() => nudgeCutterEndMs(-10)}
+                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-white/15 text-neutral-200 inline-flex items-center justify-center gap-0.5"
+                        >
+                          <Minus className="w-3 h-3" />
+                          <span>10ms</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeCutterEndMs(-1)}
+                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-white/15 text-neutral-200 inline-flex items-center justify-center gap-0.5"
+                        >
+                          <Minus className="w-3 h-3" />
+                          <span>1ms</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeCutterEndMs(1)}
+                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-rose-500/35 text-rose-200 inline-flex items-center justify-center gap-0.5"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>1ms</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeCutterEndMs(10)}
+                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-rose-500/35 text-rose-200 inline-flex items-center justify-center gap-0.5"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>10ms</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Seamless Loop Preview & Direct 44.1kHz 16-bit WAV Export */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleToggleCutterLoopPreview}
+                      className={`px-4 py-3.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 border transition-all active-press ${
+                        isCutterPlaying
+                          ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-lg shadow-emerald-500/15'
+                          : 'bg-black hover:bg-neutral-900 border-amber-500/50 text-amber-200'
+                      }`}
+                    >
+                      {isCutterPlaying ? (
+                        <Square className="w-4 h-4 fill-current shrink-0" />
+                      ) : (
+                        <Repeat className="w-4 h-4 shrink-0 text-emerald-400" />
+                      )}
+                      <span>
+                        {isCutterPlaying
+                          ? isAr
+                            ? '■ إيقاف تجربة الدورة'
+                            : '■ Stop Loop Preview'
+                          : isAr
+                          ? '▶ تشغيل وتجربة الدورة (Seamless Loop)'
+                          : '▶ Seamless Loop Preview'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isCutterExporting || cutterEndMs - cutterStartMs < 20}
+                      onClick={handleExportCroppedLoopWav}
+                      className="hardware-keycap-gold active-press px-4 py-3.5 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isCutterExporting
+                          ? isAr
+                            ? 'جاري التحويل والتصدير...'
+                            : 'Converting & Exporting...'
+                          : isAr
+                          ? 'تصدير WAV للأورج (44.1kHz 16-bit)'
+                          : 'Export Cut as 44.1kHz 16-bit WAV'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
