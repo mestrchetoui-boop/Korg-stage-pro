@@ -20,12 +20,15 @@ jobs:
       - name: Install dependencies and build web app
         run: |
           npm install --legacy-peer-deps
-          npm install @capacitor/ios capacitor-musetrainer-midi --legacy-peer-deps
+          npm uninstall @capacitor/filesystem @capacitor/share --legacy-peer-deps || true
+          CORE_VER=$(node -p "require('./package.json').dependencies['@capacitor/core'] || '^6.0.0'")
+          npm install @capacitor/ios@"$CORE_VER" capacitor-musetrainer-midi --legacy-peer-deps
           npm run build
 
       - name: Add iOS platform and sync
         run: |
-          npx cap add ios || true
+          rm -rf ios
+          npx cap add ios
           npx cap sync ios
 
       - name: Build Unsigned iOS App & Package IPA
