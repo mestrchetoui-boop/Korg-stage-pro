@@ -117,19 +117,21 @@ jobs:
             }
           '
 
-      - name: Persistent Signing Key & Auto Version Increment
+      - name: Load Permanent Keystore & Auto Version Increment
+        env:
+          KEYSTORE_B64: ${{ secrets.WAEL_KEYSTORE_BASE64 }}
         run: |
-          mkdir -p android-native
-          if [ ! -f "android-native/wael-persistent.keystore" ]; then
-            keytool -genkey -v -keystore android-native/wael-persistent.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=WaelChetoui,O=KorgPro,C=TN"
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@://github.com"
-            git add android-native/wael-persistent.keystore
-            git commit -m "Save persistent Android signing keystore" || true
-            git push || true
-          fi
           mkdir -p ~/.android
-          cp -f android-native/wael-persistent.keystore ~/.android/debug.keystore
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "SUCCESS: Loaded permanent keystore from WAEL_KEYSTORE_BASE64"
+          else
+            keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=WaelChetoui,O=KorgPro,C=TN"
+            echo "=== COPY THIS TEXT ==="
+            base64 -w 0 ~/.android/debug.keystore
+            echo ""
+            echo "=== END TEXT ==="
+          fi
           if [ -f "android/app/build.gradle" ]; then
             NEW_CODE=$((30 + ${{ github.run_number }}))
             sed -i "s/versionCode [0-9]*/versionCode ${NEW_CODE}/g" android/app/build.gradle
