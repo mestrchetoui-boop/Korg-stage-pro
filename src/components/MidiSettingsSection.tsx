@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MidiDeviceOption, MidiLogMessage, KorgModelProfile, MidiChannelSettings } from '../types';
 import { KORG_MODELS } from '../data/korgPresets';
 import { midiEngine, TuningProtocol } from '../services/midiEngine';
-import { bleMidiService } from '../services/bleMidiService';
+import { bleMidiService, BleDiscoveredDevice } from '../services/bleMidiService';
 import { downloadBackupFile, importBackupJson } from '../services/backupService';
 import { canUseProFeature } from '../services/licenseService';
 import { UiCustomizationSettings } from '../data/uiThemes';
@@ -51,8 +51,12 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
   const [capturedSysEx, setCapturedSysEx] = useState<string[]>(() => midiEngine.getCapturedSysEx());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusIsError, setStatusIsError] = useState<boolean>(false);
+  const isNativeBleApp = bleMidiService.isNativeEnvironment();
   const [bleConnected, setBleConnected] = useState<boolean>(() => bleMidiService.isConnected());
   const [bleConnecting, setBleConnecting] = useState<boolean>(() => bleMidiService.isConnecting());
+  const [bleScanning, setBleScanning] = useState<boolean>(() => bleMidiService.isScanning());
+  const [bleDevices, setBleDevices] = useState<BleDiscoveredDevice[]>(() => bleMidiService.getDiscoveredDevices());
+  const [showNativeBleList, setShowNativeBleList] = useState<boolean>(false);
   const [bleDeviceName, setBleDeviceName] = useState<string>(() => bleMidiService.getDeviceName());
   const [bleAlertNotice, setBleAlertNotice] = useState<string | null>(null);
   const [bleAlertIsError, setBleAlertIsError] = useState<boolean>(false);
@@ -67,7 +71,9 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
   const syncBleState = () => {
     setBleConnected(bleMidiService.isConnected());
     setBleConnecting(bleMidiService.isConnecting());
+    setBleScanning(bleMidiService.isScanning());
     setBleDeviceName(bleMidiService.getDeviceName());
+    setBleDevices([...bleMidiService.getDiscoveredDevices()]);
   };
 
   const syncFromEngine = () => {
@@ -107,6 +113,57 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
 
   const handleBleConnect = async () => {
     setBleAlertIsError(false);
+
+    if (isNativeBleApp) {
+      setBleAlertNotice(null);
+      setShowNativeBleList(true);
+
+      const res = await bleMidiService.connect();
+      syncBleState();
+
+      if (res.code === 'native_scan_started') {
+        return;
+      }
+
+      if (res.success) {
+        setShowNativeBleList(false);
+        setBleAlertIsError(false);
+        setBleAlertNotice(
+          isAr
+            ? `تم الاتصال اللاسلكي عبر البلوتوث بنجاح: ${res.deviceName || 'BLE MIDI'} (يعمل بالتوازي مع كابل USB).`
+            : `Connected wirelessly via BLE MIDI: ${res.deviceName || 'BLE MIDI'} (USB MIDI remains active).`
+        );
+        showStatus(
+          isAr ? `تم ربط البلوتوث: ${res.deviceName || 'BLE MIDI'}` : `Bluetooth MIDI connected: ${res.deviceName || 'BLE MIDI'}`
+        );
+      } else if (res.code === 'permission_denied') {
+        setShowNativeBleList(false);
+        setBleAlertIsError(true);
+        setBleAlertNotice(
+          isAr
+            ? 'يرجى السماح بأذونات البلوتوث والموقع (Nearby Devices & Location) من إعدادات النظام للبحث عن أجهزة BLE MIDI.'
+            : 'Please grant Bluetooth and Location permissions in system settings to scan for BLE MIDI devices.'
+        );
+      } else if (res.code === 'bluetooth_disabled') {
+        setShowNativeBleList(false);
+        setBleAlertIsError(true);
+        setBleAlertNotice(
+          isAr
+            ? 'البلوتوث مغلق حالياً — يرجى تشغيل البلوتوث على الهاتف ثم الضغط على بحث واتصال بلوتوث مجدداً.'
+            : 'Bluetooth is turned off — please enable Bluetooth on your device and scan again.'
+        );
+      } else {
+        setShowNativeBleList(false);
+        setBleAlertIsError(true);
+        setBleAlertNotice(
+          isAr
+            ? `تعذر البحث أو الاتصال بالبلوتوث (${res.error || 'خطأ'}).`
+            : `Native Bluetooth MIDI scan/connect failed (${res.error || 'error'}).`
+        );
+      }
+      return;
+    }
+
     setBleAlertNotice(
       isAr
         ? 'تنبيه: يرجى تشغيل البلوتوث (Bluetooth) وتفعيل إذن "الأجهزة القريبة" (Nearby Devices) والموقع لإظهار محوّل BLE MIDI والاتصال به.'
@@ -149,8 +206,35 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
     }
   };
 
+  const handleSelectNativeBleDevice = async (device: BleDiscoveredDevice) => {
+    setBleAlertNotice(null);
+    setBleAlertIsError(false);
+    const res = await bleMidiService.connectNativeDevice(device);
+    syncBleState();
+    if (res.success) {
+      setShowNativeBleList(false);
+      setBleAlertIsError(false);
+      setBleAlertNotice(
+        isAr
+          ? `تم الاتصال اللاسلكي عبر البلوتوث بنجاح: ${res.deviceName || device.name} (يعمل بالتوازي مع كابل USB).`
+          : `Connected wirelessly via BLE MIDI: ${res.deviceName || device.name} (USB MIDI remains active).`
+      );
+      showStatus(
+        isAr ? `تم ربط البلوتوث: ${res.deviceName || device.name}` : `Bluetooth MIDI connected: ${res.deviceName || device.name}`
+      );
+    } else {
+      setBleAlertIsError(true);
+      setBleAlertNotice(
+        isAr
+          ? `تعذر ربط الجهاز (${device.name}): ${res.error || 'تأكد أن الجهاز يدعم BLE MIDI وأنه قريب.'}`
+          : `Failed connecting to ${device.name}: ${res.error || 'Ensure it is a BLE MIDI adapter nearby.'}`
+      );
+    }
+  };
+
   const handleBleDisconnect = () => {
     bleMidiService.disconnect();
+    setShowNativeBleList(false);
     syncBleState();
     setBleAlertIsError(false);
     setBleAlertNotice(
@@ -341,6 +425,8 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               <span>🔵</span>
               <span>
                 {bleConnecting
+                  ? (isAr ? 'جاري الربط...' : 'Connecting...')
+                  : bleScanning
                   ? (isAr ? 'جاري البحث...' : 'Scanning...')
                   : (isAr ? 'بحث واتصال بلوتوث' : 'Search & Connect Bluetooth')}
               </span>
@@ -357,7 +443,107 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
           </div>
         </div>
 
-        {bleAlertNotice && (
+        {/* Native BLE MIDI Device Picker (Android APK / iOS IPA) */}
+        {isNativeBleApp && showNativeBleList && !bleConnected && (
+          <div className="bg-neutral-950 border border-sky-500/35 rounded-lg p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-sky-300">
+                <RefreshCw className={`w-3.5 h-3.5 ${bleScanning ? 'animate-spin' : ''}`} />
+                <span>
+                  {bleScanning
+                    ? (isAr ? 'جاري البحث عن أجهزة البلوتوث (BLE MIDI)...' : 'Scanning for BLE MIDI devices...')
+                    : (isAr ? 'أجهزة البلوتوث المتاحة للربط المباشر:' : 'Available Bluetooth BLE MIDI Devices:')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {bleScanning ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void bleMidiService.stopNativeScan();
+                      syncBleState();
+                    }}
+                    className="px-2 py-1 text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded border border-neutral-700"
+                  >
+                    {isAr ? 'إيقاف' : 'Stop'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleBleConnect}
+                    className="px-2 py-1 text-[10px] font-bold bg-sky-600/25 hover:bg-sky-600/40 text-sky-200 rounded border border-sky-500/40"
+                  >
+                    {isAr ? 'إعادة البحث' : 'Rescan'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    void bleMidiService.stopNativeScan();
+                    setShowNativeBleList(false);
+                    syncBleState();
+                  }}
+                  className="px-2 py-1 text-[10px] font-bold bg-neutral-900 hover:bg-neutral-800 text-neutral-400 rounded border border-neutral-800"
+                >
+                  {isAr ? 'إغلاق' : 'Close'}
+                </button>
+              </div>
+            </div>
+
+            {bleDevices.length === 0 ? (
+              <div className="text-[11px] text-neutral-400 py-3 text-center border border-dashed border-neutral-800 rounded-lg">
+                {bleScanning
+                  ? (isAr
+                      ? 'جاري مسح الأجهزة القريبة عبر بلوتوث الهاتف... تأكد أن محوّل BLE MIDI يعمل.'
+                      : 'Scanning nearby Bluetooth LE devices... Ensure your BLE MIDI adapter is powered on.')
+                  : (isAr
+                      ? 'لم يتم العثور على أجهزة BLE MIDI قريبة. تأكد من تشغيل المحوّل واضغط «إعادة البحث».'
+                      : 'No BLE MIDI devices found nearby. Power on your adapter and tap Rescan.')}
+              </div>
+            ) : (
+              <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                {bleDevices.map((dev) => (
+                  <div
+                    key={dev.id}
+                    className="flex items-center justify-between gap-2 bg-neutral-900 border border-neutral-800 hover:border-sky-500/50 rounded-lg px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-white truncate">{dev.name}</span>
+                        {dev.isMidiService && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[9px] font-black text-emerald-300">
+                            BLE MIDI
+                          </span>
+                        )}
+                        {dev.bonded && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-[9px] font-bold text-sky-300">
+                            {isAr ? 'مقترن' : 'Paired'}
+                          </span>
+                        )}
+                      </div>
+                      <div dir="ltr" className="text-[10px] font-mono text-neutral-500 truncate">
+                        {dev.id}{typeof dev.rssi === 'number' ? ` · ${dev.rssi} dBm` : ''}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={bleConnecting}
+                      onClick={() => handleSelectNativeBleDevice(dev)}
+                      className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-[11px] shrink-0 transition-all active:scale-95"
+                    >
+                      {bleConnecting
+                        ? (isAr ? 'جاري الربط...' : 'Connecting...')
+                        : (isAr ? 'ربط مباشر' : 'Connect')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {bleAlertNotice && !(isNativeBleApp && /Web Bluetooth/i.test(bleAlertNotice)) && (
           <div
             className={`px-3 py-2 rounded-lg border text-xs font-semibold flex items-start gap-2 ${
               bleAlertIsError
