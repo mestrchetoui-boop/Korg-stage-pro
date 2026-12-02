@@ -34,10 +34,27 @@ jobs:
             sed -i '' 's/from: "9\.0\.0"/from: "6.0.0"/g' ios/App/CapApp-SPM/Package.swift || true
           fi
 
+      - name: Apply custom app icon (icon.png) to iOS
+        run: |
+          ICON_SRC=""
+          if [ -f "icon.png" ]; then ICON_SRC="icon.png";
+          elif [ -f "public/icon.png" ]; then ICON_SRC="public/icon.png"; fi
+          if [ -n "$ICON_SRC" ]; then
+            ICON_SET="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+            if [ -d "$ICON_SET" ]; then
+              for img in "$ICON_SET"/*.png; do
+                [ -f "$img" ] || continue
+                W=$(sips -g pixelWidth "$img" | awk '/pixelWidth:/{print $2}')
+                H=$(sips -g pixelHeight "$img" | awk '/pixelHeight:/{print $2}')
+                sips -s format png -z "$H" "$W" "$ICON_SRC" --out "$img"
+              done
+            fi
+          fi
+
       - name: Build Unsigned iOS App & Package IPA
         run: |
           cd ios/App
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" build SYMROOT=build
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build SYMROOT=build
           mkdir -p Payload
           cp -r build/Release-iphoneos/App.app Payload/
           zip -r ../../Korg-Yamaha-Pro-iOS.ipa Payload
