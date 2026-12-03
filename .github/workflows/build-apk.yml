@@ -88,10 +88,6 @@ jobs:
             sed -i "s/versionCode [0-9]*/versionCode ${NEW_CODE}/g" android/app/build.gradle
             sed -i "s/versionName \"[^\"]*\"/versionName \"3.${{ github.run_number }}.0\"/g" android/app/build.gradle
           fi
-          if [ -f "android/variables.gradle" ]; then
-            sed -i "s/targetSdkVersion = [0-9]*/targetSdkVersion = 35/g" android/variables.gradle || true
-            sed -i "s/compileSdkVersion = [0-9]*/compileSdkVersion = 35/g" android/variables.gradle || true
-          fi
 
       - name: Build Debug APK & Google Play AAB
         run: |
