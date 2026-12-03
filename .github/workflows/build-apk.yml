@@ -73,7 +73,7 @@ jobs:
           find android/app/src/main/java -type f -name "MainActivity.java" -exec cp -f android-native/MainActivity.java {} \;
           node -e 'const fs=require("fs"),p="android/app/src/main/AndroidManifest.xml";if(fs.existsSync(p)){let x=fs.readFileSync(p,"utf8"),ins="";["android.permission.RECORD_AUDIO","android.permission.MODIFY_AUDIO_SETTINGS","android.permission.READ_MEDIA_AUDIO","android.permission.READ_MEDIA_VIDEO","android.permission.READ_EXTERNAL_STORAGE"].forEach(m=>{if(!x.includes(m))ins+=`    <uses-permission android:name="${m}" />\n`});if(!x.includes("WRITE_EXTERNAL_STORAGE"))ins+=`    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n`;["android.hardware.usb.host","android.software.midi"].forEach(f=>{if(!x.includes(f))ins+=`    <uses-feature android:name="${f}" android:required="false" />\n`});if(ins)fs.writeFileSync(p,x.replace("<application",ins+"\n    <application"),"utf8")}'
 
-      - name: Load Permanent Keystore & Configure Release Signing
+      - name: Load Permanent Keystore & Auto Version Increment
         env:
           KEYSTORE_B64: ${{ secrets.WAEL_KEYSTORE_BASE64 }}
         run: |
@@ -83,19 +83,23 @@ jobs:
           else
             keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=WaelChetoui,O=KorgPro,C=TN"
           fi
-          cp -f ~/.android/debug.keystore android/app/release.keystore
-          NEW_CODE=$((30 + ${{ github.run_number }}))
-          sed -i "s/versionCode [0-9]*/versionCode ${NEW_CODE}/g" android/app/build.gradle
-          sed -i "s/versionName \"[^\"]*\"/versionName \"3.${{ github.run_number }}.0\"/g" android/app/build.gradle
-          sed -i "s/targetSdkVersion [0-9]*/targetSdkVersion 35/g" android/app/build.gradle || true
-          sed -i "s/targetSdk = [0-9]*/targetSdk = 35/g" android/app/build.gradle || true
-          node -e 'const fs=require("fs"),p="android/app/build.gradle";let g=fs.readFileSync(p,"utf8");if(!g.includes("signingConfigs")){const s="    signingConfigs {\n        release {\n            storeFile file(\"release.keystore\")\n            storePassword \"android\"\n            keyAlias \"androiddebugkey\"\n            keyPassword \"android\"\n        }\n    }\n";g=g.replace("buildTypes {",s+"\n    buildTypes {").replace(/release\s*\{/,"release {\n            signingConfig signingConfigs.release");fs.writeFileSync(p,g,"utf8")}'
+          if [ -f "android/app/build.gradle" ]; then
+            NEW_CODE=$((30 + ${{ github.run_number }}))
+            sed -i "s/versionCode [0-9]*/versionCode ${NEW_CODE}/g" android/app/build.gradle
+            sed -i "s/versionName \"[^\"]*\"/versionName \"3.${{ github.run_number }}.0\"/g" android/app/build.gradle
+          fi
+          if [ -f "android/variables.gradle" ]; then
+            sed -i "s/targetSdkVersion = [0-9]*/targetSdkVersion = 35/g" android/variables.gradle || true
+            sed -i "s/compileSdkVersion = [0-9]*/compileSdkVersion = 35/g" android/variables.gradle || true
+          fi
 
-      - name: Build Debug APK & Signed Release AAB
+      - name: Build Debug APK & Google Play AAB
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug bundleRelease
+          cp -f app/build/outputs/bundle/release/app-release.aab app/build/outputs/bundle/release/app-release-signed.aab
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore ~/.android/debug.keystore -storepass android -keypass android app/build/outputs/bundle/release/app-release-signed.aab androiddebugkey
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
@@ -109,14 +113,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Korg-Yamaha-Pro-play-store-aab
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          path: android/app/build/outputs/bundle/release/app-release-signed.aab
           if-no-files-found: error
           retention-days: 30
-
-      - name: Publish APK & AAB to GitHub Release (on version tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/bundle/release/app-release.aab
