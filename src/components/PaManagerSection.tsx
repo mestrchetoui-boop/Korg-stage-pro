@@ -1364,7 +1364,6 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       fileName: '.KMP + .KSF',
     });
     try {
-      const { exportKorgKmpPackage } = await import('../services/korgKmpPackageExporter');
       const result = await exportKorgKmpPackage(
         selectedUnifiedItems.map((item) => item.wavSample),
         unifiedOutcome?.sourceLabel || 'KEYBOARD_MS',

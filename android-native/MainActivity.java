@@ -1,5 +1,20 @@
 package com.waelchetoui.clavier.oriental;
 
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
+import android.bluetooth.BluetoothGattService;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -17,24 +32,40 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelUuid;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
+    private static final UUID BLE_MIDI_SERVICE_UUID = UUID.fromString("03b80e5a-ede8-4b33-a751-6ce34ec4c700");
+    private static final UUID BLE_MIDI_CHAR_UUID = UUID.fromString("7772e5db-3868-4112-a1a9-f2669d106bf3");
+    private static final UUID CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    private static final int REQ_BLE_PERMS = 4401;
+    private static final int REQ_ENABLE_BT = 4402;
+
     private MidiManager midiManager;
     private Handler mainHandler;
     private MidiManager.DeviceCallback deviceCallback;
@@ -44,18 +75,60 @@ public class MainActivity extends BridgeActivity {
     private final Map<Integer, MidiReceiver> openedReceivers = new ConcurrentHashMap<>();
     private final Set<Integer> pendingDeviceIds = ConcurrentHashMap.newKeySet();
 
+    // Native Android BLE MIDI State
+    private BluetoothManager bluetoothManager;
+    private BluetoothAdapter bluetoothAdapter;
+    private BluetoothLeScanner bleScanner;
+    private boolean isBleScanning = false;
+    private final Map<String, BleDeviceEntry> discoveredBleDevices = new ConcurrentHashMap<>();
+    private BluetoothGatt activeBleGatt;
+    private BluetoothGattCharacteristic activeBleMidiChar;
+    private volatile boolean bleGattConnected = false;
+    private volatile String connectedBleDeviceName = "";
+    private final ConcurrentLinkedQueue<byte[]> bleWriteQueue = new ConcurrentLinkedQueue<>();
+    private volatile boolean isBleWriting = false;
+
+    private static class BleDeviceEntry {
+        final String id;
+        final String name;
+        int rssi;
+        boolean isMidiService;
+        boolean bonded;
+
+        BleDeviceEntry(String id, String name, int rssi, boolean isMidiService, boolean bonded) {
+            this.id = id;
+            this.name = name;
+            this.rssi = rssi;
+            this.isMidiService = isMidiService;
+            this.bonded = bonded;
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         mainHandler = new Handler(Looper.getMainLooper());
+        initBluetoothAdapter();
         registerNativeAudioBridge();
         initNativeUsbMidiIn();
+    }
+
+    private void initBluetoothAdapter() {
+        try {
+            bluetoothManager = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+            if (bluetoothManager != null) {
+                bluetoothAdapter = bluetoothManager.getAdapter();
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void registerNativeAudioBridge() {
         try {
             if (getBridge() != null && getBridge().getWebView() != null) {
-                getBridge().getWebView().addJavascriptInterface(new KorgAndroidAudioBridge(), "KorgAndroidAudio");
+                KorgAndroidAudioBridge bridgeObj = new KorgAndroidAudioBridge();
+                getBridge().getWebView().addJavascriptInterface(bridgeObj, "KorgAndroidAudio");
+                getBridge().getWebView().addJavascriptInterface(bridgeObj, "AndroidBridge");
             }
         } catch (Exception ignored) {
         }
@@ -75,6 +148,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        stopBleScanInternal();
+        disconnectBleInternal(false);
         closeAllMidiPorts();
         if (midiManager != null && deviceCallback != null) {
             try {
@@ -84,6 +159,518 @@ public class MainActivity extends BridgeActivity {
         }
         super.onDestroy();
     }
+
+    private void evalJs(final String js) {
+        runOnUiThread(() -> {
+            try {
+                if (getBridge() != null) {
+                    WebView webView = getBridge().getWebView();
+                    if (webView != null) {
+                        webView.evaluateJavascript(js, null);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Native Android BLE MIDI Permissions, Scanning, GATT Connection & TX/RX
+    // -------------------------------------------------------------------------
+
+    private boolean hasBlePermissionsInternal() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            boolean scanOk = ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN)
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean connOk = ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+                    == PackageManager.PERMISSION_GRANTED;
+            return scanOk && connOk;
+        }
+        boolean fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        return fineOk || coarseOk;
+    }
+
+    private void requestBlePermissionsInternal() {
+        if (hasBlePermissionsInternal()) {
+            evalJs("if(window.__onNativeBlePermissionsResult){window.__onNativeBlePermissionsResult(true,'granted');}");
+            return;
+        }
+
+        List<String> perms = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN)
+                    != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.BLUETOOTH_SCAN);
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+                    != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.BLUETOOTH_CONNECT);
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                    != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            }
+        } else {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                    != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                    != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+            }
+        }
+
+        if (perms.isEmpty()) {
+            evalJs("if(window.__onNativeBlePermissionsResult){window.__onNativeBlePermissionsResult(true,'granted');}");
+            return;
+        }
+
+        ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), REQ_BLE_PERMS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode,
+            @NonNull String[] permissions,
+            @NonNull int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_BLE_PERMS) {
+            boolean granted = hasBlePermissionsInternal();
+            String status = granted ? "granted" : "denied";
+            evalJs("if(window.__onNativeBlePermissionsResult){window.__onNativeBlePermissionsResult("
+                    + granted + ",'" + status + "');}");
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private final ScanCallback bleScanCallback = new ScanCallback() {
+        @Override
+        public void onScanResult(int callbackType, ScanResult result) {
+            handleScanResult(result);
+        }
+
+        @Override
+        public void onBatchScanResults(List<ScanResult> results) {
+            if (results == null) return;
+            for (ScanResult r : results) {
+                handleScanResult(r);
+            }
+        }
+
+        @Override
+        public void onScanFailed(int errorCode) {
+            isBleScanning = false;
+            emitBleScanList();
+        }
+    };
+
+    @SuppressLint("MissingPermission")
+    private void handleScanResult(ScanResult result) {
+        if (result == null || result.getDevice() == null) return;
+        BluetoothDevice device = result.getDevice();
+        String address = device.getAddress();
+        if (address == null || address.isEmpty()) return;
+
+        boolean hasMidiUuid = false;
+        String advName = null;
+        if (result.getScanRecord() != null) {
+            advName = result.getScanRecord().getDeviceName();
+            List<ParcelUuid> uuids = result.getScanRecord().getServiceUuids();
+            if (uuids != null) {
+                for (ParcelUuid pu : uuids) {
+                    if (pu != null && BLE_MIDI_SERVICE_UUID.equals(pu.getUuid())) {
+                        hasMidiUuid = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        String devName = null;
+        try {
+            devName = device.getName();
+        } catch (SecurityException ignored) {
+        }
+
+        String finalName = (advName != null && !advName.trim().isEmpty())
+                ? advName.trim()
+                : (devName != null && !devName.trim().isEmpty() ? devName.trim() : "");
+
+        if (finalName.isEmpty() && !hasMidiUuid) {
+            return;
+        }
+        if (finalName.isEmpty()) {
+            finalName = "BLE MIDI (" + address + ")";
+        }
+
+        boolean bonded = false;
+        try {
+            bonded = device.getBondState() == BluetoothDevice.BOND_BONDED;
+        } catch (SecurityException ignored) {
+        }
+
+        discoveredBleDevices.put(
+                address,
+                new BleDeviceEntry(address, finalName, result.getRssi(), hasMidiUuid, bonded)
+        );
+        emitBleScanList();
+    }
+
+    private String buildDiscoveredDevicesJson() {
+        List<BleDeviceEntry> list = new ArrayList<>(discoveredBleDevices.values());
+        Collections.sort(list, new Comparator<BleDeviceEntry>() {
+            @Override
+            public int compare(BleDeviceEntry a, BleDeviceEntry b) {
+                if (a.isMidiService != b.isMidiService) {
+                    return a.isMidiService ? -1 : 1;
+                }
+                if (a.bonded != b.bonded) {
+                    return a.bonded ? -1 : 1;
+                }
+                return Integer.compare(b.rssi, a.rssi);
+            }
+        });
+
+        JSONArray arr = new JSONArray();
+        for (BleDeviceEntry item : list) {
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("id", item.id);
+                obj.put("name", item.name);
+                obj.put("rssi", item.rssi);
+                obj.put("isMidiService", item.isMidiService);
+                obj.put("bonded", item.bonded);
+                arr.put(obj);
+            } catch (Exception ignored) {
+            }
+        }
+        return arr.toString();
+    }
+
+    private void emitBleScanList() {
+        final String json = buildDiscoveredDevicesJson();
+        evalJs("if(window.__onNativeBleScanUpdate){window.__onNativeBleScanUpdate(" + json + ");}");
+    }
+
+    @SuppressLint("MissingPermission")
+    private boolean startBleScanInternal() {
+        initBluetoothAdapter();
+        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled() || !hasBlePermissionsInternal()) {
+            return false;
+        }
+
+        stopBleScanInternal();
+        discoveredBleDevices.clear();
+
+        // Seed bonded LE / Dual Bluetooth devices first
+        try {
+            Set<BluetoothDevice> bonded = bluetoothAdapter.getBondedDevices();
+            if (bonded != null) {
+                for (BluetoothDevice d : bonded) {
+                    if (d == null) continue;
+                    int type = d.getType();
+                    if (type == BluetoothDevice.DEVICE_TYPE_LE || type == BluetoothDevice.DEVICE_TYPE_DUAL) {
+                        String addr = d.getAddress();
+                        String nm = d.getName();
+                        if (addr != null && !addr.isEmpty()) {
+                            discoveredBleDevices.put(
+                                    addr,
+                                    new BleDeviceEntry(
+                                            addr,
+                                            (nm != null && !nm.trim().isEmpty()) ? nm.trim() : ("BLE MIDI (" + addr + ")"),
+                                            -55,
+                                            false,
+                                            true
+                                    )
+                            );
+                        }
+                    }
+                }
+            }
+        } catch (SecurityException ignored) {
+        }
+
+        bleScanner = bluetoothAdapter.getBluetoothLeScanner();
+        if (bleScanner == null) {
+            emitBleScanList();
+            return !discoveredBleDevices.isEmpty();
+        }
+
+        try {
+            ScanSettings settings = new ScanSettings.Builder()
+                    .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                    .build();
+            bleScanner.startScan(null, settings, bleScanCallback);
+            isBleScanning = true;
+            emitBleScanList();
+            mainHandler.postDelayed(this::stopBleScanInternal, 15000);
+            return true;
+        } catch (Exception e) {
+            isBleScanning = false;
+            emitBleScanList();
+            return false;
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private void stopBleScanInternal() {
+        if (isBleScanning && bleScanner != null) {
+            try {
+                bleScanner.stopScan(bleScanCallback);
+            } catch (Exception ignored) {
+            }
+        }
+        isBleScanning = false;
+    }
+
+    private final BluetoothGattCallback bleGattCallback = new BluetoothGattCallback() {
+        @Override
+        @SuppressLint("MissingPermission")
+        public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                        gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+                    }
+                    gatt.discoverServices();
+                } catch (SecurityException | IllegalStateException e) {
+                    disconnectBleInternal(true);
+                }
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                bleGattConnected = false;
+                activeBleMidiChar = null;
+                bleWriteQueue.clear();
+                isBleWriting = false;
+                String prevName = connectedBleDeviceName;
+                connectedBleDeviceName = "";
+                try {
+                    gatt.close();
+                } catch (Exception ignored) {
+                }
+                if (activeBleGatt == gatt) {
+                    activeBleGatt = null;
+                }
+                emitBleState(false, prevName, status != BluetoothGatt.GATT_SUCCESS ? "GATT_DISCONNECTED_" + status : "");
+            }
+        }
+
+        @Override
+        @SuppressLint("MissingPermission")
+        public void onServicesDiscovered(BluetoothGatt gatt, int status) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                disconnectBleInternal(false);
+                emitBleState(false, "", "SERVICE_DISCOVERY_FAILED");
+                return;
+            }
+
+            BluetoothGattService midiSvc = gatt.getService(BLE_MIDI_SERVICE_UUID);
+            BluetoothGattCharacteristic midiChar = midiSvc != null ? midiSvc.getCharacteristic(BLE_MIDI_CHAR_UUID) : null;
+
+            if (midiChar == null) {
+                disconnectBleInternal(false);
+                emitBleState(false, "", "NO_BLE_MIDI_SERVICE");
+                return;
+            }
+
+            activeBleMidiChar = midiChar;
+            bleGattConnected = true;
+
+            String resolvedName = "BLE MIDI";
+            try {
+                BluetoothDevice dev = gatt.getDevice();
+                if (dev != null && dev.getName() != null && !dev.getName().trim().isEmpty()) {
+                    resolvedName = dev.getName().trim();
+                } else if (dev != null && discoveredBleDevices.containsKey(dev.getAddress())) {
+                    resolvedName = discoveredBleDevices.get(dev.getAddress()).name;
+                }
+            } catch (SecurityException ignored) {
+            }
+            connectedBleDeviceName = resolvedName;
+
+            // Enable incoming BLE-MIDI notifications
+            try {
+                int props = midiChar.getProperties();
+                if ((props & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+                    gatt.setCharacteristicNotification(midiChar, true);
+                    BluetoothGattDescriptor cccd = midiChar.getDescriptor(CCCD_UUID);
+                    if (cccd != null) {
+                        writeCccdCompat(gatt, cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            emitBleState(true, resolvedName, "");
+        }
+
+        @Override
+        public void onCharacteristicWrite(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
+            isBleWriting = false;
+            flushNextBlePacket();
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && characteristic != null) {
+                byte[] val = characteristic.getValue();
+                handleIncomingBleMidiPacket(val);
+            }
+        }
+
+        @Override
+        public void onCharacteristicChanged(
+                @NonNull BluetoothGatt gatt,
+                @NonNull BluetoothGattCharacteristic characteristic,
+                @NonNull byte[] value
+        ) {
+            handleIncomingBleMidiPacket(value);
+        }
+    };
+
+    @SuppressLint("MissingPermission")
+    @SuppressWarnings("deprecation")
+    private void writeCccdCompat(BluetoothGatt gatt, BluetoothGattDescriptor cccd, byte[] value) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeDescriptor(cccd, value);
+        } else {
+            cccd.setValue(value);
+            gatt.writeDescriptor(cccd);
+        }
+    }
+
+    private void handleIncomingBleMidiPacket(byte[] pkt) {
+        if (pkt == null || pkt.length < 3) return;
+        JSONArray arr = new JSONArray();
+        // BLE-MIDI 1.0 packet: [header >=0x80, tsLow >=0x80, ...midiBytes]
+        for (int i = 2; i < pkt.length; i++) {
+            int b = pkt[i] & 0xFF;
+            if ((b & 0x80) != 0) {
+                // Skip interleaved BLE-MIDI timestampLow bytes that immediately precede a status byte
+                if (i + 1 < pkt.length && (pkt[i + 1] & 0x80) != 0 && b != 0xF7) {
+                    continue;
+                }
+            }
+            if (b == 0xF8 || b == 0xFE) {
+                continue;
+            }
+            arr.put(b);
+        }
+        if (arr.length() == 0) return;
+        final String js = "if(window.__onNativeMidiIn){window.__onNativeMidiIn(" + arr.toString() + ");}";
+        evalJs(js);
+    }
+
+    private void emitBleState(boolean connected, String deviceName, String error) {
+        String safeName = JSONObject.quote(deviceName != null ? deviceName : "");
+        String safeErr = JSONObject.quote(error != null ? error : "");
+        evalJs("if(window.__onNativeBleStateChanged){window.__onNativeBleStateChanged("
+                + connected + "," + safeName + "," + safeErr + ");}");
+    }
+
+    @SuppressLint("MissingPermission")
+    private boolean connectBleDeviceInternal(String address) {
+        initBluetoothAdapter();
+        if (bluetoothAdapter == null || address == null || address.trim().isEmpty() || !hasBlePermissionsInternal()) {
+            return false;
+        }
+        stopBleScanInternal();
+        disconnectBleInternal(false);
+
+        try {
+            BluetoothDevice device = bluetoothAdapter.getRemoteDevice(address.trim());
+            if (device == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                activeBleGatt = device.connectGatt(this, false, bleGattCallback, BluetoothDevice.TRANSPORT_LE);
+            } else {
+                activeBleGatt = device.connectGatt(this, false, bleGattCallback);
+            }
+            return activeBleGatt != null;
+        } catch (Exception e) {
+            emitBleState(false, "", e.getMessage() != null ? e.getMessage() : "CONNECT_ERROR");
+            return false;
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private void disconnectBleInternal(boolean notifyJs) {
+        bleGattConnected = false;
+        activeBleMidiChar = null;
+        bleWriteQueue.clear();
+        isBleWriting = false;
+        String prevName = connectedBleDeviceName;
+        connectedBleDeviceName = "";
+        if (activeBleGatt != null) {
+            try {
+                activeBleGatt.disconnect();
+            } catch (Exception ignored) {
+            }
+            try {
+                activeBleGatt.close();
+            } catch (Exception ignored) {
+            }
+            activeBleGatt = null;
+        }
+        if (notifyJs) {
+            emitBleState(false, prevName, "disconnected");
+        }
+    }
+
+    private void enqueueBlePacket(byte[] packet) {
+        if (!bleGattConnected || activeBleGatt == null || activeBleMidiChar == null || packet == null || packet.length == 0) {
+            return;
+        }
+        while (bleWriteQueue.size() >= 48) {
+            bleWriteQueue.poll();
+        }
+        bleWriteQueue.offer(packet);
+        if (!isBleWriting) {
+            flushNextBlePacket();
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    @SuppressWarnings("deprecation")
+    private synchronized void flushNextBlePacket() {
+        if (isBleWriting || !bleGattConnected || activeBleGatt == null || activeBleMidiChar == null) {
+            return;
+        }
+        byte[] next = bleWriteQueue.poll();
+        if (next == null) {
+            return;
+        }
+        isBleWriting = true;
+        try {
+            int props = activeBleMidiChar.getProperties();
+            int writeType = (props & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                    ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                int res = activeBleGatt.writeCharacteristic(activeBleMidiChar, next, writeType);
+                if (res != BluetoothGatt.GATT_SUCCESS) {
+                    isBleWriting = false;
+                }
+            } else {
+                activeBleMidiChar.setWriteType(writeType);
+                activeBleMidiChar.setValue(next);
+                boolean ok = activeBleGatt.writeCharacteristic(activeBleMidiChar);
+                if (!ok) {
+                    isBleWriting = false;
+                }
+            }
+        } catch (Exception e) {
+            isBleWriting = false;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Native USB MIDI IN Bridge
+    // -------------------------------------------------------------------------
 
     private void initNativeUsbMidiIn() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
@@ -175,7 +762,6 @@ public class MainActivity extends BridgeActivity {
         if (midiManager == null || info == null) {
             return;
         }
-        // In Android MidiManager, external keyboard MIDI OUT appears as OutputPorts on the MidiDeviceInfo
         if (info.getOutputPortCount() <= 0) {
             return;
         }
@@ -202,7 +788,6 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 openedDevices.put(deviceId, device);
-                // Inspect all OutputPorts via device.getInfo().getOutputPortCount() and open every available port
                 for (int i = 0; i < count; i++) {
                     final int portKey = (deviceId * 100) + i;
                     if (openedOutputPorts.containsKey(portKey)) {
@@ -292,7 +877,6 @@ public class MainActivity extends BridgeActivity {
             JSONArray arr = new JSONArray();
             for (byte raw : rawBytes) {
                 int b = raw & 0xFF;
-                // Ignore ONLY MIDI Clock (0xF8) and Active Sensing (0xFE)
                 if (b == 0xF8 || b == 0xFE) {
                     continue;
                 }
@@ -305,17 +889,7 @@ public class MainActivity extends BridgeActivity {
 
             final String jsonArray = arr.toString();
             final String js = "if(window.__onNativeMidiIn){window.__onNativeMidiIn(" + jsonArray + ");}";
-            runOnUiThread(() -> {
-                try {
-                    if (getBridge() != null) {
-                        WebView webView = getBridge().getWebView();
-                        if (webView != null) {
-                            webView.evaluateJavascript(js, null);
-                        }
-                    }
-                } catch (Exception ignored) {
-                }
-            });
+            evalJs(js);
         }
     }
 
@@ -344,6 +918,90 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void refreshMidiIn() {
             mainHandler.post(() -> refreshConnectedMidiDevices());
+        }
+
+        @JavascriptInterface
+        public boolean hasBlePermissions() {
+            return hasBlePermissionsInternal();
+        }
+
+        @JavascriptInterface
+        public void requestBlePermissions() {
+            mainHandler.post(() -> requestBlePermissionsInternal());
+        }
+
+        @JavascriptInterface
+        public boolean isBluetoothEnabled() {
+            initBluetoothAdapter();
+            return bluetoothAdapter != null && bluetoothAdapter.isEnabled();
+        }
+
+        @JavascriptInterface
+        @SuppressLint("MissingPermission")
+        public boolean promptEnableBluetooth() {
+            initBluetoothAdapter();
+            if (bluetoothAdapter == null || bluetoothAdapter.isEnabled()) {
+                return false;
+            }
+            mainHandler.post(() -> {
+                try {
+                    Intent enableIntent = new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE);
+                    startActivityForResult(enableIntent, REQ_ENABLE_BT);
+                } catch (Exception ignored) {
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean startBleScan() {
+            mainHandler.post(() -> startBleScanInternal());
+            return true;
+        }
+
+        @JavascriptInterface
+        public void stopBleScan() {
+            mainHandler.post(() -> stopBleScanInternal());
+        }
+
+        @JavascriptInterface
+        public String getDiscoveredBleDevices() {
+            return buildDiscoveredDevicesJson();
+        }
+
+        @JavascriptInterface
+        public boolean connectBleDevice(String address) {
+            mainHandler.post(() -> connectBleDeviceInternal(address));
+            return true;
+        }
+
+        @JavascriptInterface
+        public void disconnectBleDevice() {
+            mainHandler.post(() -> disconnectBleInternal(true));
+        }
+
+        @JavascriptInterface
+        public boolean isBleConnected() {
+            return bleGattConnected;
+        }
+
+        @JavascriptInterface
+        public String getConnectedBleDeviceName() {
+            return connectedBleDeviceName != null ? connectedBleDeviceName : "";
+        }
+
+        @JavascriptInterface
+        public boolean sendBleMidiPacket(String base64Packet) {
+            if (!bleGattConnected || base64Packet == null || base64Packet.isEmpty()) {
+                return false;
+            }
+            try {
+                byte[] pkt = Base64.decode(base64Packet, Base64.NO_WRAP);
+                enqueueBlePacket(pkt);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         @JavascriptInterface
