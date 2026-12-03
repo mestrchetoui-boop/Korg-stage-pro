@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK & Google Play AAB
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build-android-apk:
-    name: Build Capacitor Android APK
+    name: Build Capacitor Android APK & Play Store AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -117,43 +117,77 @@ jobs:
             }
           '
 
-      - name: Load Permanent Keystore & Auto Version Increment
+      - name: Load Permanent Keystore & Configure Release Signing + Auto Version
         env:
           KEYSTORE_B64: ${{ secrets.WAEL_KEYSTORE_BASE64 }}
         run: |
           mkdir -p ~/.android
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            cp -f ~/.android/debug.keystore android/app/release.keystore
             echo "SUCCESS: Loaded permanent keystore from WAEL_KEYSTORE_BASE64"
           else
             keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=WaelChetoui,O=KorgPro,C=TN"
-            echo "=== COPY THIS TEXT ==="
-            base64 -w 0 ~/.android/debug.keystore
-            echo ""
-            echo "=== END TEXT ==="
+            cp -f ~/.android/debug.keystore android/app/release.keystore
           fi
+
           if [ -f "android/app/build.gradle" ]; then
             NEW_CODE=$((30 + ${{ github.run_number }}))
             sed -i "s/versionCode [0-9]*/versionCode ${NEW_CODE}/g" android/app/build.gradle
             sed -i "s/versionName \"[^\"]*\"/versionName \"3.${{ github.run_number }}.0\"/g" android/app/build.gradle
+            sed -i "s/targetSdkVersion [0-9]*/targetSdkVersion 35/g" android/app/build.gradle || true
+            sed -i "s/targetSdk = [0-9]*/targetSdk = 35/g" android/app/build.gradle || true
           fi
 
-      - name: Build Debug APK
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "android/app/build.gradle";
+            if (fs.existsSync(gradlePath)) {
+              let gradle = fs.readFileSync(gradlePath, "utf8");
+              if (!gradle.includes("signingConfigs")) {
+                const signingBlock = `
+    signingConfigs {
+        release {
+            storeFile file("release.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+`;
+                gradle = gradle.replace("buildTypes {", `${signingBlock}\n    buildTypes {`);
+                gradle = gradle.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.release");
+                fs.writeFileSync(gradlePath, gradle, "utf8");
+              }
+            }
+          '
+
+      - name: Build Debug APK & Signed Release AAB
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug bundleRelease
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Korg-Oriental-Commander-debug-apk
+          name: Korg-Yamaha-Pro-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish APK to GitHub Release (on version tag)
+      - name: Upload Google Play Signed AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Korg-Yamaha-Pro-play-store-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK & AAB to GitHub Release (on version tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
