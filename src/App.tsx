@@ -57,10 +57,17 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'pa_manager' | 'settings'>(() => {
+    const validTabs = new Set(['stage', 'tashreeq', 'pitch', 'karaoke', 'bass', 'breath', 'effects', 'pa_manager', 'settings']);
+    try {
+      const fromSession = sessionStorage.getItem('korg_active_tab');
+      if (fromSession && validTabs.has(fromSession)) {
+        return fromSession as 'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'pa_manager' | 'settings';
+      }
+    } catch {}
     try {
       const saved = localStorage.getItem('korg_active_tab');
-      if (saved === 'stage' || saved === 'tashreeq' || saved === 'pitch' || saved === 'karaoke' || saved === 'bass' || saved === 'breath' || saved === 'effects' || saved === 'pa_manager' || saved === 'settings') {
-        return saved;
+      if (saved && validTabs.has(saved)) {
+        return saved as 'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'pa_manager' | 'settings';
       }
     } catch {}
     return 'stage';
@@ -143,7 +150,22 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
-    try { localStorage.setItem('korg_active_tab', activeTab); } catch {}
+    const persistTab = () => {
+      try { sessionStorage.setItem('korg_active_tab', activeTab); } catch {}
+      try { localStorage.setItem('korg_active_tab', activeTab); } catch {}
+    };
+    persistTab();
+    const handleBackgroundFlush = () => {
+      if (document.visibilityState === 'hidden') {
+        persistTab();
+      }
+    };
+    document.addEventListener('visibilitychange', handleBackgroundFlush);
+    window.addEventListener('pagehide', persistTab);
+    return () => {
+      document.removeEventListener('visibilitychange', handleBackgroundFlush);
+      window.removeEventListener('pagehide', persistTab);
+    };
   }, [activeTab]);
 
   useEffect(() => {

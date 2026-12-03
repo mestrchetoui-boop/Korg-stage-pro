@@ -198,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({
     {
       id: 'pa_manager',
       labelAr: 'إدارة السيتات',
-      labelEn: 'PA Manager',
+      labelEn: 'Set Manager',
       icon: <FolderCog className="w-5 h-5" />,
       isActive: activeTab === 'pa_manager',
       onClick: () => setActiveTab('pa_manager'),

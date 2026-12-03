@@ -28,6 +28,8 @@ import {
   Minus,
   Plus,
   Repeat,
+  Share2,
+  Sparkles,
 } from 'lucide-react';
 import {
   IndividualSoundInspectionResult,
@@ -70,10 +72,14 @@ import {
 import {
   UnifiedExtractorItem,
   UnifiedExtractorOutcome,
+  batchSaveUnifiedVoiceItems,
   exportUnifiedVoiceItem,
   extractUnifiedVoicesFromFileList,
   extractUnifiedVoicesFromLoadedSet,
 } from '../services/yamahaAndStyleExtractor';
+import {
+  exportKorgKmpPackage,
+} from '../services/korgKmpPackageExporter';
 import {
   MAX_CUTTER_VIDEO_BYTES,
   OpenedCutterMedia,
@@ -108,13 +114,41 @@ const FOLDER_LABELS: Record<KorgFolderName | 'OTHER', { ar: string; en: string }
 
 const MODEL_ORDER: KorgTargetModelId[] = ['pa3x', 'pa4x', 'pa600', 'pa700', 'pa900', 'pa1000'];
 
+const PA_WORKSPACE_TAB_KEY = 'korg_pa_workspace_tab_v1';
+const PA_EXTRACTOR_SUBMODE_KEY = 'korg_pa_extractor_submode_v1';
+const PA_VOICE_CATEGORY_KEY = 'korg_pa_voice_category_v1';
+const PA_ONLY_LONG_VOICES_KEY = 'korg_pa_only_long_voices_v1';
+const PA_BATCH_SEARCH_KEY = 'korg_pa_batch_search_v1';
+
+function readDualStorage(key: string): string | null {
+  try {
+    const fromSession = sessionStorage.getItem(key);
+    if (fromSession !== null) return fromSession;
+  } catch {}
+  try {
+    return localStorage.getItem(key);
+  } catch {}
+  return null;
+}
+
+function writeDualStorage(key: string, value: string): void {
+  try { sessionStorage.setItem(key, value); } catch {}
+  try { localStorage.setItem(key, value); } catch {}
+}
+
+// Keep in-memory workspace state across SPA tab switches
+let cachedSourceSetSession: LoadedKorgSet | null = null;
+let cachedTargetSetSession: TargetKorgSet | null = null;
+let cachedUnifiedOutcomeSession: UnifiedExtractorOutcome | null = null;
+let cachedSelectedSampleIdsSession: Set<string> = new Set();
+
 export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   lang,
 }) => {
   const isAr = lang === 'ar';
 
   // Source SET state (loaded strictly from real user files/folders/ZIP)
-  const [sourceSet, setSourceSet] = useState<LoadedKorgSet | null>(null);
+  const [sourceSet, setSourceSet] = useState<LoadedKorgSet | null>(() => cachedSourceSetSession);
   const [sourceFolderTab, setSourceFolderTab] = useState<KorgFolderName | 'OTHER'>('STYLE');
   const [sourceSearch, setSourceSearch] = useState<string>('');
   const [selectedSourcePaths, setSelectedSourcePaths] = useState<Set<string>>(new Set());
@@ -123,7 +157,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const [sourceError, setSourceError] = useState<string | null>(null);
 
   // Target New .SET state + Undo history stack
-  const [targetSet, setTargetSet] = useState<TargetKorgSet>(() => createEmptyTargetSet('MY_CUSTOM.SET'));
+  const [targetSet, setTargetSet] = useState<TargetKorgSet>(() => cachedTargetSetSession || createEmptyTargetSet('MY_CUSTOM.SET'));
   const [undoStack, setUndoStack] = useState<TargetKorgSet[]>([]);
   const [targetFolderTab, setTargetFolderTab] = useState<KorgFolderName | 'OTHER'>('STYLE');
   const [targetSearch, setTargetSearch] = useState<string>('');
@@ -154,13 +188,36 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const previewSessionCounterRef = useRef<number>(0);
 
   // Independent Workspace Tab & Standalone Kronos / Korg Pa / Yamaha Voices Extractor + External Loop Cutter
-  const [paWorkspaceTab, setPaWorkspaceTab] = useState<'manager' | 'extractor'>('manager');
-  const [extractorSubMode, setExtractorSubMode] = useState<'voices' | 'cutter'>('voices');
-  const [unifiedOutcome, setUnifiedOutcome] = useState<UnifiedExtractorOutcome | null>(null);
-  const [voiceCategoryFilter, setVoiceCategoryFilter] = useState<'all' | 'instrument' | 'drum'>('all');
-  const [onlyLongVoicesFilter, setOnlyLongVoicesFilter] = useState<boolean>(true);
-  const [batchSearch, setBatchSearch] = useState<string>('');
+  const [paWorkspaceTab, setPaWorkspaceTab] = useState<'manager' | 'extractor'>(() =>
+    readDualStorage(PA_WORKSPACE_TAB_KEY) === 'extractor' ? 'extractor' : 'manager'
+  );
+  const [extractorSubMode, setExtractorSubMode] = useState<'voices' | 'cutter'>(() =>
+    readDualStorage(PA_EXTRACTOR_SUBMODE_KEY) === 'cutter' ? 'cutter' : 'voices'
+  );
+  const [unifiedOutcome, setUnifiedOutcome] = useState<UnifiedExtractorOutcome | null>(() => cachedUnifiedOutcomeSession);
+  const [voiceCategoryFilter, setVoiceCategoryFilter] = useState<'all' | 'instrument' | 'drum'>(() => {
+    const saved = readDualStorage(PA_VOICE_CATEGORY_KEY);
+    return saved === 'instrument' || saved === 'drum' ? saved : 'all';
+  });
+  const [onlyLongVoicesFilter, setOnlyLongVoicesFilter] = useState<boolean>(() =>
+    readDualStorage(PA_ONLY_LONG_VOICES_KEY) !== 'false'
+  );
+  const [batchSearch, setBatchSearch] = useState<string>(() => readDualStorage(PA_BATCH_SEARCH_KEY) || '');
   const [isBatchExtracting, setIsBatchExtracting] = useState<boolean>(false);
+  const [selectedSampleIds, setSelectedSampleIds] = useState<Set<string>>(() => new Set(cachedSelectedSampleIdsSession));
+  const [isBatchSavingSamples, setIsBatchSavingSamples] = useState<boolean>(false);
+  const [isExportingKmpPackage, setIsExportingKmpPackage] = useState<boolean>(false);
+  const [batchSaveProgress, setBatchSaveProgress] = useState<{ current: number; total: number; fileName: string } | null>(null);
+  const [batchSavedNotice, setBatchSavedNotice] = useState<{
+    type: 'ok' | 'err';
+    count?: number;
+    path?: string;
+    isNative?: boolean;
+    isKmpPackage?: boolean;
+    kmpName?: string;
+    multisampleTitle?: string;
+    message?: string;
+  } | null>(null);
 
   // External Audio / Loop Cutter state (ObjectURL instant preview + segment-only WAV export)
   const [cutterAudio, setCutterAudio] = useState<OpenedCutterMedia | null>(null);
@@ -226,6 +283,45 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     setIsCutterPlaying(false);
     setCutterPlayheadMs(null);
   };
+
+  useEffect(() => {
+    cachedSourceSetSession = sourceSet;
+  }, [sourceSet]);
+
+  useEffect(() => {
+    cachedTargetSetSession = targetSet;
+  }, [targetSet]);
+
+  useEffect(() => {
+    cachedUnifiedOutcomeSession = unifiedOutcome;
+  }, [unifiedOutcome]);
+
+  useEffect(() => {
+    cachedSelectedSampleIdsSession = selectedSampleIds;
+  }, [selectedSampleIds]);
+
+  useEffect(() => {
+    const persistWorkspaceState = () => {
+      writeDualStorage(PA_WORKSPACE_TAB_KEY, paWorkspaceTab);
+      writeDualStorage(PA_EXTRACTOR_SUBMODE_KEY, extractorSubMode);
+      writeDualStorage(PA_VOICE_CATEGORY_KEY, voiceCategoryFilter);
+      writeDualStorage(PA_ONLY_LONG_VOICES_KEY, onlyLongVoicesFilter ? 'true' : 'false');
+      writeDualStorage(PA_BATCH_SEARCH_KEY, batchSearch);
+    };
+    persistWorkspaceState();
+
+    const handleBackgroundFlush = () => {
+      if (document.visibilityState === 'hidden') {
+        persistWorkspaceState();
+      }
+    };
+    document.addEventListener('visibilitychange', handleBackgroundFlush);
+    window.addEventListener('pagehide', persistWorkspaceState);
+    return () => {
+      document.removeEventListener('visibilitychange', handleBackgroundFlush);
+      window.removeEventListener('pagehide', persistWorkspaceState);
+    };
+  }, [paWorkspaceTab, extractorSubMode, voiceCategoryFilter, onlyLongVoicesFilter, batchSearch]);
 
   useEffect(() => {
     return () => {
@@ -449,7 +545,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             : `Saved ${exp.fileName} (44100 Hz 16-bit Mono · ${sample.durationSeconds.toFixed(2)}s) to Cache and opened share sheet.`
           : isAr
           ? `تم تصدير ${exp.fileName} (44100 Hz 16-bit Mono · ${sample.durationSeconds.toFixed(2)}s) جاهز لـ Import WAV في الأورج.`
-          : `Exported ${exp.fileName} (44100 Hz 16-bit Mono · ${sample.durationSeconds.toFixed(2)}s) for Korg Import WAV.`,
+          : `Exported ${exp.fileName} (44100 Hz 16-bit Mono · ${sample.durationSeconds.toFixed(2)}s) for Keyboard Import WAV.`,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -471,6 +567,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     setIsBatchExtracting(true);
     setBatchSearch('');
     setVoiceCategoryFilter('all');
+    setSelectedSampleIds(new Set());
+    setBatchSavedNotice(null);
     try {
       const outcome = await extractUnifiedVoicesFromFileList(files);
       setUnifiedOutcome(outcome);
@@ -496,6 +594,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     setIsBatchExtracting(true);
     setBatchSearch('');
     setVoiceCategoryFilter('all');
+    setSelectedSampleIds(new Set());
+    setBatchSavedNotice(null);
     try {
       const outcome = await extractUnifiedVoicesFromLoadedSet(sourceSet);
       setUnifiedOutcome(outcome);
@@ -566,6 +666,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       setIsBatchExtracting(true);
       setBatchSearch('');
       setVoiceCategoryFilter('all');
+      setSelectedSampleIds(new Set());
+      setBatchSavedNotice(null);
       try {
         for (let i = 0; i < items.length; i++) {
           const entry = items[i].webkitGetAsEntry?.();
@@ -636,6 +738,15 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     } finally {
       setBusyWavId(null);
     }
+  };
+
+  const toggleSampleSelection = (sampleId: string) => {
+    setSelectedSampleIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(sampleId)) next.delete(sampleId);
+      else next.add(sampleId);
+      return next;
+    });
   };
 
   // External Audio / Loop Cutter handlers
@@ -1064,6 +1175,243 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     });
   }, [unifiedOutcome, batchSearch, voiceCategoryFilter, onlyLongVoicesFilter]);
 
+  const selectedUnifiedItems = useMemo(() => {
+    if (!unifiedOutcome || selectedSampleIds.size === 0) return [];
+    return unifiedOutcome.items.filter((item) => selectedSampleIds.has(item.id));
+  }, [unifiedOutcome, selectedSampleIds]);
+
+  const allFilteredSelected = useMemo(() => {
+    if (filteredUnifiedItems.length === 0) return false;
+    return filteredUnifiedItems.every((item) => selectedSampleIds.has(item.id));
+  }, [filteredUnifiedItems, selectedSampleIds]);
+
+  const handleToggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      setSelectedSampleIds((prev) => {
+        const next = new Set(prev);
+        for (const item of filteredUnifiedItems) {
+          next.delete(item.id);
+        }
+        return next;
+      });
+      return;
+    }
+    setSelectedSampleIds((prev) => {
+      const next = new Set(prev);
+      for (const item of filteredUnifiedItems) {
+        next.add(item.id);
+      }
+      return next;
+    });
+  };
+
+  const handleDeselectAllSamples = () => {
+    setSelectedSampleIds(new Set());
+  };
+
+  const handleSmartSelectThreeSamples = () => {
+    if (filteredUnifiedItems.length === 0) return;
+
+    const normalizeGroupKey = (item: UnifiedExtractorItem): string => {
+      const raw =
+        item.wavSample.multisampleName ||
+        item.wavSample.instrumentName ||
+        item.displayTitle.replace(/\s*[-–_ ]\s*[A-G]#?-?\d+$/i, '');
+      return raw.trim().toLowerCase();
+    };
+
+    let candidatePool = filteredUnifiedItems;
+    if (selectedSampleIds.size >= 1) {
+      const firstSelected = filteredUnifiedItems.find((item) => selectedSampleIds.has(item.id));
+      if (firstSelected) {
+        const groupKey = normalizeGroupKey(firstSelected);
+        if (groupKey) {
+          const sameGroup = filteredUnifiedItems.filter(
+            (item) => normalizeGroupKey(item) === groupKey
+          );
+          if (sameGroup.length >= 3) {
+            candidatePool = sameGroup;
+          }
+        }
+      }
+    }
+
+    // Prefer usable long samples when available so key-off clicks aren't chosen over sustained notes
+    const substantialPool = candidatePool.filter((item) => item.durationSeconds >= 0.45);
+    const activePool = substantialPool.length >= 3 ? substantialPool : candidatePool;
+
+    if (activePool.length <= 3) {
+      setSelectedSampleIds(new Set(activePool.map((item) => item.id)));
+      return;
+    }
+
+    const withMidi = activePool
+      .filter((item) => typeof item.wavSample.rootKeyMidi === 'number' && item.wavSample.rootKeyMidi >= 0)
+      .slice()
+      .sort((a, b) => {
+        const midiDiff = (a.wavSample.rootKeyMidi ?? 0) - (b.wavSample.rootKeyMidi ?? 0);
+        if (midiDiff !== 0) return midiDiff;
+        return b.durationSeconds - a.durationSeconds;
+      });
+
+    let picked: UnifiedExtractorItem[] = [];
+    if (withMidi.length >= 3) {
+      const low = withMidi[0];
+      const high = withMidi[withMidi.length - 1];
+      const minMidi = low.wavSample.rootKeyMidi ?? 0;
+      const maxMidi = high.wavSample.rootKeyMidi ?? 127;
+      const targetMidMidi = (minMidi + maxMidi) / 2;
+
+      let midCandidate = withMidi[Math.floor((withMidi.length - 1) / 2)];
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (let i = 1; i < withMidi.length - 1; i++) {
+        const item = withMidi[i];
+        const dist = Math.abs((item.wavSample.rootKeyMidi ?? targetMidMidi) - targetMidMidi);
+        if (dist < bestDist) {
+          bestDist = dist;
+          midCandidate = item;
+        }
+      }
+
+      const unique = new Map<string, UnifiedExtractorItem>();
+      unique.set(low.id, low);
+      unique.set(midCandidate.id, midCandidate);
+      unique.set(high.id, high);
+      picked = Array.from(unique.values());
+    } else {
+      const low = activePool[0];
+      const mid = activePool[Math.floor((activePool.length - 1) / 2)];
+      const high = activePool[activePool.length - 1];
+      const unique = new Map<string, UnifiedExtractorItem>();
+      unique.set(low.id, low);
+      unique.set(mid.id, mid);
+      unique.set(high.id, high);
+      picked = Array.from(unique.values());
+    }
+
+    setSelectedSampleIds(new Set(picked.map((item) => item.id)));
+    const noteSummary = picked
+      .map((item) => item.rootKeyLabel || item.displayTitle)
+      .join(' · ');
+    setStatusMessage({
+      type: 'ok',
+      text: isAr
+        ? `تم الاختيار الذكي لـ ${picked.length} عينات متوازنة (قرار + وسط + جواب): ${noteSummary}`
+        : `Smart-selected ${picked.length} balanced samples (Low + Mid + High): ${noteSummary}`,
+    });
+  };
+
+  const handleBatchSaveSelectedSamples = async () => {
+    if (selectedUnifiedItems.length === 0 || isBatchSavingSamples) return;
+    setIsBatchSavingSamples(true);
+    setBatchSavedNotice(null);
+    setBatchSaveProgress({
+      current: 0,
+      total: selectedUnifiedItems.length,
+      fileName: selectedUnifiedItems[0].displayTitle,
+    });
+    try {
+      const result = await batchSaveUnifiedVoiceItems(
+        selectedUnifiedItems,
+        (current, total, fileName) => {
+          setBatchSaveProgress({ current, total, fileName });
+        }
+      );
+      setBatchSavedNotice({
+        type: 'ok',
+        count: result.savedCount,
+        path: result.directoryLabel,
+        isNative: result.nativeSaved,
+      });
+      setStatusMessage({
+        type: 'ok',
+        text: result.nativeSaved
+          ? isAr
+            ? `تم حفظ ${result.savedCount} عينة صوتية بنجاح داخل: ${result.directoryLabel}`
+            : `Saved ${result.savedCount} WAV sample(s) directly into ${result.directoryLabel}`
+          : isAr
+          ? `تم تنزيل ${result.savedCount} عينة صوتية (${result.directoryLabel}).`
+          : `Downloaded ${result.savedCount} WAV sample(s) (${result.directoryLabel}).`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      const errText =
+        msg ||
+        (isAr
+          ? 'تعذر حفظ العينات المحددة في مجلد الهاتف. تأكد من السماح بأذونات التخزين.'
+          : 'Failed to save selected WAV files directly to device storage.');
+      setBatchSavedNotice({
+        type: 'err',
+        message: errText,
+      });
+      setStatusMessage({
+        type: 'err',
+        text: errText,
+      });
+    } finally {
+      setIsBatchSavingSamples(false);
+      setBatchSaveProgress(null);
+    }
+  };
+
+  const handleExportKmpPackage = async () => {
+    if (selectedUnifiedItems.length === 0 || isBatchSavingSamples || isExportingKmpPackage) return;
+    setIsExportingKmpPackage(true);
+    setBatchSavedNotice(null);
+    setBatchSaveProgress({
+      current: 0,
+      total: Math.min(128, selectedUnifiedItems.length) + 2,
+      fileName: '.KMP + .KSF',
+    });
+    try {
+      const { exportKorgKmpPackage } = await import('../services/korgKmpPackageExporter');
+      const result = await exportKorgKmpPackage(
+        selectedUnifiedItems.map((item) => item.wavSample),
+        unifiedOutcome?.sourceLabel || 'KEYBOARD_MS',
+        (current, total, label) => {
+          setBatchSaveProgress({ current, total, fileName: label });
+        },
+        isAr
+          ? 'حفظ / مشاركة حزمة (.KMP + .KSF) لـ USB-F'
+          : 'Save / Share (.KMP + .KSF) Package for USB-F'
+      );
+
+      setBatchSavedNotice({
+        type: 'ok',
+        count: result.zoneCount,
+        path: result.directoryLabel,
+        isNative: result.nativeSaved,
+        isKmpPackage: true,
+        kmpName: result.kmpFileName,
+        multisampleTitle: result.multisampleName,
+      });
+      setStatusMessage({
+        type: 'ok',
+        text: isAr
+          ? `تم تجهيز حزمة ${result.kmpFileName} (${result.zoneCount} منطقة KSF) وحفظها في ${result.directoryLabel} للاستيراد عبر SAMPLING: Import في الأورج.`
+          : `Built ${result.kmpFileName} (${result.zoneCount} KSF zones) and saved to ${result.directoryLabel} ready for keyboard SAMPLING: Import.`,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      const errText =
+        msg ||
+        (isAr
+          ? 'تعذر بناء أو حفظ الحزمة (.KMP + .KSF).'
+          : 'Failed building or saving (.KMP + .KSF) package.');
+      setBatchSavedNotice({
+        type: 'err',
+        message: errText,
+      });
+      setStatusMessage({
+        type: 'err',
+        text: errText,
+      });
+    } finally {
+      setIsExportingKmpPackage(false);
+      setBatchSaveProgress(null);
+    }
+  };
+
   const resolveIndividualSoundWavSample = async (
     snd: IndividualSoundEntry
   ): Promise<ExtractedKorgAudioSample | null> => {
@@ -1212,8 +1560,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         err instanceof Error
           ? err.message
           : isAr
-          ? 'تعذر فك وقراءة ملف .ZIP. تأكد أنه يحتوي ملفات KORG حقيقية.'
-          : 'Failed to open .ZIP archive.'
+          ? 'تعذر فك وقراءة ملف .ZIP. تأكد أنه يحتوي ملفات سيت حقيقية.'
+          : 'Failed to open .ZIP archive. Ensure it contains valid set files.'
       );
     } finally {
       setIsLoadingSource(false);
@@ -1544,7 +1892,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           targetSet,
           targetModel,
           (current, total, file) => setExportProgress({ current, total, file }),
-          isAr ? 'مشاركة وحفظ مجلد السيت .SET' : 'Share & Save KORG .SET Folder'
+          isAr ? 'مشاركة وحفظ مجلد السيت .SET' : 'Share & Save .SET Folder'
         );
         setStatusMessage({
           type: 'ok',
@@ -1811,8 +2159,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           <FileAudio className="w-4 h-4 shrink-0" />
           <span>
             {isAr
-              ? 'مستخرج الأصوات WAV ومقصّ الدورة (Kronos / Pa / Yamaha)'
-              : 'Voices WAV Extractor & Loop Cutter (Kronos / Pa / Yamaha)'}
+              ? 'مستخرج الأصوات WAV ومقصّ الدورة'
+              : 'Voices WAV Extractor & Loop Cutter'}
           </span>
         </button>
       </div>
@@ -1825,12 +2173,12 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           <div>
             <h2 className="text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2">
               <HardDrive className="w-5 h-5 text-amber-400 shrink-0" />
-              <span>{isAr ? 'مدير السيتات الحقيقي — KORG Set Manager' : 'KORG Set Manager — Real Binary Engine'}</span>
+              <span>{isAr ? 'مدير السيتات والبنوك الشامل — Set Manager' : 'Universal Set Manager — Binary Bank Engine'}</span>
             </h2>
             <p className="text-xs text-neutral-400 mt-1">
               {isAr
                 ? 'قراءة ودمج وتعديل ملفات السيت والبنوك الحقيقية (.STY / .PCG / .PRF / .PAD / .KMP / .PCM / .ZIP) والكتابة المباشرة إلى فلاشة USB OTG أو قرص الأورج.'
-                : 'Read, merge, edit, inspect headers, and write real KORG .SET bank files & .ZIP archives directly to USB OTG or KORG DISK.'}
+                : 'Read, merge, edit, inspect headers, and write real .SET bank files & .ZIP archives directly to USB OTG or keyboard storage.'}
             </p>
           </div>
 
@@ -1912,7 +2260,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
           <div className="md:col-span-4 space-y-1">
             <label className="text-[11px] font-bold text-neutral-400 block">
-              {isAr ? 'موديل الأورج المستهدف (ترويسة + ذاكرة RAM)' : 'Target Korg Model (Header & RAM)'}
+              {isAr ? 'موديل الأورج المستهدف (ترويسة + ذاكرة RAM)' : 'Target Keyboard Model (Header & RAM)'}
             </label>
             <select
               value={targetModel}
@@ -2542,8 +2890,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               <Usb className="w-4 h-4 text-amber-400 shrink-0" />
               <span>
                 {isAr
-                  ? '3. التصدير والكتابة المباشرة إلى فلاشة USB OTG أو قرص الأورج (KORG DISK)'
-                  : '3. Export & Direct Write to USB OTG / KORG DISK'}
+                  ? '3. التصدير والكتابة المباشرة إلى فلاشة USB OTG أو قرص الأورج (DISK)'
+                  : '3. Export & Direct Write to USB OTG / Keyboard Storage'}
               </span>
             </h3>
             <p className="text-[11px] text-neutral-400">
@@ -2679,21 +3027,21 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
           {extractorSubMode === 'voices' ? (
             <div className="space-y-5">
-              {/* Header & Primary Action Buttons */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              {/* Header & Primary Import Action Buttons */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-amber-500/20">
                 <div>
-                  <h2 className="text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2.5">
-                    <Music2 className="w-5 h-5 text-amber-400 shrink-0" />
+                  <h2 className="text-xl sm:text-2xl font-black text-amber-200 tracking-tight flex items-center gap-3">
+                    <Music2 className="w-6 h-6 text-amber-400 shrink-0" />
                     <span>
                       {isAr
-                        ? 'مستخرج الأصوات والآلات الحقيقية WAV — Kronos · Korg Pa · Yamaha'
-                        : 'Kronos, Korg Pa & Yamaha Real Voices WAV Extractor'}
+                        ? 'مستخرج الأصوات والآلات الحقيقية'
+                        : 'Real Instrument Voices Extractor'}
                     </span>
                   </h2>
-                  <p className="text-xs text-neutral-400 mt-1">
+                  <p className="text-sm text-neutral-300 mt-1.5 leading-relaxed">
                     {isAr
-                      ? 'استخراج الأصوات الموسيقية الحقيقية (16-bit Mono 44100 Hz WAV) من Kronos (.ksc / .ksf / .kmp) وKorg Pa (.pcm / .kmp / .pcg / .zip) وYamaha (.ppf / .uvn / .tvn).'
-                      : 'Extract genuine musical instrument voices (44100 Hz 16-bit Mono WAV) from Kronos, Korg Pa, and Yamaha files.'}
+                      ? 'استعرض الأصوات، استمع للعينات بوضوح، واختر بلمسة واحدة للتصدير بصيغة WAV أو حزمة (.KMP + .KSF).'
+                      : 'Browse voices, audition samples clearly, and select effortlessly to export WAV or (.KMP + .KSF) packages.'}
                   </p>
                 </div>
 
@@ -2702,7 +3050,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     type="button"
                     disabled={isBatchExtracting}
                     onClick={() => extractorFilesInputRef.current?.click()}
-                    className="hardware-keycap-gold active-press px-4 py-3 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                    className="hardware-keycap-gold active-press min-h-[48px] px-4 py-3 rounded-xl text-black font-black text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
                   >
                     <Upload className="w-4 h-4 shrink-0" />
                     <span>
@@ -2720,7 +3068,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     type="button"
                     disabled={isBatchExtracting}
                     onClick={() => extractorZipInputRef.current?.click()}
-                    className="hardware-keycap-dark active-press px-4 py-3 rounded-xl text-amber-200 font-bold text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                    className="hardware-keycap-dark active-press min-h-[48px] px-4 py-3 rounded-xl text-amber-200 font-bold text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
                   >
                     <FileArchive className="w-4 h-4 shrink-0 text-amber-400" />
                     <span>{isAr ? 'فتح سيت .ZIP / .PPF' : 'Open .ZIP / .PPF'}</span>
@@ -2731,13 +3079,13 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       type="button"
                       disabled={isBatchExtracting}
                       onClick={handleExtractFromOpenedSourceSet}
-                      className="px-4 py-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                      className="min-h-[48px] px-4 py-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
                     >
                       <FolderOpen className="w-4 h-4 shrink-0 text-amber-300" />
                       <span>
                         {isAr
-                          ? `استخراج من السيت المفتوح (${sourceSet.setName})`
-                          : `Extract from Loaded Set (${sourceSet.setName})`}
+                          ? `من السيت المفتوح (${sourceSet.setName})`
+                          : `From Loaded Set (${sourceSet.setName})`}
                       </span>
                     </button>
                   )}
@@ -2746,8 +3094,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
               {/* Warning / Error Banner */}
               {unifiedOutcome && (unifiedOutcome.errorAr || unifiedOutcome.skippedEncryptedFiles.length > 0) && (
-                <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="px-4 py-3.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-sm flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
                   <div className="space-y-1">
                     {unifiedOutcome.errorAr && (
                       <div className="font-bold">
@@ -2755,7 +3103,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       </div>
                     )}
                     {unifiedOutcome.skippedEncryptedFiles.length > 0 && (
-                      <div className="text-amber-300/90">
+                      <div className="text-xs text-amber-300/90">
                         {isAr
                           ? `ملفات محمية بتشفير تجاري تم تجاوزها: ${unifiedOutcome.skippedEncryptedFiles.slice(0, 6).join('، ')}`
                           : `Skipped encrypted/protected files: ${unifiedOutcome.skippedEncryptedFiles.slice(0, 6).join(', ')}`}
@@ -2767,85 +3115,140 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
               {/* Empty / Drop State vs Real Extracted Voices */}
               {!unifiedOutcome ? (
-                <div className="py-12 px-4 rounded-2xl border-2 border-dashed border-amber-500/35 bg-black/55 text-center space-y-4">
-                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center">
-                    <Volume2 className="w-7 h-7 text-amber-400" />
+                <div className="py-14 px-4 rounded-2xl border border-dashed border-amber-500/40 bg-[#07070a] text-center space-y-5">
+                  <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/45 flex items-center justify-center">
+                    <Volume2 className="w-8 h-8 text-amber-300" />
                   </div>
-                  <div className="space-y-1.5">
-                    <div className="text-sm sm:text-base font-black text-amber-200">
+                  <div className="space-y-2">
+                    <div className="text-base sm:text-lg font-black text-amber-100">
                       {isAr
-                        ? 'اختر ملفات الأصوات (Kronos / Korg Pa / Yamaha) أو أسقطها هنا'
-                        : 'Select Voice files (Kronos / Korg Pa / Yamaha) or drop them here'}
+                        ? 'اختر ملفات الأصوات والآلات أو أسقطها هنا'
+                        : 'Select Voice & Instrument files or drop them here'}
                     </div>
-                    <div className="text-xs text-neutral-400 leading-relaxed">
+                    <div className="text-sm text-neutral-400 leading-relaxed">
                       {isAr
-                        ? 'Kronos (.ksc · .ksf · .kmp) | Korg Pa (.pcm · .kmp · .pcg · .zip) | Yamaha (.ppf · .uvn · .tvn)'
-                        : 'Kronos (.ksc, .ksf, .kmp) | Korg Pa (.pcm, .kmp, .pcg, .zip) | Yamaha (.ppf, .uvn, .tvn)'}
+                        ? 'ملفات (.ksc · .ksf · .kmp · .pcm · .pcg · .ppf · .uvn · .tvn · .zip)'
+                        : 'Files (.ksc, .ksf, .kmp, .pcm, .pcg, .ppf, .uvn, .tvn, .zip)'}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                     <button
                       type="button"
                       onClick={() => extractorFilesInputRef.current?.click()}
-                      className="hardware-keycap-gold active-press px-5 py-3 rounded-xl text-black font-black text-sm inline-flex items-center gap-2"
+                      className="hardware-keycap-gold active-press min-h-[50px] px-6 py-3 rounded-xl text-black font-black text-sm sm:text-base inline-flex items-center gap-2.5"
                     >
-                      <Upload className="w-4 h-4" />
+                      <Upload className="w-5 h-5" />
                       <span>{isAr ? 'اختر ملفات الأصوات والآلات' : 'Choose Voice / SET Files'}</span>
                     </button>
                     {sourceSet && (
                       <button
                         type="button"
                         onClick={handleExtractFromOpenedSourceSet}
-                        className="hardware-keycap-dark active-press px-5 py-3 rounded-xl text-amber-200 font-bold text-sm inline-flex items-center gap-2"
+                        className="hardware-keycap-dark active-press min-h-[50px] px-6 py-3 rounded-xl text-amber-200 font-bold text-sm sm:text-base inline-flex items-center gap-2.5"
                       >
-                        <FolderOpen className="w-4 h-4 text-amber-400" />
+                        <FolderOpen className="w-5 h-5 text-amber-400" />
                         <span>{isAr ? 'استخراج من السيت المفتوح' : 'Use Opened Set'}</span>
                       </button>
                     )}
                   </div>
                 </div>
               ) : unifiedOutcome.items.length === 0 ? (
-                <div className="py-10 px-4 rounded-2xl border border-dashed border-white/15 bg-black/45 text-center text-xs text-neutral-400">
+                <div className="py-12 px-4 rounded-2xl border border-dashed border-amber-500/25 bg-[#07070a] text-center text-sm text-neutral-300">
                   {isAr
                     ? 'لم يتم العثور على عينات أصوات غير مشفرة في الملفات المختارة.'
                     : 'No unencrypted voice samples found in the selected files.'}
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {/* Count + Smart Category Filter + Long-Sample Filter + Search Bar */}
-                  <div className="space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-black text-amber-300">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>
-                          {onlyLongVoicesFilter
-                            ? isAr
-                              ? `${unifiedDurationStats.longCount} عينة طويلة صالحة للأورج (≥ 0.45s · 44100 Hz WAV)`
-                              : `${unifiedDurationStats.longCount} long valid sample(s) ready (≥ 0.45s)`
-                            : isAr
-                            ? `${unifiedDurationStats.total} عينة حقيقية مستخرجة (${unifiedDurationStats.longCount} طويلة ≥ 0.45s)`
-                            : `${unifiedDurationStats.total} sample(s) shown (${unifiedDurationStats.longCount} ≥ 0.45s)`}
-                        </span>
+                <div className="space-y-4 pb-24">
+                  {/* Top Search & Smart Selection Control Deck */}
+                  <div className="rounded-2xl bg-[#07070a] border border-amber-500/35 p-3.5 sm:p-4 space-y-3.5 shadow-xl">
+                    {/* Row 1: Instant Top Search Bar */}
+                    <div className="relative w-full">
+                      <Search className="w-5 h-5 text-amber-400/80 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={batchSearch}
+                        onChange={(e) => setBatchSearch(e.target.value)}
+                        placeholder={
+                          isAr
+                            ? 'بحث فوري باسم الصوت أو الآلة أو الدرجة (مثال: Violin, Oud, C4)...'
+                            : 'Instant search by voice, instrument, or root note (Violin, C4)...'
+                        }
+                        className="w-full min-h-[50px] ps-11 pe-12 py-3 rounded-xl bg-[#0e0e13] border border-amber-500/40 text-sm sm:text-base font-medium text-amber-50 placeholder:text-neutral-400 focus:outline-none focus:border-amber-300 transition-colors"
+                      />
+                      {batchSearch.trim().length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setBatchSearch('')}
+                          aria-label={isAr ? 'مسح البحث' : 'Clear search'}
+                          className="absolute top-1/2 -translate-y-1/2 end-1.5 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-neutral-400 hover:text-amber-200 hover:bg-amber-500/10 transition-colors"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Row 2: Quick Selection Controls (Select All / Deselect All + Smart 3-Sample Selector) */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                        <button
+                          type="button"
+                          disabled={filteredUnifiedItems.length === 0 || isBatchSavingSamples || isExportingKmpPackage}
+                          onClick={handleToggleSelectAllFiltered}
+                          className={`min-h-[46px] px-4 py-2.5 rounded-xl font-black text-sm inline-flex items-center justify-center gap-2 border transition-all active-press disabled:opacity-40 ${
+                            allFilteredSelected
+                              ? 'bg-amber-500/20 border-amber-400 text-amber-100'
+                              : 'bg-[#121218] hover:bg-[#191922] border-amber-500/45 text-amber-200'
+                          }`}
+                        >
+                          <Check className="w-4 h-4 shrink-0 text-amber-300" />
+                          <span>
+                            {allFilteredSelected
+                              ? isAr
+                                ? 'إلغاء تحديد الظاهر'
+                                : 'Deselect Visible'
+                              : isAr
+                              ? `تحديد الكل (${filteredUnifiedItems.length})`
+                              : `Select All (${filteredUnifiedItems.length})`}
+                          </span>
+                        </button>
+
+                        {selectedSampleIds.size > 0 && (
+                          <button
+                            type="button"
+                            disabled={isBatchSavingSamples || isExportingKmpPackage}
+                            onClick={handleDeselectAllSamples}
+                            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#121218] hover:bg-[#1a1a22] border border-white/15 text-neutral-200 font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40 active-press"
+                          >
+                            <X className="w-4 h-4 shrink-0 text-neutral-400" />
+                            <span>{isAr ? 'إلغاء التحديد بالكامل' : 'Clear Selection'}</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={filteredUnifiedItems.length === 0 || isBatchSavingSamples || isExportingKmpPackage}
+                          onClick={handleSmartSelectThreeSamples}
+                          className="min-h-[46px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-amber-400/10 hover:from-amber-500/30 hover:to-amber-400/20 border border-amber-400/70 text-amber-200 font-black text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40 active-press shadow-md"
+                        >
+                          <Sparkles className="w-4 h-4 shrink-0 text-amber-300" />
+                          <span>
+                            {isAr
+                              ? 'اختيار ذكي (3 عينات: قرار + وسط + جواب)'
+                              : 'Smart Select (3 Samples: Low + Mid + High)'}
+                          </span>
+                        </button>
                       </div>
 
-                      <div className="relative w-full sm:w-80 shrink-0">
-                        <Search className="w-4 h-4 text-neutral-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={batchSearch}
-                          onChange={(e) => setBatchSearch(e.target.value)}
-                          placeholder={
-                            isAr
-                              ? 'ابحث باسم الآلة أو الطبلة أو الدرجة (C4 / Violin)...'
-                              : 'Search instrument, drum hit, or root note (C4, Violin)...'
-                          }
-                          className="w-full ps-9 pe-3 py-2 rounded-xl bg-black border border-amber-500/30 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400"
-                        />
+                      <div className="text-xs sm:text-sm font-bold text-neutral-300 tabular-nums shrink-0">
+                        {isAr
+                          ? `المعروض: ${filteredUnifiedItems.length} من ${unifiedDurationStats.total}`
+                          : `Showing ${filteredUnifiedItems.length} of ${unifiedDurationStats.total}`}
                       </div>
                     </div>
 
-                    {/* Smart Category Filter + Long-Sample (>= 0.45s) Toggle */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    {/* Row 3: Category Filter Tabs + Long-Sample Filter */}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-amber-500/15">
                       <div className="flex flex-wrap items-center gap-2">
                         {(
                           [
@@ -2857,13 +3260,13 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             },
                             {
                               id: 'instrument',
-                              labelAr: 'أصوات آلات',
+                              labelAr: 'آلات موسيقية',
                               labelEn: 'Instruments',
                               count: unifiedCategoryCounts.instrument,
                             },
                             {
                               id: 'drum',
-                              labelAr: 'كيتات وطبلة',
+                              labelAr: 'إيقاعات وطبلة',
                               labelEn: 'Drums & Kits',
                               count: unifiedCategoryCounts.drum,
                             },
@@ -2875,21 +3278,19 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               key={tab.id}
                               type="button"
                               onClick={() => setVoiceCategoryFilter(tab.id)}
-                              className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all active-press inline-flex items-center gap-2 ${
+                              className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-black border transition-all active-press inline-flex items-center gap-2 ${
                                 active
                                   ? 'hardware-keycap-gold text-black border-amber-300 shadow-md'
-                                  : 'bg-black/75 hover:bg-neutral-900 text-amber-200/90 border-amber-500/25'
+                                  : 'bg-[#111116] hover:bg-[#181820] text-amber-200 border-amber-500/25'
                               }`}
                             >
                               <span>{isAr ? tab.labelAr : tab.labelEn}</span>
                               <span
-                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
-                                  active
-                                    ? 'bg-black/20 text-black'
-                                    : 'bg-amber-500/15 text-amber-300'
+                                className={`text-xs font-mono tabular-nums ${
+                                  active ? 'text-black/80' : 'text-amber-300/90'
                                 }`}
                               >
-                                {tab.count}
+                                ({tab.count})
                               </span>
                             </button>
                           );
@@ -2899,54 +3300,39 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => setOnlyLongVoicesFilter((prev) => !prev)}
-                        className={`px-3 py-2 rounded-xl text-xs font-black border transition-all active-press inline-flex items-center gap-2 ${
+                        className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-black border transition-all active-press inline-flex items-center gap-2 ${
                           onlyLongVoicesFilter
-                            ? 'bg-emerald-500/15 border-emerald-400/70 text-emerald-200 shadow-sm'
-                            : 'bg-black/75 hover:bg-neutral-900 border-amber-500/25 text-neutral-300'
+                            ? 'bg-emerald-500/15 border-emerald-400/70 text-emerald-200'
+                            : 'bg-[#111116] hover:bg-[#181820] border-amber-500/25 text-neutral-300'
                         }`}
                       >
-                        <span
-                          className={`w-2 h-2 rounded-full ${
-                            onlyLongVoicesFilter ? 'bg-emerald-400' : 'bg-neutral-500'
-                          }`}
-                        />
+                        <Check className={`w-4 h-4 shrink-0 ${onlyLongVoicesFilter ? 'text-emerald-300' : 'text-neutral-500'}`} />
                         <span>
                           {isAr
-                            ? `عرض العينات الطويلة فقط (≥ 0.45s)`
-                            : `Long Samples Only (≥ 0.45s)`}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums ${
-                            onlyLongVoicesFilter
-                              ? 'bg-emerald-500/25 text-emerald-100'
-                              : 'bg-white/10 text-neutral-300'
-                          }`}
-                        >
-                          {onlyLongVoicesFilter
-                            ? `ON · ${unifiedDurationStats.longCount}`
-                            : `OFF · ${unifiedDurationStats.total}`}
+                            ? `العينات الطويلة فقط ≥ 0.45s (${unifiedDurationStats.longCount})`
+                            : `Long Samples ≥ 0.45s (${unifiedDurationStats.longCount})`}
                         </span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Clean Pa5X Black & Gold Voice Cards */}
+                  {/* Royal Dark & Gold Voice Cards */}
                   {filteredUnifiedItems.length === 0 ? (
-                    <div className="py-8 px-4 text-center text-xs text-neutral-400 border border-dashed border-white/10 rounded-xl space-y-2.5">
+                    <div className="py-10 px-4 text-center text-sm text-neutral-300 border border-dashed border-amber-500/25 rounded-2xl bg-[#07070a] space-y-3">
                       <div>
                         {onlyLongVoicesFilter && unifiedDurationStats.longCount === 0 && unifiedDurationStats.shortCount > 0
                           ? isAr
-                            ? `جميع العينات المستخرجة (${unifiedDurationStats.shortCount}) قصيرة أقل من 0.45 ثانية (نقرات Key-Off أو ضربات قصيرة).`
+                            ? `جميع العينات المستخرجة (${unifiedDurationStats.shortCount}) قصيرة أقل من 0.45 ثانية.`
                             : `All ${unifiedDurationStats.shortCount} extracted sample(s) are shorter than 0.45s.`
                           : isAr
-                          ? 'لا توجد عينات تطابق البحث أو الفلتر.'
-                          : 'No samples match your current filter or search.'}
+                          ? 'لا توجد أصوات تطابق البحث أو الفلتر الحالي.'
+                          : 'No voices match your current filter or search.'}
                       </div>
                       {onlyLongVoicesFilter && unifiedDurationStats.shortCount > 0 && (
                         <button
                           type="button"
                           onClick={() => setOnlyLongVoicesFilter(false)}
-                          className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 font-bold text-[11px]"
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-bold text-sm"
                         >
                           {isAr
                             ? `إظهار العينات القصيرة (< 0.45s) (${unifiedDurationStats.shortCount})`
@@ -2955,99 +3341,111 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       )}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[62dvh] overflow-y-auto pe-1 stage-smooth-surface">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 stage-smooth-surface">
                       {filteredUnifiedItems.map((item) => {
                         const isPlayingThis = playingSampleId === item.id;
                         const isBusyExport = busyWavId === `sample_export_${item.id}`;
-                        const platformBadgeClass =
-                          item.platformBadge === 'YAMAHA'
-                            ? 'bg-sky-500/15 border-sky-400/60 text-sky-300'
-                            : item.platformBadge === 'KRONOS'
-                            ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300'
-                            : 'bg-amber-500/15 border-amber-400/60 text-amber-300';
+                        const isSelected = selectedSampleIds.has(item.id);
                         const isDrum = item.sampleCategory === 'drum';
 
                         return (
                           <div
                             key={item.id}
-                            className={`rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
+                            className={`rounded-2xl p-4 sm:p-4.5 border transition-all flex flex-col justify-between gap-3.5 ${
                               isPlayingThis
-                                ? 'bg-amber-500/15 border-amber-400 shadow-lg shadow-amber-500/10'
-                                : 'bg-neutral-950/95 border-amber-500/25 hover:border-amber-400/60'
+                                ? 'bg-[#17140b] border-emerald-400 shadow-lg shadow-emerald-500/10'
+                                : isSelected
+                                ? 'bg-[#17130a] border-amber-400 shadow-lg shadow-amber-500/10'
+                                : 'bg-[#0b0b10] border-amber-500/30 hover:border-amber-400/65'
                             }`}
                           >
-                            <div className="min-w-0 space-y-2">
-                              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-black tracking-wide ${platformBadgeClass}`}
-                                  >
-                                    {item.platformBadge}
-                                  </span>
+                            {/* Top Row: Large Touch Checkbox + Title + Root Note */}
+                            <div className="flex items-start gap-3">
+                              <button
+                                type="button"
+                                role="checkbox"
+                                aria-checked={isSelected}
+                                aria-label={item.displayTitle}
+                                onClick={() => toggleSampleSelection(item.id)}
+                                className="min-w-[46px] min-h-[46px] -m-1 flex items-center justify-center rounded-xl hover:bg-amber-500/10 active:scale-95 transition-all shrink-0"
+                              >
+                                <span
+                                  className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-colors ${
+                                    isSelected
+                                      ? 'bg-amber-400 border-amber-300 text-black shadow-sm'
+                                      : 'bg-black/80 border-amber-500/60 text-transparent hover:border-amber-300'
+                                  }`}
+                                >
+                                  <Check className="w-4.5 h-4.5 stroke-[3]" />
+                                </span>
+                              </button>
 
-                                  <span
-                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${
-                                      isDrum
-                                        ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
-                                        : 'bg-neutral-800/90 border-amber-500/35 text-amber-200'
-                                    }`}
+                              <button
+                                type="button"
+                                onClick={() => toggleSampleSelection(item.id)}
+                                className="min-w-0 flex-1 text-start space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div
+                                    className="text-base sm:text-lg font-black text-amber-50 leading-snug truncate"
+                                    dir="ltr"
+                                    title={item.displayTitle}
                                   >
+                                    {item.displayTitle}
+                                  </div>
+
+                                  {item.rootKeyLabel && (
+                                    <span
+                                      className="shrink-0 text-sm font-black text-amber-300 font-mono tabular-nums whitespace-nowrap"
+                                      dir="ltr"
+                                    >
+                                      {item.rootKeyLabel}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="text-xs sm:text-sm text-neutral-300 font-medium tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  <span className={isDrum ? 'text-rose-300 font-bold' : 'text-amber-300/90 font-bold'}>
                                     {isDrum
                                       ? isAr
-                                        ? 'طبلة / إيقاع'
+                                        ? 'إيقاع / طبلة'
                                         : 'Drum / Kit'
                                       : isAr
                                       ? 'آلة موسيقية'
                                       : 'Instrument'}
                                   </span>
-                                </div>
-
-                                {item.rootKeyLabel && (
-                                  <span
-                                    className="shrink-0 rounded-md bg-amber-500/20 border border-amber-400/70 text-amber-300 font-black px-2 py-0.5 text-[11px] font-mono tabular-nums whitespace-nowrap"
-                                    dir="auto"
-                                  >
-                                    {isAr ? `درجة: ${item.rootKeyLabel}` : `Root: ${item.rootKeyLabel}`}
+                                  <span className="text-neutral-600">·</span>
+                                  <span dir="ltr" className="font-mono text-neutral-300">
+                                    {item.durationSeconds.toFixed(2)}s · {item.sizeKb.toFixed(0)} KB · 44.1 kHz
                                   </span>
-                                )}
-                              </div>
-
-                              <div
-                                className="text-sm sm:text-base font-black text-amber-200 truncate"
-                                dir="ltr"
-                                title={item.displayTitle}
-                              >
-                                {item.displayTitle}
-                              </div>
-
-                              <div className="text-xs text-neutral-400 font-mono tabular-nums" dir="ltr">
-                                {item.durationSeconds.toFixed(2)} s · {item.sizeKb.toFixed(1)} KB · 44100 Hz WAV
-                              </div>
+                                </div>
+                              </button>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-2.5">
+                            {/* Bottom Row: Touch-Friendly Audio Preview & Individual Share */}
+                            <div className="grid grid-cols-3 gap-2.5 pt-1 border-t border-amber-500/15">
                               <button
                                 type="button"
                                 onClick={() => handlePlayUnifiedItem(item)}
-                                className={`px-3 py-2.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 border transition-colors ${
+                                className={`col-span-2 min-h-[48px] px-4 py-2.5 rounded-xl font-black text-sm sm:text-base inline-flex items-center justify-center gap-2.5 border transition-all active-press ${
                                   isPlayingThis
-                                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                                    : 'bg-black hover:bg-neutral-900 border-amber-500/40 text-amber-200'
+                                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-md'
+                                    : 'bg-[#14141b] hover:bg-[#1c1c26] border-amber-500/45 text-amber-200'
                                 }`}
                               >
                                 {isPlayingThis ? (
-                                  <Square className="w-3.5 h-3.5 fill-current" />
+                                  <Square className="w-4 h-4 fill-current shrink-0" />
                                 ) : (
-                                  <Play className="w-3.5 h-3.5 fill-current" />
+                                  <Play className="w-4 h-4 fill-current shrink-0 text-amber-300" />
                                 )}
                                 <span>
                                   {isPlayingThis
                                     ? isAr
-                                      ? 'إيقاف'
+                                      ? 'إيقاف الصوت'
                                       : 'Stop'
                                     : isAr
-                                    ? '▶ استماع'
-                                    : '▶ Listen'}
+                                    ? 'استماع'
+                                    : 'Listen'}
                                 </span>
                               </button>
 
@@ -3055,15 +3453,172 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                 type="button"
                                 disabled={isBusyExport}
                                 onClick={() => handleExportUnifiedItem(item)}
-                                className="hardware-keycap-gold active-press px-3 py-2.5 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                title={isAr ? 'مشاركة فردية عبر تطبيق خارجي' : 'Share WAV externally'}
+                                className="col-span-1 min-h-[48px] px-3 py-2.5 rounded-xl bg-[#0e0e14] hover:bg-[#181822] border border-amber-500/30 text-amber-200 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50 active-press"
                               >
-                                <Download className="w-3.5 h-3.5 shrink-0" />
-                                <span>{isAr ? 'تصدير WAV للأورج' : 'Export WAV'}</span>
+                                <Share2 className="w-4 h-4 shrink-0 text-amber-400" />
+                                <span>{isAr ? 'مشاركة' : 'Share'}</span>
                               </button>
                             </div>
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {/* Floating Sticky Bottom Action Bar (appears immediately when >= 1 sample selected) */}
+                  {(selectedUnifiedItems.length > 0 || batchSaveProgress || batchSavedNotice) && (
+                    <div className="sticky bottom-0 z-50 pt-2">
+                      <div className="rounded-2xl bg-[#07070c]/95 backdrop-blur-xl border border-amber-400/75 p-3.5 sm:p-4 space-y-3 shadow-[0_-10px_35px_rgba(0,0,0,0.92)]">
+                        {/* Gold Selected Counter */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-amber-500/25">
+                          <div className="text-base sm:text-lg font-black text-amber-300 tabular-nums flex items-center gap-2">
+                            <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0" />
+                            <span>
+                              {isAr
+                                ? `المحدد: ${selectedUnifiedItems.length} عينة`
+                                : `Selected: ${selectedUnifiedItems.length} sample(s)`}
+                            </span>
+                          </div>
+
+                          {selectedUnifiedItems.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={isBatchSavingSamples || isExportingKmpPackage}
+                              onClick={handleDeselectAllSamples}
+                              className="min-h-[36px] px-3 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-neutral-300 inline-flex items-center gap-1.5 disabled:opacity-40"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>{isAr ? 'إلغاء التحديد' : 'Clear'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Two Prominent Export Buttons: Save All (WAV) + Export All (.KMP + .KSF) */}
+                        {selectedUnifiedItems.length > 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <button
+                              type="button"
+                              disabled={isBatchSavingSamples || isExportingKmpPackage}
+                              onClick={handleBatchSaveSelectedSamples}
+                              className="hardware-keycap-gold active-press min-h-[52px] px-4 py-3 rounded-xl text-black font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 disabled:opacity-45 shadow-lg"
+                            >
+                              <Download className="w-5 h-5 shrink-0" />
+                              <span>
+                                {isBatchSavingSamples
+                                  ? isAr
+                                    ? `حفظ (${batchSaveProgress?.current || 0}/${batchSaveProgress?.total || selectedUnifiedItems.length})...`
+                                    : `Saving (${batchSaveProgress?.current || 0}/${batchSaveProgress?.total || selectedUnifiedItems.length})...`
+                                  : isAr
+                                  ? 'حفظ الكل (WAV)'
+                                  : 'Save All (WAV)'}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isBatchSavingSamples || isExportingKmpPackage}
+                              onClick={handleExportKmpPackage}
+                              className="min-h-[52px] px-4 py-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/75 text-amber-100 font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 disabled:opacity-45 active-press shadow-lg"
+                            >
+                              <FileArchive className="w-5 h-5 shrink-0 text-amber-300" />
+                              <span>
+                                {isExportingKmpPackage
+                                  ? isAr
+                                    ? 'جاري التصدير...'
+                                    : 'Exporting...'
+                                  : isAr
+                                  ? 'تصدير الكل (.KMP + .KSF)'
+                                  : 'Export All (.KMP + .KSF)'}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Batch Write Progress Bar */}
+                        {batchSaveProgress && (
+                          <div className="space-y-1.5 pt-1.5 border-t border-white/10">
+                            <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-amber-200">
+                              <span className="truncate" dir="ltr">
+                                {batchSaveProgress.fileName}
+                              </span>
+                              <span className="shrink-0">
+                                {batchSaveProgress.current} / {batchSaveProgress.total}
+                              </span>
+                            </div>
+                            <div className="h-2.5 w-full rounded-full bg-neutral-900 border border-white/10 overflow-hidden">
+                              <div
+                                className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-150"
+                                style={{
+                                  width: `${
+                                    batchSaveProgress.total > 0
+                                      ? Math.round((batchSaveProgress.current / batchSaveProgress.total) * 100)
+                                      : 0
+                                  }%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Direct Save Path Confirmation / Error Banner */}
+                        {batchSavedNotice && (
+                          <div
+                            className={`px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm flex items-start justify-between gap-2 ${
+                              batchSavedNotice.type === 'err'
+                                ? 'bg-rose-950/60 border-rose-500/50 text-rose-200'
+                                : 'bg-emerald-950/55 border-emerald-400/60 text-emerald-200'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              {batchSavedNotice.type === 'err' ? (
+                                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                              ) : (
+                                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                              )}
+                              <div className="space-y-0.5 min-w-0">
+                                {batchSavedNotice.type === 'err' ? (
+                                  <div className="font-bold">{batchSavedNotice.message}</div>
+                                ) : batchSavedNotice.isKmpPackage ? (
+                                  <>
+                                    <div className="font-black">
+                                      {isAr
+                                        ? `تم إنشاء حزمة ${batchSavedNotice.kmpName} (${batchSavedNotice.count} منطقة KSF) جاهزة للاستيراد في الأورج`
+                                        : `Built ${batchSavedNotice.kmpName} (${batchSavedNotice.count} KSF zones) ready for keyboard Import`}
+                                    </div>
+                                    <div className="text-xs font-mono text-emerald-300 break-all" dir="ltr">
+                                      {batchSavedNotice.path}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className="font-black">
+                                      {batchSavedNotice.isNative
+                                        ? isAr
+                                          ? `تم حفظ ${batchSavedNotice.count} عينة WAV بنجاح داخل الهاتف`
+                                          : `Saved ${batchSavedNotice.count} WAV sample(s) directly inside device storage`
+                                        : isAr
+                                        ? `تم تنزيل ${batchSavedNotice.count} عينة WAV بنجاح`
+                                        : `Downloaded ${batchSavedNotice.count} WAV sample(s) successfully`}
+                                    </div>
+                                    <div className="text-xs font-mono text-emerald-300 break-all" dir="ltr">
+                                      {batchSavedNotice.path}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setBatchSavedNotice(null)}
+                              className="min-w-[36px] min-h-[36px] flex items-center justify-center text-neutral-400 hover:text-white shrink-0"
+                              aria-label="Close"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -3621,7 +4176,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   <span>
                     {isAr
                       ? `مستخرج العينات الحقيقية (.WAV) — ${pcmExtractorResult.sourceEntry.fileName}`
-                      : `Real KORG Audio Extractor (.WAV) — ${pcmExtractorResult.sourceEntry.fileName}`}
+                      : `Real Audio Extractor (.WAV) — ${pcmExtractorResult.sourceEntry.fileName}`}
                   </span>
                 </h3>
                 <div className="text-[11px] text-neutral-400 font-mono mt-0.5">
@@ -3757,8 +4312,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-400">
               <span>
                 {isAr
-                  ? 'للاستيراد في الأورج: Sound → Record → Menu → Import WAV (Mono 44100 Hz 16-bit)'
-                  : 'Import on Korg Pa: Sound → Record → Menu → Import WAV (Mono 44100 Hz 16-bit)'}
+                  ? 'طريقة الاستيراد في الأورج: Sound ← Record ← Menu ← Import WAV (Mono 44100 Hz 16-bit)'
+                  : 'Import on Keyboard: Sound → Record → Menu → Import WAV (Mono 44100 Hz 16-bit)'}
               </span>
               <button
                 type="button"

@@ -7,8 +7,10 @@ import {
   readSetFromRawEntries,
 } from './korgSetEngine';
 import {
+  BatchSaveWavResult,
   ExtractedKorgAudioSample,
   KorgSampleCategory,
+  batchSaveExtractedWavFiles,
   buildWavFromBigEndianPcm,
   classifySampleCategory,
   exportExtractedWavFile,
@@ -833,4 +835,14 @@ export async function exportUnifiedVoiceItem(
   dialogTitle: string = 'Export Voice .WAV'
 ): Promise<{ fileName: string; nativeShared: boolean }> {
   return exportExtractedWavFile(item.wavSample, dialogTitle);
+}
+
+export async function batchSaveUnifiedVoiceItems(
+  items: UnifiedExtractorItem[],
+  onProgress?: (current: number, total: number, fileName: string) => void
+): Promise<BatchSaveWavResult> {
+  return batchSaveExtractedWavFiles(
+    items.map((item) => item.wavSample),
+    onProgress
+  );
 }

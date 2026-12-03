@@ -741,6 +741,8 @@ function scanStrictOfficialKorgBinaryChunks(
     tag: string;
     offset: number;
     smdPos: number | null;
+    dataPos: number | null;
+    namePos: number | null;
     riffEnd: number | null;
   }
 
@@ -759,7 +761,7 @@ function scanStrictOfficialKorgBinaryChunks(
         riffSize >= 36 && pos + 8 + riffSize <= bytes.length
           ? pos + 8 + riffSize
           : null;
-      rawHits.push({ tag: 'RIFF', offset: pos, smdPos: null, riffEnd });
+      rawHits.push({ tag: 'RIFF', offset: pos, smdPos: null, dataPos: null, namePos: null, riffEnd });
       pos = riffEnd ? Math.max(pos + 4, riffEnd + (riffSize % 2)) : pos + 64;
       continue;
     }
@@ -771,35 +773,69 @@ function scanStrictOfficialKorgBinaryChunks(
 
       let scanPos = afterSmp;
       let smdPos: number | null = null;
-      for (let hops = 0; hops < 6 && scanPos + 8 < bytes.length; hops++) {
-        if (
-          matchTagAt(bytes, scanPos, 'SMD1') ||
-          matchTagAt(bytes, scanPos, 'DATA') ||
-          matchTagAt(bytes, scanPos, 'SDAT')
-        ) {
+      let dataPos: number | null = null;
+      let namePos: number | null = null;
+
+      for (let hops = 0; hops < 8 && scanPos + 8 < bytes.length; hops++) {
+        if (matchTagAt(bytes, scanPos, 'NAME')) {
+          namePos = scanPos;
+        } else if (matchTagAt(bytes, scanPos, 'SMD1')) {
           smdPos = scanPos;
+          const smdSize = readU32BE(view, scanPos + 4);
+          if (smdSize >= 8 && smdSize <= 64) {
+            const afterSmd = scanPos + 8 + smdSize + (smdSize % 2);
+            if (matchTagAt(bytes, afterSmd, 'DATA') || matchTagAt(bytes, afterSmd, 'SDAT')) {
+              dataPos = afterSmd;
+            }
+          }
+          break;
+        } else if (matchTagAt(bytes, scanPos, 'DATA') || matchTagAt(bytes, scanPos, 'SDAT')) {
+          dataPos = scanPos;
           break;
         }
+
         const subTag = readAscii(bytes, scanPos, 4);
         const sz = readU32BE(view, scanPos + 4);
-        if (/^[A-Z0-9]{4}$/.test(subTag) && sz >= 4 && scanPos + 8 + sz <= bytes.length) {
+        if (/^[A-Z0-9]{4}$/.test(subTag) && sz >= 4 && sz <= 4096 && scanPos + 8 + sz <= bytes.length) {
           scanPos = scanPos + 8 + sz + (sz % 2);
         } else {
           break;
         }
       }
-      if (smdPos === null) {
+
+      if (smdPos === null && dataPos === null) {
         const searchMax = Math.min(bytes.length - 12, afterSmp + 256);
         for (let s = Math.max(pos + 12, afterSmp - 8); s <= searchMax; s++) {
-          if (matchTagAt(bytes, s, 'SMD1') || matchTagAt(bytes, s, 'DATA') || matchTagAt(bytes, s, 'SDAT')) {
+          if (namePos === null && matchTagAt(bytes, s, 'NAME')) {
+            namePos = s;
+          } else if (matchTagAt(bytes, s, 'SMD1')) {
             smdPos = s;
+            const smdSize = readU32BE(view, s + 4);
+            if (smdSize >= 8 && smdSize <= 64) {
+              const afterSmd = s + 8 + smdSize + (smdSize % 2);
+              if (matchTagAt(bytes, afterSmd, 'DATA') || matchTagAt(bytes, afterSmd, 'SDAT')) {
+                dataPos = afterSmd;
+              }
+            }
+            break;
+          } else if (matchTagAt(bytes, s, 'DATA') || matchTagAt(bytes, s, 'SDAT')) {
+            dataPos = s;
             break;
           }
         }
       }
 
-      rawHits.push({ tag: 'SMP1', offset: pos, smdPos, riffEnd: null });
-      pos = smdPos !== null ? Math.max(pos + 64, smdPos + 20) : pos < 128 ? pos + 8 : pos + 64;
+      rawHits.push({ tag: 'SMP1', offset: pos, smdPos, dataPos, namePos, riffEnd: null });
+      if (dataPos !== null) {
+        const dSize = readU32BE(view, dataPos + 4);
+        if (dSize >= 128 && dataPos + 8 + dSize <= bytes.length) {
+          pos = dataPos + 8 + dSize + (dSize % 2);
+        } else {
+          pos = Math.max(pos + 64, dataPos + 16);
+        }
+      } else {
+        pos = smdPos !== null ? Math.max(pos + 64, smdPos + 20) : pos < 128 ? pos + 8 : pos + 64;
+      }
       continue;
     }
 
@@ -808,7 +844,7 @@ function scanStrictOfficialKorgBinaryChunks(
       STRICT_OFFICIAL_KORG_CONTAINER_TAGS.has(tag4) &&
       isLikelyKorgHeaderTagAt(bytes, pos, tag4)
     ) {
-      rawHits.push({ tag: tag4, offset: pos, smdPos: null, riffEnd: null });
+      rawHits.push({ tag: tag4, offset: pos, smdPos: null, dataPos: null, namePos: null, riffEnd: null });
       pos += pos < 128 ? 8 : 64;
       continue;
     }
@@ -834,7 +870,7 @@ function scanStrictOfficialKorgBinaryChunks(
     sampleHits.push(cur);
   }
 
-  // Pass 2: Extract each sample strictly bounded from its own header (+64B or SMD1) up to the NEXT header
+  // Pass 2: Extract each sample strictly bounded from its own header (+64B or SMD1/DATA) up to the NEXT header
   for (let i = 0; i < sampleHits.length; i++) {
     const h = sampleHits[i];
     const nextHeaderOffset = i + 1 < sampleHits.length ? sampleHits[i + 1].offset : bytes.length;
@@ -877,7 +913,50 @@ function scanStrictOfficialKorgBinaryChunks(
       continue;
     }
 
-    // 2) SMP1 + SMD1 (Kronos / Triton / Korg Pa when SMD1 chunk is present)
+    // 2A) SMP1 + explicit DATA/SDAT chunk (Standard Korg Pa / Triton / Kronos .KSF: SMP1 -> [SNO1] -> [NAME] -> SMD1 -> DATA)
+    if (h.tag === 'SMP1' && h.dataPos !== null && h.dataPos + 8 < nextHeaderOffset) {
+      const dataPos = h.dataPos;
+      const pcmStart = dataPos + 8;
+      const declaredDataLen = readU32BE(view, dataPos + 4);
+      const maxAvailable = Math.max(0, nextHeaderOffset - pcmStart) & ~1;
+      const byteLen =
+        declaredDataLen >= 128 && declaredDataLen <= maxAvailable
+          ? declaredDataLen & ~1
+          : maxAvailable;
+
+      if (byteLen >= 128) {
+        const smpNameCandidate = readAscii(bytes, h.offset + 8, 16);
+        const nameChunkCandidate = h.namePos !== null ? readAscii(bytes, h.namePos + 8, 24) : '';
+        const resolvedName = isCleanSampleLabel(nameChunkCandidate)
+          ? nameChunkCandidate
+          : isCleanSampleLabel(smpNameCandidate)
+          ? smpNameCandidate
+          : hintNames[found.length] ||
+            containerFallbackHint ||
+            `SAMPLE_${String(found.length + 1).padStart(2, '0')}`;
+
+        const rawRate = h.smdPos !== null ? readU32BE(view, h.smdPos + 8) : 44100;
+        const sampleRate = VALID_KORG_SAMPLE_RATES.has(rawRate) ? rawRate : 44100;
+        const rootKeyMidi = parseExplicitNoteFromLabel(resolvedName)?.midi ?? null;
+        const check = analyzeBigEndianPcmRegion(bytes, pcmStart, Math.min(byteLen, 16384));
+
+        if (check.isValidAudio) {
+          recordNonOverlapping({
+            name: resolvedName,
+            byteOffset: pcmStart,
+            byteLength: byteLen,
+            sampleRate,
+            bitDepth: 16,
+            channels: 1,
+            rootKeyMidi,
+            isLittleEndian: check.isLittleEndian,
+          });
+          continue;
+        }
+      }
+    }
+
+    // 2B) SMP1 + SMD1 without separate DATA chunk (Kronos / Triton inline SMD1)
     if (h.tag === 'SMP1' && h.smdPos !== null && h.smdPos + 20 < nextHeaderOffset) {
       const smdPos = h.smdPos;
       const smdSize = readU32BE(view, smdPos + 4);
@@ -889,9 +968,12 @@ function scanStrictOfficialKorgBinaryChunks(
 
       const nameCandidate = readAscii(bytes, h.offset + 8, 16);
       const hdrRate = readU32BE(view, smdPos + 8);
-      const hdrBits = bytes[smdPos + 13];
+      const isPaSmdLayout =
+        (bytes[smdPos + 14] === 1 || bytes[smdPos + 14] === 2) &&
+        (bytes[smdPos + 15] === 8 || bytes[smdPos + 15] === 16);
+      const hdrBits = isPaSmdLayout ? bytes[smdPos + 15] : bytes[smdPos + 13];
       const hdrChannels = bytes[smdPos + 14];
-      const hdrReservedKey = bytes[smdPos + 15];
+      const hdrReservedKey = isPaSmdLayout ? 0 : bytes[smdPos + 15];
       const hdrSamples = readU32BE(view, smdPos + 16);
 
       const resolvedName = isCleanSampleLabel(nameCandidate)
@@ -931,8 +1013,7 @@ function scanStrictOfficialKorgBinaryChunks(
     }
 
     // 3) Sequential SMP1 / KORF / KMP1 / PCM1 / KSF1 / KSD1 / KSD2 / OC31 / OC32 blocks:
-    // NEVER use KORF's version word (0x00050100 = 320.3 KB!) as byte length!
-    // Slice cleanly from +64 bytes after header `h` right up to `nextHeaderOffset` (or EOF).
+    // NEVER use KORF's version word (0x00050100 = 320.3 KB!) as byte length, and NEVER start before any SMD1/DATA header!
     let chunkEnd = nextHeaderOffset;
     if (h.tag !== 'KORF' && h.tag !== 'KORG' && h.tag !== 'SMP1' && h.tag !== 'KMP1') {
       const szBE = readU32BE(view, h.offset + 4);
@@ -952,17 +1033,34 @@ function scanStrictOfficialKorgBinaryChunks(
       }
     }
 
-    const startAt64 = h.offset + 64;
-    if (startAt64 + 128 > chunkEnd) continue;
+    // Ensure payloadStart NEVER includes NAME / SNO1 / SMD1 / DATA header bytes
+    const headerScanLimit = Math.min(chunkEnd - 128, h.offset + 512);
+    let minPayloadOffset = h.offset + 64;
+    const embeddedDataPos =
+      findTagOffset(bytes, 'DATA', h.offset + 8, headerScanLimit) >= 0
+        ? findTagOffset(bytes, 'DATA', h.offset + 8, headerScanLimit)
+        : findTagOffset(bytes, 'SDAT', h.offset + 8, headerScanLimit);
+    if (embeddedDataPos >= 0) {
+      minPayloadOffset = Math.max(minPayloadOffset, embeddedDataPos + 8);
+    } else {
+      const embeddedSmdPos = findTagOffset(bytes, 'SMD1', h.offset + 8, headerScanLimit);
+      if (embeddedSmdPos >= 0) {
+        const smdSz = readU32BE(view, embeddedSmdPos + 4);
+        const smdEnd = smdSz >= 8 && smdSz <= 64 ? embeddedSmdPos + 8 + smdSz : embeddedSmdPos + 20;
+        minPayloadOffset = Math.max(minPayloadOffset, smdEnd);
+      }
+    }
 
-    const checkAt64 = analyzeBigEndianPcmRegion(
+    if (minPayloadOffset + 128 > chunkEnd) continue;
+
+    const checkAtMin = analyzeBigEndianPcmRegion(
       bytes,
-      startAt64,
-      Math.min(2048, chunkEnd - startAt64)
+      minPayloadOffset,
+      Math.min(2048, chunkEnd - minPayloadOffset)
     );
-    const payloadStart = checkAt64.isValidAudio
-      ? startAt64
-      : findPcmPayloadStart(bytes, startAt64, Math.min(chunkEnd - 128, h.offset + 256));
+    const payloadStart = checkAtMin.isValidAudio
+      ? minPayloadOffset
+      : findPcmPayloadStart(bytes, minPayloadOffset, Math.min(chunkEnd - 128, minPayloadOffset + 256));
 
     const payloadLen = Math.max(0, chunkEnd - payloadStart) & ~1;
     if (payloadLen < 128) continue;
@@ -2551,3 +2649,186 @@ export async function exportExtractedWavFile(
   triggerWebBlobDownload(sample.wavBlob, fileName);
   return { fileName, nativeShared: false };
 }
+
+export interface BatchSaveWavResult {
+  savedCount: number;
+  directoryLabel: string;
+  folderUri: string;
+  nativeSaved: boolean;
+  fileNames: string[];
+}
+
+/**
+ * Saves multiple extracted 16-bit LE Mono 44100 Hz .WAV files directly into the device
+ * folder (Documents/Korg_WAV_Export or Download/Korg_WAV_Export on Android/iOS) without
+ * opening the external Share dialog, keeping the user inside the app.
+ * On desktop/mobile web browsers, downloads a single .wav or bundles multiple files into a .zip.
+ */
+export async function batchSaveExtractedWavFiles(
+  samples: ExtractedKorgAudioSample[],
+  onProgress?: (current: number, total: number, fileName: string) => void
+): Promise<BatchSaveWavResult> {
+  if (samples.length === 0) {
+    return {
+      savedCount: 0,
+      directoryLabel: 'Documents/Korg_WAV_Export',
+      folderUri: 'Documents/Korg_WAV_Export',
+      nativeSaved: false,
+      fileNames: [],
+    };
+  }
+
+  const usedNames = new Set<string>();
+  const prepared = samples.map((sample) => {
+    const raw = sanitizeWavFileName(sample.suggestedFileName || sample.name);
+    const stem = raw.replace(/\.wav$/i, '');
+    let candidate = raw;
+    let suffix = 2;
+    while (usedNames.has(candidate.toLowerCase())) {
+      candidate = `${stem.slice(0, 56)}_${suffix}.wav`;
+      suffix++;
+    }
+    usedNames.add(candidate.toLowerCase());
+    return { sample, fileName: candidate };
+  });
+
+  const isNative =
+    typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform();
+
+  if (isNative) {
+    try {
+      await Filesystem.requestPermissions();
+    } catch {}
+
+    const candidates: Array<{
+      directory: Directory;
+      relDir: string;
+      label: string;
+    }> = [
+      {
+        directory: Directory.Documents,
+        relDir: 'Korg_WAV_Export',
+        label: 'Documents/Korg_WAV_Export',
+      },
+      {
+        directory: Directory.ExternalStorage,
+        relDir: 'Download/Korg_WAV_Export',
+        label: 'Download/Korg_WAV_Export',
+      },
+      {
+        directory: Directory.ExternalStorage,
+        relDir: 'Documents/Korg_WAV_Export',
+        label: 'Documents/Korg_WAV_Export',
+      },
+      {
+        directory: Directory.External,
+        relDir: 'Korg_WAV_Export',
+        label: 'Android/data/com.waelchetoui.clavier.oriental/files/Korg_WAV_Export',
+      },
+    ];
+
+    let chosenTarget = candidates[0];
+    let firstWritten = false;
+    let lastError: unknown = null;
+
+    for (const cand of candidates) {
+      try {
+        try {
+          await Filesystem.mkdir({
+            path: cand.relDir,
+            directory: cand.directory,
+            recursive: true,
+          });
+        } catch (mkdirErr) {
+          const msg = mkdirErr instanceof Error ? mkdirErr.message : String(mkdirErr || '');
+          if (/denied|permission|eacces|eperm/i.test(msg)) {
+            throw mkdirErr;
+          }
+        }
+
+        const first = prepared[0];
+        onProgress?.(1, prepared.length, first.fileName);
+        await Filesystem.writeFile({
+          path: `${cand.relDir}/${first.fileName}`,
+          data: uint8ArrayToBase64(first.sample.wavBytes),
+          directory: cand.directory,
+          recursive: true,
+        });
+        chosenTarget = cand;
+        firstWritten = true;
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    if (!firstWritten) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error('Unable to save WAV files to device Documents or Download folder.');
+    }
+
+    for (let i = 1; i < prepared.length; i++) {
+      const entry = prepared[i];
+      onProgress?.(i + 1, prepared.length, entry.fileName);
+      await Filesystem.writeFile({
+        path: `${chosenTarget.relDir}/${entry.fileName}`,
+        data: uint8ArrayToBase64(entry.sample.wavBytes),
+        directory: chosenTarget.directory,
+        recursive: true,
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+
+    let folderUri = chosenTarget.label;
+    try {
+      const uriRes = await Filesystem.getUri({
+        path: chosenTarget.relDir,
+        directory: chosenTarget.directory,
+      });
+      if (uriRes?.uri) folderUri = uriRes.uri;
+    } catch {}
+
+    return {
+      savedCount: prepared.length,
+      directoryLabel: chosenTarget.label,
+      folderUri,
+      nativeSaved: true,
+      fileNames: prepared.map((p) => p.fileName),
+    };
+  }
+
+  if (prepared.length === 1) {
+    onProgress?.(1, 1, prepared[0].fileName);
+    triggerWebBlobDownload(prepared[0].sample.wavBlob, prepared[0].fileName);
+    return {
+      savedCount: 1,
+      directoryLabel: 'Downloads',
+      folderUri: prepared[0].fileName,
+      nativeSaved: false,
+      fileNames: [prepared[0].fileName],
+    };
+  }
+
+  const zip = new JSZip();
+  const rootFolder = zip.folder('Korg_WAV_Export');
+  for (let i = 0; i < prepared.length; i++) {
+    const entry = prepared[i];
+    onProgress?.(i + 1, prepared.length, entry.fileName);
+    rootFolder?.file(entry.fileName, entry.sample.wavBytes);
+    if (i % 10 === 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  }
+  const zipBlob = await zip.generateAsync({ type: 'blob' });
+  triggerWebBlobDownload(zipBlob, 'Korg_WAV_Export.zip');
+
+  return {
+    savedCount: prepared.length,
+    directoryLabel: 'Downloads/Korg_WAV_Export.zip',
+    folderUri: 'Korg_WAV_Export.zip',
+    nativeSaved: false,
+    fileNames: prepared.map((p) => p.fileName),
+  };
+}
+
