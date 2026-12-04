@@ -8,6 +8,7 @@ const config: CapacitorConfig = {
     url: 'https://github.io',
     cleartext: true,
     androidScheme: 'https',
+    allowNavigation: ['mestrchetoui-boop.github.io'],
   },
   android: {
     allowMixedContent: true,
