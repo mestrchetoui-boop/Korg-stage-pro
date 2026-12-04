@@ -2,15 +2,34 @@ export type UiThemeId = 'gold' | 'cyan' | 'red' | 'emerald' | 'purple' | 'orange
 export type UiButtonSize = 'small' | 'medium' | 'large' | 'xl';
 export type UiColumnsCount = 2 | 3 | 4;
 
+export interface AppTextColorPreset {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  hex: string;
+}
+
+export const APP_TEXT_COLOR_PRESETS: AppTextColorPreset[] = [
+  { id: 'royal_gold', nameAr: 'أصفر ذهبي ملكي', nameEn: 'Royal Gold', hex: '#FFD700' },
+  { id: 'pearl_white', nameAr: 'أبيض لؤلؤي ناصع', nameEn: 'Pearl White', hex: '#F8FAFC' },
+  { id: 'platinum_silver', nameAr: 'فضي بلاتيني', nameEn: 'Platinum Silver', hex: '#CBD5E1' },
+  { id: 'crystal_cyan', nameAr: 'سماوي كريستالي', nameEn: 'Crystal Cyan', hex: '#38BDF8' },
+  { id: 'mint_emerald', nameAr: 'زمردي فاتح', nameEn: 'Mint Emerald', hex: '#34D399' },
+  { id: 'warm_amber', nameAr: 'كهرماني دافئ', nameEn: 'Warm Amber', hex: '#FBBF24' },
+  { id: 'ice_sapphire', nameAr: 'أزرق ملكي فاتح', nameEn: 'Ice Sapphire', hex: '#60A5FA' },
+];
+
 export interface UiCustomizationSettings {
   buttonSize: UiButtonSize;
   columns: UiColumnsCount;
   fontSize: number; // 1 (XS) to 5 (XL), default 3
   brightness: number; // 30 to 120 (%), default 100
-  theme: UiThemeId;
+  theme: UiThemeId; // Locked to 'gold' (Liquid Gold outer frame)
   soundColor: UiThemeId;
   styleColor: UiThemeId;
   useIndividualPadColors: boolean;
+  appTextColor: string;
+  customAppTextActive: boolean;
 }
 
 export const UI_SETTINGS_STORAGE_KEY = 'korg_ui_customization_v1';
@@ -24,7 +43,18 @@ export const DEFAULT_UI_SETTINGS: UiCustomizationSettings = {
   soundColor: 'gold',
   styleColor: 'cyan',
   useIndividualPadColors: false,
+  appTextColor: '#F8FAFC',
+  customAppTextActive: false,
 };
+
+export function normalizeHexColor(raw?: string, fallback = '#F8FAFC'): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  return fallback;
+}
 
 export interface UiThemePreset {
   id: UiThemeId;
@@ -231,21 +261,19 @@ export function loadUiSettings(): UiCustomizationSettings {
       typeof parsed.brightness === 'number' && Number.isFinite(parsed.brightness)
         ? Math.max(30, Math.min(120, Math.round(parsed.brightness)))
         : DEFAULT_UI_SETTINGS.brightness;
-    const theme: UiThemeId =
-      parsed.theme && parsed.theme in UI_THEME_PRESETS
-        ? (parsed.theme as UiThemeId)
-        : DEFAULT_UI_SETTINGS.theme;
+    // Lock outer frame & borders permanently to Royal Liquid Gold
+    const theme: UiThemeId = 'gold';
     const soundColor: UiThemeId =
       parsed.soundColor && parsed.soundColor in UI_THEME_PRESETS
         ? (parsed.soundColor as UiThemeId)
-        : parsed.theme && parsed.theme in UI_THEME_PRESETS
-        ? (parsed.theme as UiThemeId)
         : DEFAULT_UI_SETTINGS.soundColor;
     const styleColor: UiThemeId =
       parsed.styleColor && parsed.styleColor in UI_THEME_PRESETS
         ? (parsed.styleColor as UiThemeId)
         : DEFAULT_UI_SETTINGS.styleColor;
     const useIndividualPadColors = Boolean(parsed.useIndividualPadColors);
+    const appTextColor = normalizeHexColor(parsed.appTextColor, DEFAULT_UI_SETTINGS.appTextColor);
+    const customAppTextActive = Boolean(parsed.customAppTextActive);
     return {
       buttonSize,
       columns,
@@ -255,6 +283,8 @@ export function loadUiSettings(): UiCustomizationSettings {
       soundColor,
       styleColor,
       useIndividualPadColors,
+      appTextColor,
+      customAppTextActive,
     };
   } catch {
     return DEFAULT_UI_SETTINGS;
@@ -263,7 +293,14 @@ export function loadUiSettings(): UiCustomizationSettings {
 
 export function saveUiSettings(settings: UiCustomizationSettings): void {
   try {
-    localStorage.setItem(UI_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    localStorage.setItem(
+      UI_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        ...settings,
+        theme: 'gold',
+        appTextColor: normalizeHexColor(settings.appTextColor, DEFAULT_UI_SETTINGS.appTextColor),
+      })
+    );
   } catch {}
 }
 

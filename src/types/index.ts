@@ -164,23 +164,38 @@ export interface MidiChannelSettings {
   arranger: number;
 }
 
-export type SoloMidiEventType = 'note_on' | 'note_off' | 'pitch_bend' | 'modulation';
+export type SoloMidiEventType =
+  | 'note_on'
+  | 'note_off'
+  | 'pitch_bend'
+  | 'modulation'
+  | 'cc'
+  | 'channel_pressure'
+  | 'poly_aftertouch'
+  | 'program_change';
+
+export type SoloChannelRouting = 'all' | number;
 
 export interface SoloMidiEvent {
   beatOffset: number;       // Position in beats from start (0.0+)
   type: SoloMidiEventType;
-  note?: number;            // 0..127 for note_on / note_off
-  velocity?: number;        // 1..127 for note_on
-  value?: number;           // 0..16383 (center 8192) for pitch_bend; 0..127 for modulation
+  channel?: number;         // Original MIDI channel 1..16
+  note?: number;            // 0..127 for note_on / note_off / poly_aftertouch
+  velocity?: number;        // 1..127 for note_on / note_off
+  controller?: number;      // 0..127 for cc (e.g. CC#1 Mod, CC#64 Sustain)
+  program?: number;         // 0..127 for program_change
+  pressure?: number;        // 0..127 for channel_pressure / poly_aftertouch
+  value?: number;           // 0..16383 (center 8192) for pitch_bend; 0..127 for cc/modulation/pressure/program
+  rawBytes?: number[];      // Exact captured MIDI bytes
 }
 
 export interface AutoSoloPreset {
   id: string;
   name: string;
   category: 'preset' | 'imported' | 'recorded';
-  channel: number;          // 1..16 (defaults to 1 — main play channel, never interferes with Ch 16)
-  bpm: number;              // 40..240
-  lengthBeats: number;      // Total duration in beats before loop wrap / end
+  channel: SoloChannelRouting; // 'all' (multi-channel Ch 1..16) or 1..16
+  bpm: number;                 // 40..240
+  lengthBeats: number;         // Total duration in beats before loop wrap / end
   color?: PadIndividualColorId;
   events: SoloMidiEvent[];
 }

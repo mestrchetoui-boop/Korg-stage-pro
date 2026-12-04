@@ -179,6 +179,8 @@ export default function App() {
   useEffect(() => {
     saveUiSettings(uiSettings);
     document.documentElement.style.setProperty('--ui-brightness', `${uiSettings.brightness}%`);
+    document.documentElement.style.setProperty('--app-text-color', uiSettings.appTextColor || '#F8FAFC');
+    document.documentElement.dataset.customAppText = uiSettings.customAppTextActive ? 'true' : 'false';
   }, [uiSettings]);
 
   useEffect(() => {

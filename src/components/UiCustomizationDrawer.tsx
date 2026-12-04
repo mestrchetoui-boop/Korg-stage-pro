@@ -6,7 +6,9 @@ import {
   UiColumnsCount,
   UiThemeId,
   UI_THEME_PRESETS,
+  APP_TEXT_COLOR_PRESETS,
   DEFAULT_UI_SETTINGS,
+  normalizeHexColor,
 } from '../data/uiThemes';
 
 interface UiCustomizationDrawerProps {
@@ -42,7 +44,12 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
   if (!isOpen) return null;
 
   const isAr = lang === 'ar';
-  const activeTheme = UI_THEME_PRESETS[settings.theme] || UI_THEME_PRESETS.gold;
+  // Outer frame & drawer border stay permanently locked to Royal Liquid Gold
+  const activeTheme = UI_THEME_PRESETS.gold;
+  const activeTextHex = normalizeHexColor(
+    settings.appTextColor,
+    DEFAULT_UI_SETTINGS.appTextColor
+  );
   const sizeIndex = Math.max(
     0,
     BUTTON_SIZE_OPTIONS.findIndex((o) => o.id === settings.buttonSize)
@@ -389,44 +396,107 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
             </div>
           </section>
 
-          {/* 4. Multi-Theme Frame Color Selector */}
-          <section className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-2.5">
-            <div className="flex items-center gap-1.5 font-black text-slate-200 border-b border-[#1E293B] pb-2">
-              <Palette className={`w-3.5 h-3.5 ${activeTheme.accentText}`} />
-              <span>{isAr ? 'ثيم الإطار والواجهة العام' : 'Overall Frame Theme'}</span>
+          {/* 4. Global App Text Color Controller (Outer Frame Locked in Royal Liquid Gold) */}
+          <section className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[#1E293B] pb-2">
+              <div className="flex items-center gap-1.5 font-black text-slate-200">
+                <Type className={`w-3.5 h-3.5 ${activeTheme.accentText}`} />
+                <span>
+                  {isAr ? 'التحكم في لون الكتابة والنصوص' : 'App Text Color'}
+                </span>
+              </div>
+              <span
+                dir="ltr"
+                className="font-mono text-[10px] font-black px-2 py-0.5 rounded bg-[#0B1120] border border-[#FACC15]/45 swatch-keep"
+                style={{ color: activeTextHex }}
+              >
+                {activeTextHex}
+              </span>
             </div>
 
-            <div className="space-y-2">
-              {(Object.keys(UI_THEME_PRESETS) as UiThemeId[]).map((themeId) => {
-                const preset = UI_THEME_PRESETS[themeId];
-                const isSelected = settings.theme === themeId;
+            <div className="grid grid-cols-1 gap-1.5">
+              {APP_TEXT_COLOR_PRESETS.map((preset) => {
+                const isSelected =
+                  settings.customAppTextActive &&
+                  activeTextHex.toUpperCase() === preset.hex.toUpperCase();
                 return (
                   <button
-                    key={themeId}
+                    key={preset.id}
                     type="button"
-                    onClick={() => onChange({ ...settings, theme: themeId })}
+                    onClick={() =>
+                      onChange({
+                        ...settings,
+                        theme: 'gold',
+                        appTextColor: preset.hex,
+                        customAppTextActive: true,
+                      })
+                    }
                     className={`w-full px-3 py-2 rounded-xl border flex items-center justify-between gap-2 transition-all active:scale-[0.99] ${
                       isSelected
-                        ? `bg-[#111827] ${preset.panelBorder} ring-1 ring-white/50 shadow-lg`
+                        ? 'bg-[#111827] border-[#FACC15]/75 ring-1 ring-[#FACC15]/50 shadow-lg'
                         : 'bg-[#0B1120] border-[#1E293B] hover:border-slate-600'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`w-5 h-5 rounded-md ${preset.swatchColor} border border-white/25 shadow-inner shrink-0`}
+                        className="w-5 h-5 rounded-md border border-white/30 shadow-inner shrink-0 swatch-keep"
+                        style={{ backgroundColor: preset.hex }}
                       />
-                      <span className="font-bold text-xs text-slate-100 text-start">
-                        {isAr ? preset.nameAr : preset.nameEn}
+                      <span
+                        className="font-bold text-xs text-start truncate swatch-keep"
+                        style={{ color: preset.hex }}
+                      >
+                        {isAr ? `${preset.nameAr} (${preset.nameEn})` : preset.nameEn}
                       </span>
                     </div>
-                    {isSelected && (
-                      <span className={`p-1 rounded-full bg-[#070B14] ${preset.accentText}`}>
-                        <Check className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        dir="ltr"
+                        className="text-[10px] font-mono text-slate-400"
+                      >
+                        {preset.hex}
                       </span>
-                    )}
+                      {isSelected && (
+                        <span className="p-1 rounded-full bg-[#070B14] text-[#FDE047] swatch-keep">
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}
+            </div>
+
+            {/* Free Custom Color Picker */}
+            <div className="pt-2.5 border-t border-[#1E293B] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-bold text-slate-200 text-[11px]">
+                  {isAr ? 'منتقي ألوان حر (Color Picker)' : 'Free Custom Color Picker'}
+                </div>
+                <div className="text-[10px] text-neutral-400">
+                  {isAr
+                    ? 'اختر أي درجة لون مريحة لعينك على الوضع الداكن'
+                    : 'Pick any custom text shade with instant live preview'}
+                </div>
+              </div>
+              <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B1120] border border-[#FACC15]/45 hover:border-[#FACC15] cursor-pointer shrink-0">
+                <input
+                  type="color"
+                  value={activeTextHex}
+                  onChange={(e) =>
+                    onChange({
+                      ...settings,
+                      theme: 'gold',
+                      appTextColor: normalizeHexColor(e.target.value, activeTextHex),
+                      customAppTextActive: true,
+                    })
+                  }
+                  className="w-6 h-6 rounded border-0 bg-transparent p-0 cursor-pointer"
+                />
+                <span className="text-[10px] font-bold text-[#FDE047]">
+                  {isAr ? 'اختر لوناً' : 'Pick'}
+                </span>
+              </label>
             </div>
           </section>
         </div>

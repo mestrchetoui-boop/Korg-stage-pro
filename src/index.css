@@ -52,6 +52,21 @@
   transition: filter 120ms ease;
 }
 
+/* Global App Text Color customization (protects Header, bright gold/crystal keycaps & gradient signatures) */
+html[data-custom-app-text="true"] main,
+html[data-custom-app-text="true"] aside,
+html[data-custom-app-text="true"] footer {
+  color: var(--app-text-color, #F8FAFC);
+}
+
+html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(h1, h2, h3, h4, p, span, label, strong, a, button, div, input, select, textarea):not(.text-transparent):not(.text-black):not([class*="text-[#0"]):not([class*="text-[#1"]):not(.text-slate-900):not(.text-slate-950):not(.text-neutral-900):not(.text-gray-900):not(.hardware-keycap-gold):not(.hardware-keycap-gold *):not(.hardware-keycap-gold-active):not(.hardware-keycap-gold-active *):not(.crystal-emerald-jewel-active):not(.crystal-emerald-jewel-active *):not(.crystal-sapphire-jewel-active):not(.crystal-sapphire-jewel-active *):not(.crystal-piano-gold):not(.crystal-piano-gold *):not(.crystal-ruby-jewel):not(.crystal-ruby-jewel *):not(.crystal-ruby-jewel-active):not(.crystal-ruby-jewel-active *):not(.bg-rose-600):not(.bg-rose-600 *):not(.bg-emerald-500):not(.bg-emerald-500 *):not(.bg-[#38BDF8]):not(.bg-[#38BDF8] *):not(.swatch-keep):not(.swatch-keep *) {
+  color: var(--app-text-color, #F8FAFC);
+}
+
+html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(.text-neutral-400, .text-neutral-500, .text-slate-400, .text-slate-500):not(.swatch-keep):not(.swatch-keep *) {
+  color: color-mix(in srgb, var(--app-text-color, #F8FAFC) 74%, #000000);
+}
+
 /* Zero-latency hardware touch feedback (GPU transform-only for 60fps smoothness) */
 .active-press {
   transition: transform 40ms cubic-bezier(0.22, 1, 0.36, 1);
