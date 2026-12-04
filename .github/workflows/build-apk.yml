@@ -29,8 +29,10 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps
+      - name: Install dependencies & Native Bluetooth MIDI
+        run: |
+          npm install --legacy-peer-deps
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/bluetooth-le --legacy-peer-deps
 
       - name: Build web assets
         run: npm run build
@@ -40,13 +42,63 @@ jobs:
 
       - name: Configure Capacitor & Android
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - name: Add Bluetooth & USB MIDI Permissions to AndroidManifest.xml
+      - name: Set App Name, Version 3.110.0 & Royal Icon
+        run: |
+          sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">Korg \&amp; Yamaha Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
+          sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">Korg \&amp; Yamaha Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
+          sed -i 's/versionCode [0-9]*/versionCode 138/g' android/app/build.gradle || true
+          sed -i 's/versionName ".*"/versionName "3.110.0"/g' android/app/build.gradle || true
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          python3 -c '
+          import os, glob
+          from PIL import Image
+
+          candidates = []
+          for folder in ["public", "src", "."]:
+              for ext in ["png", "jpg", "jpeg", "webp", "ico"]:
+                  candidates.extend(glob.glob(f"{folder}/**/*icon*.{ext}", recursive=True))
+                  candidates.extend(glob.glob(f"{folder}/**/*logo*.{ext}", recursive=True))
+                  candidates.extend(glob.glob(f"{folder}/*.{ext}"))
+
+          src_icon = None
+          best_size = 0
+          for c in candidates:
+              if "node_modules" in c or "android" in c:
+                  continue
+              try:
+                  with Image.open(c) as im:
+                      w, h = im.size
+                      if w >= 64 and w == h and w > best_size:
+                          best_size = w
+                          src_icon = c
+              except Exception:
+                  pass
+
+          if src_icon:
+              img = Image.open(src_icon).convert("RGBA")
+              sizes = {
+                  "mipmap-mdpi": 48,
+                  "mipmap-hdpi": 72,
+                  "mipmap-xhdpi": 96,
+                  "mipmap-xxhdpi": 144,
+                  "mipmap-xxxhdpi": 192
+              }
+              res_dir = "android/app/src/main/res"
+              for folder, size in sizes.items():
+                  target_dir = os.path.join(res_dir, folder)
+                  os.makedirs(target_dir, exist_ok=True)
+                  resized = img.resize((size, size), Image.Resampling.LANCZOS)
+                  resized.save(os.path.join(target_dir, "ic_launcher.png"))
+                  resized.save(os.path.join(target_dir, "ic_launcher_round.png"))
+                  resized.save(os.path.join(target_dir, "ic_launcher_foreground.png"))
+          '
+
+      - name: Inject Native Bluetooth & USB MIDI Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           python3 -c '
@@ -69,37 +121,6 @@ jobs:
               content = content.replace("<application", perms + "\n    <application")
               with open("'$MANIFEST'", "w") as f:
                   f.write(content)
-          '
-
-      - name: Apply Royal App Icon
-        run: |
-          python3 -c '
-          import os
-          from PIL import Image
-
-          src_icon = None
-          for candidate in ["public/icon-512.png", "public/icon-192.png", "public/icon.png", "icon.png"]:
-              if os.path.exists(candidate):
-                  src_icon = candidate
-                  break
-
-          if src_icon:
-              img = Image.open(src_icon).convert("RGBA")
-              sizes = {
-                  "mipmap-mdpi": 48,
-                  "mipmap-hdpi": 72,
-                  "mipmap-xhdpi": 96,
-                  "mipmap-xxhdpi": 144,
-                  "mipmap-xxxhdpi": 192
-              }
-              res_dir = "android/app/src/main/res"
-              for folder, size in sizes.items():
-                  target_dir = os.path.join(res_dir, folder)
-                  os.makedirs(target_dir, exist_ok=True)
-                  resized = img.resize((size, size), Image.Resampling.LANCZOS)
-                  resized.save(os.path.join(target_dir, "ic_launcher.png"))
-                  resized.save(os.path.join(target_dir, "ic_launcher_round.png"))
-                  resized.save(os.path.join(target_dir, "ic_launcher_foreground.png"))
           '
 
       - name: Build Signed APK
