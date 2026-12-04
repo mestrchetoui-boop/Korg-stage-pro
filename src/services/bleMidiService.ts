@@ -556,6 +556,50 @@ class BleMidiService {
     };
   }
 
+  public async autoCheckPermissionsAndBluetoothOnLaunch(): Promise<void> {
+    try {
+      const androidBridge = this.getAndroidBridge();
+      if (androidBridge) {
+        const hasPerms = androidBridge.hasBlePermissions ? androidBridge.hasBlePermissions() : true;
+        if (!hasPerms && androidBridge.requestBlePermissions) {
+          androidBridge.requestBlePermissions();
+        }
+        const btEnabled = androidBridge.isBluetoothEnabled ? androidBridge.isBluetoothEnabled() : true;
+        if (!btEnabled && androidBridge.promptEnableBluetooth) {
+          androidBridge.promptEnableBluetooth();
+        }
+        return;
+      }
+      const muse = this.getMuseTrainerPlugin();
+      if (muse && typeof muse.requestPermissions === 'function') {
+        await muse.requestPermissions().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  public async handleUsbMidiPlugged(): Promise<void> {
+    try {
+      const androidBridge = this.getAndroidBridge();
+      if (androidBridge) {
+        const hasPerms = androidBridge.hasBlePermissions ? androidBridge.hasBlePermissions() : true;
+        if (!hasPerms && androidBridge.requestBlePermissions) {
+          androidBridge.requestBlePermissions();
+        }
+        const btEnabled = androidBridge.isBluetoothEnabled ? androidBridge.isBluetoothEnabled() : true;
+        if (!btEnabled && androidBridge.promptEnableBluetooth) {
+          androidBridge.promptEnableBluetooth();
+        }
+        if (androidBridge.startBleScan) {
+          androidBridge.startBleScan();
+        }
+        return;
+      }
+      if (this.isNativeEnvironment()) {
+        await this.startNativePermissionsAndScan().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
   public async tryAutoReconnectPaired(): Promise<BleConnectResult> {
     if (this.isConnected()) {
       return { success: true, deviceName: this.getDeviceName() };

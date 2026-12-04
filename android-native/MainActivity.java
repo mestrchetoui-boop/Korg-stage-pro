@@ -87,6 +87,10 @@ public class MainActivity extends BridgeActivity {
     private volatile String connectedBleDeviceName = "";
     private final ConcurrentLinkedQueue<byte[]> bleWriteQueue = new ConcurrentLinkedQueue<>();
     private volatile boolean isBleWriting = false;
+    private volatile boolean bleFineLocationAskedOnce = false;
+    private volatile int bleConnectRetryCount = 0;
+    private volatile String pendingBleConnectAddress = "";
+    private final Runnable bleStopScanRunnable = this::stopBleScanInternal;
 
     private static class BleDeviceEntry {
         final String id;
@@ -178,7 +182,7 @@ public class MainActivity extends BridgeActivity {
     // Native Android BLE MIDI Permissions, Scanning, GATT Connection & TX/RX
     // -------------------------------------------------------------------------
 
-    private boolean hasBlePermissionsInternal() {
+    private boolean hasMinimumBlePermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             boolean scanOk = ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN)
                     == PackageManager.PERMISSION_GRANTED;
@@ -191,6 +195,26 @@ public class MainActivity extends BridgeActivity {
         boolean coarseOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
         return fineOk || coarseOk;
+    }
+
+    private boolean hasAllThreeBlePermissions() {
+        boolean fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            boolean scanOk = ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN)
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean connOk = ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+                    == PackageManager.PERMISSION_GRANTED;
+            return scanOk && connOk && fineOk;
+        }
+        return fineOk;
+    }
+
+    private boolean hasBlePermissionsInternal() {
+        if (!hasMinimumBlePermissions()) {
+            return false;
+        }
+        return bleFineLocationAskedOnce || hasAllThreeBlePermissions();
     }
 
     private void requestBlePermissionsInternal() {
@@ -224,6 +248,8 @@ public class MainActivity extends BridgeActivity {
             }
         }
 
+        bleFineLocationAskedOnce = true;
+
         if (perms.isEmpty()) {
             evalJs("if(window.__onNativeBlePermissionsResult){window.__onNativeBlePermissionsResult(true,'granted');}");
             return;
@@ -240,10 +266,22 @@ public class MainActivity extends BridgeActivity {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_BLE_PERMS) {
-            boolean granted = hasBlePermissionsInternal();
+            boolean granted = hasMinimumBlePermissions();
             String status = granted ? "granted" : "denied";
             evalJs("if(window.__onNativeBlePermissionsResult){window.__onNativeBlePermissionsResult("
                     + granted + ",'" + status + "');}");
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_ENABLE_BT) {
+            initBluetoothAdapter();
+            boolean enabled = (resultCode == RESULT_OK)
+                    || (bluetoothAdapter != null && bluetoothAdapter.isEnabled());
+            evalJs("if(window.__onNativeBleBluetoothEnabled){window.__onNativeBleBluetoothEnabled(" + enabled + ");}");
         }
     }
 
@@ -360,10 +398,11 @@ public class MainActivity extends BridgeActivity {
     @SuppressLint("MissingPermission")
     private boolean startBleScanInternal() {
         initBluetoothAdapter();
-        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled() || !hasBlePermissionsInternal()) {
+        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled() || !hasMinimumBlePermissions()) {
             return false;
         }
 
+        mainHandler.removeCallbacks(bleStopScanRunnable);
         stopBleScanInternal();
         discoveredBleDevices.clear();
 
@@ -408,8 +447,13 @@ public class MainActivity extends BridgeActivity {
             bleScanner.startScan(null, settings, bleScanCallback);
             isBleScanning = true;
             emitBleScanList();
-            mainHandler.postDelayed(this::stopBleScanInternal, 15000);
+            mainHandler.postDelayed(bleStopScanRunnable, 15000);
             return true;
+        } catch (SecurityException se) {
+            isBleScanning = false;
+            emitBleScanList();
+            emitBleState(false, "", "SCAN_PERMISSION_REQUIRED");
+            return false;
         } catch (Exception e) {
             isBleScanning = false;
             emitBleScanList();
@@ -419,6 +463,7 @@ public class MainActivity extends BridgeActivity {
 
     @SuppressLint("MissingPermission")
     private void stopBleScanInternal() {
+        mainHandler.removeCallbacks(bleStopScanRunnable);
         if (isBleScanning && bleScanner != null) {
             try {
                 bleScanner.stopScan(bleScanCallback);
@@ -439,9 +484,11 @@ public class MainActivity extends BridgeActivity {
                     }
                     gatt.discoverServices();
                 } catch (SecurityException | IllegalStateException e) {
+                    pendingBleConnectAddress = "";
                     disconnectBleInternal(true);
                 }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                boolean wasConnected = bleGattConnected;
                 bleGattConnected = false;
                 activeBleMidiChar = null;
                 bleWriteQueue.clear();
@@ -455,6 +502,16 @@ public class MainActivity extends BridgeActivity {
                 if (activeBleGatt == gatt) {
                     activeBleGatt = null;
                 }
+                if (!wasConnected
+                        && (status == 133 || status != BluetoothGatt.GATT_SUCCESS)
+                        && bleConnectRetryCount < 1
+                        && !pendingBleConnectAddress.isEmpty()) {
+                    bleConnectRetryCount++;
+                    final String retryAddress = pendingBleConnectAddress;
+                    mainHandler.postDelayed(() -> connectGattInternal(retryAddress), 250);
+                    return;
+                }
+                pendingBleConnectAddress = "";
                 emitBleState(false, prevName, status != BluetoothGatt.GATT_SUCCESS ? "GATT_DISCONNECTED_" + status : "");
             }
         }
@@ -463,20 +520,35 @@ public class MainActivity extends BridgeActivity {
         @SuppressLint("MissingPermission")
         public void onServicesDiscovered(BluetoothGatt gatt, int status) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                pendingBleConnectAddress = "";
                 disconnectBleInternal(false);
                 emitBleState(false, "", "SERVICE_DISCOVERY_FAILED");
                 return;
             }
 
             BluetoothGattService midiSvc = gatt.getService(BLE_MIDI_SERVICE_UUID);
+            if (midiSvc == null) {
+                List<BluetoothGattService> services = gatt.getServices();
+                if (services != null) {
+                    for (BluetoothGattService s : services) {
+                        if (s != null && BLE_MIDI_SERVICE_UUID.equals(s.getUuid())) {
+                            midiSvc = s;
+                            break;
+                        }
+                    }
+                }
+            }
             BluetoothGattCharacteristic midiChar = midiSvc != null ? midiSvc.getCharacteristic(BLE_MIDI_CHAR_UUID) : null;
 
             if (midiChar == null) {
+                pendingBleConnectAddress = "";
                 disconnectBleInternal(false);
                 emitBleState(false, "", "NO_BLE_MIDI_SERVICE");
                 return;
             }
 
+            pendingBleConnectAddress = "";
+            bleConnectRetryCount = 0;
             activeBleMidiChar = midiChar;
             bleGattConnected = true;
 
@@ -503,6 +575,13 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
             } catch (Exception ignored) {
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                try {
+                    gatt.requestMtu(185);
+                } catch (Exception ignored) {
+                }
             }
 
             emitBleState(true, resolvedName, "");
@@ -576,29 +655,58 @@ public class MainActivity extends BridgeActivity {
     @SuppressLint("MissingPermission")
     private boolean connectBleDeviceInternal(String address) {
         initBluetoothAdapter();
-        if (bluetoothAdapter == null || address == null || address.trim().isEmpty() || !hasBlePermissionsInternal()) {
+        if (bluetoothAdapter == null || address == null || address.trim().isEmpty() || !hasMinimumBlePermissions()) {
             return false;
         }
         stopBleScanInternal();
         disconnectBleInternal(false);
 
+        pendingBleConnectAddress = address.trim();
+        bleConnectRetryCount = 0;
+
+        mainHandler.postDelayed(() -> {
+            if (!pendingBleConnectAddress.isEmpty()) {
+                connectGattInternal(pendingBleConnectAddress);
+            }
+        }, 180);
+        return true;
+    }
+
+    @SuppressLint("MissingPermission")
+    private void connectGattInternal(String address) {
+        initBluetoothAdapter();
+        if (bluetoothAdapter == null || address == null || address.trim().isEmpty() || !hasMinimumBlePermissions()) {
+            emitBleState(false, "", "BLUETOOTH_OR_PERMISSION_UNAVAILABLE");
+            return;
+        }
         try {
             BluetoothDevice device = bluetoothAdapter.getRemoteDevice(address.trim());
-            if (device == null) return false;
+            if (device == null) {
+                pendingBleConnectAddress = "";
+                emitBleState(false, "", "DEVICE_NOT_FOUND");
+                return;
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 activeBleGatt = device.connectGatt(this, false, bleGattCallback, BluetoothDevice.TRANSPORT_LE);
             } else {
                 activeBleGatt = device.connectGatt(this, false, bleGattCallback);
             }
-            return activeBleGatt != null;
+            if (activeBleGatt == null) {
+                pendingBleConnectAddress = "";
+                emitBleState(false, "", "CONNECT_GATT_NULL");
+            }
         } catch (Exception e) {
+            pendingBleConnectAddress = "";
             emitBleState(false, "", e.getMessage() != null ? e.getMessage() : "CONNECT_ERROR");
-            return false;
         }
     }
 
     @SuppressLint("MissingPermission")
     private void disconnectBleInternal(boolean notifyJs) {
+        if (notifyJs) {
+            pendingBleConnectAddress = "";
+            bleConnectRetryCount = 0;
+        }
         bleGattConnected = false;
         activeBleMidiChar = null;
         bleWriteQueue.clear();

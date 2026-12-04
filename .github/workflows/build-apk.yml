@@ -1,4 +1,4 @@
-name: Build Android APK & Google Play AAB
+name: Build Android APK
 
 on:
   push:
@@ -11,12 +11,10 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 jobs:
   build-android-apk:
-    name: Build Capacitor Android APK & Play Store AAB
+    name: Build Capacitor Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -34,6 +32,9 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Cache Gradle packages
         uses: actions/cache@v4
         with:
@@ -45,7 +46,7 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Install npm dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci || npm install
 
       - name: Build Vite production bundle
         run: npm run build
@@ -57,108 +58,134 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Apply custom app icon (icon.png)
-        run: |
-          if [ -f "icon.png" ]; then
-            sudo apt-get update && sudo apt-get install -y imagemagick
-            convert icon.png -resize 512x512 PNG32:/tmp/clean_icon.png
-            find android/app/src/main/res -name "ic_launcher*.png" -exec cp -f /tmp/clean_icon.png {} \;
-            find android/app/src/main/res -name "ic_launcher*.webp" -delete
-            find android/app/src/main/res/mipmap-anydpi-v26 -name "ic_launcher*.xml" -delete || true
-          fi
-
       - name: Install native Android USB MIDI IN bridge & permissions
         run: |
           mkdir -p android/app/src/main/java/com/waelchetoui/clavier/oriental
           cp -f android-native/MainActivity.java android/app/src/main/java/com/waelchetoui/clavier/oriental/MainActivity.java
           find android/app/src/main/java -type f -name "MainActivity.java" -exec cp -f android-native/MainActivity.java {} \;
-          node -e 'const fs=require("fs"),p="android/app/src/main/AndroidManifest.xml";if(fs.existsSync(p)){let x=fs.readFileSync(p,"utf8"),ins="";["android.permission.RECORD_AUDIO","android.permission.MODIFY_AUDIO_SETTINGS","android.permission.READ_MEDIA_AUDIO","android.permission.READ_MEDIA_VIDEO","android.permission.READ_EXTERNAL_STORAGE","android.permission.REQUEST_INSTALL_PACKAGES"].forEach(m=>{if(!x.includes(m))ins+=`    <uses-permission android:name="${m}" />\n`});if(!x.includes("WRITE_EXTERNAL_STORAGE"))ins+=`    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n`;["android.hardware.usb.host","android.software.midi"].forEach(f=>{if(!x.includes(f))ins+=`    <uses-feature android:name="${f}" android:required="false" />\n`});if(ins)fs.writeFileSync(p,x.replace("<application",ins+"\n    <application"),"utf8")}'
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            if (fs.existsSync(manifestPath)) {
+              let xml = fs.readFileSync(manifestPath, "utf8");
+              const perms = [
+                "android.permission.RECORD_AUDIO",
+                "android.permission.MODIFY_AUDIO_SETTINGS",
+                "android.permission.READ_MEDIA_AUDIO",
+                "android.permission.READ_MEDIA_VIDEO",
+                "android.permission.READ_EXTERNAL_STORAGE",
+                "android.permission.BLUETOOTH_SCAN",
+                "android.permission.BLUETOOTH_CONNECT",
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.ACCESS_COARSE_LOCATION"
+              ];
+              const features = [
+                "android.hardware.usb.host",
+                "android.software.midi",
+                "android.hardware.bluetooth_le"
+              ];
+              let insertions = "";
+              for (const perm of perms) {
+                if (!xml.includes(perm)) {
+                  insertions += `    <uses-permission android:name="${perm}" />\n`;
+                }
+              }
+              if (!xml.includes(`android.permission.BLUETOOTH"`)) {
+                insertions += `    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n`;
+              }
+              if (!xml.includes(`android.permission.BLUETOOTH_ADMIN"`)) {
+                insertions += `    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n`;
+              }
+              if (!xml.includes("android.permission.WRITE_EXTERNAL_STORAGE")) {
+                insertions += `    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n`;
+              }
+              for (const feat of features) {
+                if (!xml.includes(feat)) {
+                  insertions += `    <uses-feature android:name="${feat}" android:required="false" />\n`;
+                }
+              }
+              if (insertions) {
+                xml = xml.replace("<application", `${insertions}\n    <application`);
+              }
+              if (!xml.includes("android:requestLegacyExternalStorage")) {
+                xml = xml.replace("<application", `<application android:requestLegacyExternalStorage="true"`);
+              }
+              fs.writeFileSync(manifestPath, xml, "utf8");
+            }
 
-      - name: Load & Verify Permanent Keystore + Auto Version Increment
-        env:
-          KEYSTORE_B64: ${{ secrets.WAEL_KEYSTORE_BASE64 }}
+            const buildGradlePath = "android/app/build.gradle";
+            if (fs.existsSync(buildGradlePath)) {
+              let gradle = fs.readFileSync(buildGradlePath, "utf8");
+              const runNum = parseInt("${{ github.run_number }}" || process.env.GITHUB_RUN_NUMBER || "1", 10) || 1;
+              const nextVersionCode = 20 + runNum;
+              const nextVersionName = `3.${runNum}.0`;
+              gradle = gradle.replace(/applicationId\s+["\x27][^"\x27]+["\x27]/, `applicationId "com.waelchetoui.clavier.oriental"`);
+              gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${nextVersionCode}`);
+              gradle = gradle.replace(/versionName\s+["\x27][^"\x27]+["\x27]/, `versionName "${nextVersionName}"`);
+              fs.writeFileSync(buildGradlePath, gradle, "utf8");
+            }
+
+            const filePathsXml = "android/app/src/main/res/xml/file_paths.xml";
+            if (fs.existsSync(filePathsXml)) {
+              let fp = fs.readFileSync(filePathsXml, "utf8");
+              const extraPaths = [
+                `<cache-path name="my_cache_files" path="." />`,
+                `<files-path name="my_files" path="." />`,
+                `<external-files-path name="my_external_files" path="." />`,
+                `<external-path name="my_external" path="." />`
+              ];
+              for (const entry of extraPaths) {
+                if (!fp.includes(entry)) {
+                  fp = fp.replace("</paths>", `    ${entry}\n</paths>`);
+                }
+              }
+              fs.writeFileSync(filePathsXml, fp, "utf8");
+            }
+          '
+
+      - name: Ensure & Apply Persistent Android Signing Keystore
         run: |
+          mkdir -p android-native
+          if [ ! -f "android-native/wael-persistent.keystore" ] || ! keytool -list -keystore android-native/wael-persistent.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            rm -f android-native/wael-persistent.keystore
+            keytool -genkeypair -v \
+              -keystore android-native/wael-persistent.keystore \
+              -storetype PKCS12 \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android-native/wael-persistent.keystore
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: persist Android debug signing keystore [skip ci]"
+              git push || true
+            fi
+          fi
           mkdir -p ~/.android
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "ERROR: WAEL_KEYSTORE_BASE64 secret is missing!"
-            exit 1
-          fi
-          echo "$KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
-          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep "SHA256:"
-          if [ -f "android/app/build.gradle" ]; then
-            NEW_CODE=$((30 + ${{ github.run_number }}))
-            sed -i "s/versionCode [0-9]*/versionCode ${NEW_CODE}/g" android/app/build.gradle
-            sed -i "s/versionName \"[^\"]*\"/versionName \"3.${{ github.run_number }}.0\"/g" android/app/build.gradle
-          fi
+          cp -f android-native/wael-persistent.keystore ~/.android/debug.keystore
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "Alias name:|SHA1:|SHA256:|Valid from:" || true
 
-      - name: Build Signed APK & Google Play AAB
+      - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug bundleRelease
-          cp -f app/build/outputs/apk/debug/app-debug.apk ../Korg-Yamaha-Pro-latest.apk
-          cp -f app/build/outputs/bundle/release/app-release.aab app/build/outputs/bundle/release/app-release-signed.aab
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore ~/.android/debug.keystore -storepass android -keypass android app/build/outputs/bundle/release/app-release-signed.aab androiddebugkey
+          ./gradlew assembleDebug
 
-      - name: Publish Auto-Update Release & version.json
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          NEW_CODE=$((30 + ${{ github.run_number }}))
-          NEW_VER="3.${{ github.run_number }}.0"
-          TAG="v${NEW_VER}"
-          gh release create "$TAG" Korg-Yamaha-Pro-latest.apk --title "Korg & Yamaha Pro $NEW_VER" --notes "تحديث تلقائي جديد" --latest || gh release upload "$TAG" Korg-Yamaha-Pro-latest.apk --clobber
-          DOWNLOAD_URL="https://github.com{{ github.repository }}/releases/download/${TAG}/Korg-Yamaha-Pro-latest.apk"
-          cat <<EOF > version.json
-          {
-            "version": "${NEW_VER}",
-            "versionCode": ${NEW_CODE},
-            "apkUrl": "${DOWNLOAD_URL}",
-            "notes": "تحديث جديد متوفر الآن"
-          }
-          EOF
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add version.json
-          git commit -m "chore: update version.json to ${NEW_VER} [skip ci]" || true
-          git push
-
-      - name: Upload Signed APK artifact
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Korg-Yamaha-Pro-debug-apk
-          path: Korg-Yamaha-Pro-latest.apk
+          name: Korg-Oriental-Commander-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload Google Play Signed AAB artifact
-        uses: actions/upload-artifact@v4
+      - name: Publish APK to GitHub Release (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          name: Korg-Yamaha-Pro-play-store-aab
-          path: android/app/build/outputs/bundle/release/app-release-signed.aab
-          if-no-files-found: error
-          retention-days: 30
-
-  deploy-pages:
-    name: Deploy Live Web & OTA Update to GitHub Pages
-    needs: build-android-apk
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install dependencies & Build for GitHub Pages
-        run: |
-          npm install --legacy-peer-deps
-          npm run build -- --base=/Korg-stage-pro/
-
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./dist
+          files: android/app/build/outputs/apk/debug/app-debug.apk

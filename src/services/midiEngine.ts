@@ -355,8 +355,12 @@ class MidiEngine {
     }
 
     await this.autoConnectPorts(true);
+    void bleMidiService.autoCheckPermissionsAndBluetoothOnLaunch();
 
-    this.midiAccess.onstatechange = () => {
+    this.midiAccess.onstatechange = (e: MIDIConnectionEvent) => {
+      if (e && e.port && e.port.state === 'connected') {
+        void bleMidiService.handleUsbMidiPlugged();
+      }
       if (this.stateChangeTimer !== null) {
         clearTimeout(this.stateChangeTimer);
       }
