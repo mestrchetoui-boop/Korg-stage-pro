@@ -1,6 +1,6 @@
 {
-  "version": "3.130.0",
-  "versionCode": 160,
-  "apkUrl": "https://github.com{{ github.repository }}/releases/download/v3.130.0/Korg-Yamaha-Pro-latest.apk",
+  "version": "3.131.0",
+  "versionCode": 161,
+  "apkUrl": "https://github.com{{ github.repository }}/releases/download/v3.131.0/Korg-Yamaha-Pro-latest.apk",
   "notes": "تحديث جديد متوفر الآن"
 }
