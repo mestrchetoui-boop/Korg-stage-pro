@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Crown, Lock, Copy, Check, MessageCircle, KeyRound, X, Sparkles } from 'lucide-react';
 import { getDeviceId, activateProWithCode } from '../services/licenseService';
+
+export const DEVELOPER_WHATSAPP_PHONE = '21653291487';
 
 interface ProActivationModalProps {
   isOpen: boolean;
@@ -23,6 +25,27 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
   const [copiedId, setCopiedId] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successDone, setSuccessDone] = useState<boolean>(false);
+  const waFallbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const clearWaTimer = () => {
+      if (waFallbackTimerRef.current !== null) {
+        window.clearTimeout(waFallbackTimerRef.current);
+        waFallbackTimerRef.current = null;
+      }
+    };
+    const handleVisibilityOrPageShow = () => {
+      // Clear pending fallback timer whenever user leaves to WhatsApp or returns back
+      clearWaTimer();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityOrPageShow);
+    window.addEventListener('pageshow', handleVisibilityOrPageShow);
+    return () => {
+      clearWaTimer();
+      document.removeEventListener('visibilitychange', handleVisibilityOrPageShow);
+      window.removeEventListener('pageshow', handleVisibilityOrPageShow);
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -53,7 +76,59 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
     }
   };
 
-  const whatsappHref = 'https://wa.me';
+  const whatsappMessage = isAr
+    ? `مرحباً، أريد شراء كود تفعيل النسخة الكاملة (PRO) لتطبيق KORG Oriental.\nمعرف الجهاز الخاص بي (Device ID): ${deviceId}`
+    : `Hello, I would like to buy the PRO activation code for KORG Oriental.\nMy Device ID: ${deviceId}`;
+  const encodedWaText = encodeURIComponent(whatsappMessage);
+  // ضع رقمك التونسي الحقيقي هنا مكان XXXXXXXX (مثال: '21612345678')
+  const rawDigits = DEVELOPER_WHATSAPP_PHONE.replace(/\D/g, '');
+  const hasRealPhone =
+    !DEVELOPER_WHATSAPP_PHONE.includes('X') && /^\d{8,15}$/.test(rawDigits);
+  const waMeHref = hasRealPhone
+    ? `https://wa.me/${rawDigits}?text=${encodedWaText}`
+    : `https://wa.me/?text=${encodedWaText}`;
+  const whatsappAppUri = hasRealPhone
+    ? `whatsapp://send?phone=${rawDigits}&text=${encodedWaText}`
+    : `whatsapp://send?text=${encodedWaText}`;
+
+  const handleWhatsAppClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    // Never store any lock/cooldown in localStorage or state — always allow unlimited clicks
+    if (waFallbackTimerRef.current !== null) {
+      window.clearTimeout(waFallbackTimerRef.current);
+      waFallbackTimerRef.current = null;
+    }
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    if (!isMobile) {
+      // Desktop: allow native <a href={waMeHref} target="_blank"> navigation every single click
+      return;
+    }
+
+    // Mobile / Android WebView: launch native whatsapp://send first, then clean wa.me fallback if still visible
+    e.preventDefault();
+    try {
+      const schemeAnchor = document.createElement('a');
+      schemeAnchor.href = whatsappAppUri;
+      schemeAnchor.style.display = 'none';
+      document.body.appendChild(schemeAnchor);
+      schemeAnchor.click();
+      document.body.removeChild(schemeAnchor);
+    } catch {}
+
+    waFallbackTimerRef.current = window.setTimeout(() => {
+      waFallbackTimerRef.current = null;
+      if (document.visibilityState === 'visible') {
+        const webAnchor = document.createElement('a');
+        webAnchor.href = waMeHref;
+        webAnchor.target = '_blank';
+        webAnchor.rel = 'noopener noreferrer';
+        webAnchor.style.display = 'none';
+        document.body.appendChild(webAnchor);
+        webAnchor.click();
+        document.body.removeChild(webAnchor);
+      }
+    }, 650);
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
@@ -144,15 +219,12 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
             </div>
           </div>
 
-          {/* WhatsApp Purchase CTA */}
+          {/* WhatsApp Purchase CTA — Always enabled & clickable every time */}
           <a
-            href={whatsappHref}
+            href={waMeHref}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => {
-              e.preventDefault();
-              window.open('https://wa.me', '_blank');
-            }}
+            onClick={handleWhatsAppClick}
             className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all active:scale-[0.98] cursor-pointer"
           >
             <MessageCircle className="w-4 h-4" />
