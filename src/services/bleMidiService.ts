@@ -1,4 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { BleClient } from '@capacitor-community/bluetooth-le';
+import { numbersToDataView, dataViewToNumbers } from '@capacitor-community/bluetooth-le/dist/esm/conversion';
 
 export const BLE_MIDI_SERVICE_UUID = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
 export const BLE_MIDI_CHARACTERISTIC_UUID = '7772e5db-3868-4112-a1a9-f2669d106bf3';
@@ -962,41 +964,11 @@ class BleMidiService {
       };
     }
 
-    // 4. Community @capacitor-community/bluetooth-le plugin fallback
-    const capBle = this.getCapacitorBlePlugin();
-    if (capBle) {
-      try {
-        await capBle.initialize?.({ androidNeverForLocation: false });
-        await capBle.requestLEScan?.({ services: [BLE_MIDI_SERVICE_UUID] }, (res) => {
-          if (res?.device?.deviceId) {
-            this.mergeDiscoveredDevices([
-              {
-                id: res.device.deviceId,
-                name: res.localName || res.device.name || `BLE MIDI (${res.device.deviceId})`,
-                rssi: res.rssi,
-                isMidiService: true,
-                source: 'capacitor_ble',
-              },
-            ]);
-          }
-        });
-        this.scanAutoStopTimer = window.setTimeout(() => {
-          void this.stopNativeScan();
-        }, 12000);
-        return {
-          success: true,
-          code: 'native_scan_started',
-          devices: this.discoveredDevices,
-        };
-      } catch (err: unknown) {
-        this.scanning = false;
-        this.notifyState();
-        return {
-          success: false,
-          code: 'error',
-          error: err instanceof Error ? err.message : String(err),
-        };
-      }
+    // 4. Community @capacitor-community/bluetooth-le plugin (BleClient) fallback
+    try {
+      return await this.connectWithBleClient();
+    } catch {
+      // fall through
     }
 
     // Native WKWebView / iOS messageHandler fallback
@@ -1005,7 +977,7 @@ class BleMidiService {
       win?.webkit?.messageHandlers?.MuseTrainerMidi ||
       win?.webkit?.messageHandlers?.CoreMIDI ||
       win?.webkit?.messageHandlers?.bleMidi;
-    if (iosHandler?.postMessage) {
+    if (iosHandler && typeof iosHandler.postMessage === 'function') {
       try {
         iosHandler.postMessage({ action: 'requestPermissionsAndScan', serviceUuid: BLE_MIDI_SERVICE_UUID });
         return {
@@ -1025,6 +997,73 @@ class BleMidiService {
       code: 'error',
       error: 'Native BLE MIDI service unavailable on this platform',
     };
+  }
+
+  public async connectWithBleClient(): Promise<BleConnectResult> {
+    this.connecting = true;
+    this.scanError = null;
+    this.notifyState();
+
+    try {
+      await BleClient.initialize({ androidNeverForLocation: false });
+      const enabled = await BleClient.isEnabled().catch(() => true);
+      if (!enabled) {
+        await BleClient.requestEnable().catch(() => {});
+      }
+
+      const device = await BleClient.requestDevice({
+        services: [BLE_MIDI_SERVICE_UUID],
+      });
+
+      if (!device || !device.deviceId) {
+        this.connecting = false;
+        this.notifyState();
+        return { success: false, code: 'cancelled', error: 'No BLE MIDI device selected' };
+      }
+
+      await BleClient.connect(device.deviceId, () => {
+        this.handleDisconnected();
+      });
+
+      await BleClient.startNotifications(
+        device.deviceId,
+        BLE_MIDI_SERVICE_UUID,
+        BLE_MIDI_CHARACTERISTIC_UUID,
+        (value) => {
+          const bytes = dataViewToNumbers(value);
+          const win = this.getWin();
+          if (win?.__onNativeMidiIn && Array.isArray(bytes) && bytes.length > 0) {
+            win.__onNativeMidiIn(bytes);
+          }
+        }
+      );
+
+      this.nativeConnected = true;
+      this.nativeDeviceId = device.deviceId;
+      this.nativeDeviceName = device.name || 'BLE MIDI';
+      this.activeSource = 'capacitor_ble';
+      this.connecting = false;
+      this.scanning = false;
+      this.notifyState();
+      this.emitAutoEvent({ type: 'connected', deviceName: this.nativeDeviceName });
+
+      try {
+        localStorage.setItem(BLE_STORAGE_KEYS.DEVICE_ID, device.deviceId);
+        localStorage.setItem(BLE_STORAGE_KEYS.DEVICE_NAME, this.nativeDeviceName);
+      } catch {}
+
+      return { success: true, deviceName: this.nativeDeviceName };
+    } catch (err: unknown) {
+      this.connecting = false;
+      this.scanning = false;
+      this.nativeConnected = false;
+      this.notifyState();
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/cancel|user/i.test(msg)) {
+        return { success: false, code: 'cancelled', error: msg };
+      }
+      return { success: false, code: 'error', error: msg };
+    }
   }
 
   public async connect(): Promise<BleConnectResult> {
@@ -1105,7 +1144,7 @@ class BleMidiService {
       void this.getCoreMidiPlugin()?.disconnect?.({ deviceId: this.nativeDeviceId }).catch(() => {});
     }
     if (this.activeSource === 'capacitor_ble' && this.nativeDeviceId) {
-      void this.getCapacitorBlePlugin()?.disconnect?.({ deviceId: this.nativeDeviceId }).catch(() => {});
+      void BleClient.disconnect(this.nativeDeviceId).catch(() => {});
     }
 
     if (this.device) {
@@ -1219,18 +1258,15 @@ class BleMidiService {
     }
 
     if (this.activeSource === 'capacitor_ble') {
-      const capBle = this.getCapacitorBlePlugin();
-      if (!capBle?.writeWithoutResponse || !this.nativeDeviceId) return false;
+      if (!this.nativeDeviceId) return false;
       const packets = this.encodeBleMidiPackets(midiBytes);
       for (const pkt of packets) {
-        void capBle
-          .writeWithoutResponse({
-            deviceId: this.nativeDeviceId,
-            service: BLE_MIDI_SERVICE_UUID,
-            characteristic: BLE_MIDI_CHARACTERISTIC_UUID,
-            value: uint8ToBase64(pkt),
-          })
-          .catch(() => {});
+        void BleClient.writeWithoutResponse(
+          this.nativeDeviceId,
+          BLE_MIDI_SERVICE_UUID,
+          BLE_MIDI_CHARACTERISTIC_UUID,
+          numbersToDataView(Array.from(pkt))
+        ).catch(() => {});
       }
       return packets.length > 0;
     }
