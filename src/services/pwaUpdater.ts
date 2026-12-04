@@ -1,13 +1,17 @@
 /**
- * Automatic Version-Check & 100% Offline-First Service Worker Updater.
- * - Registers /sw.js for full offline execution.
- * - Polls /version.json?t=Date.now() (no-store) on startup & every 3 minutes when online.
- * - Silently ignores offline/network errors without any UI error messages.
- * - Shows prominent Auto-Update Alert + Header indicator when a newer buildTime is found,
- *   refreshes local caches with live progress, persists new buildTime, and reloads without
- *   erasing any saved settings, presets, audio clips, or PRO activation.
+ * In-App Over-The-Air (OTA) Updater & 100% Offline-First Service Worker Manager.
+ * - Registers /sw.js for full offline execution inside PWA and Capacitor WebView.
+ * - Background update check polls version.json directly from GitHub Pages (OTA_GITHUB_PAGES_BASE_URL)
+ *   on startup & every 3 minutes when online (with silent offline/CORS/404 handling).
+ * - On "⚡ تحديث التطبيق الآن" (or Header 🔄 تحديث), downloads updated files directly from
+ *   GitHub Pages inside the app, validates HTML integrity, stores them into local Service Worker /
+ *   Cache Storage ('/' & '/index.html' + assets), saves buildTime in localStorage without wiping
+ *   user presets/sounds/PRO license, and calls window.location.reload() internally — NEVER opens an
+ *   external browser.
  */
 
+export const OTA_GITHUB_PAGES_BASE_URL = 'https://mestrchetoui-boop.github.io/Korg-stage-pro';
+export const OFFLINE_CACHE_NAME = 'korg-pro-offline-v1';
 export const APP_BUILD_TIME_STORAGE_KEY = 'korg_app_build_time_v1';
 const CHECK_INTERVAL_MS = 3 * 60 * 1000; // 3 minutes
 
@@ -23,10 +27,81 @@ export interface AutoUpdateState {
   isUpdating: boolean;
   progress: number;
   latestInfo: AppVersionPayload | null;
+  sourceBaseUrl?: string;
   isPreview?: boolean;
 }
 
 type UpdateListener = (state: AutoUpdateState) => void;
+
+export function normalizeOtaBaseUrl(url: string): string {
+  return String(url || '').trim().replace(/\/+$/, '');
+}
+
+/**
+ * Returns true if the URL targets a concrete GitHub Pages site (e.g. https://user.github.io/repo)
+ * rather than bare placeholder https://github.io.
+ */
+export function isConcreteGitHubPagesUrl(url: string): boolean {
+  const clean = normalizeOtaBaseUrl(url);
+  return /^https:\/\/[a-z0-9-]+\.github\.io(?:\/[^?#]*)?$/i.test(clean);
+}
+
+/**
+ * Resolves ordered OTA base URLs to probe in background checks:
+ * 1) Always checks configured GitHub Pages URL first.
+ * 2) If configured URL is still bare https://github.io (without <username>.github.io/<repo>),
+ *    also includes current origin as silent same-origin fallback so self-hosted PWA updates still work.
+ */
+export function getOtaCandidateBaseUrls(
+  configuredBase: string = OTA_GITHUB_PAGES_BASE_URL,
+  currentOrigin: string = typeof window !== 'undefined' ? window.location.origin : ''
+): string[] {
+  const candidates: string[] = [];
+  const cleanConfigured = normalizeOtaBaseUrl(configuredBase);
+  const cleanOrigin = normalizeOtaBaseUrl(currentOrigin);
+
+  if (cleanConfigured && /^https?:\/\//i.test(cleanConfigured)) {
+    candidates.push(cleanConfigured);
+  }
+
+  if (
+    !isConcreteGitHubPagesUrl(cleanConfigured) &&
+    cleanOrigin &&
+    /^https?:\/\//i.test(cleanOrigin) &&
+    !candidates.includes(cleanOrigin)
+  ) {
+    candidates.push(cleanOrigin);
+  }
+
+  return candidates;
+}
+
+export function validateOtaHtmlPayload(htmlText: string): boolean {
+  return (
+    typeof htmlText === 'string' &&
+    htmlText.length > 400 &&
+    htmlText.includes('<div id="root"') &&
+    htmlText.includes('</html>')
+  );
+}
+
+export function extractOtaAssetPathsFromHtml(htmlText: string): string[] {
+  const assets = new Set<string>();
+  if (typeof htmlText !== 'string' || !htmlText) return [];
+  const regex = /<(?:script|link)\b[^>]*(?:src|href)=["']([^"']+)["']/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(htmlText)) !== null) {
+    const raw = (match[1] || '').trim();
+    if (!raw || raw.startsWith('data:') || raw.startsWith('http://') || raw.startsWith('https://')) {
+      continue;
+    }
+    const cleanRel = '/' + raw.replace(/^\.?\//, '');
+    if (!cleanRel.endsWith('/version.json') && !cleanRel.startsWith('/src/')) {
+      assets.add(cleanRel);
+    }
+  }
+  return Array.from(assets);
+}
 
 export function evaluateVersionComparison(
   remote: Partial<AppVersionPayload> | null | undefined,
@@ -64,6 +139,7 @@ class AppAutoUpdateManager {
   private initialized = false;
   private lastCheckAt = 0;
   private lastDismissedBuildTime: string | null = null;
+  private activeOtaSourceBaseUrl: string = normalizeOtaBaseUrl(OTA_GITHUB_PAGES_BASE_URL);
 
   private state: AutoUpdateState = {
     updateAvailable: false,
@@ -71,6 +147,7 @@ class AppAutoUpdateManager {
     isUpdating: false,
     progress: 0,
     latestInfo: null,
+    sourceBaseUrl: normalizeOtaBaseUrl(OTA_GITHUB_PAGES_BASE_URL),
     isPreview: false,
   };
 
@@ -109,8 +186,7 @@ class AppAutoUpdateManager {
     const boot = async () => {
       if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
         try {
-          const registration = await navigator.serviceWorker.register('/sw.js', {
-            scope: '/',
+          const registration = await navigator.serviceWorker.register('./sw.js', {
             updateViaCache: 'none',
           });
           this.swRegistration = registration;
@@ -163,6 +239,39 @@ class AppAutoUpdateManager {
     });
   }
 
+  private async fetchVersionFromBase(baseUrl: string): Promise<Partial<AppVersionPayload> | null> {
+    const cleanBase = normalizeOtaBaseUrl(baseUrl);
+    if (!cleanBase) return null;
+
+    const isCrossOrigin =
+      typeof window !== 'undefined' && !cleanBase.startsWith(window.location.origin);
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutMs = isCrossOrigin ? 4500 : 6000;
+    const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+
+    try {
+      // Query param + cache:'no-store' avoids CORS preflight on GitHub Pages while bypassing all caches
+      const res = await fetch(`${cleanBase}/version.json?t=${Date.now()}`, {
+        method: 'GET',
+        mode: isCrossOrigin ? 'cors' : 'same-origin',
+        cache: 'no-store',
+        signal: controller?.signal,
+      });
+
+      if (!res.ok) return null;
+
+      const text = await res.text();
+      if (!text || text.trim().startsWith('<')) return null;
+
+      const parsed = JSON.parse(text) as Partial<AppVersionPayload>;
+      return parsed;
+    } catch {
+      return null;
+    } finally {
+      if (timer !== null) window.clearTimeout(timer);
+    }
+  }
+
   public async checkNow(force = false): Promise<boolean> {
     if (typeof window === 'undefined') return false;
     if (this.state.isUpdating) return false;
@@ -176,27 +285,24 @@ class AppAutoUpdateManager {
     this.lastCheckAt = now;
 
     try {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? window.setTimeout(() => controller.abort(), 8000) : null;
+      const candidates = getOtaCandidateBaseUrls(
+        OTA_GITHUB_PAGES_BASE_URL,
+        window.location.origin
+      );
 
-      const res = await fetch(`/version.json?t=${Date.now()}`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache',
-        },
-        signal: controller?.signal,
-      });
+      let remote: Partial<AppVersionPayload> | null = null;
+      let resolvedBase = normalizeOtaBaseUrl(OTA_GITHUB_PAGES_BASE_URL);
 
-      if (timer !== null) window.clearTimeout(timer);
-      if (!res.ok) return false;
-
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('json') && !contentType.includes('text/plain')) {
-        // Still try parsing JSON safely
+      for (const base of candidates) {
+        const payload = await this.fetchVersionFromBase(base);
+        if (payload && typeof payload.buildTime === 'string' && payload.buildTime.trim()) {
+          remote = payload;
+          resolvedBase = base;
+          break;
+        }
       }
-      const remote = (await res.json()) as Partial<AppVersionPayload>;
+
+      if (!remote) return false;
 
       let savedBuildTime: string | null = null;
       try {
@@ -205,6 +311,7 @@ class AppAutoUpdateManager {
 
       const evaluated = evaluateVersionComparison(remote, savedBuildTime);
       if (evaluated.shouldSaveBaseline && evaluated.cleanInfo) {
+        this.activeOtaSourceBaseUrl = resolvedBase;
         try {
           localStorage.setItem(APP_BUILD_TIME_STORAGE_KEY, evaluated.cleanInfo.buildTime);
         } catch {}
@@ -212,10 +319,12 @@ class AppAutoUpdateManager {
       }
 
       if (evaluated.hasUpdate && evaluated.cleanInfo) {
+        this.activeOtaSourceBaseUrl = resolvedBase;
         const dismissedSame = this.lastDismissedBuildTime === evaluated.cleanInfo.buildTime;
         this.setState({
           updateAvailable: true,
           latestInfo: evaluated.cleanInfo,
+          sourceBaseUrl: resolvedBase,
           modalVisible: dismissedSame ? this.state.modalVisible : true,
         });
         return true;
@@ -260,6 +369,7 @@ class AppAutoUpdateManager {
       isUpdating: false,
       progress: 0,
       isPreview: true,
+      sourceBaseUrl: normalizeOtaBaseUrl(OTA_GITHUB_PAGES_BASE_URL),
       latestInfo: {
         version: '1.0.2',
         buildTime: new Date().toISOString(),
@@ -271,72 +381,146 @@ class AppAutoUpdateManager {
   }
 
   private collectCurrentDocumentAssetUrls(): string[] {
-    const urls = new Set<string>(['/', '/index.html', '/manifest.json']);
+    const urls = new Set<string>([
+      '/',
+      '/index.html',
+      '/manifest.json',
+      '/favicon.ico',
+      '/icon.svg',
+      '/apple-touch-icon.png',
+      '/pwa-192x192.png',
+      '/pwa-512x512.png',
+      '/pwa-maskable-512x512.png',
+    ]);
     try {
-      document.querySelectorAll('script[src], link[rel="stylesheet"][href], link[rel="icon"][href], link[rel="apple-touch-icon"][href]').forEach((el) => {
-        const raw = el.getAttribute('src') || el.getAttribute('href');
-        if (!raw) return;
-        try {
-          const parsed = new URL(raw, window.location.origin);
-          if (parsed.origin === window.location.origin && !parsed.pathname.endsWith('/version.json')) {
-            urls.add(parsed.pathname + parsed.search);
-          }
-        } catch {}
-      });
+      document
+        .querySelectorAll(
+          'script[src], link[rel="stylesheet"][href], link[rel="icon"][href], link[rel="apple-touch-icon"][href]'
+        )
+        .forEach((el) => {
+          const raw = el.getAttribute('src') || el.getAttribute('href');
+          if (!raw) return;
+          try {
+            const parsed = new URL(raw, window.location.origin);
+            if (
+              parsed.origin === window.location.origin &&
+              !parsed.pathname.endsWith('/version.json') &&
+              !parsed.pathname.startsWith('/src/')
+            ) {
+              urls.add(parsed.pathname + parsed.search);
+            }
+          } catch {}
+        });
     } catch {}
     return Array.from(urls);
   }
 
-  private async refreshCacheViaSw(urls: string[]): Promise<boolean> {
+  private async refreshCacheViaSw(
+    urls: string[],
+    sourceBaseUrl: string
+  ): Promise<{ handled: boolean; updatedHtml: boolean }> {
     const targetWorker =
       navigator.serviceWorker?.controller ||
       this.swRegistration?.active ||
       this.swRegistration?.waiting;
-    if (!targetWorker) return false;
+    if (!targetWorker) return { handled: false, updatedHtml: false };
 
-    return await new Promise<boolean>((resolve) => {
+    return await new Promise<{ handled: boolean; updatedHtml: boolean }>((resolve) => {
       const channel = new MessageChannel();
-      const timeoutId = window.setTimeout(() => resolve(true), 7000);
+      const timeoutId = window.setTimeout(
+        () => resolve({ handled: true, updatedHtml: false }),
+        12000
+      );
 
       channel.port1.onmessage = (event) => {
         const msg = event.data || {};
         if (msg.type === 'CACHE_PROGRESS' && typeof msg.progress === 'number') {
-          this.setState({ progress: Math.max(this.state.progress, Math.min(98, msg.progress)) });
+          this.setState({
+            progress: Math.max(this.state.progress, Math.min(98, msg.progress)),
+          });
         } else if (msg.type === 'CACHE_DONE') {
           window.clearTimeout(timeoutId);
-          resolve(true);
+          resolve({ handled: true, updatedHtml: Boolean(msg.updatedHtml) });
         }
       };
 
       try {
-        targetWorker.postMessage({ type: 'REFRESH_CACHE', urls }, [channel.port2]);
+        targetWorker.postMessage(
+          { type: 'REFRESH_CACHE', urls, sourceBaseUrl },
+          [channel.port2]
+        );
       } catch {
         window.clearTimeout(timeoutId);
-        resolve(false);
+        resolve({ handled: false, updatedHtml: false });
       }
     });
   }
 
-  private async refreshCacheDirectly(urls: string[]): Promise<void> {
+  private async refreshCacheDirectly(urls: string[], sourceBaseUrl: string): Promise<void> {
+    if (typeof window === 'undefined' || !('caches' in window)) return;
+    const cleanSourceBase = normalizeOtaBaseUrl(sourceBaseUrl) || window.location.origin;
+    const isCrossOrigin = !cleanSourceBase.startsWith(window.location.origin);
+    const fetchMode: RequestMode = isCrossOrigin ? 'cors' : 'same-origin';
+
     try {
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
-        const cache = await caches.open('korg-pro-offline-v1');
-        const total = Math.max(1, urls.length);
-        let done = 0;
-        for (const u of urls) {
-          try {
-            const res = await fetch(new Request(u, { cache: 'reload' }));
-            if (res && res.ok) {
-              await cache.put(u, res);
-            }
-          } catch {}
-          done++;
-          this.setState({
-            progress: Math.max(this.state.progress, Math.min(95, Math.round((done / total) * 90))),
-          });
+      const cache = await caches.open(OFFLINE_CACHE_NAME);
+      let discoveredAssets: string[] = [];
+
+      // 1. Download fresh index.html from OTA source and validate before replacing cached shell
+      try {
+        const htmlRes = await fetch(`${cleanSourceBase}/index.html?t=${Date.now()}`, {
+          method: 'GET',
+          mode: fetchMode,
+          cache: 'no-store',
+        });
+        if (htmlRes && htmlRes.ok) {
+          const htmlText = await htmlRes.text();
+          if (validateOtaHtmlPayload(htmlText)) {
+            discoveredAssets = extractOtaAssetPathsFromHtml(htmlText);
+            const storedHtmlRes = new Response(htmlText, {
+              status: 200,
+              statusText: 'OK',
+              headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            });
+            const baseScopeUrl = new URL('./', window.location.href).href;
+            await cache.put(new URL('index.html', baseScopeUrl).href, storedHtmlRes.clone());
+            await cache.put(baseScopeUrl, storedHtmlRes.clone());
+            await cache.put('/index.html', storedHtmlRes.clone());
+            await cache.put('/', storedHtmlRes.clone());
+          }
         }
+      } catch {
+        // Preserve existing working offline HTML if download fails
+      }
+
+      this.setState({ progress: Math.max(this.state.progress, 40) });
+
+      // 2. Cache remaining assets mapped to local paths inside OFFLINE_CACHE_NAME
+      const targetAssets = Array.from(new Set([...urls, ...discoveredAssets])).filter(
+        (u) => u && u !== '/' && u !== '/index.html' && !u.endsWith('/version.json')
+      );
+      const total = Math.max(1, targetAssets.length);
+      let done = 0;
+
+      for (const relPath of targetAssets) {
+        try {
+          const cleanRel = '/' + relPath.replace(/^\/+/, '');
+          const res = await fetch(`${cleanSourceBase}${cleanRel}`, {
+            method: 'GET',
+            mode: fetchMode,
+            cache: 'no-store',
+          });
+          if (res && res.ok && res.type !== 'opaque') {
+            await cache.put(cleanRel, res);
+          }
+        } catch {}
+        done++;
+        this.setState({
+          progress: Math.max(
+            this.state.progress,
+            Math.min(96, 40 + Math.round((done / total) * 56))
+          ),
+        });
       }
     } catch {}
   }
@@ -365,35 +549,39 @@ class AppAutoUpdateManager {
     this.setState({ isUpdating: true, modalVisible: true, progress: 10 });
 
     const assetUrls = this.collectCurrentDocumentAssetUrls();
+    const candidates = getOtaCandidateBaseUrls(
+      this.state.sourceBaseUrl || this.activeOtaSourceBaseUrl || OTA_GITHUB_PAGES_BASE_URL,
+      window.location.origin
+    );
+    const preferredSourceBase =
+      this.state.sourceBaseUrl ||
+      this.activeOtaSourceBaseUrl ||
+      candidates[0] ||
+      window.location.origin;
 
-    // Gentle visual progress floor while updating Service Worker & caches
+    // Gentle visual progress floor while updating Service Worker & local Cache Storage
     let smoothTimer: number | null = window.setInterval(() => {
       if (this.state.progress < 88) {
-        this.setState({ progress: Math.min(88, this.state.progress + 12) });
+        this.setState({ progress: Math.min(88, this.state.progress + 10) });
       }
-    }, 120);
+    }, 150);
 
     try {
       if (this.swRegistration) {
         await this.swRegistration.update().catch(() => {});
       }
 
-      const swHandled = await this.refreshCacheViaSw(assetUrls);
-      if (!swHandled) {
-        await this.refreshCacheDirectly(assetUrls);
+      const swResult = await this.refreshCacheViaSw(assetUrls, preferredSourceBase);
+      if (!swResult.handled || !swResult.updatedHtml) {
+        await this.refreshCacheDirectly(assetUrls, preferredSourceBase);
       }
 
-      // Fetch latest version.json one final time with no-store to save exact buildTime
+      // Fetch latest version.json one final time with no-store to persist exact buildTime
       let nextBuildTime = this.state.latestInfo?.buildTime || '';
-      try {
-        const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (res.ok) {
-          const parsed = (await res.json()) as Partial<AppVersionPayload>;
-          if (typeof parsed.buildTime === 'string' && parsed.buildTime.trim()) {
-            nextBuildTime = parsed.buildTime.trim();
-          }
-        }
-      } catch {}
+      const latestRemote = await this.fetchVersionFromBase(preferredSourceBase);
+      if (latestRemote && typeof latestRemote.buildTime === 'string' && latestRemote.buildTime.trim()) {
+        nextBuildTime = latestRemote.buildTime.trim();
+      }
 
       if (nextBuildTime) {
         try {
@@ -408,6 +596,7 @@ class AppAutoUpdateManager {
 
       this.setState({ progress: 100 });
       await new Promise((r) => setTimeout(r, 420));
+      // Strictly in-app internal reload — zero external browser launched
       window.location.reload();
     } catch {
       if (smoothTimer !== null) window.clearInterval(smoothTimer);

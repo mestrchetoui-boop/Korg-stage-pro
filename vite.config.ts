@@ -65,8 +65,8 @@ function korgAutoVersionAndOfflinePlugin(rootDir: string): Plugin {
         let swContent = fs.readFileSync(distSwPath, 'utf8');
         const safeCacheTag = buildTime.replace(/[^0-9A-Za-z_-]/g, '');
         swContent = swContent.replace(
-          /const CACHE_NAME = ['"][^'"]+['"];/,
-          `const CACHE_NAME = 'korg-pro-offline-${safeCacheTag}';`
+          /let SW_BUILD_TAG = ['"][^'"]+['"];/,
+          `let SW_BUILD_TAG = '${safeCacheTag}';`
         );
         swContent = swContent.replace(
           /const PRECACHE_URLS = \[[\s\S]*?\];/,
