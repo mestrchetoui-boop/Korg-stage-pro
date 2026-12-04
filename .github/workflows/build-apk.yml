@@ -37,6 +37,39 @@ jobs:
       - name: Build web assets
         run: npm run build
 
+      - name: Disable Google Copy/Context Menu in Web Assets
+        run: |
+          python3 -c '
+          import os
+          index_path = "dist/index.html"
+          if os.path.exists(index_path):
+              with open(index_path, "r", encoding="utf-8") as f:
+                  html = f.read()
+              anti_copy = """
+              <style>
+                * {
+                  -webkit-user-select: none !important;
+                  user-select: none !important;
+                  -webkit-touch-callout: none !important;
+                  -webkit-tap-highlight-color: transparent !important;
+                  touch-action: manipulation;
+                }
+                input, textarea {
+                  -webkit-user-select: text !important;
+                  user-select: text !important;
+                }
+              </style>
+              <script>
+                document.addEventListener("contextmenu", function(e) { e.preventDefault(); }, { passive: false });
+              </script>
+              </head>
+              """
+              if "</head>" in html:
+                  html = html.replace("</head>", anti_copy, 1)
+                  with open(index_path, "w", encoding="utf-8") as f:
+                      f.write(html)
+          '
+
       - name: Install Pillow for App Icon
         run: pip install pillow || true
 
@@ -47,23 +80,23 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Set App Name, Version 3.110.0 & Royal Icon
+      - name: Set App Name (Maqam Stage Pro), Version & Pink Note Icon
         run: |
-          sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">Korg \&amp; Yamaha Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
-          sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">Korg \&amp; Yamaha Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
-          sed -i 's/versionCode [0-9]*/versionCode 140/g' android/app/build.gradle || true
-          sed -i 's/versionName ".*"/versionName "3.110.0"/g' android/app/build.gradle || true
+          sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">Maqam Stage Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
+          sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">Maqam Stage Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
+          sed -i 's/versionCode [0-9]*/versionCode 142/g' android/app/build.gradle || true
+          sed -i 's/versionName ".*"/versionName "3.112.0"/g' android/app/build.gradle || true
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           python3 -c '
           import os, glob
           from PIL import Image
 
           priority = [
+              "public/icon.png",
               "public/icon-512.png",
               "public/icon-192.png",
               "public/apple-touch-icon.png",
-              "public/logo.png",
-              "public/icon.png"
+              "public/logo.png"
           ]
           src_icon = None
           for p in priority:
@@ -85,7 +118,7 @@ jobs:
                   except Exception:
                       pass
 
-          print("Selected Royal Icon:", src_icon)
+          print("Selected Icon:", src_icon)
           if src_icon:
               img = Image.open(src_icon).convert("RGBA")
               sizes = {
@@ -153,7 +186,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Korg-Yamaha-Pro-APK
+          name: Maqam-Stage-Pro-APK
           path: |
             android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/apk/debug/*.apk
