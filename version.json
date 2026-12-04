@@ -1,5 +1,6 @@
 {
-  "version": "1.0.1",
-  "notes": "تحديث 8K الكريستالي ودعم ياماها",
-  "downloadUrl": "https://github.com"
+  "version": "3.122.0",
+  "versionCode": 152,
+  "apkUrl": "https://github.com{{ github.repository }}/releases/download/v3.122.0/Korg-Yamaha-Pro-latest.apk",
+  "notes": "تحديث جديد متوفر الآن"
 }
