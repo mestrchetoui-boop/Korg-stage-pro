@@ -7,6 +7,7 @@ import { downloadBackupFile, importBackupJson } from '../services/backupService'
 import { canUseProFeature } from '../services/licenseService';
 import { UiCustomizationSettings } from '../data/uiThemes';
 import { applySmartModelConfiguration, loadSavedSmartModelId, SmartModelId } from '../services/protocolRouter';
+import { appAutoUpdater } from '../services/pwaUpdater';
 import { Cpu, Terminal, RefreshCw, Send, AlertTriangle, ShieldCheck, Trash2, Sliders, Info, Radio, Play, Copy, Download, Upload, RotateCcw, Lock, Bluetooth } from 'lucide-react';
 
 interface MidiSettingsSectionProps {
@@ -386,6 +387,29 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
 
   return (
     <div className="space-y-6">
+
+      {/* Auto-Update Alert Preview & Manual Check Bar */}
+      <div className="bg-neutral-900 border border-[#FACC15]/45 rounded-xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <h3 className="text-sm font-black text-[#FFF08A] flex items-center gap-2">
+            <RefreshCw className="w-4 h-4 text-[#FACC15]" />
+            <span>{isAr ? 'نظام التحديث التلقائي الذكي (Offline-First)' : 'Auto-Update Alert System (Offline-First)'}</span>
+          </h3>
+          <p className="text-[11px] text-neutral-400">
+            {isAr
+              ? 'معاينة شكل تنبيه التحديث الذهبي الكبير وشريط التقدم دون التأثير على أي إعدادات أو أصوات محفوظة.'
+              : 'Preview the large gold update modal and download progress bar without affecting saved data.'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => appAutoUpdater.triggerPreviewUpdateAlert(isAr)}
+          className="px-4 py-2.5 rounded-xl hardware-keycap-gold text-[#000000] font-black text-xs shadow-lg hover:brightness-110 active:scale-95 transition-all cursor-pointer shrink-0"
+        >
+          {isAr ? '🧪 معاينة تنبيه التحديث الكبير' : '🧪 Preview Big Update Alert'}
+        </button>
+      </div>
 
       {/* Compact Bluetooth Wireless MIDI Card (BLE MIDI) */}
       <div className="bg-neutral-900 border border-sky-500/35 rounded-xl p-4 shadow-xl space-y-3">

@@ -58,6 +58,8 @@ interface HeaderProps {
   onOpenSetupGuide?: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  hasAppUpdate?: boolean;
+  onOpenAppUpdate?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -84,6 +86,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSetupGuide,
   isFullscreen = false,
   onToggleFullscreen,
+  hasAppUpdate = false,
+  onOpenAppUpdate,
 }) => {
   const isAr = lang === 'ar';
   const theme = UI_THEME_PRESETS[themeId] || UI_THEME_PRESETS.gold;
@@ -434,6 +438,37 @@ export const Header: React.FC<HeaderProps> = ({
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{isFullscreen ? (isAr ? 'خروج' : 'EXIT') : (isAr ? 'تثبيت' : 'FULL')}</span>
+            </button>
+          )}
+
+          {onOpenAppUpdate && (
+            <button
+              type="button"
+              onClick={onOpenAppUpdate}
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-black rounded-lg transition-all active:scale-95 whitespace-nowrap cursor-pointer ${
+                hasAppUpdate
+                  ? 'bg-gradient-to-r from-rose-600 via-amber-500 to-yellow-400 text-[#FFFFFF] border-[1.5px] border-[#FEF9C3] shadow-[0_0_18px_rgba(244,63,94,0.85)] animate-pulse'
+                  : 'hardware-keycap-dark border-[1.5px] border-[#FACC15]/45 hover:border-[#FACC15] text-[#FFF08A]'
+              }`}
+              title={
+                hasAppUpdate
+                  ? isAr
+                    ? 'تحديث جديد متوفر — اضغط للتنزيل الآن'
+                    : 'Update available — tap to install now'
+                  : isAr
+                  ? 'فحص التحديثات يدوياً'
+                  : 'Check for updates'
+              }
+            >
+              <span className={hasAppUpdate ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]' : ''}>
+                {hasAppUpdate
+                  ? isAr
+                    ? '🔴 تحديث جديد متوفر'
+                    : '🔴 Update Available'
+                  : isAr
+                  ? '🔄 تحديث'
+                  : '🔄 Update'}
+              </span>
             </button>
           )}
 

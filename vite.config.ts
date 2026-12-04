@@ -1,9 +1,82 @@
+import fs from 'fs';
+import path from 'path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { VitePWA } from 'vite-plugin-pwa';
+
+function collectDistFiles(dir: string, baseDir: string, out: string[] = []): string[] {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectDistFiles(full, baseDir, out);
+    } else {
+      const rel = '/' + path.relative(baseDir, full).replace(/\\/g, '/');
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
+function korgAutoVersionAndOfflinePlugin(rootDir: string): Plugin {
+  return {
+    name: 'korg-auto-version-and-offline',
+    apply: 'build',
+    closeBundle() {
+      const distDir = path.resolve(rootDir, 'dist');
+      if (!fs.existsSync(distDir)) return;
+
+      const buildTime = new Date().toISOString();
+
+      // 1. Update buildTime automatically inside dist/version.json on every vite build
+      const publicVersionPath = path.resolve(rootDir, 'public/version.json');
+      const distVersionPath = path.resolve(distDir, 'version.json');
+      let versionPayload: { version: string; buildTime: string; notes: string } = {
+        version: '1.0.1',
+        buildTime,
+        notes: 'تحسينات جديدة وإصلاحات شاملة',
+      };
+      try {
+        if (fs.existsSync(publicVersionPath)) {
+          const parsed = JSON.parse(fs.readFileSync(publicVersionPath, 'utf8'));
+          versionPayload = {
+            version: typeof parsed.version === 'string' ? parsed.version : '1.0.1',
+            buildTime,
+            notes:
+              typeof parsed.notes === 'string'
+                ? parsed.notes
+                : 'تحسينات جديدة وإصلاحات شاملة',
+          };
+        }
+      } catch {}
+      fs.writeFileSync(distVersionPath, JSON.stringify(versionPayload, null, 2) + '\n', 'utf8');
+
+      // 2. Inject fresh cache name + built dist/* assets into dist/sw.js for 100% offline-first
+      const distSwPath = path.resolve(distDir, 'sw.js');
+      if (fs.existsSync(distSwPath)) {
+        const allFiles = collectDistFiles(distDir, distDir).filter((rel) => {
+          if (rel === '/sw.js' || rel === '/version.json' || rel === '/korg-offline.html') {
+            return false;
+          }
+          return /\.(html|js|css|json|png|svg|ico|woff2?|webp)$/i.test(rel);
+        });
+        const precacheList = Array.from(new Set(['/', '/index.html', ...allFiles]));
+        let swContent = fs.readFileSync(distSwPath, 'utf8');
+        const safeCacheTag = buildTime.replace(/[^0-9A-Za-z_-]/g, '');
+        swContent = swContent.replace(
+          /const CACHE_NAME = ['"][^'"]+['"];/,
+          `const CACHE_NAME = 'korg-pro-offline-${safeCacheTag}';`
+        );
+        swContent = swContent.replace(
+          /const PRECACHE_URLS = \[[\s\S]*?\];/,
+          `const PRECACHE_URLS = ${JSON.stringify(precacheList, null, 2)};`
+        );
+        fs.writeFileSync(distSwPath, swContent, 'utf8');
+      }
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const isStandalone = mode === 'standalone';
@@ -35,58 +108,8 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        injectRegister: false,
-        manifestFilename: 'manifest.json',
-        includeAssets: ['apple-touch-icon.png', 'icon.svg', 'favicon.ico'],
-        manifest: {
-          id: '/',
-          name: 'KORG Oriental Commander',
-          short_name: 'KORG Stage',
-          description: 'Professional KORG MIDI workstation controller: quarter-tone scale tuning, sound & STS banks, and arranger control.',
-          theme_color: '#070B14',
-          background_color: '#070B14',
-          display: 'fullscreen',
-          display_override: ['fullscreen', 'standalone'],
-          orientation: 'any',
-          start_url: '/',
-          scope: '/',
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
-        workbox: {
-          skipWaiting: true,
-          clientsClaim: true,
-          cleanupOutdatedCaches: true,
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/korg-offline.html'],
-        },
-        devOptions: {
-          enabled: true,
-          type: 'module',
-        },
-      }),
       viteSingleFile(),
+      korgAutoVersionAndOfflinePlugin(import.meta.dirname),
     ],
     resolve: {
       alias: {
@@ -108,4 +131,3 @@ export default defineConfig(({ mode }) => {
     },
   };
 });
-

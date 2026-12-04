@@ -18,6 +18,8 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProActivationModal } from './components/ProActivationModal';
 import { DeveloperKeygenModal } from './components/DeveloperKeygenModal';
 import { UiCustomizationDrawer } from './components/UiCustomizationDrawer';
+import { AutoUpdateModal } from './components/AutoUpdateModal';
+import { appAutoUpdater, AutoUpdateState } from './services/pwaUpdater';
 import {
   UiCustomizationSettings,
   UI_THEME_PRESETS,
@@ -96,6 +98,9 @@ export default function App() {
   const [panicToast, setPanicToast] = useState<boolean>(false);
   const [isUiDrawerOpen, setIsUiDrawerOpen] = useState<boolean>(false);
   const [uiSettings, setUiSettings] = useState<UiCustomizationSettings>(() => loadUiSettings());
+  const [autoUpdateState, setAutoUpdateState] = useState<AutoUpdateState>(() =>
+    appAutoUpdater.getState()
+  );
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const wakeLockRef = React.useRef<{ release: () => Promise<void> } | null>(null);
   const [activeBrand, setActiveBrand] = useState<'korg' | 'yamaha'>(() => {
@@ -182,6 +187,10 @@ export default function App() {
     document.documentElement.style.setProperty('--app-text-color', uiSettings.appTextColor || '#F8FAFC');
     document.documentElement.dataset.customAppText = uiSettings.customAppTextActive ? 'true' : 'false';
   }, [uiSettings]);
+
+  useEffect(() => {
+    return appAutoUpdater.subscribe(setAutoUpdateState);
+  }, []);
 
   useEffect(() => {
     try { localStorage.setItem('korg_active_brand', activeBrand); } catch {}
@@ -487,6 +496,28 @@ export default function App() {
         onOpenSetupGuide={() => setIsConnectionGuideOpen(true)}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
+        hasAppUpdate={autoUpdateState.updateAvailable}
+        onOpenAppUpdate={() => {
+          if (autoUpdateState.updateAvailable) {
+            appAutoUpdater.openUpdateModal();
+            return;
+          }
+          void appAutoUpdater.checkNow(true).then((found) => {
+            if (!found) {
+              const msg = !navigator.onLine
+                ? isAr
+                  ? 'أنت في وضع أوفلاين حالياً — يعمل التطبيق بدون إنترنت'
+                  : 'Offline Mode — running locally'
+                : isAr
+                ? 'التطبيق محدّث بالفعل إلى أحدث إصدار ✓'
+                : 'App is already up to date ✓';
+              setProtocolNotice(msg);
+              window.setTimeout(() => {
+                setProtocolNotice((prev) => (prev === msg ? null : prev));
+              }, 2600);
+            }
+          });
+        }}
       />
 
       {/* Slim Pro Studio Hardware Status Strip */}
@@ -764,7 +795,18 @@ export default function App() {
                 ))}
               </div>
 
-              <div className="flex justify-end pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsConnectionGuideOpen(false);
+                    appAutoUpdater.triggerPreviewUpdateAlert(isAr);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#0B1120] hover:bg-[#172036] border border-[#FACC15]/55 text-[#FFF08A] font-black text-xs cursor-pointer"
+                >
+                  {isAr ? '🧪 معاينة تنبيه التحديث الكبير' : '🧪 Preview Big Update Alert'}
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setIsConnectionGuideOpen(false)}
@@ -777,6 +819,14 @@ export default function App() {
           </div>
         );
       })()}
+
+      {/* Auto-Update Alert Modal with Live Progress Bar */}
+      <AutoUpdateModal
+        state={autoUpdateState}
+        lang={lang}
+        onUpdateNow={() => void appAutoUpdater.applyUpdateNow()}
+        onLater={() => appAutoUpdater.dismissForLater()}
+      />
 
       {/* Offline connectivity badge */}
       <OfflineIndicator lang={lang} />
