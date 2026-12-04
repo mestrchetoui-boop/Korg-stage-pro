@@ -8,8 +8,8 @@
     min-height: 100dvh;
     margin: 0;
     padding: 0;
-    background-color: #000000;
-    color: #FFFFFF;
+    background-color: #0B0D12;
+    color: #F4F4F6;
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -43,7 +43,7 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  background-color: #000000;
+  background-color: #0B0D12;
 }
 
 /* Global stage brightness adjustment without breaking modals/fixed backdrops */
@@ -82,69 +82,69 @@ html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(.text-neu
   -webkit-overflow-scrolling: touch;
 }
 
-/* 2027 Next-Gen OLED Smoked Glass & Dark Titanium Panels (iPhone Pro / Pa5X Flagship) */
+/* Refined Dark Slate Smoked Glass & Ice Cyan / Metallic Silver Surfaces */
 .oled-metal-panel {
-  background-color: #040406;
-  background-image: linear-gradient(180deg, rgba(17, 18, 22, 0.95) 0%, #040406 100%);
+  background-color: #14161D;
+  background-image: linear-gradient(180deg, rgba(24, 27, 36, 0.94) 0%, #101218 100%);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 24px rgba(0, 0, 0, 0.9);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 8px 24px rgba(0, 0, 0, 0.72);
 }
 
 .retina-gold-card {
-  background-color: #040406;
-  background-image: linear-gradient(180deg, rgba(17, 18, 22, 0.95) 0%, #040406 100%);
+  background-color: #14161D;
+  background-image: linear-gradient(180deg, rgba(24, 27, 36, 0.96) 0%, #101218 100%);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 0.5px solid rgba(250, 204, 21, 0.48);
+  border: 0.5px solid rgba(56, 189, 248, 0.34);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.85),
-    0 8px 24px rgba(0, 0, 0, 0.88);
+    inset 0 1px 0 rgba(226, 232, 240, 0.08),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.72),
+    0 8px 24px rgba(0, 0, 0, 0.75);
 }
 
 .oled-subpanel {
-  background-color: #040406;
-  background-image: linear-gradient(180deg, rgba(17, 18, 22, 0.88) 0%, #040406 100%);
+  background-color: #0E1016;
+  background-image: linear-gradient(180deg, rgba(20, 22, 29, 0.92) 0%, #0C0E13 100%);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    inset 0 1px 2px rgba(0, 0, 0, 0.9);
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 1px 2px rgba(0, 0, 0, 0.78);
 }
 
 /* Universal Crystal-Glass Specular Highlight Utility */
 .crystal-glass-bevel {
   border-width: 0.5px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.68);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.65);
 }
 
-/* 2027 Brushed Gold & Micro-Glow Tiles (Soft Metallic Gradient + Active Micro-Glow Only) */
+/* Ice Cyan & Metallic Silver Hardware Keycaps (Low-Glare Studio Finish) */
 .hardware-keycap-gold {
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.1) 26%, rgba(255, 255, 255, 0) 48%),
-    linear-gradient(180deg, #FEF9C3 0%, #FACC15 50%, #B45309 100%);
-  border: 0.5px solid rgba(254, 249, 195, 0.72);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 28%, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(180deg, #BAE6FD 0%, #38BDF8 52%, #0284C7 100%);
+  border: 0.5px solid rgba(186, 230, 253, 0.65);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.68),
-    inset 0 -1.5px 3px rgba(120, 53, 15, 0.64),
-    0 3px 8px rgba(0, 0, 0, 0.76);
+    inset 0 1px 0 rgba(248, 250, 252, 0.55),
+    inset 0 -1.5px 3px rgba(3, 37, 65, 0.56),
+    0 3px 8px rgba(0, 0, 0, 0.64);
 }
 
 .hardware-keycap-gold-active {
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.18) 32%, rgba(255, 255, 255, 0) 50%),
-    linear-gradient(180deg, #FEF9C3 0%, #FACC15 48%, #B45309 100%);
-  border: 0.5px solid #FEF9C3;
+    linear-gradient(180deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.14) 32%, rgba(255, 255, 255, 0) 52%),
+    linear-gradient(180deg, #E2E8F0 0%, #7DD3FC 48%, #0EA5E9 100%);
+  border: 0.5px solid #E0F2FE;
   box-shadow:
-    0 0 16px rgba(250, 204, 21, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1.5px 3px rgba(146, 64, 14, 0.52),
-    0 3px 8px rgba(0, 0, 0, 0.82);
+    0 0 14px rgba(56, 189, 248, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1.5px 3px rgba(7, 89, 133, 0.45),
+    0 3px 8px rgba(0, 0, 0, 0.72);
 }
 
 /* Deep Sapphire Blue & Cyan Crystal Glass Keycaps (Variations & Fill) */
@@ -237,16 +237,16 @@ html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(.text-neu
 
 .hardware-keycap-dark {
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.04) 32%, rgba(255, 255, 255, 0) 44%),
-    linear-gradient(180deg, #171B24 0%, #090C12 56%, #020305 100%);
-  border: 0.5px solid rgba(250, 204, 21, 0.28);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 32%, rgba(255, 255, 255, 0) 44%),
+    linear-gradient(180deg, #1E212B 0%, #14161D 56%, #0D0F14 100%);
+  border: 0.5px solid rgba(56, 189, 248, 0.28);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.85),
-    0 3px 7px rgba(0, 0, 0, 0.75);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.78),
+    0 3px 7px rgba(0, 0, 0, 0.68);
 }
 
-/* 3D Crystal-Glass Piano Scale Keys (Blue, Obsidian-Black, Brushed Gold -50c) */
+/* 3D Crystal-Glass Piano Scale Keys (Blue, Obsidian-Black, Ice Cyan & Silver -50c) */
 .crystal-piano-blue {
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.12) 26%, rgba(255, 255, 255, 0) 52%),
@@ -261,23 +261,23 @@ html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(.text-neu
 .crystal-piano-obsidian {
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.06) 28%, rgba(255, 255, 255, 0) 44%),
-    linear-gradient(180deg, #272B36 0%, #101218 45%, #040406 100%);
-  border: 0.5px solid rgba(148, 163, 184, 0.46);
+    linear-gradient(180deg, #272B36 0%, #14161D 45%, #090B10 100%);
+  border: 0.5px solid rgba(148, 163, 184, 0.42);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -3px 5px rgba(0, 0, 0, 0.9),
-    0 4px 10px rgba(0, 0, 0, 0.85);
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.85),
+    0 4px 10px rgba(0, 0, 0, 0.8);
 }
 
 .crystal-piano-gold {
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.18) 32%, rgba(255, 255, 255, 0) 48%),
-    linear-gradient(180deg, #FEF9C3 0%, #FACC15 52%, #B45309 100%);
-  border: 0.5px solid #FEF9C3;
+    linear-gradient(180deg, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.14) 32%, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(180deg, #E0F2FE 0%, #38BDF8 48%, #0284C7 100%);
+  border: 0.5px solid #BAE6FD;
   box-shadow:
-    0 0 16px rgba(250, 204, 21, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.88),
-    inset 0 -2px 4px rgba(120, 53, 15, 0.58);
+    0 0 14px rgba(56, 189, 248, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.68),
+    inset 0 -2px 4px rgba(3, 105, 161, 0.5);
 }
 
 /* Crystal Machined-Metal Wheel Surface (Pitch / Modulation) */
@@ -299,7 +299,7 @@ html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(.text-neu
 
 /* Luminous Jewel Glow Shadows (lightweight for 60fps mobile) */
 .led-glow-gold {
-  box-shadow: 0 0 10px rgba(250, 204, 21, 0.65);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.58);
 }
 
 .led-glow-cyan {

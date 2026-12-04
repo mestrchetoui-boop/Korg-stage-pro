@@ -955,16 +955,16 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     const startX = (cutterStartMs / duration) * w;
     const endX = (cutterEndMs / duration) * w;
 
-    // OLED Black Background
-    ctx.fillStyle = '#060608';
+    // Dark Slate Canvas Background
+    ctx.fillStyle = '#0B0D12';
     ctx.fillRect(0, 0, w, h);
 
     // Highlighted Loop Region
-    ctx.fillStyle = 'rgba(245, 158, 11, 0.12)';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
     ctx.fillRect(startX, 0, Math.max(2, endX - startX), h);
 
     // Subtle Center Line
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, midY);
@@ -979,7 +979,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       const barCenter = x + barW * 0.5;
       const inSelection = barCenter >= startX && barCenter <= endX;
       const amp = Math.max(0.03, peaks[i]) * (h * 0.42);
-      ctx.fillStyle = inSelection ? '#fbbf24' : 'rgba(163, 163, 163, 0.28)';
+      ctx.fillStyle = inSelection ? '#38BDF8' : 'rgba(148, 163, 184, 0.28)';
       ctx.fillRect(x, midY - amp, Math.max(1.5, barW - 0.8), amp * 2);
     }
 
@@ -2020,13 +2020,13 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       <div className="mt-1.5 pt-1.5 border-t border-white/10 text-[11px] font-mono text-neutral-300 space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2 text-neutral-400">
           <span>
-            Magic: <strong className="text-amber-300">{entry.header.magic}</strong>
+            Magic: <strong className="text-[#BAE6FD]">{entry.header.magic}</strong>
             {entry.header.detectedModelHint ? ` · ${entry.header.detectedModelHint}` : ''}
           </span>
           <button
             type="button"
             onClick={() => setExpandedHeaderPath(isExpanded ? null : entry.id)}
-            className="text-amber-300 hover:text-amber-200 underline underline-offset-2 text-[10px] whitespace-nowrap"
+            className="text-[#7DD3FC] hover:text-[#BAE6FD] underline underline-offset-2 text-[10px] whitespace-nowrap"
           >
             {isExpanded
               ? isAr
@@ -2038,11 +2038,11 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           </button>
         </div>
         {isExpanded && (
-          <div className="bg-black/80 border border-amber-500/25 rounded-lg p-2 space-y-1 overflow-x-auto">
+          <div className="bg-[#0E1016] border border-[#38BDF8]/25 rounded-lg p-2 space-y-1 overflow-x-auto">
             <div className="text-[10px] text-neutral-400">
               {isAr ? 'أول 32 بايت (Original Hex):' : 'First 32 Bytes (Original Hex):'}
             </div>
-            <div className="text-[10px] text-amber-200 break-all">{report.beforeHex}</div>
+            <div className="text-[10px] text-[#BAE6FD]/90 break-all">{report.beforeHex}</div>
             {report.wasPatched && (
               <>
                 <div className="text-[10px] text-emerald-400 pt-1">
@@ -2125,8 +2125,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         className="hidden"
       />
 
-      {/* Korg Pa5X Royal Black & Gold Two-Panel Switcher */}
-      <div className="oled-metal-panel border border-amber-500/45 rounded-2xl p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-2 shadow-xl">
+      {/* Ice Cyan & Metallic Silver Two-Panel Switcher */}
+      <div className="oled-metal-panel border border-[#38BDF8]/30 rounded-2xl p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-2 shadow-xl">
         <button
           type="button"
           onClick={() => {
@@ -2135,8 +2135,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           }}
           className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all active-press ${
             paWorkspaceTab === 'manager'
-              ? 'hardware-keycap-gold text-black shadow-lg'
-              : 'bg-black/60 hover:bg-neutral-900 text-amber-200/80 border border-white/10'
+              ? 'hardware-keycap-gold text-[#0B0D12] shadow-lg'
+              : 'bg-[#0E1016] hover:bg-[#1B1E28] text-[#BAE6FD]/85 border border-white/10'
           }`}
         >
           <HardDrive className="w-4 h-4 shrink-0" />
@@ -2151,8 +2151,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           }}
           className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 transition-all active-press ${
             paWorkspaceTab === 'extractor'
-              ? 'hardware-keycap-gold text-black shadow-lg'
-              : 'bg-black/60 hover:bg-neutral-900 text-amber-200/80 border border-white/10'
+              ? 'hardware-keycap-gold text-[#0B0D12] shadow-lg'
+              : 'bg-[#0E1016] hover:bg-[#1B1E28] text-[#BAE6FD]/85 border border-white/10'
           }`}
         >
           <FileAudio className="w-4 h-4 shrink-0" />
@@ -2166,18 +2166,18 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
       {paWorkspaceTab === 'manager' && (
         <>
-      {/* Top Royal Black & Gold Toolbar */}
-      <section className="oled-metal-panel border border-amber-500/35 rounded-2xl p-4 sm:p-5 space-y-4">
+      {/* Top Ice Cyan & Dark Slate Toolbar */}
+      <section className="oled-metal-panel border border-[#38BDF8]/25 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-white/10">
           <div>
-            <h2 className="text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2">
-              <HardDrive className="w-5 h-5 text-amber-400 shrink-0" />
+            <h2 className="text-lg sm:text-xl font-black text-[#BAE6FD] flex items-center gap-2">
+              <HardDrive className="w-5 h-5 text-[#38BDF8] shrink-0" />
               <span>{isAr ? 'مدير السيتات والبنوك الشامل — Set Manager' : 'Universal Set Manager — Binary Bank Engine'}</span>
             </h2>
-            <p className="text-xs text-neutral-400 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               {isAr
-                ? 'قراءة ودمج وتعديل ملفات السيت والبنوك الحقيقية (.STY / .PCG / .PRF / .PAD / .KMP / .PCM / .ZIP) والكتابة المباشرة إلى فلاشة USB OTG أو قرص الأورج.'
-                : 'Read, merge, edit, inspect headers, and write real .SET bank files & .ZIP archives directly to USB OTG or keyboard storage.'}
+                ? 'قراءة ودمج وتعديل ملفات السيت (.STY / .PCG / .PRF / .PAD / .KMP / .PCM / .ZIP) وحفظها أو تصديرها.'
+                : 'Read, merge, edit, inspect headers, and write real .SET bank files & .ZIP archives.'}
             </p>
           </div>
 
@@ -2187,7 +2187,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               type="button"
               disabled={isLoadingSource}
               onClick={() => bankFilesInputRef.current?.click()}
-              className="hardware-keycap-gold active-press px-3.5 py-2.5 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="hardware-keycap-gold active-press px-3.5 py-2.5 rounded-xl text-[#0B0D12] font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               <FolderOpen className="w-4 h-4 shrink-0" />
               <span>
@@ -2206,9 +2206,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 type="button"
                 disabled={isLoadingSource}
                 onClick={handleOpenFolderViaPicker}
-                className="hardware-keycap-dark active-press px-3.5 py-2.5 rounded-xl text-amber-200 font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+                className="hardware-keycap-dark active-press px-3.5 py-2.5 rounded-xl text-[#BAE6FD] font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
               >
-                <Layers className="w-4 h-4 text-amber-400 shrink-0" />
+                <Layers className="w-4 h-4 text-[#38BDF8] shrink-0" />
                 <span>{isAr ? 'استعراض المجلد (OTG)' : 'Browse Folder (OTG)'}</span>
               </button>
             )}
@@ -2217,27 +2217,27 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               type="button"
               disabled={isLoadingSource}
               onClick={() => zipInputRef.current?.click()}
-              className="hardware-keycap-dark active-press px-3.5 py-2.5 rounded-xl text-amber-200 font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="hardware-keycap-dark active-press px-3.5 py-2.5 rounded-xl text-[#BAE6FD] font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
             >
-              <FileArchive className="w-4 h-4 text-amber-400 shrink-0" />
+              <FileArchive className="w-4 h-4 text-[#38BDF8] shrink-0" />
               <span>{isAr ? 'فتح ملف .ZIP' : 'Open .ZIP'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleCreateNewSet}
-              className="px-3.5 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-amber-400/50 text-amber-300 font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active-press"
+              className="px-3.5 py-2.5 rounded-xl bg-[#14161D] hover:bg-[#1B1E28] border border-[#38BDF8]/40 text-[#BAE6FD] font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active-press"
             >
-              <FolderPlus className="w-4 h-4 shrink-0" />
+              <FolderPlus className="w-4 h-4 shrink-0 text-[#38BDF8]" />
               <span>{isAr ? '+ إنشاء سيت جديد (.SET)' : '+ Create New .SET'}</span>
             </button>
           </div>
         </div>
 
-        {/* Target Model & Real RAM Capacity Bar */}
+        {/* Target Model & Real 256 MB RAM Capacity Progress Card */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
           <div className="md:col-span-4 space-y-1">
-            <label className="text-[11px] font-bold text-neutral-400 block">
+            <label className="text-[11px] font-bold text-slate-400 block">
               {isAr ? 'اسم السيت الجديد (.SET)' : 'Target .SET Folder Name'}
             </label>
             <input
@@ -2253,18 +2253,18 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 }))
               }
               dir="ltr"
-              className="w-full px-3 py-2 rounded-xl bg-black border border-amber-500/35 text-amber-200 font-mono text-xs focus:outline-none focus:border-amber-400"
+              className="w-full px-3 py-2 rounded-xl bg-[#0E1016] border border-[#38BDF8]/30 text-[#BAE6FD] font-mono text-xs focus:outline-none focus:border-[#38BDF8]"
             />
           </div>
 
           <div className="md:col-span-4 space-y-1">
-            <label className="text-[11px] font-bold text-neutral-400 block">
+            <label className="text-[11px] font-bold text-slate-400 block">
               {isAr ? 'موديل الأورج المستهدف (ترويسة + ذاكرة RAM)' : 'Target Keyboard Model (Header & RAM)'}
             </label>
             <select
               value={targetModel}
               onChange={(e) => setTargetModel(e.target.value as KorgTargetModelId)}
-              className="w-full px-3 py-2 rounded-xl bg-black border border-amber-500/35 text-amber-200 font-bold text-xs focus:outline-none focus:border-amber-400"
+              className="w-full px-3 py-2 rounded-xl bg-[#0E1016] border border-[#38BDF8]/30 text-[#BAE6FD] font-bold text-xs focus:outline-none focus:border-[#38BDF8]"
             >
               {MODEL_ORDER.map((id) => {
                 const spec = KORG_TARGET_MODELS[id];
@@ -2281,33 +2281,38 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             </select>
           </div>
 
-          <div className="md:col-span-4 space-y-1.5">
+          <div className="md:col-span-4 rounded-xl bg-[#0E1016] border border-[#38BDF8]/35 p-2.5 space-y-1.5 shadow-inner">
             <div className="flex items-center justify-between text-[11px] gap-2">
-              <span className="font-bold text-neutral-300 flex items-center gap-1.5">
-                <Cpu className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>{isAr ? 'استهلاك ذاكرة السامبل (PCM/KMP)' : 'PCM / KMP RAM Usage'}</span>
+              <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                <Cpu className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                <span>
+                  {isAr
+                    ? `ذاكرة الرام (${targetStats.ramCapacityMb} MB)`
+                    : `RAM Capacity (${targetStats.ramCapacityMb} MB)`}
+                </span>
               </span>
               <span
-                className={`font-mono tabular-nums font-bold ${
-                  targetStats.exceedsRam ? 'text-rose-400' : 'text-amber-300'
+                dir="ltr"
+                className={`font-mono tabular-nums font-black ${
+                  targetStats.exceedsRam ? 'text-rose-400' : 'text-[#BAE6FD]'
                 }`}
               >
                 {targetStats.ramUsedMb.toFixed(2)} MB / {targetStats.ramCapacityMb} MB
               </span>
             </div>
-            <div className="h-2.5 w-full rounded-full bg-neutral-900 border border-white/10 overflow-hidden">
+            <div className="h-3 w-full rounded-full bg-[#14161D] border border-[#38BDF8]/25 overflow-hidden">
               <div
                 className={`h-full transition-all duration-200 ${
                   targetStats.exceedsRam || targetStats.exceedsSamples
-                    ? 'bg-rose-500'
+                    ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.75)]'
                     : targetStats.ramPercent > 80
-                    ? 'bg-amber-400'
-                    : 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#F8FAFC]'
+                    : 'bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#E2E8F0]'
                 }`}
                 style={{ width: `${Math.min(100, Math.max(0, targetStats.ramPercent))}%` }}
               />
             </div>
-            <div className="text-[10px] text-neutral-400 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums">
+            <div className="text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums">
               <span className={targetStats.exceedsRam || targetStats.exceedsSamples ? 'text-rose-400 font-bold' : ''}>
                 {targetStats.exceedsRam
                   ? isAr
@@ -2322,16 +2327,16 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   : `Free: ${Math.max(0, targetStats.ramCapacityMb - targetStats.ramUsedMb).toFixed(2)} MB`}
               </span>
               {targetStats.maxSamples !== null && (
-                <span className={targetStats.exceedsSamples ? 'text-rose-400 font-bold' : 'text-amber-200'}>
+                <span className={targetStats.exceedsSamples ? 'text-rose-400 font-bold' : 'text-[#7DD3FC]'}>
                   {isAr
                     ? `السامبلات: ${targetStats.samplesCount} / ${targetStats.maxSamples}`
                     : `Samples: ${targetStats.samplesCount} / ${targetStats.maxSamples}`}
                 </span>
               )}
-              <span>{targetStats.ramPercent.toFixed(1)}%</span>
+              <span className="text-[#E2E8F0] font-black">{targetStats.ramPercent.toFixed(1)}%</span>
             </div>
             {selectedModelSpec.ramSummaryAr && (
-              <div className="text-[10px] text-amber-300/90 font-bold">
+              <div className="text-[10px] text-[#7DD3FC]/90 font-bold">
                 {isAr ? selectedModelSpec.ramSummaryAr : selectedModelSpec.ramSummaryEn}
               </div>
             )}
@@ -2345,7 +2350,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               sourceError || statusMessage?.type === 'err'
                 ? 'bg-rose-950/50 border-rose-500/50 text-rose-200'
                 : statusMessage?.type === 'warn'
-                ? 'bg-amber-950/50 border-amber-500/50 text-amber-200'
+                ? 'bg-[#38BDF8]/15 border-[#38BDF8]/45 text-[#BAE6FD]'
                 : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
             }`}
           >
@@ -2383,30 +2388,30 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
               <div>
-                <h3 className="text-sm font-black text-amber-300">
+                <h3 className="text-sm font-black text-[#BAE6FD]">
                   {isAr ? '1. السيت المصدر (قراءة حقيقية)' : '1. Source .SET Explorer'}
                 </h3>
                 {sourceSet ? (
-                  <div className="text-[11px] text-neutral-400 font-mono tabular-nums mt-0.5">
+                  <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
                     {sourceSet.setName} · {sourceSet.files.length} {isAr ? 'ملف' : 'files'} ·{' '}
                     {formatFileSize(sourceSet.totalBytes)}
                   </div>
                 ) : (
-                  <div className="text-[11px] text-neutral-500 mt-0.5">
+                  <div className="text-[11px] text-slate-500 mt-0.5">
                     {isAr
-                      ? 'افتح سيت 1 ثم سيت 2 ثم سيت 3 لدمجهم في السيت الهدف'
-                      : 'Open Set 1, Set 2, Set 3 sequentially to merge into Target'}
+                      ? 'افتح سيتاً تلو الآخر لدمجها في السيت الهدف'
+                      : 'Open sets sequentially to merge into Target'}
                   </div>
                 )}
               </div>
 
               {sourceSet && (
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-200 cursor-pointer select-none">
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-[#BAE6FD] cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={includeDependencies}
                     onChange={(e) => setIncludeDependencies(e.target.checked)}
-                    className="accent-amber-400 w-3.5 h-3.5"
+                    className="accent-[#38BDF8] w-3.5 h-3.5"
                   />
                   <span>
                     {isAr ? 'نسخ MULTISMP و PCM تلقائياً' : 'Auto-copy MULTISMP & PCM'}
@@ -2430,8 +2435,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                           onClick={() => setSourceFolderTab(folder)}
                           className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 tabular-nums border ${
                             active
-                              ? 'bg-amber-400 text-black border-amber-300'
-                              : 'bg-neutral-950 text-neutral-300 border-white/10 hover:border-amber-500/40'
+                              ? 'bg-[#38BDF8] text-[#0B0D12] border-[#BAE6FD]'
+                              : 'bg-[#0E1016] text-slate-300 border-white/10 hover:border-[#38BDF8]/40'
                           }`}
                         >
                           {folder} ({count})
@@ -2444,7 +2449,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 {/* Search & Select All */}
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative flex-1 min-w-[180px]">
-                    <Search className="w-3.5 h-3.5 text-neutral-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
                     <input
                       type="text"
                       value={sourceSearch}
@@ -2454,14 +2459,14 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                           ? `بحث داخل ${sourceFolderTab}...`
                           : `Filter ${sourceFolderTab}...`
                       }
-                      className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400"
+                      className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-[#0E1016] border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8]"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleSelectAllVisibleSource}
                     disabled={visibleSourceFiles.length === 0}
-                    className="px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-white/15 text-[11px] font-bold text-neutral-200 hover:border-amber-400/50 disabled:opacity-40 whitespace-nowrap"
+                    className="px-2.5 py-1.5 rounded-lg bg-[#14161D] border border-white/15 text-[11px] font-bold text-slate-200 hover:border-[#38BDF8]/45 disabled:opacity-40 whitespace-nowrap"
                   >
                     {isAr ? 'تحديد الكل' : 'Select All'}
                   </button>
@@ -2469,7 +2474,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     type="button"
                     onClick={handleClearVisibleSource}
                     disabled={selectedSourcePaths.size === 0}
-                    className="px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-white/15 text-[11px] font-bold text-neutral-400 hover:text-white disabled:opacity-40 whitespace-nowrap"
+                    className="px-2.5 py-1.5 rounded-lg bg-[#14161D] border border-white/15 text-[11px] font-bold text-slate-400 hover:text-white disabled:opacity-40 whitespace-nowrap"
                   >
                     {isAr ? 'إلغاء' : 'Clear'}
                   </button>
@@ -2481,7 +2486,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   style={{ touchAction: 'pan-y' }}
                 >
                   {visibleSourceFiles.length === 0 ? (
-                    <div className="py-10 text-center text-xs text-neutral-500 border border-dashed border-white/10 rounded-xl">
+                    <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">
                       {isAr
                         ? `لا توجد ملفات حقيقية في مجلد ${FOLDER_LABELS[sourceFolderTab].ar} داخل هذا السيت.`
                         : `No real files inside ${sourceFolderTab} in this SET.`}
@@ -2494,8 +2499,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                           key={file.id}
                           className={`p-2.5 rounded-xl border transition-colors ${
                             isChecked
-                              ? 'bg-amber-500/10 border-amber-400/60'
-                              : 'bg-neutral-950/90 border-white/10 hover:border-white/25'
+                              ? 'bg-[#38BDF8]/10 border-[#38BDF8]/50'
+                              : 'bg-[#0E1016]/90 border-white/10 hover:border-white/25'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -2507,8 +2512,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               <span
                                 className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                                   isChecked
-                                    ? 'bg-amber-400 border-amber-300 text-black'
-                                    : 'bg-black border-neutral-600'
+                                    ? 'bg-[#38BDF8] border-[#BAE6FD] text-[#0B0D12]'
+                                    : 'bg-[#0E1016] border-neutral-600'
                                 }`}
                               >
                                 {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
@@ -2517,10 +2522,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                 <div className="text-xs font-bold text-white truncate" dir="ltr">
                                   {file.fileName}
                                 </div>
-                                <div className="text-[10px] text-neutral-400 font-mono tabular-nums">
+                                <div className="text-[10px] text-slate-400 font-mono tabular-nums">
                                   {file.relativePath} · {formatFileSize(file.sizeBytes)}
                                   {file.header.isPa4xCompressedOrEncrypted && (
-                                    <span className="text-amber-300"> · Pa4X Compressed</span>
+                                    <span className="text-[#BAE6FD]"> · Pa4X Compressed</span>
                                   )}
                                 </div>
                               </div>
@@ -2535,7 +2540,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenSoundInspector(file)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-amber-400/55 text-amber-300 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#14161D] hover:bg-[#1B1E28] border border-[#38BDF8]/45 text-[#BAE6FD] font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                 >
                                   <Music2 className="w-3 h-3" />
                                   <span>
@@ -2581,7 +2586,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                     type="button"
                                     disabled={busyWavId === `extract_${file.id}`}
                                     onClick={() => handleOpenPcmExtractorModal(file)}
-                                    className="px-2.5 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-emerald-400/50 text-emerald-300 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#14161D] hover:bg-[#1B1E28] border border-emerald-400/50 text-emerald-300 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50"
                                     title={isAr ? 'استعراض واستخراج كل عينات WAV الحقيقية بالداخل' : 'Extract all real .WAV samples inside'}
                                   >
                                     <FileAudio className="w-3 h-3" />
@@ -2604,7 +2609,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleCopyPathsToTarget([file.relativePath])}
-                                className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                                className="px-2.5 py-1.5 rounded-lg bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/35 text-[#BAE6FD] font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                               >
                                 <Copy className="w-3 h-3" />
                                 <span>{isAr ? 'نسخ' : 'Copy'}</span>
@@ -2620,15 +2625,15 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 </div>
               </>
             ) : (
-              <div className="py-12 px-4 text-center border border-dashed border-amber-500/30 rounded-xl bg-black/40 space-y-3">
-                <FolderOpen className="w-8 h-8 text-amber-400 mx-auto" />
-                <div className="text-sm font-bold text-amber-200">
-                  {isAr ? 'اختر مجلد .SET أو ملف .ZIP حقيقي للبدء' : 'Load a Real .SET Folder or .ZIP Archive'}
+              <div className="py-12 px-4 text-center border border-dashed border-[#38BDF8]/25 rounded-xl bg-[#0E1016]/70 space-y-3">
+                <FolderOpen className="w-8 h-8 text-[#38BDF8] mx-auto" />
+                <div className="text-sm font-bold text-[#BAE6FD]">
+                  {isAr ? 'اختر مجلد .SET أو ملف .ZIP للبدء' : 'Load a Real .SET Folder or .ZIP Archive'}
                 </div>
-                <p className="text-xs text-neutral-400 max-w-md mx-auto leading-relaxed">
+                <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
                   {isAr
-                    ? 'لن تظهر أي بيانات وهمية هنا — بمجرد اختيار مجلد من الهاتف أو فلاشة USB OTG أو ملف .ZIP، سيتم فحص STYLE و SOUND و PERFORM و PAD و MULTISMP و PCM بأحجامها الحقيقية.'
-                    : 'Zero mock data: open a real .SET folder from device storage, USB OTG, or a .ZIP archive to inspect real STYLE, SOUND, PERFORM, PAD, MULTISMP, and PCM files.'}
+                    ? 'افتح مجلد سيت من الهاتف أو فلاشة USB OTG أو ملف .ZIP لفحص مجلدات STYLE و SOUND و PERFORM و PAD و MULTISMP و PCM.'
+                    : 'Open a real .SET folder from device storage, USB OTG, or a .ZIP archive to inspect STYLE, SOUND, PERFORM, PAD, MULTISMP, and PCM files.'}
                 </p>
               </div>
             )}
@@ -2637,7 +2642,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           {/* Copy Selected Button */}
           {sourceSet && (
             <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-neutral-400 font-mono tabular-nums">
+              <span className="text-[11px] text-slate-400 font-mono tabular-nums">
                 {isAr
                   ? `المحدد: ${selectedSourcePaths.size} عنصر`
                   : `Selected: ${selectedSourcePaths.size} item(s)`}
@@ -2646,7 +2651,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 type="button"
                 disabled={selectedSourcePaths.size === 0}
                 onClick={() => handleCopyPathsToTarget(Array.from(selectedSourcePaths))}
-                className="hardware-keycap-gold active-press px-4 py-2 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
+                className="hardware-keycap-gold active-press px-4 py-2 rounded-xl text-[#0B0D12] font-black text-xs inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>
@@ -2664,10 +2669,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
               <div>
-                <h3 className="text-sm font-black text-amber-300">
+                <h3 className="text-sm font-black text-[#BAE6FD]">
                   {isAr ? '2. السيت الجديد قيد البناء (Target .SET)' : '2. Target .SET Builder'}
                 </h3>
-                <div className="text-[11px] text-neutral-400 font-mono tabular-nums mt-0.5">
+                <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
                   {normalizeSetName(targetSet.setName)} · {targetStats.totalFiles} {isAr ? 'ملف' : 'files'} ·{' '}
                   {formatFileSize(targetStats.totalBytes)}
                 </div>
@@ -2678,7 +2683,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   type="button"
                   disabled={undoStack.length === 0}
                   onClick={handleUndo}
-                  className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-amber-400/40 text-amber-200 font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-35 whitespace-nowrap"
+                  className="px-3 py-1.5 rounded-lg bg-[#14161D] hover:bg-[#1B1E28] border border-[#38BDF8]/35 text-[#BAE6FD] font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-35 whitespace-nowrap"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                   <span>
@@ -2695,8 +2700,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>
                     {isAr
-                      ? `تحذير توافق Pa4X: ${targetStats.pa4xCompressedWarnings.length} ملف يحتوي عينات مضغوطة/مشفرة لا يعمل على ${selectedModelSpec.name} بدون PA Manager!`
-                      : `Pa4X Compression Warning: ${targetStats.pa4xCompressedWarnings.length} file(s) contain compressed/encrypted Pa4X samples unsupported on ${selectedModelSpec.name} without PA Manager!`}
+                      ? `تحذير توافق Pa4X: ${targetStats.pa4xCompressedWarnings.length} ملف مضغوط لا يعمل على ${selectedModelSpec.name}.`
+                      : `Pa4X Compression Warning: ${targetStats.pa4xCompressedWarnings.length} compressed file(s) unsupported on ${selectedModelSpec.name}.`}
                   </span>
                 </div>
                 <ul className="list-disc list-inside text-[11px] text-rose-200 font-mono space-y-0.5 max-h-24 overflow-y-auto">
@@ -2722,8 +2727,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       onClick={() => setTargetFolderTab(folder)}
                       className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 tabular-nums border ${
                         active
-                          ? 'bg-amber-400 text-black border-amber-300'
-                          : 'bg-neutral-950 text-neutral-300 border-white/10 hover:border-amber-500/40'
+                          ? 'bg-[#38BDF8] text-[#0B0D12] border-[#BAE6FD]'
+                          : 'bg-[#0E1016] text-slate-300 border-white/10 hover:border-[#38BDF8]/40'
                       }`}
                     >
                       {folder} ({count})
@@ -2735,7 +2740,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
             {/* Search Filter in Target */}
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-neutral-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
               <input
                 type="text"
                 value={targetSearch}
@@ -2745,7 +2750,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     ? `بحث داخل ${targetFolderTab} في السيت الجديد...`
                     : `Filter ${targetFolderTab} in target .SET...`
                 }
-                className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400"
+                className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-[#0E1016] border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8]"
               />
             </div>
 
@@ -2755,7 +2760,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               style={{ touchAction: 'pan-y' }}
             >
               {visibleTargetFiles.length === 0 ? (
-                <div className="py-10 text-center text-xs text-neutral-500 border border-dashed border-white/10 rounded-xl">
+                <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-white/10 rounded-xl">
                   {targetSet.files.length === 0
                     ? isAr
                       ? 'السيت الهدف فارغ حالياً. انسخ إيقاعات أو أصوات من السيت المصدر لبناء سيتك المدمج.'
@@ -2768,14 +2773,14 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 visibleTargetFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="p-2.5 rounded-xl bg-neutral-950/90 border border-white/10 hover:border-amber-500/35"
+                    className="p-2.5 rounded-xl bg-[#0E1016]/90 border border-white/10 hover:border-[#38BDF8]/35"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-amber-200 truncate" dir="ltr">
+                        <div className="text-xs font-bold text-[#BAE6FD] truncate" dir="ltr">
                           {file.fileName}
                         </div>
-                        <div className="text-[10px] text-neutral-400 font-mono tabular-nums">
+                        <div className="text-[10px] text-slate-400 font-mono tabular-nums">
                           {file.relativePath} · {formatFileSize(file.sizeBytes)}
                           {file.sourceSetName ? ` · ${file.sourceSetName}` : ''}
                         </div>
@@ -2851,27 +2856,27 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPatchPreview((v) => !v)}
-                className="w-full flex items-center justify-between text-xs font-bold text-amber-300 hover:text-amber-200 py-1"
+                className="w-full flex items-center justify-between text-xs font-bold text-[#BAE6FD] hover:text-[#38BDF8] py-1"
               >
                 <span>
                   {isAr
-                    ? `معاينة تعديل الـ 32 بايت الأولى (.STY / .PCG / .PRF) لموديل ${selectedModelSpec.name} (${headerPatchReports.length} ملف)`
+                    ? `معاينة تعديل الترويسة (.STY / .PCG / .PRF) لموديل ${selectedModelSpec.name} (${headerPatchReports.length} ملف)`
                     : `32-Byte Header Patch Preview for ${selectedModelSpec.name} (${headerPatchReports.length} files)`}
                 </span>
                 {showPatchPreview ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
 
               {showPatchPreview && (
-                <div className="mt-2 max-h-40 overflow-y-auto space-y-1.5 bg-black/75 border border-white/10 rounded-xl p-2.5 text-[10px] font-mono">
+                <div className="mt-2 max-h-40 overflow-y-auto space-y-1.5 bg-[#0E1016] border border-white/10 rounded-xl p-2.5 text-[10px] font-mono">
                   {headerPatchReports.map((rep) => (
                     <div key={rep.relativePath} className="pb-1.5 border-b border-white/10 last:border-b-0">
-                      <div className="flex items-center justify-between gap-2 text-amber-200">
+                      <div className="flex items-center justify-between gap-2 text-[#BAE6FD]">
                         <span>{rep.relativePath}</span>
-                        <span className={rep.wasPatched ? 'text-emerald-400' : 'text-neutral-400'}>
+                        <span className={rep.wasPatched ? 'text-emerald-400' : 'text-slate-400'}>
                           {rep.wasPatched ? 'PATCHED' : 'PRESERVED'}
                         </span>
                       </div>
-                      <div className="text-neutral-400">{rep.note}</div>
+                      <div className="text-slate-400">{rep.note}</div>
                     </div>
                   ))}
                 </div>
@@ -2882,21 +2887,21 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       </div>
 
       {/* Export & Direct USB / KORG DISK Write Section */}
-      <section className="oled-metal-panel border border-amber-500/35 rounded-2xl p-4 sm:p-5 space-y-3">
+      <section className="oled-metal-panel border border-[#38BDF8]/25 rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="space-y-1">
-            <h3 className="text-sm font-black text-amber-300 flex items-center gap-2">
-              <Usb className="w-4 h-4 text-amber-400 shrink-0" />
+            <h3 className="text-sm font-black text-[#BAE6FD] flex items-center gap-2">
+              <Usb className="w-4 h-4 text-[#38BDF8] shrink-0" />
               <span>
                 {isAr
-                  ? '3. التصدير والكتابة المباشرة إلى فلاشة USB OTG أو قرص الأورج (DISK)'
+                  ? '3. التصدير والحفظ إلى USB OTG أو قرص الأورج (DISK)'
                   : '3. Export & Direct Write to USB OTG / Keyboard Storage'}
               </span>
             </h3>
-            <p className="text-[11px] text-neutral-400">
+            <p className="text-[11px] text-slate-400">
               {isAr
-                ? 'صدّر السيت الجديد كملف .SET.ZIP مضغوط، أو احفظ مجلد .SET مباشرة على القرص/الفلاشة عبر المتصفح الداعم.'
-                : 'Export as compressed .SET.ZIP or write the complete .SET folder directly via supported browsers.'}
+                ? 'تصدير السيت كملف .SET.ZIP أو حفظ المجلد مباشرة.'
+                : 'Export as compressed .SET.ZIP or save the .SET folder directly.'}
             </p>
           </div>
 
@@ -2906,7 +2911,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 type="button"
                 disabled={isExporting || targetSet.files.length === 0}
                 onClick={handleWriteDirectToDisk}
-                className="hardware-keycap-gold active-press px-4 py-2.5 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
+                className="hardware-keycap-gold active-press px-4 py-2.5 rounded-xl text-[#0B0D12] font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
               >
                 <Usb className="w-4 h-4 shrink-0" />
                 <span>
@@ -2919,7 +2924,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               type="button"
               disabled={isExporting || targetSet.files.length === 0}
               onClick={handleExportZip}
-              className="hardware-keycap-gold active-press px-4 py-2.5 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
+              className="hardware-keycap-gold active-press px-4 py-2.5 rounded-xl text-[#0B0D12] font-black text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-45"
             >
               <Download className="w-4 h-4 shrink-0" />
               <span>
@@ -2938,15 +2943,15 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         {/* Live Write Progress */}
         {exportProgress && (
           <div className="space-y-1 pt-2 border-t border-white/10">
-            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-amber-200">
+            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#BAE6FD]">
               <span className="truncate">{exportProgress.file}</span>
               <span>
                 {exportProgress.current} / {exportProgress.total}
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-neutral-900 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-[#0E1016] overflow-hidden">
               <div
-                className="h-full bg-amber-400 transition-all duration-150"
+                className="h-full bg-[#38BDF8] transition-all duration-150"
                 style={{
                   width: `${
                     exportProgress.total > 0
@@ -2977,10 +2982,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               if (f && f.length > 0) handleCutterFileSelected(f);
             }
           }}
-          className="oled-metal-panel border border-amber-500/45 rounded-2xl p-4 sm:p-6 space-y-5 shadow-2xl"
+          className="oled-metal-panel border border-[#38BDF8]/30 rounded-2xl p-4 sm:p-6 space-y-5 shadow-2xl"
         >
           {/* Sub-Mode Switcher: Voices Extractor WAV vs External Audio / Loop Cutter */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-amber-500/20">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#38BDF8]/20">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1">
               <button
                 type="button"
@@ -2990,8 +2995,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 }}
                 className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 border transition-all active-press ${
                   extractorSubMode === 'voices'
-                    ? 'hardware-keycap-gold text-black border-amber-300 shadow-lg'
-                    : 'bg-black/75 hover:bg-neutral-900 text-amber-200 border-amber-500/30'
+                    ? 'hardware-keycap-gold text-[#0B0D12] border-[#BAE6FD] shadow-lg'
+                    : 'bg-[#0E1016] hover:bg-[#1B1E28] text-[#BAE6FD] border-[#38BDF8]/25'
                 }`}
               >
                 <FileAudio className="w-4 h-4 shrink-0" />
@@ -3010,8 +3015,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 }}
                 className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 border transition-all active-press ${
                   extractorSubMode === 'cutter'
-                    ? 'hardware-keycap-gold text-black border-amber-300 shadow-lg'
-                    : 'bg-black/75 hover:bg-neutral-900 text-amber-200 border-amber-500/30'
+                    ? 'hardware-keycap-gold text-[#0B0D12] border-[#BAE6FD] shadow-lg'
+                    : 'bg-[#0E1016] hover:bg-[#1B1E28] text-[#BAE6FD] border-[#38BDF8]/25'
                 }`}
               >
                 <Scissors className="w-4 h-4 shrink-0" />
@@ -3027,20 +3032,20 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           {extractorSubMode === 'voices' ? (
             <div className="space-y-5">
               {/* Header & Primary Import Action Buttons */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-amber-500/20">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#38BDF8]/20">
                 <div>
-                  <h2 className="text-xl sm:text-2xl font-black text-amber-200 tracking-tight flex items-center gap-3">
-                    <Music2 className="w-6 h-6 text-amber-400 shrink-0" />
+                  <h2 className="text-xl sm:text-2xl font-black text-[#BAE6FD] tracking-tight flex items-center gap-3">
+                    <Music2 className="w-6 h-6 text-[#38BDF8] shrink-0" />
                     <span>
                       {isAr
                         ? 'مستخرج الأصوات والآلات الحقيقية'
                         : 'Real Instrument Voices Extractor'}
                     </span>
                   </h2>
-                  <p className="text-sm text-neutral-300 mt-1.5 leading-relaxed">
+                  <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">
                     {isAr
-                      ? 'استعرض الأصوات، استمع للعينات بوضوح، واختر بلمسة واحدة للتصدير بصيغة WAV أو حزمة (.KMP + .KSF).'
-                      : 'Browse voices, audition samples clearly, and select effortlessly to export WAV or (.KMP + .KSF) packages.'}
+                      ? 'استمع للعينات بوضوح واختر للتصدير بصيغة WAV أو حزمة (.KMP + .KSF).'
+                      : 'Audition samples clearly and export WAV or (.KMP + .KSF) packages.'}
                   </p>
                 </div>
 
@@ -3049,7 +3054,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     type="button"
                     disabled={isBatchExtracting}
                     onClick={() => extractorFilesInputRef.current?.click()}
-                    className="hardware-keycap-gold active-press min-h-[48px] px-4 py-3 rounded-xl text-black font-black text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                    className="hardware-keycap-gold active-press min-h-[48px] px-4 py-3 rounded-xl text-[#0B0D12] font-black text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
                   >
                     <Upload className="w-4 h-4 shrink-0" />
                     <span>
@@ -3067,9 +3072,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     type="button"
                     disabled={isBatchExtracting}
                     onClick={() => extractorZipInputRef.current?.click()}
-                    className="hardware-keycap-dark active-press min-h-[48px] px-4 py-3 rounded-xl text-amber-200 font-bold text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                    className="hardware-keycap-dark active-press min-h-[48px] px-4 py-3 rounded-xl text-[#BAE6FD] font-bold text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
                   >
-                    <FileArchive className="w-4 h-4 shrink-0 text-amber-400" />
+                    <FileArchive className="w-4 h-4 shrink-0 text-[#38BDF8]" />
                     <span>{isAr ? 'فتح سيت .ZIP / .PPF' : 'Open .ZIP / .PPF'}</span>
                   </button>
 
@@ -3078,9 +3083,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       type="button"
                       disabled={isBatchExtracting}
                       onClick={handleExtractFromOpenedSourceSet}
-                      className="min-h-[48px] px-4 py-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-black text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
+                      className="min-h-[48px] px-4 py-3 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/40 text-[#BAE6FD] font-black text-sm inline-flex items-center gap-2 whitespace-nowrap disabled:opacity-50"
                     >
-                      <FolderOpen className="w-4 h-4 shrink-0 text-amber-300" />
+                      <FolderOpen className="w-4 h-4 shrink-0 text-[#BAE6FD]" />
                       <span>
                         {isAr
                           ? `من السيت المفتوح (${sourceSet.setName})`
@@ -3093,8 +3098,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
               {/* Warning / Error Banner */}
               {unifiedOutcome && (unifiedOutcome.errorAr || unifiedOutcome.skippedEncryptedFiles.length > 0) && (
-                <div className="px-4 py-3.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-200 text-sm flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
+                <div className="px-4 py-3.5 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/35 text-[#BAE6FD] text-sm flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-[#38BDF8] shrink-0 mt-1" />
                   <div className="space-y-1">
                     {unifiedOutcome.errorAr && (
                       <div className="font-bold">
@@ -3102,7 +3107,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       </div>
                     )}
                     {unifiedOutcome.skippedEncryptedFiles.length > 0 && (
-                      <div className="text-xs text-amber-300/90">
+                      <div className="text-xs text-[#BAE6FD]/90">
                         {isAr
                           ? `ملفات محمية بتشفير تجاري تم تجاوزها: ${unifiedOutcome.skippedEncryptedFiles.slice(0, 6).join('، ')}`
                           : `Skipped encrypted/protected files: ${unifiedOutcome.skippedEncryptedFiles.slice(0, 6).join(', ')}`}
@@ -3114,17 +3119,17 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
               {/* Empty / Drop State vs Real Extracted Voices */}
               {!unifiedOutcome ? (
-                <div className="py-14 px-4 rounded-2xl border border-dashed border-amber-500/40 bg-[#07070a] text-center space-y-5">
-                  <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/45 flex items-center justify-center">
-                    <Volume2 className="w-8 h-8 text-amber-300" />
+                <div className="py-14 px-4 rounded-2xl border border-dashed border-[#38BDF8]/35 bg-[#0E1016] text-center space-y-5">
+                  <div className="w-16 h-16 mx-auto rounded-2xl bg-[#38BDF8]/15 border border-[#38BDF8]/40 flex items-center justify-center">
+                    <Volume2 className="w-8 h-8 text-[#BAE6FD]" />
                   </div>
                   <div className="space-y-2">
-                    <div className="text-base sm:text-lg font-black text-amber-100">
+                    <div className="text-base sm:text-lg font-black text-[#BAE6FD]">
                       {isAr
                         ? 'اختر ملفات الأصوات والآلات أو أسقطها هنا'
                         : 'Select Voice & Instrument files or drop them here'}
                     </div>
-                    <div className="text-sm text-neutral-400 leading-relaxed">
+                    <div className="text-sm text-slate-400 leading-relaxed">
                       {isAr
                         ? 'ملفات (.ksc · .ksf · .kmp · .pcm · .pcg · .ppf · .uvn · .tvn · .zip)'
                         : 'Files (.ksc, .ksf, .kmp, .pcm, .pcg, .ppf, .uvn, .tvn, .zip)'}
@@ -3134,7 +3139,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => extractorFilesInputRef.current?.click()}
-                      className="hardware-keycap-gold active-press min-h-[50px] px-6 py-3 rounded-xl text-black font-black text-sm sm:text-base inline-flex items-center gap-2.5"
+                      className="hardware-keycap-gold active-press min-h-[50px] px-6 py-3 rounded-xl text-[#0B0D12] font-black text-sm sm:text-base inline-flex items-center gap-2.5"
                     >
                       <Upload className="w-5 h-5" />
                       <span>{isAr ? 'اختر ملفات الأصوات والآلات' : 'Choose Voice / SET Files'}</span>
@@ -3143,16 +3148,16 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       <button
                         type="button"
                         onClick={handleExtractFromOpenedSourceSet}
-                        className="hardware-keycap-dark active-press min-h-[50px] px-6 py-3 rounded-xl text-amber-200 font-bold text-sm sm:text-base inline-flex items-center gap-2.5"
+                        className="hardware-keycap-dark active-press min-h-[50px] px-6 py-3 rounded-xl text-[#BAE6FD] font-bold text-sm sm:text-base inline-flex items-center gap-2.5"
                       >
-                        <FolderOpen className="w-5 h-5 text-amber-400" />
+                        <FolderOpen className="w-5 h-5 text-[#38BDF8]" />
                         <span>{isAr ? 'استخراج من السيت المفتوح' : 'Use Opened Set'}</span>
                       </button>
                     )}
                   </div>
                 </div>
               ) : unifiedOutcome.items.length === 0 ? (
-                <div className="py-12 px-4 rounded-2xl border border-dashed border-amber-500/25 bg-[#07070a] text-center text-sm text-neutral-300">
+                <div className="py-12 px-4 rounded-2xl border border-dashed border-[#38BDF8]/25 bg-[#0E1016] text-center text-sm text-slate-300">
                   {isAr
                     ? 'لم يتم العثور على عينات أصوات غير مشفرة في الملفات المختارة.'
                     : 'No unencrypted voice samples found in the selected files.'}
@@ -3160,10 +3165,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               ) : (
                 <div className="space-y-4 pb-24">
                   {/* Top Search & Smart Selection Control Deck */}
-                  <div className="rounded-2xl bg-[#07070a] border border-amber-500/35 p-3.5 sm:p-4 space-y-3.5 shadow-xl">
+                  <div className="rounded-2xl bg-[#0E1016] border border-[#38BDF8]/25 p-3.5 sm:p-4 space-y-3.5 shadow-xl">
                     {/* Row 1: Instant Top Search Bar */}
                     <div className="relative w-full">
-                      <Search className="w-5 h-5 text-amber-400/80 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
+                      <Search className="w-5 h-5 text-[#38BDF8]/80 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
                       <input
                         type="text"
                         value={batchSearch}
@@ -3173,14 +3178,14 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             ? 'بحث فوري باسم الصوت أو الآلة أو الدرجة (مثال: Violin, Oud, C4)...'
                             : 'Instant search by voice, instrument, or root note (Violin, C4)...'
                         }
-                        className="w-full min-h-[50px] ps-11 pe-12 py-3 rounded-xl bg-[#0e0e13] border border-amber-500/40 text-sm sm:text-base font-medium text-amber-50 placeholder:text-neutral-400 focus:outline-none focus:border-amber-300 transition-colors"
+                        className="w-full min-h-[50px] ps-11 pe-12 py-3 rounded-xl bg-[#14161D] border border-[#38BDF8]/30 text-sm sm:text-base font-medium text-[#F8FAFC] placeholder:text-slate-400 focus:outline-none focus:border-[#38BDF8] transition-colors"
                       />
                       {batchSearch.trim().length > 0 && (
                         <button
                           type="button"
                           onClick={() => setBatchSearch('')}
                           aria-label={isAr ? 'مسح البحث' : 'Clear search'}
-                          className="absolute top-1/2 -translate-y-1/2 end-1.5 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-neutral-400 hover:text-amber-200 hover:bg-amber-500/10 transition-colors"
+                          className="absolute top-1/2 -translate-y-1/2 end-1.5 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-slate-400 hover:text-[#BAE6FD] hover:bg-[#38BDF8]/10 transition-colors"
                         >
                           <X className="w-5 h-5" />
                         </button>
@@ -3196,11 +3201,11 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                           onClick={handleToggleSelectAllFiltered}
                           className={`min-h-[46px] px-4 py-2.5 rounded-xl font-black text-sm inline-flex items-center justify-center gap-2 border transition-all active-press disabled:opacity-40 ${
                             allFilteredSelected
-                              ? 'bg-amber-500/20 border-amber-400 text-amber-100'
-                              : 'bg-[#121218] hover:bg-[#191922] border-amber-500/45 text-amber-200'
+                              ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#BAE6FD]'
+                              : 'bg-[#14161D] hover:bg-[#1B1E28] border-[#38BDF8]/35 text-[#BAE6FD]'
                           }`}
                         >
-                          <Check className="w-4 h-4 shrink-0 text-amber-300" />
+                          <Check className="w-4 h-4 shrink-0 text-[#BAE6FD]" />
                           <span>
                             {allFilteredSelected
                               ? isAr
@@ -3217,9 +3222,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             type="button"
                             disabled={isBatchSavingSamples || isExportingKmpPackage}
                             onClick={handleDeselectAllSamples}
-                            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#121218] hover:bg-[#1a1a22] border border-white/15 text-neutral-200 font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40 active-press"
+                            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#14161D] hover:bg-[#1B1E28] border border-white/15 text-slate-200 font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40 active-press"
                           >
-                            <X className="w-4 h-4 shrink-0 text-neutral-400" />
+                            <X className="w-4 h-4 shrink-0 text-slate-400" />
                             <span>{isAr ? 'إلغاء التحديد بالكامل' : 'Clear Selection'}</span>
                           </button>
                         )}
@@ -3228,9 +3233,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                           type="button"
                           disabled={filteredUnifiedItems.length === 0 || isBatchSavingSamples || isExportingKmpPackage}
                           onClick={handleSmartSelectThreeSamples}
-                          className="min-h-[46px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-amber-400/10 hover:from-amber-500/30 hover:to-amber-400/20 border border-amber-400/70 text-amber-200 font-black text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40 active-press shadow-md"
+                          className="min-h-[46px] px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#38BDF8]/20 to-[#BAE6FD]/10 hover:from-[#38BDF8]/30 hover:to-[#BAE6FD]/20 border border-[#38BDF8]/55 text-[#BAE6FD] font-black text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40 active-press shadow-md"
                         >
-                          <Sparkles className="w-4 h-4 shrink-0 text-amber-300" />
+                          <Sparkles className="w-4 h-4 shrink-0 text-[#BAE6FD]" />
                           <span>
                             {isAr
                               ? 'اختيار ذكي (3 عينات: قرار + وسط + جواب)'
@@ -3239,7 +3244,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         </button>
                       </div>
 
-                      <div className="text-xs sm:text-sm font-bold text-neutral-300 tabular-nums shrink-0">
+                      <div className="text-xs sm:text-sm font-bold text-slate-300 tabular-nums shrink-0">
                         {isAr
                           ? `المعروض: ${filteredUnifiedItems.length} من ${unifiedDurationStats.total}`
                           : `Showing ${filteredUnifiedItems.length} of ${unifiedDurationStats.total}`}
@@ -3247,7 +3252,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     </div>
 
                     {/* Row 3: Category Filter Tabs + Long-Sample Filter */}
-                    <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-amber-500/15">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#38BDF8]/15">
                       <div className="flex flex-wrap items-center gap-2">
                         {(
                           [
@@ -3279,14 +3284,14 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               onClick={() => setVoiceCategoryFilter(tab.id)}
                               className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-black border transition-all active-press inline-flex items-center gap-2 ${
                                 active
-                                  ? 'hardware-keycap-gold text-black border-amber-300 shadow-md'
-                                  : 'bg-[#111116] hover:bg-[#181820] text-amber-200 border-amber-500/25'
+                                  ? 'hardware-keycap-gold text-[#0B0D12] border-[#BAE6FD] shadow-md'
+                                  : 'bg-[#14161D] hover:bg-[#1B1E28] text-[#BAE6FD] border-[#38BDF8]/25'
                               }`}
                             >
                               <span>{isAr ? tab.labelAr : tab.labelEn}</span>
                               <span
                                 className={`text-xs font-mono tabular-nums ${
-                                  active ? 'text-black/80' : 'text-amber-300/90'
+                                  active ? 'text-[#0B0D12]/80' : 'text-[#BAE6FD]/90'
                                 }`}
                               >
                                 ({tab.count})
@@ -3302,10 +3307,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-black border transition-all active-press inline-flex items-center gap-2 ${
                           onlyLongVoicesFilter
                             ? 'bg-emerald-500/15 border-emerald-400/70 text-emerald-200'
-                            : 'bg-[#111116] hover:bg-[#181820] border-amber-500/25 text-neutral-300'
+                            : 'bg-[#14161D] hover:bg-[#1B1E28] border-[#38BDF8]/25 text-slate-300'
                         }`}
                       >
-                        <Check className={`w-4 h-4 shrink-0 ${onlyLongVoicesFilter ? 'text-emerald-300' : 'text-neutral-500'}`} />
+                        <Check className={`w-4 h-4 shrink-0 ${onlyLongVoicesFilter ? 'text-emerald-300' : 'text-slate-500'}`} />
                         <span>
                           {isAr
                             ? `العينات الطويلة فقط ≥ 0.45s (${unifiedDurationStats.longCount})`
@@ -3315,9 +3320,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     </div>
                   </div>
 
-                  {/* Royal Dark & Gold Voice Cards */}
+                  {/* Champagne Gold & Dark Slate Voice Cards */}
                   {filteredUnifiedItems.length === 0 ? (
-                    <div className="py-10 px-4 text-center text-sm text-neutral-300 border border-dashed border-amber-500/25 rounded-2xl bg-[#07070a] space-y-3">
+                    <div className="py-10 px-4 text-center text-sm text-slate-300 border border-dashed border-[#38BDF8]/25 rounded-2xl bg-[#0E1016] space-y-3">
                       <div>
                         {onlyLongVoicesFilter && unifiedDurationStats.longCount === 0 && unifiedDurationStats.shortCount > 0
                           ? isAr
@@ -3331,7 +3336,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => setOnlyLongVoicesFilter(false)}
-                          className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 font-bold text-sm"
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/45 text-[#BAE6FD] font-bold text-sm"
                         >
                           {isAr
                             ? `إظهار العينات القصيرة (< 0.45s) (${unifiedDurationStats.shortCount})`
@@ -3352,10 +3357,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             key={item.id}
                             className={`rounded-2xl p-4 sm:p-4.5 border transition-all flex flex-col justify-between gap-3.5 ${
                               isPlayingThis
-                                ? 'bg-[#17140b] border-emerald-400 shadow-lg shadow-emerald-500/10'
+                                ? 'bg-[#141A18] border-emerald-400 shadow-lg shadow-emerald-500/10'
                                 : isSelected
-                                ? 'bg-[#17130a] border-amber-400 shadow-lg shadow-amber-500/10'
-                                : 'bg-[#0b0b10] border-amber-500/30 hover:border-amber-400/65'
+                                ? 'bg-[#111926] border-[#38BDF8] shadow-lg shadow-[#38BDF8]/10'
+                                : 'bg-[#14161D] border-[#38BDF8]/25 hover:border-[#38BDF8]/55'
                             }`}
                           >
                             {/* Top Row: Large Touch Checkbox + Title + Root Note */}
@@ -3366,13 +3371,13 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                 aria-checked={isSelected}
                                 aria-label={item.displayTitle}
                                 onClick={() => toggleSampleSelection(item.id)}
-                                className="min-w-[46px] min-h-[46px] -m-1 flex items-center justify-center rounded-xl hover:bg-amber-500/10 active:scale-95 transition-all shrink-0"
+                                className="min-w-[46px] min-h-[46px] -m-1 flex items-center justify-center rounded-xl hover:bg-[#38BDF8]/10 active:scale-95 transition-all shrink-0"
                               >
                                 <span
                                   className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-colors ${
                                     isSelected
-                                      ? 'bg-amber-400 border-amber-300 text-black shadow-sm'
-                                      : 'bg-black/80 border-amber-500/60 text-transparent hover:border-amber-300'
+                                      ? 'bg-[#38BDF8] border-[#BAE6FD] text-[#0B0D12] shadow-sm'
+                                      : 'bg-[#0E1016] border-[#38BDF8]/45 text-transparent hover:border-[#BAE6FD]'
                                   }`}
                                 >
                                   <Check className="w-4.5 h-4.5 stroke-[3]" />
@@ -3386,7 +3391,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <div
-                                    className="text-base sm:text-lg font-black text-amber-50 leading-snug truncate"
+                                    className="text-base sm:text-lg font-black text-[#F8FAFC] leading-snug truncate"
                                     dir="ltr"
                                     title={item.displayTitle}
                                   >
@@ -3395,7 +3400,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
                                   {item.rootKeyLabel && (
                                     <span
-                                      className="shrink-0 text-sm font-black text-amber-300 font-mono tabular-nums whitespace-nowrap"
+                                      className="shrink-0 text-sm font-black text-[#BAE6FD] font-mono tabular-nums whitespace-nowrap"
                                       dir="ltr"
                                     >
                                       {item.rootKeyLabel}
@@ -3403,8 +3408,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                   )}
                                 </div>
 
-                                <div className="text-xs sm:text-sm text-neutral-300 font-medium tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                  <span className={isDrum ? 'text-rose-300 font-bold' : 'text-amber-300/90 font-bold'}>
+                                <div className="text-xs sm:text-sm text-slate-300 font-medium tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  <span className={isDrum ? 'text-rose-300 font-bold' : 'text-[#BAE6FD]/90 font-bold'}>
                                     {isDrum
                                       ? isAr
                                         ? 'إيقاع / طبلة'
@@ -3413,8 +3418,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                       ? 'آلة موسيقية'
                                       : 'Instrument'}
                                   </span>
-                                  <span className="text-neutral-600">·</span>
-                                  <span dir="ltr" className="font-mono text-neutral-300">
+                                  <span className="text-slate-600">·</span>
+                                  <span dir="ltr" className="font-mono text-slate-300">
                                     {item.durationSeconds.toFixed(2)}s · {item.sizeKb.toFixed(0)} KB · 44.1 kHz
                                   </span>
                                 </div>
@@ -3422,20 +3427,20 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             </div>
 
                             {/* Bottom Row: Touch-Friendly Audio Preview & Individual Share */}
-                            <div className="grid grid-cols-3 gap-2.5 pt-1 border-t border-amber-500/15">
+                            <div className="grid grid-cols-3 gap-2.5 pt-1 border-t border-[#38BDF8]/15">
                               <button
                                 type="button"
                                 onClick={() => handlePlayUnifiedItem(item)}
                                 className={`col-span-2 min-h-[48px] px-4 py-2.5 rounded-xl font-black text-sm sm:text-base inline-flex items-center justify-center gap-2.5 border transition-all active-press ${
                                   isPlayingThis
                                     ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-md'
-                                    : 'bg-[#14141b] hover:bg-[#1c1c26] border-amber-500/45 text-amber-200'
+                                    : 'bg-[#0E1016] hover:bg-[#1B1E28] border-[#38BDF8]/35 text-[#BAE6FD]'
                                 }`}
                               >
                                 {isPlayingThis ? (
                                   <Square className="w-4 h-4 fill-current shrink-0" />
                                 ) : (
-                                  <Play className="w-4 h-4 fill-current shrink-0 text-amber-300" />
+                                  <Play className="w-4 h-4 fill-current shrink-0 text-[#38BDF8]" />
                                 )}
                                 <span>
                                   {isPlayingThis
@@ -3453,9 +3458,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                 disabled={isBusyExport}
                                 onClick={() => handleExportUnifiedItem(item)}
                                 title={isAr ? 'مشاركة فردية عبر تطبيق خارجي' : 'Share WAV externally'}
-                                className="col-span-1 min-h-[48px] px-3 py-2.5 rounded-xl bg-[#0e0e14] hover:bg-[#181822] border border-amber-500/30 text-amber-200 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50 active-press"
+                                className="col-span-1 min-h-[48px] px-3 py-2.5 rounded-xl bg-[#0E1016] hover:bg-[#1B1E28] border border-[#38BDF8]/25 text-[#BAE6FD] font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50 active-press"
                               >
-                                <Share2 className="w-4 h-4 shrink-0 text-amber-400" />
+                                <Share2 className="w-4 h-4 shrink-0 text-[#38BDF8]" />
                                 <span>{isAr ? 'مشاركة' : 'Share'}</span>
                               </button>
                             </div>
@@ -3468,11 +3473,11 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   {/* Floating Sticky Bottom Action Bar (appears immediately when >= 1 sample selected) */}
                   {(selectedUnifiedItems.length > 0 || batchSaveProgress || batchSavedNotice) && (
                     <div className="sticky bottom-0 z-50 pt-2">
-                      <div className="rounded-2xl bg-[#07070c]/95 backdrop-blur-xl border border-amber-400/75 p-3.5 sm:p-4 space-y-3 shadow-[0_-10px_35px_rgba(0,0,0,0.92)]">
+                      <div className="rounded-2xl bg-[#14161D]/95 backdrop-blur-xl border border-[#38BDF8]/50 p-3.5 sm:p-4 space-y-3 shadow-[0_-10px_35px_rgba(0,0,0,0.85)]">
                         {/* Gold Selected Counter */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-amber-500/25">
-                          <div className="text-base sm:text-lg font-black text-amber-300 tabular-nums flex items-center gap-2">
-                            <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0" />
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#38BDF8]/20">
+                          <div className="text-base sm:text-lg font-black text-[#BAE6FD] tabular-nums flex items-center gap-2">
+                            <CheckCircle2 className="w-5 h-5 text-[#38BDF8] shrink-0" />
                             <span>
                               {isAr
                                 ? `المحدد: ${selectedUnifiedItems.length} عينة`
@@ -3485,7 +3490,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               type="button"
                               disabled={isBatchSavingSamples || isExportingKmpPackage}
                               onClick={handleDeselectAllSamples}
-                              className="min-h-[36px] px-3 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-neutral-300 inline-flex items-center gap-1.5 disabled:opacity-40"
+                              className="min-h-[36px] px-3 py-1 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-white/15 text-xs font-bold text-slate-300 inline-flex items-center gap-1.5 disabled:opacity-40"
                             >
                               <X className="w-3.5 h-3.5" />
                               <span>{isAr ? 'إلغاء التحديد' : 'Clear'}</span>
@@ -3500,7 +3505,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               type="button"
                               disabled={isBatchSavingSamples || isExportingKmpPackage}
                               onClick={handleBatchSaveSelectedSamples}
-                              className="hardware-keycap-gold active-press min-h-[52px] px-4 py-3 rounded-xl text-black font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 disabled:opacity-45 shadow-lg"
+                              className="hardware-keycap-gold active-press min-h-[52px] px-4 py-3 rounded-xl text-[#0B0D12] font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 disabled:opacity-45 shadow-lg"
                             >
                               <Download className="w-5 h-5 shrink-0" />
                               <span>
@@ -3518,9 +3523,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               type="button"
                               disabled={isBatchSavingSamples || isExportingKmpPackage}
                               onClick={handleExportKmpPackage}
-                              className="min-h-[52px] px-4 py-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/75 text-amber-100 font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 disabled:opacity-45 active-press shadow-lg"
+                              className="min-h-[52px] px-4 py-3 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/55 text-[#BAE6FD] font-black text-sm sm:text-base inline-flex items-center justify-center gap-2 disabled:opacity-45 active-press shadow-lg"
                             >
-                              <FileArchive className="w-5 h-5 shrink-0 text-amber-300" />
+                              <FileArchive className="w-5 h-5 shrink-0 text-[#38BDF8]" />
                               <span>
                                 {isExportingKmpPackage
                                   ? isAr
@@ -3537,7 +3542,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         {/* Batch Write Progress Bar */}
                         {batchSaveProgress && (
                           <div className="space-y-1.5 pt-1.5 border-t border-white/10">
-                            <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-amber-200">
+                            <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#BAE6FD]">
                               <span className="truncate" dir="ltr">
                                 {batchSaveProgress.fileName}
                               </span>
@@ -3545,9 +3550,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                 {batchSaveProgress.current} / {batchSaveProgress.total}
                               </span>
                             </div>
-                            <div className="h-2.5 w-full rounded-full bg-neutral-900 border border-white/10 overflow-hidden">
+                            <div className="h-2.5 w-full rounded-full bg-[#0E1016] border border-white/10 overflow-hidden">
                               <div
-                                className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-150"
+                                className="h-full bg-gradient-to-r from-[#38BDF8] to-emerald-400 transition-all duration-150"
                                 style={{
                                   width: `${
                                     batchSaveProgress.total > 0
@@ -3610,7 +3615,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => setBatchSavedNotice(null)}
-                              className="min-w-[36px] min-h-[36px] flex items-center justify-center text-neutral-400 hover:text-white shrink-0"
+                              className="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-400 hover:text-white shrink-0"
                               aria-label="Close"
                             >
                               <X className="w-4 h-4" />
@@ -3628,18 +3633,18 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             <div className="space-y-5">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2.5">
-                    <Scissors className="w-5 h-5 text-amber-400 shrink-0" />
+                  <h2 className="text-lg sm:text-xl font-black text-[#BAE6FD] flex items-center gap-2.5">
+                    <Scissors className="w-5 h-5 text-[#38BDF8] shrink-0" />
                     <span>
                       {isAr
                         ? 'مقصّ الدورة والصوت الخارجي — Loop & Voice Cutter (.WAV)'
                         : 'External Audio & Loop Cutter → 44.1kHz 16-bit WAV'}
                     </span>
                   </h2>
-                  <p className="text-xs text-neutral-400 mt-1">
+                  <p className="text-xs text-slate-400 mt-1">
                     {isAr
-                      ? 'قصّ أي إيقاع أو لوب أو صوت خارجي (MP3 / WAV / M4A / OGG / MP4) بدقة الملي ثانية مع تجربة التكرار المتصل وتصديره للأورج.'
-                      : 'Cut any external MP3, WAV, M4A, OGG, or MP4 with millisecond precision, preview seamless loops, and export 44100 Hz 16-bit Mono WAV.'}
+                      ? 'قصّ الصوت بدقة مع معاينة التكرار المتصل وتصدير WAV متوافق مع الأورج.'
+                      : 'Trim audio with millisecond precision, preview seamless loops, and export 44100 Hz 16-bit Mono WAV.'}
                   </p>
                 </div>
 
@@ -3648,7 +3653,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     type="button"
                     disabled={isCutterDecoding}
                     onClick={openCutterFilePicker}
-                    className="hardware-keycap-gold active-press px-4 py-3 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-50"
+                    className="hardware-keycap-gold active-press px-4 py-3 rounded-xl text-[#0B0D12] font-black text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-50"
                   >
                     <Upload className="w-4 h-4 shrink-0" />
                     <span>
@@ -3682,34 +3687,34 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               )}
 
               {!cutterAudio ? (
-                <div className="py-12 px-4 rounded-2xl border-2 border-dashed border-amber-500/35 bg-black/55 text-center space-y-4">
-                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center">
-                    <Scissors className="w-7 h-7 text-amber-400" />
+                <div className="py-12 px-4 rounded-2xl border-2 border-dashed border-[#38BDF8]/30 bg-[#0E1016] text-center space-y-4">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 flex items-center justify-center">
+                    <Scissors className="w-7 h-7 text-[#38BDF8]" />
                   </div>
                   <div className="space-y-1.5">
-                    <div className="text-sm sm:text-base font-black text-amber-200">
+                    <div className="text-sm sm:text-base font-black text-[#BAE6FD]">
                       {isAr
-                        ? 'اختر ملف إيقاع أو صوت أو فيديو من ذاكرة الهاتف لقصّه بدقة'
-                        : 'Select an audio or video file from your device to trim precisely'}
+                        ? 'اختر ملف صوت أو فيديو لقصّه بدقة'
+                        : 'Select an audio or video file to trim precisely'}
                     </div>
-                    <div className="text-xs text-neutral-400">
+                    <div className="text-xs text-slate-400">
                       {isAr
-                        ? 'تشغيل فوري بدون تحميل الفيديو بالذاكرة — قصّ البداية والنهاية ثم استخرج المقطع فقط بصيغة 44100 Hz 16-bit Mono WAV'
-                        : 'Instant playback without loading video into RAM — set Start/End points and export only the selection as 44100 Hz 16-bit Mono WAV'}
+                        ? 'حدد البداية والنهاية ثم صدّر المقطع بصيغة 44100 Hz 16-bit Mono WAV.'
+                        : 'Set Start/End points and export as 44100 Hz 16-bit Mono WAV.'}
                     </div>
                   </div>
                   <button
                     type="button"
                     disabled={isCutterDecoding}
                     onClick={openCutterFilePicker}
-                    className="hardware-keycap-gold active-press px-5 py-3 rounded-xl text-black font-black text-sm inline-flex items-center gap-2 disabled:opacity-50"
+                    className="hardware-keycap-gold active-press px-5 py-3 rounded-xl text-[#0B0D12] font-black text-sm inline-flex items-center gap-2 disabled:opacity-50"
                   >
                     <Upload className="w-4 h-4" />
                     <span>{isAr ? 'فتح ملف صوتي / فيديو الآن' : 'Open Audio / Video File'}</span>
                   </button>
                 </div>
               ) : (
-                <div className="space-y-4 rounded-2xl bg-black/70 border border-amber-500/35 p-4 sm:p-5">
+                <div className="space-y-4 rounded-2xl bg-[#0E1016] border border-[#38BDF8]/30 p-4 sm:p-5">
                   <video
                     ref={cutterMediaRef}
                     src={cutterAudio.objectUrl}
@@ -3720,17 +3725,17 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   {/* Loaded File Meta + Cut Name */}
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-white/10">
                     <div className="min-w-0">
-                      <div className="text-sm font-black text-amber-300 truncate" dir="ltr">
+                      <div className="text-sm font-black text-[#BAE6FD] truncate" dir="ltr">
                         {cutterAudio.fileName}
                       </div>
-                      <div className="text-xs text-neutral-400 font-mono tabular-nums mt-0.5" dir="ltr">
+                      <div className="text-xs text-slate-400 font-mono tabular-nums mt-0.5" dir="ltr">
                         {formatTimeMs(cutterAudio.durationMs)} · {cutterAudio.sampleRate} Hz ·{' '}
                         {cutterAudio.channels === 2 ? 'Stereo → Mono' : 'Mono'}
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[11px] font-bold text-neutral-400 whitespace-nowrap">
+                      <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap">
                         {isAr ? 'اسم ملف WAV:' : 'Output Name:'}
                       </span>
                       <input
@@ -3738,20 +3743,20 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         value={cutterOutputName}
                         onChange={(e) => setCutterOutputName(e.target.value)}
                         dir="ltr"
-                        className="w-48 px-3 py-1.5 rounded-lg bg-black border border-amber-500/40 text-xs font-bold text-amber-200 focus:outline-none focus:border-amber-400"
+                        className="w-48 px-3 py-1.5 rounded-lg bg-[#14161D] border border-[#38BDF8]/35 text-xs font-bold text-[#BAE6FD] focus:outline-none focus:border-[#38BDF8]"
                       />
                     </div>
                   </div>
 
                   {/* Interactive Waveform Canvas */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
                       <span>
                         {isAr
-                          ? 'اضغط أو اسحب على الموجة لتحديد البداية (أخضر S) والنهاية (أحمر E)'
+                          ? 'اضغط أو اسحب على الموجة لتحديد البداية (S) والنهاية (E)'
                           : 'Click or drag on waveform to place Start (S) and End (E)'}
                       </span>
-                      <span className="font-mono tabular-nums text-amber-300 font-bold" dir="ltr">
+                      <span className="font-mono tabular-nums text-[#BAE6FD] font-bold" dir="ltr">
                         {isAr ? 'طول المقطع:' : 'Selection:'}{' '}
                         {((cutterEndMs - cutterStartMs) / 1000).toFixed(3)} s (~
                         {Math.max(
@@ -3781,14 +3786,14 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       onPointerCancel={() => {
                         cutterDragTargetRef.current = null;
                       }}
-                      className="w-full h-36 rounded-xl border border-amber-500/35 cursor-crosshair touch-none block bg-black"
+                      className="w-full h-36 rounded-xl border border-[#38BDF8]/30 cursor-crosshair touch-none block bg-[#0B0D12]"
                     />
                   </div>
 
                   {/* Dual Precision Start & End Trim Controls */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {/* Start Point Control */}
-                    <div className="p-3.5 rounded-xl bg-neutral-950/90 border border-emerald-500/35 space-y-2.5">
+                    <div className="p-3.5 rounded-xl bg-[#14161D] border border-emerald-500/35 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-emerald-300">
                           {isAr ? 'نقطة البداية (Start)' : 'Start Point'}
@@ -3810,7 +3815,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => nudgeCutterStartMs(-10)}
-                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-white/15 text-neutral-200 inline-flex items-center justify-center gap-0.5"
+                          className="py-1.5 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-white/15 text-slate-200 inline-flex items-center justify-center gap-0.5"
                         >
                           <Minus className="w-3 h-3" />
                           <span>10ms</span>
@@ -3818,7 +3823,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => nudgeCutterStartMs(-1)}
-                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-white/15 text-neutral-200 inline-flex items-center justify-center gap-0.5"
+                          className="py-1.5 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-white/15 text-slate-200 inline-flex items-center justify-center gap-0.5"
                         >
                           <Minus className="w-3 h-3" />
                           <span>1ms</span>
@@ -3826,7 +3831,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => nudgeCutterStartMs(1)}
-                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-emerald-500/35 text-emerald-200 inline-flex items-center justify-center gap-0.5"
+                          className="py-1.5 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-emerald-500/35 text-emerald-200 inline-flex items-center justify-center gap-0.5"
                         >
                           <Plus className="w-3 h-3" />
                           <span>1ms</span>
@@ -3834,7 +3839,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => nudgeCutterStartMs(10)}
-                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-emerald-500/35 text-emerald-200 inline-flex items-center justify-center gap-0.5"
+                          className="py-1.5 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-emerald-500/35 text-emerald-200 inline-flex items-center justify-center gap-0.5"
                         >
                           <Plus className="w-3 h-3" />
                           <span>10ms</span>
@@ -3843,7 +3848,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     </div>
 
                     {/* End Point Control */}
-                    <div className="p-3.5 rounded-xl bg-neutral-950/90 border border-rose-500/35 space-y-2.5">
+                    <div className="p-3.5 rounded-xl bg-[#14161D] border border-rose-500/35 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-rose-300">
                           {isAr ? 'نقطة النهاية (End)' : 'End Point'}
@@ -3865,7 +3870,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => nudgeCutterEndMs(-10)}
-                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-white/15 text-neutral-200 inline-flex items-center justify-center gap-0.5"
+                          className="py-1.5 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-white/15 text-slate-200 inline-flex items-center justify-center gap-0.5"
                         >
                           <Minus className="w-3 h-3" />
                           <span>10ms</span>
@@ -3873,7 +3878,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => nudgeCutterEndMs(-1)}
-                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-white/15 text-neutral-200 inline-flex items-center justify-center gap-0.5"
+                          className="py-1.5 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-white/15 text-slate-200 inline-flex items-center justify-center gap-0.5"
                         >
                           <Minus className="w-3 h-3" />
                           <span>1ms</span>
@@ -3881,7 +3886,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => nudgeCutterEndMs(1)}
-                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-rose-500/35 text-rose-200 inline-flex items-center justify-center gap-0.5"
+                          className="py-1.5 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-rose-500/35 text-rose-200 inline-flex items-center justify-center gap-0.5"
                         >
                           <Plus className="w-3 h-3" />
                           <span>1ms</span>
@@ -3889,7 +3894,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => nudgeCutterEndMs(10)}
-                          className="py-1.5 rounded-lg bg-black hover:bg-neutral-900 border border-rose-500/35 text-rose-200 inline-flex items-center justify-center gap-0.5"
+                          className="py-1.5 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border border-rose-500/35 text-rose-200 inline-flex items-center justify-center gap-0.5"
                         >
                           <Plus className="w-3 h-3" />
                           <span>10ms</span>
@@ -3906,7 +3911,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       className={`px-4 py-3.5 rounded-xl font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 border transition-all active-press ${
                         isCutterPlaying
                           ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow-lg shadow-emerald-500/15'
-                          : 'bg-black hover:bg-neutral-900 border-amber-500/50 text-amber-200'
+                          : 'bg-[#14161D] hover:bg-[#1B1E28] border-[#38BDF8]/40 text-[#BAE6FD]'
                       }`}
                     >
                       {isCutterPlaying ? (
@@ -3929,7 +3934,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       type="button"
                       disabled={isCutterExporting || cutterEndMs - cutterStartMs < 20}
                       onClick={handleExportCroppedLoopWav}
-                      className="hardware-keycap-gold active-press px-4 py-3.5 rounded-xl text-black font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="hardware-keycap-gold active-press px-4 py-3.5 rounded-xl text-[#0B0D12] font-black text-xs sm:text-sm inline-flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       <Download className="w-4 h-4 shrink-0" />
                       <span>
@@ -3952,19 +3957,19 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
       {/* Individual Sound / Performance Binary Inspector Modal */}
       {soundInspection && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
-          <div className="oled-metal-panel border border-amber-500/60 rounded-2xl p-4 sm:p-5 max-w-2xl w-full max-h-[88dvh] flex flex-col space-y-3 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-[#0B0D12]/85 backdrop-blur-sm flex items-center justify-center p-3">
+          <div className="oled-metal-panel border border-[#38BDF8]/45 rounded-2xl p-4 sm:p-5 max-w-2xl w-full max-h-[88dvh] flex flex-col space-y-3 shadow-2xl">
             <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-white/10">
               <div>
-                <h3 className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-2">
-                  <Music2 className="w-4 h-4 text-amber-400 shrink-0" />
+                <h3 className="text-sm sm:text-base font-black text-[#BAE6FD] flex items-center gap-2">
+                  <Music2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
                   <span>
                     {isAr
                       ? `الأصوات الفردية داخل ${soundInspection.entry.fileName}`
                       : `Individual Sounds inside ${soundInspection.entry.fileName}`}
                   </span>
                 </h3>
-                <div className="text-[11px] text-neutral-400 font-mono mt-0.5">
+                <div className="text-[11px] text-slate-400 font-mono mt-0.5">
                   {soundInspection.bankLabel} · MSB {soundInspection.msb} / LSB {soundInspection.lsb} ·{' '}
                   {soundInspection.sounds.length} {isAr ? 'صوت مكتشف' : 'sound(s) found'}
                 </div>
@@ -3975,7 +3980,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   setSoundInspection(null);
                   setSelectedIndividualSoundIds(new Set());
                 }}
-                className="text-neutral-400 hover:text-white p-1"
+                className="text-slate-400 hover:text-white p-1"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
@@ -3985,13 +3990,13 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             {/* Search & Batch Controls */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[180px]">
-                <Search className="w-3.5 h-3.5 text-neutral-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
                 <input
                   type="text"
                   value={soundInspectorSearch}
                   onChange={(e) => setSoundInspectorSearch(e.target.value)}
                   placeholder={isAr ? 'ابحث باسم الصوت أو رقمه...' : 'Filter by sound name or #...'}
-                  className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-amber-400"
+                  className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-[#0E1016] border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8]"
                 />
               </div>
               <button
@@ -4004,7 +4009,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     return next;
                   })
                 }
-                className="px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-white/15 text-[11px] font-bold text-neutral-200 hover:border-amber-400/50 disabled:opacity-40 whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-lg bg-[#14161D] border border-white/15 text-[11px] font-bold text-slate-200 hover:border-[#38BDF8]/45 disabled:opacity-40 whitespace-nowrap"
               >
                 {isAr ? 'تحديد الكل' : 'Select All'}
               </button>
@@ -4012,7 +4017,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 type="button"
                 disabled={selectedIndividualSoundIds.size === 0}
                 onClick={() => setSelectedIndividualSoundIds(new Set())}
-                className="px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-white/15 text-[11px] font-bold text-neutral-400 hover:text-white disabled:opacity-40 whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-lg bg-[#14161D] border border-white/15 text-[11px] font-bold text-slate-400 hover:text-white disabled:opacity-40 whitespace-nowrap"
               >
                 {isAr ? 'إلغاء' : 'Clear'}
               </button>
@@ -4024,10 +4029,10 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               style={{ touchAction: 'pan-y' }}
             >
               {filteredInspectorSounds.length === 0 ? (
-                <div className="py-10 px-4 text-center text-xs text-neutral-400 border border-dashed border-white/15 rounded-xl">
+                <div className="py-10 px-4 text-center text-xs text-slate-400 border border-dashed border-white/15 rounded-xl">
                   {soundInspection.sounds.length === 0
                     ? isAr
-                      ? 'لم يتم العثور على أسماء أصوات مقروءة داخل هذا الملف (قد يكون مشفراً أو فارغاً). يمكنك نسخ الملف كاملاً من القائمة الرئيسية.'
+                      ? 'لم يتم العثور على أسماء أصوات مقروءة داخل هذا الملف. يمكنك نسخ الملف كاملاً من القائمة الرئيسية.'
                       : 'No readable unencrypted sound slots detected inside this binary file. You can still copy the full bank file.'
                     : isAr
                     ? 'لا توجد أصوات تطابق البحث.'
@@ -4046,8 +4051,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       key={snd.id}
                       className={`w-full p-2.5 rounded-xl border transition-colors flex flex-wrap items-center justify-between gap-2 ${
                         checked
-                          ? 'bg-amber-500/15 border-amber-400/70'
-                          : 'bg-neutral-950/90 border-white/10 hover:border-white/25'
+                          ? 'bg-[#38BDF8]/15 border-[#38BDF8]/60'
+                          : 'bg-[#0E1016] border-white/10 hover:border-white/25'
                       }`}
                     >
                       <button
@@ -4058,17 +4063,17 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         <span
                           className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                             checked
-                              ? 'bg-amber-400 border-amber-300 text-black'
-                              : 'bg-black border-neutral-600'
+                              ? 'bg-[#38BDF8] border-[#BAE6FD] text-[#0B0D12]'
+                              : 'bg-[#14161D] border-slate-600'
                           }`}
                         >
                           {checked && <Check className="w-3 h-3 stroke-[3]" />}
                         </span>
                         <div className="min-w-0">
-                          <div className="text-xs font-black text-amber-200 truncate" dir="ltr">
+                          <div className="text-xs font-black text-[#BAE6FD] truncate" dir="ltr">
                             #{String(snd.programNumber).padStart(2, '0')} · {snd.name}
                           </div>
-                          <div className="text-[10px] text-neutral-400 font-mono truncate">
+                          <div className="text-[10px] text-slate-400 font-mono truncate">
                             {snd.locationLabel}
                           </div>
                         </div>
@@ -4077,7 +4082,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 font-mono tabular-nums text-[10px]">
                         {totalLinkedCount > 0 ? (
                           <>
-                            <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-300">
+                            <span className="px-2 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/30 text-[#BAE6FD]">
                               {snd.linkedKmpPaths.length} KMP · {snd.linkedPcmPaths.length} PCM (
                               {formatFileSize(snd.linkedSamplesBytes)})
                             </span>
@@ -4119,7 +4124,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             </button>
                           </>
                         ) : (
-                          <span className="text-neutral-500">
+                          <span className="text-slate-500">
                             {isAr ? 'داخلي / بدون PCM' : 'Internal / No PCM'}
                           </span>
                         )}
@@ -4132,12 +4137,12 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
             {/* Footer Action */}
             <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-200 cursor-pointer select-none">
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-[#BAE6FD] cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={includeDependencies}
                   onChange={(e) => setIncludeDependencies(e.target.checked)}
-                  className="accent-amber-400 w-3.5 h-3.5"
+                  className="accent-[#38BDF8] w-3.5 h-3.5"
                 />
                 <span>
                   {isAr
@@ -4150,7 +4155,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 type="button"
                 disabled={selectedIndividualSoundIds.size === 0}
                 onClick={handleCopySelectedIndividualSounds}
-                className="hardware-keycap-gold active-press px-4 py-2 rounded-xl text-black font-black text-xs inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
+                className="hardware-keycap-gold active-press px-4 py-2 rounded-xl text-[#0B0D12] font-black text-xs inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>
@@ -4166,7 +4171,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
       {/* Real Korg PCM/KMP -> WAV Extractor & Audio Preview Modal */}
       {pcmExtractorResult && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-50 bg-[#0B0D12]/85 backdrop-blur-sm flex items-center justify-center p-3">
           <div className="oled-metal-panel border border-emerald-400/60 rounded-2xl p-4 sm:p-5 max-w-2xl w-full max-h-[88dvh] flex flex-col space-y-3 shadow-2xl">
             <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-white/10">
               <div>
@@ -4178,7 +4183,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       : `Real Audio Extractor (.WAV) — ${pcmExtractorResult.sourceEntry.fileName}`}
                   </span>
                 </h3>
-                <div className="text-[11px] text-neutral-400 font-mono mt-0.5">
+                <div className="text-[11px] text-slate-400 font-mono mt-0.5">
                   16-bit Little-Endian Mono · 44100 Hz RIFF/WAVE ·{' '}
                   {pcmExtractorResult.samples.length}{' '}
                   {isAr ? 'عينة صوتية حقيقية' : 'real audio sample(s)'}
@@ -4190,7 +4195,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   stopWavPreview();
                   setPcmExtractorResult(null);
                 }}
-                className="text-neutral-400 hover:text-white p-1"
+                className="text-slate-400 hover:text-white p-1"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
@@ -4199,13 +4204,13 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
             {pcmExtractorResult.samples.length > 0 && (
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-neutral-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" />
                 <input
                   type="text"
                   value={pcmExtractorSearch}
                   onChange={(e) => setPcmExtractorSearch(e.target.value)}
                   placeholder={isAr ? 'ابحث باسم العينة الصوتية...' : 'Filter extracted samples...'}
-                  className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-emerald-400"
+                  className="w-full ps-8 pe-3 py-1.5 rounded-lg bg-[#0E1016] border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
                 />
               </div>
             )}
@@ -4215,8 +4220,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               style={{ touchAction: 'pan-y' }}
             >
               {pcmExtractorResult.samples.length === 0 ? (
-                <div className="py-10 px-4 text-center text-xs text-amber-200 border border-dashed border-amber-500/35 rounded-xl space-y-1.5">
-                  <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto" />
+                <div className="py-10 px-4 text-center text-xs text-[#BAE6FD] border border-dashed border-[#38BDF8]/30 rounded-xl space-y-1.5">
+                  <AlertTriangle className="w-6 h-6 text-[#38BDF8] mx-auto" />
                   <div>
                     {isAr
                       ? pcmExtractorResult.errorAr || 'تعذر استخراج عينات غير مشفرة من هذا الملف.'
@@ -4224,7 +4229,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   </div>
                 </div>
               ) : filteredExtractorSamples.length === 0 ? (
-                <div className="py-10 px-4 text-center text-xs text-neutral-400 border border-dashed border-white/15 rounded-xl">
+                <div className="py-10 px-4 text-center text-xs text-slate-400 border border-dashed border-white/15 rounded-xl">
                   {isAr ? 'لا توجد عينات تطابق البحث.' : 'No extracted samples match your filter.'}
                 </div>
               ) : (
@@ -4237,7 +4242,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                       className={`p-2.5 rounded-xl border transition-colors flex flex-wrap items-center justify-between gap-2 ${
                         isPlayingThis
                           ? 'bg-emerald-500/15 border-emerald-400/70'
-                          : 'bg-neutral-950/90 border-white/10 hover:border-emerald-500/40'
+                          : 'bg-[#0E1016] border-white/10 hover:border-emerald-500/40'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -4247,14 +4252,14 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                           </div>
                           {sample.rootKeyLabel && (
                             <span
-                              className="shrink-0 rounded-md bg-amber-500/20 border border-amber-400/60 text-amber-300 font-black px-1.5 py-0.5 text-[10px] font-mono tabular-nums whitespace-nowrap"
+                              className="shrink-0 rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/45 text-[#BAE6FD] font-black px-1.5 py-0.5 text-[10px] font-mono tabular-nums whitespace-nowrap"
                               dir="auto"
                             >
                               {isAr ? `درجة: ${sample.rootKeyLabel}` : `Root: ${sample.rootKeyLabel}`}
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-neutral-400 font-mono tabular-nums flex flex-wrap gap-x-2 mt-0.5">
+                        <div className="text-[10px] text-slate-400 font-mono tabular-nums flex flex-wrap gap-x-2 mt-0.5">
                           <span>{sample.durationSeconds.toFixed(2)}s</span>
                           <span>· {sample.sizeKb.toFixed(1)} KB WAV</span>
                           <span>
@@ -4296,7 +4301,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                           type="button"
                           disabled={isBusyExport}
                           onClick={() => handleExportSampleDirectWav(sample)}
-                          className="hardware-keycap-gold active-press px-2.5 py-1.5 rounded-lg text-black font-black text-[11px] inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
+                          className="hardware-keycap-gold active-press px-2.5 py-1.5 rounded-lg text-[#0B0D12] font-black text-[11px] inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
                         >
                           <Download className="w-3 h-3" />
                           <span>{isAr ? 'تصدير .WAV' : 'Export .WAV'}</span>
@@ -4308,7 +4313,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               )}
             </div>
 
-            <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-400">
+            <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
               <span>
                 {isAr
                   ? 'طريقة الاستيراد في الأورج: Sound ← Record ← Menu ← Import WAV (Mono 44100 Hz 16-bit)'
@@ -4320,7 +4325,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   stopWavPreview();
                   setPcmExtractorResult(null);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/15 text-xs font-bold text-neutral-200"
+                className="px-3 py-1.5 rounded-lg bg-[#14161D] hover:bg-[#1B1E28] border border-white/15 text-xs font-bold text-slate-200"
               >
                 {isAr ? 'إغلاق' : 'Close'}
               </button>

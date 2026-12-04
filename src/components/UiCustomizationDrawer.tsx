@@ -44,7 +44,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
   if (!isOpen) return null;
 
   const isAr = lang === 'ar';
-  // Outer frame & drawer border stay permanently locked to Royal Liquid Gold
+  // Outer frame & drawer border stay locked to Ice Cyan & Metallic Silver
   const activeTheme = UI_THEME_PRESETS.gold;
   const activeTextHex = normalizeHexColor(
     settings.appTextColor,
@@ -67,20 +67,20 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
 
       {/* Side Drawer Panel */}
       <aside
-        className={`relative z-10 w-80 sm:w-96 max-w-[92vw] h-full bg-[#0B1120] border-s ${activeTheme.panelBorder} shadow-2xl flex flex-col overflow-hidden`}
+        className={`relative z-10 w-80 sm:w-96 max-w-[92vw] h-full bg-[#14161D] border-s ${activeTheme.panelBorder} shadow-2xl flex flex-col overflow-hidden`}
       >
         {/* Header */}
-        <div className="px-4 py-3.5 bg-[#070B14] border-b border-[#1E293B] flex items-center justify-between gap-2">
+        <div className="px-4 py-3.5 bg-[#0E1016] border-b border-white/10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[#111827] border border-[#1E293B] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-[#14161D] border border-white/10 flex items-center justify-center">
               <Palette className={`w-4 h-4 ${activeTheme.accentText}`} />
             </div>
             <div>
               <h2 className="text-sm font-black text-[#F0F6FC]">
-                {isAr ? 'قائمة تخصيص الواجهة' : 'Display & Theme Settings'}
+                {isAr ? 'تخصيص المظهر والواجهة' : 'Display & Theme Settings'}
               </h2>
               <p className="text-[10px] text-neutral-400">
-                {isAr ? 'تخصيص الأزرار والألوان وسطوع الشاشة' : 'Buttons, Brightness & Studio Themes'}
+                {isAr ? 'ضبط الألوان والمقاسات وسطوع العرض' : 'Colors, Layout Sizing & Brightness'}
               </p>
             </div>
           </div>
@@ -88,7 +88,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-[#1E293B] transition-colors"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-[#1E222D] transition-colors"
             title={isAr ? 'إغلاق' : 'Close'}
           >
             <X className="w-5 h-5" />
@@ -98,8 +98,8 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
           {/* 1. Layout & Button Scaling Controls */}
-          <section className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-4">
-            <div className="flex items-center gap-1.5 font-black text-slate-200 border-b border-[#1E293B] pb-2">
+          <section className="bg-[#0E1016] border border-white/10 rounded-xl p-3.5 space-y-4">
+            <div className="flex items-center gap-1.5 font-black text-slate-200 border-b border-white/10 pb-2">
               <Maximize2 className={`w-3.5 h-3.5 ${activeTheme.accentText}`} />
               <span>{isAr ? 'التحكم في الحجم والأزرار' : 'Layout & Button Scaling'}</span>
             </div>
@@ -125,7 +125,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
                   const chosen = BUTTON_SIZE_OPTIONS[idx]?.id || 'medium';
                   onChange({ ...settings, buttonSize: chosen });
                 }}
-                className="w-full accent-[#FFB703] h-1.5 bg-[#111827] rounded-lg cursor-pointer"
+                className="w-full accent-[#38BDF8] h-1.5 bg-[#1B1E28] rounded-lg cursor-pointer"
               />
               <div className="grid grid-cols-4 gap-1">
                 {BUTTON_SIZE_OPTIONS.map((opt) => {
@@ -211,14 +211,14 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
                 onChange={(e) =>
                   onChange({ ...settings, fontSize: Number(e.target.value) })
                 }
-                className="w-full accent-[#FFB703] h-1.5 bg-[#111827] rounded-lg cursor-pointer"
+                className="w-full accent-[#38BDF8] h-1.5 bg-[#1B1E28] rounded-lg cursor-pointer"
               />
             </div>
           </section>
 
           {/* 2. Screen Brightness Control */}
-          <section className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-[#1E293B] pb-2">
+          <section className="bg-[#0E1016] border border-white/10 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between border-b border-white/10 pb-2">
               <span className="font-black text-slate-200 flex items-center gap-1.5">
                 <Sun className={`w-3.5 h-3.5 ${activeTheme.accentText}`} />
                 <span>{isAr ? 'إضاءة / سطوع الواجهة' : 'Screen Brightness'}</span>
@@ -237,7 +237,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
               onChange={(e) =>
                 onChange({ ...settings, brightness: Number(e.target.value) })
               }
-              className="w-full accent-[#FFB703] h-1.5 bg-[#111827] rounded-lg cursor-pointer"
+              className="w-full accent-[#38BDF8] h-1.5 bg-[#1B1E28] rounded-lg cursor-pointer"
             />
             <div className="flex items-center justify-between text-[10px] font-mono text-neutral-400">
               <button
@@ -265,8 +265,8 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
           </section>
 
           {/* 3. Separate Sound vs Style Button Colors */}
-          <section className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-3.5">
-            <div className="flex items-center gap-1.5 font-black text-slate-200 border-b border-[#1E293B] pb-2">
+          <section className="bg-[#0E1016] border border-white/10 rounded-xl p-3.5 space-y-3.5">
+            <div className="flex items-center gap-1.5 font-black text-slate-200 border-b border-white/10 pb-2">
               <Palette className={`w-3.5 h-3.5 ${activeTheme.accentText}`} />
               <span>{isAr ? 'ألوان الأصوات والإيقاعات' : 'Sound & Style Colors'}</span>
             </div>
@@ -396,9 +396,9 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
             </div>
           </section>
 
-          {/* 4. Global App Text Color Controller (Outer Frame Locked in Royal Liquid Gold) */}
-          <section className="bg-[#070B14] border border-[#1E293B] rounded-xl p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-2 border-b border-[#1E293B] pb-2">
+          {/* 4. Global App Text Color Controller (Outer Frame Locked in Ice Cyan & Metallic Silver) */}
+          <section className="bg-[#0E1016] border border-white/10 rounded-xl p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
               <div className="flex items-center gap-1.5 font-black text-slate-200">
                 <Type className={`w-3.5 h-3.5 ${activeTheme.accentText}`} />
                 <span>
@@ -407,7 +407,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
               </div>
               <span
                 dir="ltr"
-                className="font-mono text-[10px] font-black px-2 py-0.5 rounded bg-[#0B1120] border border-[#FACC15]/45 swatch-keep"
+                className="font-mono text-[10px] font-black px-2 py-0.5 rounded bg-[#14161D] border border-[#38BDF8]/40 swatch-keep"
                 style={{ color: activeTextHex }}
               >
                 {activeTextHex}
@@ -433,8 +433,8 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
                     }
                     className={`w-full px-3 py-2 rounded-xl border flex items-center justify-between gap-2 transition-all active:scale-[0.99] ${
                       isSelected
-                        ? 'bg-[#111827] border-[#FACC15]/75 ring-1 ring-[#FACC15]/50 shadow-lg'
-                        : 'bg-[#0B1120] border-[#1E293B] hover:border-slate-600'
+                        ? 'bg-[#1B1E28] border-[#38BDF8]/65 ring-1 ring-[#38BDF8]/40 shadow-lg'
+                        : 'bg-[#14161D] border-white/10 hover:border-slate-600'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -457,7 +457,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
                         {preset.hex}
                       </span>
                       {isSelected && (
-                        <span className="p-1 rounded-full bg-[#070B14] text-[#FDE047] swatch-keep">
+                        <span className="p-1 rounded-full bg-[#0E1016] text-[#BAE6FD] swatch-keep">
                           <Check className="w-3.5 h-3.5" />
                         </span>
                       )}
@@ -468,18 +468,18 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
             </div>
 
             {/* Free Custom Color Picker */}
-            <div className="pt-2.5 border-t border-[#1E293B] flex items-center justify-between gap-2">
+            <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="font-bold text-slate-200 text-[11px]">
                   {isAr ? 'منتقي ألوان حر (Color Picker)' : 'Free Custom Color Picker'}
                 </div>
                 <div className="text-[10px] text-neutral-400">
                   {isAr
-                    ? 'اختر أي درجة لون مريحة لعينك على الوضع الداكن'
-                    : 'Pick any custom text shade with instant live preview'}
+                    ? 'اختر درجة اللون المريحة لعينيك'
+                    : 'Choose any comfortable shade'}
                 </div>
               </div>
-              <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B1120] border border-[#FACC15]/45 hover:border-[#FACC15] cursor-pointer shrink-0">
+              <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#14161D] border border-[#38BDF8]/40 hover:border-[#38BDF8] cursor-pointer shrink-0">
                 <input
                   type="color"
                   value={activeTextHex}
@@ -493,7 +493,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
                   }
                   className="w-6 h-6 rounded border-0 bg-transparent p-0 cursor-pointer"
                 />
-                <span className="text-[10px] font-bold text-[#FDE047]">
+                <span className="text-[10px] font-bold text-[#BAE6FD]">
                   {isAr ? 'اختر لوناً' : 'Pick'}
                 </span>
               </label>
@@ -502,11 +502,11 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3.5 bg-[#070B14] border-t border-[#1E293B] flex items-center justify-between gap-2">
+        <div className="p-3.5 bg-[#0E1016] border-t border-white/10 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onChange(DEFAULT_UI_SETTINGS)}
-            className="px-3 py-2 rounded-lg bg-[#111827] hover:bg-[#1E293B] border border-[#1E293B] text-slate-300 text-xs font-bold flex items-center gap-1.5"
+            className="px-3 py-2 rounded-lg bg-[#14161D] hover:bg-[#1E222D] border border-white/10 text-slate-300 text-xs font-bold flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{isAr ? 'الافتراضي' : 'Reset'}</span>
@@ -515,7 +515,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-[#38BDF8] hover:bg-sky-300 text-[#070B14] text-xs font-black"
+            className="px-4 py-2 rounded-lg hardware-keycap-gold text-[#0B0D12] text-xs font-black"
           >
             {isAr ? 'تم' : 'Done'}
           </button>

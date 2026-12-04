@@ -10,12 +10,12 @@ export interface AppTextColorPreset {
 }
 
 export const APP_TEXT_COLOR_PRESETS: AppTextColorPreset[] = [
-  { id: 'royal_gold', nameAr: 'أصفر ذهبي ملكي', nameEn: 'Royal Gold', hex: '#FFD700' },
+  { id: 'ice_cyan', nameAr: 'سماوي ثلجي فاتح', nameEn: 'Ice Cyan Light', hex: '#BAE6FD' },
   { id: 'pearl_white', nameAr: 'أبيض لؤلؤي ناصع', nameEn: 'Pearl White', hex: '#F8FAFC' },
+  { id: 'metallic_silver', nameAr: 'فضي معدني لامع', nameEn: 'Metallic Silver', hex: '#E2E8F0' },
   { id: 'platinum_silver', nameAr: 'فضي بلاتيني', nameEn: 'Platinum Silver', hex: '#CBD5E1' },
   { id: 'crystal_cyan', nameAr: 'سماوي كريستالي', nameEn: 'Crystal Cyan', hex: '#38BDF8' },
   { id: 'mint_emerald', nameAr: 'زمردي فاتح', nameEn: 'Mint Emerald', hex: '#34D399' },
-  { id: 'warm_amber', nameAr: 'كهرماني دافئ', nameEn: 'Warm Amber', hex: '#FBBF24' },
   { id: 'ice_sapphire', nameAr: 'أزرق ملكي فاتح', nameEn: 'Ice Sapphire', hex: '#60A5FA' },
 ];
 
@@ -49,9 +49,12 @@ export const DEFAULT_UI_SETTINGS: UiCustomizationSettings = {
 
 export function normalizeHexColor(raw?: string, fallback = '#F8FAFC'): string {
   if (typeof raw !== 'string') return fallback;
-  const trimmed = raw.trim();
-  if (/^#[0-9A-Fa-f]{6}$/.test(trimmed)) {
-    return trimmed.toUpperCase();
+  const trimmed = raw.trim().toUpperCase();
+  if (trimmed === '#E5C76B' || trimmed === '#D4AF37' || trimmed === '#9C7A1F') {
+    return '#BAE6FD';
+  }
+  if (/^#[0-9A-F]{6}$/.test(trimmed)) {
+    return trimmed;
   }
   return fallback;
 }
@@ -77,22 +80,22 @@ export interface UiThemePreset {
 export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
   gold: {
     id: 'gold',
-    nameAr: 'ذهبي OLED 8K+ (Liquid Gold)',
-    nameEn: 'Liquid Gold OLED 8K+',
-    swatchColor: 'bg-gradient-to-br from-[#FFF08A] via-[#FACC15] to-[#B45309]',
-    panelBorder: 'border-[0.5px] border-[#FACC15]/45',
-    headerBorder: 'border-[#FACC15]/45',
-    accentText: 'text-[#FFF08A]',
-    secondaryAccentText: 'text-[#38BDF8]',
+    nameAr: 'سماوي ثلجي وفضي معدني (Ice Cyan)',
+    nameEn: 'Ice Cyan & Metallic Silver',
+    swatchColor: 'bg-gradient-to-br from-[#E2E8F0] via-[#38BDF8] to-[#0284C7]',
+    panelBorder: 'border-[0.5px] border-[#38BDF8]/38',
+    headerBorder: 'border-[#38BDF8]/38',
+    accentText: 'text-[#7DD3FC]',
+    secondaryAccentText: 'text-[#E2E8F0]',
     buttonIdle:
-      'hardware-keycap-gold border-[0.5px] border-[#FDE047]/70',
+      'hardware-keycap-gold border-[0.5px] border-[#7DD3FC]/55',
     buttonActive:
-      'hardware-keycap-gold-active border-[0.5px] border-[#FEF9C3]',
-    buttonTextIdle: 'text-[#000000]',
-    buttonTextActive: 'text-[#000000]',
+      'hardware-keycap-gold-active border-[0.5px] border-[#BAE6FD]',
+    buttonTextIdle: 'text-[#0B0D12]',
+    buttonTextActive: 'text-[#0B0D12]',
     tabActive:
-      'crystal-emerald-jewel-active text-[#030508] font-bold',
-    pillActive: 'hardware-keycap-gold-active text-[#000000] border-[#FEF9C3]',
+      'crystal-sapphire-jewel-active text-[#0B0D12] font-bold',
+    pillActive: 'hardware-keycap-gold-active text-[#0B0D12] border-[#BAE6FD]',
     glowBox: '',
   },
   cyan: {
@@ -147,7 +150,7 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonIdle:
       'bg-gradient-to-b from-[#A855F7] to-[#7E22CE] hover:from-[#C084FC] hover:to-[#6B21A8] border-[1.5px] border-purple-300/45 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.42)]',
     buttonActive:
-      'bg-gradient-to-b from-[#F3E8FF] to-[#A855F7] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_8px_rgba(168,85,247,0.85)]',
+      'bg-gradient-to-b from-[#F3E8FF] to-[#A855F7] border-[1.5px] border-[#BAE6FD] ring-1 ring-white shadow-[0_0_8px_rgba(168,85,247,0.85)]',
     buttonTextIdle: 'text-white',
     buttonTextActive: 'text-[#1E0836]',
     tabActive:
@@ -185,7 +188,7 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     accentText: 'text-[#FB923C]',
     secondaryAccentText: 'text-[#FDBA74]',
     buttonIdle:
-      'bg-gradient-to-b from-[#FB923C] to-[#B45309] hover:from-[#FDBA74] hover:to-[#9A3412] border-[1.5px] border-orange-300/50 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.45)]',
+      'bg-gradient-to-b from-[#FB923C] to-[#C2410C] hover:from-[#FDBA74] hover:to-[#9A3412] border-[1.5px] border-orange-300/50 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.45)]',
     buttonActive:
       'bg-gradient-to-b from-[#FFEDD5] to-[#F97316] border-[1.5px] border-white ring-1 ring-[#FB923C] shadow-[0_0_8px_rgba(249,115,22,0.85)]',
     buttonTextIdle: 'text-[#030508]',
@@ -207,7 +210,7 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonIdle:
       'bg-gradient-to-b from-[#EC4899] to-[#BE185D] hover:from-[#F472B6] hover:to-[#9D174D] border-[1.5px] border-pink-300/45 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.42)]',
     buttonActive:
-      'bg-gradient-to-b from-[#FCE7F3] to-[#EC4899] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_8px_rgba(236,72,153,0.85)]',
+      'bg-gradient-to-b from-[#FCE7F3] to-[#EC4899] border-[1.5px] border-[#BAE6FD] ring-1 ring-white shadow-[0_0_8px_rgba(236,72,153,0.85)]',
     buttonTextIdle: 'text-white',
     buttonTextActive: 'text-[#030508]',
     tabActive:
@@ -227,7 +230,7 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     buttonIdle:
       'bg-gradient-to-b from-[#3B82F6] to-[#1D4ED8] hover:from-[#60A5FA] hover:to-[#1E40AF] border-[1.5px] border-blue-300/45 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.42)]',
     buttonActive:
-      'bg-gradient-to-b from-[#DBEAFE] to-[#3B82F6] border-[1.5px] border-[#FFF08A] ring-1 ring-white shadow-[0_0_8px_rgba(59,130,246,0.85)]',
+      'bg-gradient-to-b from-[#DBEAFE] to-[#3B82F6] border-[1.5px] border-[#BAE6FD] ring-1 ring-white shadow-[0_0_8px_rgba(59,130,246,0.85)]',
     buttonTextIdle: 'text-white',
     buttonTextActive: 'text-[#030508]',
     tabActive:

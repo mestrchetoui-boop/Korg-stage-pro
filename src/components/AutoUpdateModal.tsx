@@ -27,43 +27,43 @@ export const AutoUpdateModal: React.FC<AutoUpdateModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="auto-update-title"
-      className="fixed inset-0 z-[100] bg-black/88 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] bg-[#0B0D12]/88 backdrop-blur-md flex items-center justify-center p-4"
     >
-      <div className="relative w-full max-w-lg rounded-3xl bg-gradient-to-b from-[#121318] via-[#090A0F] to-[#030305] border-2 border-[#FACC15] shadow-[0_0_55px_rgba(250,204,21,0.42)] p-6 sm:p-7 text-center space-y-5 overflow-hidden">
-        {/* Subtle Gold Top Ambient Glow */}
-        <div className="pointer-events-none absolute -top-24 inset-x-10 h-40 rounded-full bg-[#FACC15]/15 blur-3xl" />
+      <div className="relative w-full max-w-lg rounded-3xl bg-gradient-to-b from-[#1A1D26] via-[#14161D] to-[#0E1016] border border-[#38BDF8]/55 shadow-[0_12px_48px_rgba(0,0,0,0.75)] p-6 sm:p-7 text-center space-y-5 overflow-hidden">
+        {/* Subtle Ice Cyan Ambient Glow */}
+        <div className="pointer-events-none absolute -top-24 inset-x-10 h-40 rounded-full bg-[#38BDF8]/12 blur-3xl" />
 
-        {/* Large Animated Update Icon */}
-        <div className="relative mx-auto w-20 h-20 rounded-full hardware-keycap-gold border-2 border-[#FEF9C3] shadow-[0_0_28px_rgba(250,204,21,0.7)] flex items-center justify-center">
+        {/* Update Icon */}
+        <div className="relative mx-auto w-20 h-20 rounded-full hardware-keycap-gold border border-[#BAE6FD]/70 shadow-[0_0_24px_rgba(56,189,248,0.35)] flex items-center justify-center">
           <RefreshCw
-            className={`w-10 h-10 text-[#000000] ${
-              isUpdating ? 'animate-spin' : 'animate-[spin_5s_linear_infinite]'
+            className={`w-10 h-10 text-[#0B0D12] ${
+              isUpdating ? 'animate-spin' : 'animate-[spin_6s_linear_infinite]'
             }`}
           />
-          <Sparkles className="w-5 h-5 text-[#000000] absolute -top-1 -end-1 animate-pulse" />
+          <Sparkles className="w-5 h-5 text-[#0B0D12] absolute -top-1 -end-1" />
         </div>
 
-        {/* Bold Headline */}
+        {/* Refined Headline */}
         <div className="space-y-1.5 relative">
           <h2
             id="auto-update-title"
-            className="text-xl sm:text-2xl font-black text-[#FFF08A] tracking-tight drop-shadow-[0_2px_10px_rgba(250,204,21,0.35)]"
+            className="text-xl sm:text-2xl font-black text-[#BAE6FD] tracking-tight"
           >
             {isAr
-              ? '🚨 يتوفر تحديث جديد للتطبيق!'
-              : '🚨 New App Update Available!'}
+              ? 'يتوفر تحديث جديد للتطبيق'
+              : 'New App Update Available'}
           </h2>
-          <p className="text-xs sm:text-sm font-bold text-neutral-300">
+          <p className="text-xs sm:text-sm font-semibold text-neutral-300">
             {isAr
-              ? 'تحديث جاهز لتحسين الأداء والاستقرار — تبقى جميع إعداداتك وأصواتك محفوظة 100%.'
-              : 'A fresh update is ready — all your saved sounds, sets, and PRO license remain safe.'}
+              ? 'تحسينات في الأداء والاستقرار مع الحفاظ الكامل على إعداداتك وأصواتك المحفوظة.'
+              : 'Performance and stability improvements while keeping all saved sounds and sets intact.'}
           </p>
         </div>
 
         {/* Version Info & Notes Card */}
-        <div className="bg-[#040508] border border-[#FACC15]/40 rounded-2xl p-3.5 text-start space-y-1.5 shadow-inner">
+        <div className="bg-[#0E1016] border border-[#38BDF8]/30 rounded-2xl p-3.5 text-start space-y-1.5 shadow-inner">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-black text-[#FACC15]">
+            <span className="font-black text-[#7DD3FC]">
               {isAr ? `الإصدار: v${latestInfo.version}` : `Version: v${latestInfo.version}`}
             </span>
             <span dir="ltr" className="font-mono text-[10px] text-neutral-400">
@@ -71,35 +71,35 @@ export const AutoUpdateModal: React.FC<AutoUpdateModalProps> = ({
             </span>
           </div>
           {latestInfo.notes && (
-            <p className="text-xs sm:text-sm font-bold text-[#F8FAFC] leading-relaxed">
+            <p className="text-xs sm:text-sm font-semibold text-[#F4F4F6] leading-relaxed">
               {latestInfo.notes}
             </p>
           )}
         </div>
 
-        {/* Updating Gold Progress Bar OR Action Buttons */}
+        {/* Updating Ice Cyan Progress Bar OR Action Buttons */}
         {isUpdating ? (
           <div className="space-y-2.5 pt-1">
-            <div className="flex items-center justify-between text-xs sm:text-sm font-black text-[#FFF08A]">
+            <div className="flex items-center justify-between text-xs sm:text-sm font-black text-[#BAE6FD]">
               <span>
                 {isAr
-                  ? 'جاري تنزيل التحديث الجديد...'
-                  : 'Downloading new update...'}
+                  ? 'جاري تنزيل التحديث...'
+                  : 'Downloading update...'}
               </span>
-              <span dir="ltr" className="font-mono text-[#FACC15]">
+              <span dir="ltr" className="font-mono text-[#7DD3FC]">
                 {progress}%
               </span>
             </div>
-            <div className="w-full h-5 rounded-full bg-[#0A0B10] border border-[#FACC15]/70 p-0.5 overflow-hidden shadow-[0_0_16px_rgba(250,204,21,0.28)]">
+            <div className="w-full h-5 rounded-full bg-[#0E1016] border border-[#38BDF8]/50 p-0.5 overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#B45309] via-[#FACC15] to-[#FEF9C3] shadow-[0_0_14px_rgba(250,204,21,0.85)] transition-all duration-150"
+                className="h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#BAE6FD] transition-all duration-150"
                 style={{ width: `${Math.max(8, progress)}%` }}
               />
             </div>
-            <p className="text-[11px] font-bold text-emerald-300">
+            <p className="text-[11px] font-semibold text-emerald-300">
               {isAr
-                ? 'جاري تحديث الكاش المحلي للعمل أوفلاين وإعادة التشغيل...'
-                : 'Refreshing offline cache and restarting automatically...'}
+                ? 'جاري تحديث الكاش المحلي للعمل بدون إنترنت ثم إعادة التشغيل...'
+                : 'Updating offline cache and restarting automatically...'}
             </p>
           </div>
         ) : (
@@ -107,11 +107,11 @@ export const AutoUpdateModal: React.FC<AutoUpdateModalProps> = ({
             <button
               type="button"
               onClick={onUpdateNow}
-              className="w-full py-4 px-6 rounded-2xl hardware-keycap-gold text-[#000000] font-black text-base sm:text-lg flex items-center justify-center gap-2 shadow-[0_0_26px_rgba(250,204,21,0.55)] hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
+              className="w-full py-4 px-6 rounded-2xl hardware-keycap-gold text-[#0B0D12] font-black text-base sm:text-lg flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(56,189,248,0.28)] hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer"
             >
               <Zap className="w-5 h-5 fill-current" />
               <span>
-                {isAr ? '⚡ تحديث التطبيق الآن' : '⚡ Update App Now'}
+                {isAr ? 'تحديث التطبيق الآن' : 'Update App Now'}
               </span>
             </button>
 

@@ -39,6 +39,7 @@ import {
   Share2,
   CheckCircle2,
 } from 'lucide-react';
+import type { KaraokePipActions, KaraokePipStatus } from './FloatingPipWindow';
 
 interface KorgAndroidAudioInterface {
   isAvailable?: () => boolean;
@@ -54,6 +55,10 @@ declare global {
 
 interface KaraokePageSectionProps {
   lang: 'ar' | 'en';
+  pipEnabled?: boolean;
+  onTogglePip?: () => void;
+  onPipStateChange?: (status: KaraokePipStatus) => void;
+  pipActionsRef?: React.MutableRefObject<KaraokePipActions | null>;
 }
 
 interface WebAudioKaraokeGraph {
@@ -113,7 +118,13 @@ const blobToBase64 = (blob: Blob): Promise<string> =>
     reader.readAsDataURL(blob);
   });
 
-export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) => {
+export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
+  lang,
+  pipEnabled = false,
+  onTogglePip,
+  onPipStateChange,
+  pipActionsRef,
+}) => {
   const isAr = lang === 'ar';
 
   const [tracks, setTracks] = useState<KaraokeTrackRecord[]>([]);
@@ -1080,6 +1091,50 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
     }
   };
 
+  useEffect(() => {
+    if (!onPipStateChange) return;
+    onPipStateChange({
+      hasTrack: Boolean(effectiveMediaUrl),
+      trackName: effectiveTrackName || '',
+      isPlaying,
+      isRecordingMix,
+      recordingSeconds,
+      currentTime,
+      duration,
+      vocalRemoverOn,
+      isLoop,
+    });
+  }, [
+    onPipStateChange,
+    effectiveMediaUrl,
+    effectiveTrackName,
+    isPlaying,
+    isRecordingMix,
+    recordingSeconds,
+    currentTime,
+    duration,
+    vocalRemoverOn,
+    isLoop,
+  ]);
+
+  useEffect(() => {
+    if (!pipActionsRef) return;
+    pipActionsRef.current = {
+      togglePlayPause: () => {
+        void handleTogglePlayPause();
+      },
+      stop: () => {
+        handleStop();
+      },
+      toggleVocalRemover: () => {
+        void handleToggleVocalRemover();
+      },
+      toggleRecordMix: () => {
+        void handleToggleRecordMix();
+      },
+    };
+  });
+
   const handleDeleteTrack = async (id: string) => {
     if (id === activeTrackId && mediaRef.current) {
       mediaRef.current.pause();
@@ -1119,15 +1174,15 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
   return (
     <div className="max-w-5xl mx-auto space-y-3 pb-6 select-none touch-manipulation">
       {/* Top Action Bar: Title + File Picker */}
-      <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/45 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-[#14161D] border-[0.5px] border-[#38BDF8]/38 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm sm:text-base font-black text-[#FFF08A] flex items-center gap-2">
-            <FileAudio className="w-4 h-4 text-[#FACC15]" />
+          <h2 className="text-sm sm:text-base font-black text-[#BAE6FD] flex items-center gap-2">
+            <FileAudio className="w-4 h-4 text-[#38BDF8]" />
             <span>{isAr ? 'استوديو الكاريوكي وعزل الصوت (Karaoke)' : 'Karaoke Studio & Vocal Remover'}</span>
           </h2>
           <p className="text-[11px] text-slate-400 mt-0.5">
             {isAr
-              ? 'تشغيل MP3, WAV, M4A, MP4 مع الحفظ التلقائي في ذاكرة الجهاز وعزل المغني (L - R)'
+              ? 'تشغيل MP3, WAV, M4A, MP4 مع الحفظ التلقائي وعزل المغني (L - R)'
               : 'Play MP3, WAV, M4A, MP4 with IndexedDB persistence & live L - R Vocal Remover'}
           </p>
         </div>
@@ -1144,7 +1199,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isImporting}
-            className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#030508] border-[0.5px] border-[#FEF9C3] font-black text-xs sm:text-sm flex items-center gap-2 active-press"
+            className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#0B0D12] border-[0.5px] border-[#BAE6FD]/60 font-black text-xs sm:text-sm flex items-center gap-2 active-press"
           >
             <Upload className="w-4 h-4" />
             <span>
@@ -1163,22 +1218,53 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
             onClick={() => setShowAltLoader((prev) => !prev)}
             className={`px-3 py-2 rounded-xl border-[0.5px] font-black text-xs sm:text-sm flex items-center gap-1.5 active-press ${
               showAltLoader
-                ? 'bg-[#FACC15]/20 border-[#FACC15] text-[#FFF08A]'
-                : 'bg-[#050505] hover:bg-[#111111] border-[#FACC15]/45 text-[#FFF08A]'
+                ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#BAE6FD]'
+                : 'bg-[#0E1016] hover:bg-[#1B1E28] border-[#38BDF8]/40 text-[#BAE6FD]'
             }`}
             title={isAr ? 'تحميل رابط أو منتقي بديل في حال قيّد النظام مدير الملفات' : 'Alternative direct URL / file input loader'}
           >
-            <Link2 className="w-4 h-4 text-[#FACC15]" />
+            <Link2 className="w-4 h-4 text-[#38BDF8]" />
             <span>{isAr ? 'رابط / منتقي بديل' : 'URL / Alt Load'}</span>
           </button>
+
+          {onTogglePip && (
+            <button
+              type="button"
+              onClick={() => {
+                const nextState = !pipEnabled;
+                onTogglePip();
+                showNotice(
+                  nextState
+                    ? isAr
+                      ? '📌 تم تفعيل النافذة العائمة للكاريوكي — ستظهر عند الانتقال للمسرح أو بقية الصفحات'
+                      : '📌 Karaoke Floating PiP enabled — visible when switching pages'
+                    : isAr
+                    ? 'تم إيقاف النافذة العائمة للكاريوكي'
+                    : 'Karaoke Floating PiP disabled'
+                );
+              }}
+              title={
+                isAr
+                  ? 'إظهار أو إخفاء النافذة العائمة للكاريوكي عند الانتقال إلى المسرح وبقية الصفحات'
+                  : 'Show or hide Floating Karaoke PiP when switching tabs'
+              }
+              className={`px-3 py-2 rounded-xl border-[0.5px] font-black text-xs sm:text-sm flex items-center gap-1.5 active-press ${
+                pipEnabled
+                  ? 'hardware-keycap-gold-active text-[#0B0D12] border-[#BAE6FD]'
+                  : 'bg-[#0E1016] hover:bg-[#1B1E28] border-[#38BDF8]/40 text-[#BAE6FD]'
+              }`}
+            >
+              <span>{isAr ? (pipEnabled ? '📌 نافذة عائمة ✓' : '📌 نافذة عائمة') : (pipEnabled ? '📌 Floating PiP ✓' : '📌 Floating PiP')}</span>
+            </button>
+          )}
         </div>
       </div>
 
       {showAltLoader && (
-        <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/55 rounded-2xl p-3 sm:p-4 space-y-3">
+        <div className="bg-[#14161D] border-[0.5px] border-[#38BDF8]/45 rounded-2xl p-3 sm:p-4 space-y-3">
           <form onSubmit={(e) => void handleLoadDirectUrl(e)} className="space-y-2">
-            <label className="text-xs font-black text-[#FFF08A] flex items-center gap-1.5">
-              <Link2 className="w-3.5 h-3.5 text-[#FACC15]" />
+            <label className="text-xs font-black text-[#BAE6FD] flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>
                 {isAr
                   ? 'تحميل رابط صوت أو فيديو مباشر (MP3 / M4A / WAV / MP4):'
@@ -1192,12 +1278,12 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 value={directUrlInput}
                 onChange={(e) => setDirectUrlInput(e.target.value)}
                 placeholder="https://example.com/song.mp3"
-                className="flex-1 min-w-[200px] bg-[#050505] border-[0.5px] border-[#FACC15]/40 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FACC15] select-text"
+                className="flex-1 min-w-[200px] bg-[#0E1016] border-[0.5px] border-[#38BDF8]/35 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#38BDF8] select-text"
               />
               <button
                 type="submit"
                 disabled={isLoadingUrl || !directUrlInput.trim()}
-                className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#000000] border-[0.5px] border-[#FEF9C3] font-black text-xs shrink-0 active-press disabled:opacity-45"
+                className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#0B0D12] border-[0.5px] border-[#BAE6FD]/60 font-black text-xs shrink-0 active-press disabled:opacity-45"
               >
                 {isLoadingUrl
                   ? isAr
@@ -1210,9 +1296,9 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
             </div>
           </form>
 
-          <div className="pt-2 border-t border-[#FACC15]/20 flex flex-wrap items-center justify-between gap-2">
+          <div className="pt-2 border-t border-[#38BDF8]/20 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-              <FolderOpen className="w-3.5 h-3.5 text-[#FACC15]" />
+              <FolderOpen className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>
                 {isAr
                   ? 'منتقي الملفات المباشر (في حال قيّد نظام أندرويد الزر الرئيسي):'
@@ -1223,14 +1309,14 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
               type="file"
               accept="*/*"
               onChange={handleFilesSelected}
-              className="text-xs text-slate-200 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-[0.5px] file:border-[#FACC15]/60 file:bg-[#050505] file:text-[#FFF08A] file:font-black file:cursor-pointer"
+              className="text-xs text-slate-200 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-[0.5px] file:border-[#38BDF8]/50 file:bg-[#0E1016] file:text-[#BAE6FD] file:font-black file:cursor-pointer"
             />
           </div>
         </div>
       )}
 
       {statusNotice && (
-        <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/70 text-[#FFF08A] px-3 py-2 rounded-xl text-xs font-bold text-center">
+        <div className="bg-[#14161D] border-[0.5px] border-[#38BDF8]/55 text-[#BAE6FD] px-3 py-2 rounded-xl text-xs font-bold text-center">
           {statusNotice}
         </div>
       )}
@@ -1239,10 +1325,10 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* Player Column */}
         <div className="lg:col-span-7 space-y-3">
-          <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/45 rounded-2xl p-3 sm:p-4 space-y-3">
+          <div className="bg-[#14161D] border-[0.5px] border-[#38BDF8]/38 rounded-2xl p-3 sm:p-4 space-y-3">
             {/* Hidden/Visible Media Element (Always mounted so Web Audio source stays intact) */}
             <div
-              className={`rounded-xl overflow-hidden bg-[#000000] border-[0.5px] border-[#FACC15]/30 ${
+              className={`rounded-xl overflow-hidden bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 ${
                 effectiveIsVideo && effectiveMediaUrl ? 'block' : 'hidden'
               }`}
             >
@@ -1275,12 +1361,12 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
             </div>
 
             {/* Active Track Header */}
-            <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/30 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+            <div className="bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 {effectiveIsVideo ? (
-                  <FileVideo className="w-5 h-5 text-[#FACC15] shrink-0" />
+                  <FileVideo className="w-5 h-5 text-[#38BDF8] shrink-0" />
                 ) : (
-                  <FileAudio className="w-5 h-5 text-[#FACC15] shrink-0" />
+                  <FileAudio className="w-5 h-5 text-[#38BDF8] shrink-0" />
                 )}
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-black text-white truncate">
@@ -1294,7 +1380,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                       ? 'لم يتم اختيار ملف بعد'
                       : 'No file selected'}
                   </div>
-                  <div className="text-[10px] font-mono text-[#FACC15]/80">
+                  <div className="text-[10px] font-mono text-[#38BDF8]/80">
                     {directStreamTrack
                       ? `${directStreamTrack.isVideo ? 'VIDEO STREAM' : 'AUDIO STREAM'} · URL`
                       : activeTrack
@@ -1306,7 +1392,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 </div>
               </div>
 
-              <span className="font-mono text-xs font-black text-[#FFF08A] shrink-0">
+              <span className="font-mono text-xs font-black text-[#BAE6FD] shrink-0">
                 {formatTime(currentTime)} / {formatTime(duration)}
               </span>
             </div>
@@ -1321,7 +1407,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 value={duration > 0 ? Math.min(currentTime, duration) : 0}
                 disabled={!effectiveMediaUrl}
                 onChange={(e) => handleSeek(Number(e.target.value))}
-                className="w-full accent-[#FACC15] cursor-pointer h-2 bg-[#111111] rounded-lg"
+                className="w-full accent-[#38BDF8] cursor-pointer h-2 bg-[#0E1016] rounded-lg"
               />
             </div>
 
@@ -1348,8 +1434,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 }}
                 className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border-[0.5px] active-press disabled:opacity-40 ${
                   isPlaying
-                    ? 'hardware-keycap-gold-active text-[#030508] border-[#FEF9C3]'
-                    : 'hardware-keycap-gold text-[#030508] border-[#FACC15]'
+                    ? 'hardware-keycap-gold-active text-[#0B0D12] border-[#BAE6FD]'
+                    : 'hardware-keycap-gold text-[#0B0D12] border-[#38BDF8]'
                 }`}
               >
                 {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
@@ -1399,8 +1485,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 }}
                 className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border-[0.5px] active-press ${
                   isLoop
-                    ? 'bg-[#FACC15]/20 border-[#FACC15] text-[#FFF08A]'
-                    : 'bg-[#050505] border-[#FACC15]/35 text-slate-300'
+                    ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#BAE6FD]'
+                    : 'bg-[#0E1016] border-[#38BDF8]/30 text-slate-300'
                 }`}
               >
                 <Repeat className="w-4 h-4" />
@@ -1425,8 +1511,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 }}
                 className={`py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 border-[0.5px] active-press ${
                   vocalRemoverOn
-                    ? 'crystal-emerald-jewel-active text-[#030508] border-emerald-200'
-                    : 'bg-[#050505] border-[#FACC15]/45 text-[#FFF08A] hover:bg-[#111111]'
+                    ? 'crystal-emerald-jewel-active text-[#0B0D12] border-emerald-200'
+                    : 'bg-[#0E1016] border-[#38BDF8]/40 text-[#BAE6FD] hover:bg-[#1B1E28]'
                 }`}
               >
                 <MicOff className="w-4 h-4" />
@@ -1464,7 +1550,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
             />
 
             {/* Full Mix Recorder: Song/Video + Live Organ/Mic + Mix Balance + Instant Playback & Save/Share */}
-            <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/40 rounded-xl p-3 space-y-2.5">
+            <div className="bg-[#0E1016] border-[0.5px] border-[#38BDF8]/35 rounded-xl p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
@@ -1472,7 +1558,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                   className={`flex-1 min-w-[210px] py-2.5 px-3.5 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 border-[0.5px] active-press ${
                     isRecordingMix
                       ? 'crystal-ruby-jewel-active text-white border-rose-200 animate-pulse'
-                      : 'bg-[#000000] hover:bg-[#111111] border-rose-500/70 text-rose-200'
+                      : 'bg-[#14161D] hover:bg-[#1B1E28] border-rose-500/60 text-rose-200'
                   }`}
                 >
                   {isRecordingMix ? (
@@ -1499,7 +1585,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
 
               {/* Live Signal Meter while Recording */}
               {isRecordingMix && (
-                <div className="bg-[#000000] border-[0.5px] border-rose-500/50 rounded-xl px-3 py-2 space-y-1">
+                <div className="bg-[#14161D] border-[0.5px] border-rose-500/50 rounded-xl px-3 py-2 space-y-1">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-rose-300 flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
@@ -1509,11 +1595,11 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                           : 'Mixing Track + Organ Mic/Line-In Live...'}
                       </span>
                     </span>
-                    <span className="font-mono font-black text-[#FACC15]">{recInputLevel}%</span>
+                    <span className="font-mono font-black text-[#BAE6FD]">{recInputLevel}%</span>
                   </div>
-                  <div dir="ltr" className="w-full h-1.5 rounded-full bg-[#151515] overflow-hidden">
+                  <div dir="ltr" className="w-full h-1.5 rounded-full bg-[#0E1016] overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-emerald-400 via-[#FACC15] to-rose-500 transition-all duration-75"
+                      className="h-full bg-gradient-to-r from-emerald-400 via-[#38BDF8] to-rose-500 transition-all duration-75"
                       style={{ width: `${Math.max(4, recInputLevel)}%` }}
                     />
                   </div>
@@ -1522,7 +1608,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
 
               {/* Instant Recording Playback, Save to Phone Downloads & Native Share (WhatsApp) */}
               {activeRecording && !isRecordingMix && (
-                <div className="bg-[#000000] border-[0.5px] border-emerald-400/55 rounded-xl p-2.5 space-y-2">
+                <div className="bg-[#14161D] border-[0.5px] border-emerald-400/50 rounded-xl p-2.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-black text-emerald-300 truncate">
@@ -1548,7 +1634,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                       type="button"
                       onClick={() => void handleDeleteRecording(activeRecording)}
                       title={isAr ? 'حذف التسجيل' : 'Delete recording'}
-                      className="p-1.5 rounded-lg bg-[#090909] border-[0.5px] border-rose-500/40 text-rose-300 hover:bg-rose-950/60 shrink-0"
+                      className="p-1.5 rounded-lg bg-[#0E1016] border-[0.5px] border-rose-500/40 text-rose-300 hover:bg-rose-950/60 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1569,7 +1655,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                         setRecPlayTime(val);
                       }
                     }}
-                    className="w-full accent-emerald-400 h-1.5 bg-[#141414] rounded-lg cursor-pointer"
+                    className="w-full accent-emerald-400 h-1.5 bg-[#0E1016] rounded-lg cursor-pointer"
                   />
 
                   {/* Instant Listen + Save to Downloads + Share WhatsApp Buttons */}
@@ -1579,8 +1665,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                       onClick={() => void handleToggleRecPlayback(activeRecording)}
                       className={`py-2 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 border-[0.5px] active-press ${
                         isRecPlaying
-                          ? 'crystal-emerald-jewel-active text-[#030508] border-emerald-200'
-                          : 'hardware-keycap-gold text-[#030508] border-[#FEF9C3]'
+                          ? 'crystal-emerald-jewel-active text-[#0B0D12] border-emerald-200'
+                          : 'hardware-keycap-gold text-[#0B0D12] border-[#BAE6FD]'
                       }`}
                     >
                       {isRecPlaying ? (
@@ -1637,7 +1723,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                           className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border-[0.5px] ${
                             r.id === activeRecording.id
                               ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                              : 'bg-[#0A0A0A] border-white/15 text-slate-400'
+                              : 'bg-[#0E1016] border-white/15 text-slate-400'
                           }`}
                         >
                           #{idx + 1} · {formatTime(r.durationSec)}
@@ -1649,13 +1735,13 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
               )}
 
               {/* Mix Balance Control (Song Level vs Organ/Mic Level) */}
-              <div className="space-y-1.5 pt-1 border-t border-[#FACC15]/20">
+              <div className="space-y-1.5 pt-1 border-t border-[#38BDF8]/20">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-bold text-slate-200 flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-[#FACC15]" />
+                    <Sliders className="w-3.5 h-3.5 text-[#38BDF8]" />
                     <span>{isAr ? 'موازنة التسجيل (الأغنية ⇄ الأورج):' : 'Mix Balance (Song ⇄ Organ):'}</span>
                   </span>
-                  <span className="font-mono font-black text-[#FFF08A]">
+                  <span className="font-mono font-black text-[#BAE6FD]">
                     {isAr
                       ? `أغنية ${Math.round(songRecWeight * 100)}% · أورج ${Math.round(organRecWeight * 100)}%`
                       : `Song ${Math.round(songRecWeight * 100)}% · Organ ${Math.round(organRecWeight * 100)}%`}
@@ -1669,14 +1755,14 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                   step={5}
                   value={mixBalance}
                   onChange={(e) => setMixBalance(Number(e.target.value))}
-                  className="w-full accent-[#FACC15] h-1.5 bg-[#141414] rounded-lg cursor-pointer"
+                  className="w-full accent-[#38BDF8] h-1.5 bg-[#14161D] rounded-lg cursor-pointer"
                 />
                 <div dir="ltr" className="flex items-center justify-between text-[10px] font-mono text-slate-400">
                   <span>{isAr ? 'الأغنية أوضح' : 'More Song'}</span>
                   <button
                     type="button"
                     onClick={() => setMixBalance(50)}
-                    className="text-[#FACC15] hover:underline font-bold"
+                    className="text-[#38BDF8] hover:underline font-bold"
                   >
                     {isAr ? 'توازن 50/50' : 'Center 50/50'}
                   </button>
@@ -1686,14 +1772,14 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
             </div>
 
             {/* Speed (0.75x - 1.25x) & Volume */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#FACC15]/20">
-              <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/30 rounded-xl p-2.5 space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#38BDF8]/20">
+              <div className="bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-xl p-2.5 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-200 flex items-center gap-1.5">
-                    <Gauge className="w-3.5 h-3.5 text-[#FACC15]" />
+                    <Gauge className="w-3.5 h-3.5 text-[#38BDF8]" />
                     <span>{isAr ? 'سرعة التشغيل:' : 'Speed:'}</span>
                   </span>
-                  <span className="font-mono font-black text-[#FFF08A]">{playbackRate.toFixed(2)}x</span>
+                  <span className="font-mono font-black text-[#BAE6FD]">{playbackRate.toFixed(2)}x</span>
                 </div>
                 <input
                   dir="ltr"
@@ -1703,7 +1789,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                   step={0.05}
                   value={playbackRate}
                   onChange={(e) => setPlaybackRate(Number(e.target.value))}
-                  className="w-full accent-[#FACC15] h-1.5 bg-[#141414] rounded-lg cursor-pointer"
+                  className="w-full accent-[#38BDF8] h-1.5 bg-[#14161D] rounded-lg cursor-pointer"
                 />
                 <div dir="ltr" className="grid grid-cols-5 gap-1">
                   {SPEED_PRESETS.map((sp) => (
@@ -1713,8 +1799,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                       onClick={() => setPlaybackRate(sp)}
                       className={`py-1 rounded font-mono text-[10px] font-black border-[0.5px] active-press ${
                         Math.abs(playbackRate - sp) < 0.01
-                          ? 'bg-[#FACC15] text-[#000000] border-[#FEF9C3]'
-                          : 'bg-[#000000] text-slate-300 border-[#FACC15]/30'
+                          ? 'bg-[#38BDF8] text-[#0B0D12] border-[#BAE6FD]'
+                          : 'bg-[#14161D] text-slate-300 border-[#38BDF8]/30'
                       }`}
                     >
                       {sp}x
@@ -1723,17 +1809,17 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 </div>
               </div>
 
-              <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/30 rounded-xl p-2.5 space-y-2 flex flex-col justify-between">
+              <div className="bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-xl p-2.5 space-y-2 flex flex-col justify-between">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-200 flex items-center gap-1.5">
                     {volume === 0 ? (
                       <VolumeX className="w-3.5 h-3.5 text-rose-400" />
                     ) : (
-                      <Volume2 className="w-3.5 h-3.5 text-[#FACC15]" />
+                      <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" />
                     )}
                     <span>{isAr ? 'مستوى الصوت:' : 'Volume:'}</span>
                   </span>
-                  <span className="font-mono font-black text-[#FFF08A]">{Math.round(volume * 100)}%</span>
+                  <span className="font-mono font-black text-[#BAE6FD]">{Math.round(volume * 100)}%</span>
                 </div>
                 <input
                   dir="ltr"
@@ -1743,7 +1829,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                   step={0.01}
                   value={Math.min(1, Math.max(0, volume))}
                   onChange={(e) => setVolume(Math.min(1, Math.max(0, Number(e.target.value))))}
-                  className="w-full accent-[#FACC15] h-1.5 bg-[#141414] rounded-lg cursor-pointer"
+                  className="w-full accent-[#38BDF8] h-1.5 bg-[#14161D] rounded-lg cursor-pointer"
                 />
                 <div className="text-[10px] text-slate-400">
                   {vocalRemoverOn
@@ -1759,9 +1845,9 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
           </div>
 
           {/* Saved IndexedDB Library */}
-          <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/40 rounded-2xl p-3 space-y-2">
-            <div className="flex items-center justify-between text-xs pb-1 border-b border-[#FACC15]/20">
-              <span className="font-black text-[#FFF08A]">
+          <div className="bg-[#14161D] border-[0.5px] border-[#38BDF8]/35 rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between text-xs pb-1 border-b border-[#38BDF8]/20">
+              <span className="font-black text-[#BAE6FD]">
                 {isAr ? `الملفات المحفوظة (${tracks.length})` : `Saved Media Library (${tracks.length})`}
               </span>
               <span className="text-[10px] text-slate-400">IndexedDB</span>
@@ -1782,8 +1868,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                       key={tr.id}
                       className={`flex items-center justify-between gap-2 p-2 rounded-xl border-[0.5px] ${
                         selected
-                          ? 'bg-[#FACC15]/15 border-[#FACC15] text-white'
-                          : 'bg-[#050505] border-[#FACC15]/25 text-slate-300'
+                          ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-white'
+                          : 'bg-[#0E1016] border-[#38BDF8]/25 text-slate-300'
                       }`}
                     >
                       <button
@@ -1795,9 +1881,9 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                         className="flex-1 flex items-center gap-2 min-w-0 text-start"
                       >
                         {tr.isVideo ? (
-                          <FileVideo className="w-4 h-4 text-[#FACC15] shrink-0" />
+                          <FileVideo className="w-4 h-4 text-[#38BDF8] shrink-0" />
                         ) : (
-                          <FileAudio className="w-4 h-4 text-[#FACC15] shrink-0" />
+                          <FileAudio className="w-4 h-4 text-[#38BDF8] shrink-0" />
                         )}
                         <span className="text-xs font-bold truncate">{tr.name}</span>
                         <span className="text-[10px] font-mono text-slate-400 shrink-0">
@@ -1809,7 +1895,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                         type="button"
                         onClick={() => void handleDeleteTrack(tr.id)}
                         title={isAr ? 'حذف الملف' : 'Delete track'}
-                        className="p-1.5 rounded-lg bg-[#000000] border-[0.5px] border-rose-500/40 text-rose-300 hover:bg-rose-950/60 shrink-0"
+                        className="p-1.5 rounded-lg bg-[#1A0D10] border-[0.5px] border-rose-500/40 text-rose-300 hover:bg-rose-950/60 shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1823,10 +1909,10 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
 
         {/* Lyrics Notepad Column */}
         <div className="lg:col-span-5">
-          <div className="bg-[#000000] border-[0.5px] border-[#FACC15]/45 rounded-2xl p-3 sm:p-4 h-full flex flex-col space-y-2.5">
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#FACC15]/20">
-              <span className="text-xs sm:text-sm font-black text-[#FFF08A] flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-[#FACC15]" />
+          <div className="bg-[#14161D] border-[0.5px] border-[#38BDF8]/38 rounded-2xl p-3 sm:p-4 h-full flex flex-col space-y-2.5">
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#38BDF8]/20">
+              <span className="text-xs sm:text-sm font-black text-[#BAE6FD] flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#38BDF8]" />
                 <span>{isAr ? 'مفكرة كلمات الأغنية' : 'Song Lyrics Notepad'}</span>
               </span>
 
@@ -1834,7 +1920,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 <button
                   type="button"
                   onClick={() => setLyricsFontSize((s) => Math.max(12, s - 2))}
-                  className="p-1 rounded bg-[#050505] border-[0.5px] border-[#FACC15]/40 text-[#FFF08A] active-press"
+                  className="p-1 rounded bg-[#0E1016] border-[0.5px] border-[#38BDF8]/35 text-[#BAE6FD] active-press"
                   title={isAr ? 'تصغير الخط' : 'Smaller text'}
                 >
                   <Minus className="w-3 h-3" />
@@ -1843,7 +1929,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                 <button
                   type="button"
                   onClick={() => setLyricsFontSize((s) => Math.min(28, s + 2))}
-                  className="p-1 rounded bg-[#050505] border-[0.5px] border-[#FACC15]/40 text-[#FFF08A] active-press"
+                  className="p-1 rounded bg-[#0E1016] border-[0.5px] border-[#38BDF8]/35 text-[#BAE6FD] active-press"
                   title={isAr ? 'تكبير الخط' : 'Larger text'}
                 >
                   <Plus className="w-3 h-3" />
@@ -1860,7 +1946,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({ lang }) 
                   ? 'اكتب أو الصق كلمات الأغنية هنا... تُحفظ تلقائياً لكل أغنية.'
                   : 'Type or paste song lyrics here... Auto-saved per track.'
               }
-              className="flex-1 min-h-[260px] lg:min-h-[420px] w-full bg-[#050505] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 text-white font-semibold leading-relaxed resize-y focus:outline-none focus:border-[#FACC15] select-text"
+              className="flex-1 min-h-[260px] lg:min-h-[420px] w-full bg-[#0E1016] border-[0.5px] border-[#38BDF8]/28 rounded-xl p-3 text-white font-semibold leading-relaxed resize-y focus:outline-none focus:border-[#38BDF8] select-text"
             />
           </div>
         </div>

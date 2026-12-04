@@ -95,6 +95,7 @@ class MidiEngine {
   private rawMidiInCallbacks: Set<MidiRawInCallback> = new Set();
   private stateCallbacks: Set<StateChangeCallback> = new Set();
   private rxCallbacks: Set<RxStatsCallback> = new Set();
+  private activityCallbacks: Set<(dir: 'tx' | 'rx') => void> = new Set();
   private isSimulationMode: boolean = false;
   private korgModel: KorgModelProfile | null = null;
   private tuningProtocol: TuningProtocol = 'korg_pa3x_gs';
@@ -176,6 +177,21 @@ class MidiEngine {
     this.rxCallbacks.add(cb);
     cb({ ...this.rxStats });
     return () => this.rxCallbacks.delete(cb);
+  }
+
+  public subscribeActivity(cb: (dir: 'tx' | 'rx') => void): () => void {
+    this.activityCallbacks.add(cb);
+    return () => this.activityCallbacks.delete(cb);
+  }
+
+  private notifyActivity(dir: 'tx' | 'rx') {
+    this.activityCallbacks.forEach((cb) => {
+      try {
+        cb(dir);
+      } catch (e) {
+        console.error(e);
+      }
+    });
   }
 
   private notifyRxCallbacks() {
@@ -726,6 +742,7 @@ class MidiEngine {
     if (addedNonRealtimeBytes > 0) {
       this.rxStats.rxBytes += addedNonRealtimeBytes;
       this.notifyRxCallbacks();
+      this.notifyActivity('rx');
     }
   }
 
@@ -893,10 +910,12 @@ class MidiEngine {
               });
           }
           this.log(type, 'out', description, hex, channel);
+          this.notifyActivity('tx');
           return true;
         }
         targetOutput.send(sanitized);
         this.log(type, 'out', description, hex, channel);
+        this.notifyActivity('tx');
         return true;
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
@@ -905,9 +924,11 @@ class MidiEngine {
       }
     } else if (bleConnected) {
       this.log(type, 'out', `[BLE · ${bleMidiService.getDeviceName() || 'Bluetooth'}] ${description}`, hex, channel);
+      this.notifyActivity('tx');
       return true;
     } else {
       this.log(type, 'out', `[محاكاة KORG] ${description}`, hex, channel);
+      this.notifyActivity('tx');
       return true;
     }
   }
@@ -1585,6 +1606,7 @@ class MidiEngine {
           bleMidiService.sendMidi(msg);
         }
       }
+      this.notifyActivity('tx');
       if (shouldLog) {
         this.lastPitchBendLogMs = nowPerf;
         const primaryCh = uniqueChannels[0];
@@ -1633,6 +1655,7 @@ class MidiEngine {
       }
     }
 
+    this.notifyActivity('tx');
     if (shouldLog) {
       this.lastPitchBendLogMs = nowPerf;
       const primaryCh = uniqueChannels[0];

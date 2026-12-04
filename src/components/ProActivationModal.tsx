@@ -131,21 +131,21 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-gradient-to-b from-[#1a1329] to-[#0f0b18] border border-amber-500/40 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-[#0B0D12]/85 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-gradient-to-b from-[#181B24] to-[#14161D] border border-[#38BDF8]/40 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
         
         {/* Header */}
-        <div className="px-5 py-4 bg-gradient-to-r from-amber-500/15 via-amber-400/10 to-transparent border-b border-amber-500/20 flex items-center justify-between">
+        <div className="px-5 py-4 bg-gradient-to-r from-[#38BDF8]/14 via-[#38BDF8]/6 to-transparent border-b border-[#38BDF8]/20 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/50 flex items-center justify-center text-amber-300 shadow-inner">
+            <div className="w-9 h-9 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/45 flex items-center justify-center text-[#BAE6FD] shadow-inner">
               <Crown className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-black text-white flex items-center gap-1.5">
                 <span>{isAr ? 'تفعيل النسخة الكاملة (PRO)' : 'Activate KORG Oriental PRO'}</span>
               </h3>
-              <p className="text-[11px] text-amber-300/90">
-                {isAr ? 'تفعيل دائم مدى الحياة — يعمل 100% بدون إنترنت' : 'Lifetime Offline Activation — No Internet Needed'}
+              <p className="text-[11px] text-[#BAE6FD]/90">
+                {isAr ? 'ترخيص دائم مدى الحياة يعمل بدون إنترنت' : 'Lifetime Offline Activation'}
               </p>
             </div>
           </div>
@@ -153,7 +153,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800/70 transition-colors"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -162,47 +162,47 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
         {/* Body */}
         <div className="p-5 space-y-4 text-xs">
           {lockedFeatureLabel && (
-            <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <div className="px-3 py-2 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/30 text-[#BAE6FD] flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
               <span>
                 {isAr
-                  ? `الميزة المطلوبة مقفلة في الوضع المجاني: ${lockedFeatureLabel}`
-                  : `PRO Feature Locked: ${lockedFeatureLabel}`}
+                  ? `الميزة متاحة في النسخة الكاملة: ${lockedFeatureLabel}`
+                  : `PRO Feature: ${lockedFeatureLabel}`}
               </span>
             </div>
           )}
 
           {/* Pro Benefits */}
-          <div className="bg-neutral-950/70 border border-neutral-800 rounded-xl p-3 space-y-1.5 text-[11px] text-neutral-300">
-            <div className="font-bold text-amber-300 flex items-center gap-1.5 mb-1">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{isAr ? 'مزايا النسخة الاحترافية المفتوحة:' : 'Included in PRO Version:'}</span>
+          <div className="bg-[#0E1016] border border-white/10 rounded-xl p-3 space-y-1.5 text-[11px] text-neutral-300">
+            <div className="font-bold text-[#BAE6FD] flex items-center gap-1.5 mb-1">
+              <Sparkles className="w-3.5 h-3.5 text-[#38BDF8]" />
+              <span>{isAr ? 'مزايا النسخة الكاملة (PRO):' : 'Included in PRO:'}</span>
             </div>
-            <div>• {isAr ? 'فتح جميع أزرار الأصوات وصفحات المكتبة (المجاني: أول 3 أصوات فقط)' : 'Unlock all Sound Pads & Library pages (Free: first 3 only)'}</div>
-            <div>• {isAr ? 'تعديل الأزرار وإضافة أصوات مخصصة (الاسم، MSB / LSB / PC)' : 'Edit & customize buttons (Name, MSB / LSB / PC)'}</div>
-            <div>• {isAr ? 'فتح جميع المقامات وأزرار التشريق اليدوي المباشر' : 'Unlock all Maqamat & direct manual quarter-tone keys'}</div>
-            <div>• {isAr ? 'فتح قناة Ch 16، جميع أزرار P0-P7 و SAVE، وتصدير/استيراد النسخ' : 'Unlock Ch 16, P0-P7 & SAVE, plus Backup Export/Import'}</div>
+            <div>• {isAr ? 'فتح جميع أزرار الأصوات وصفحات المكتبة الكاملة' : 'Unlock all Sound Pads & full Library pages'}</div>
+            <div>• {isAr ? 'تخصيص الأزرار وإضافة أصوات (MSB / LSB / PC)' : 'Custom button editing (Name, MSB / LSB / PC)'}</div>
+            <div>• {isAr ? 'الوصول الكامل للمقامات والتشريق المباشر' : 'Full Maqamat & direct manual quarter-tone tuning'}</div>
+            <div>• {isAr ? 'فتح قناة Ch 16، أزرار P0-P7 و SAVE، والنسخ الاحتياطي' : 'Unlock Ch 16, P0-P7 & SAVE, plus Backup Export/Import'}</div>
           </div>
 
           {/* Device ID Display */}
-          <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-3.5 space-y-2">
+          <div className="bg-[#0E1016] border border-white/10 rounded-xl p-3.5 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-neutral-400">
                 {isAr ? 'معرف الجهاز الخاص بك (Device ID):' : 'Your Device ID:'}
               </span>
               <span className="text-[10px] text-neutral-500">
-                {isAr ? 'ثابت لهذا الهاتف' : 'Fixed per device'}
+                {isAr ? 'معرّف ثابت للجهاز' : 'Fixed per device'}
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-2 bg-[#140e24] border border-[#3a275f] rounded-lg px-3 py-2">
-              <code dir="ltr" className="text-lg font-mono font-black tracking-[0.25em] text-amber-300 select-all">
+            <div className="flex items-center justify-between gap-2 bg-[#14161D] border border-[#38BDF8]/30 rounded-lg px-3 py-2">
+              <code dir="ltr" className="text-lg font-mono font-black tracking-[0.25em] text-[#BAE6FD] select-all">
                 {deviceId}
               </code>
               <button
                 type="button"
                 onClick={handleCopyDeviceId}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-100 text-[11px] font-bold transition-colors shrink-0"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E222D] hover:bg-[#272C3A] text-neutral-100 text-[11px] font-bold transition-colors shrink-0"
               >
                 {copiedId ? (
                   <>
@@ -232,9 +232,9 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
           </a>
 
           {/* Activation Code Form */}
-          <form onSubmit={handleActivate} className="space-y-2.5 pt-1 border-t border-neutral-800">
+          <form onSubmit={handleActivate} className="space-y-2.5 pt-1 border-t border-white/10">
             <label className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
-              <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+              <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>{isAr ? 'أدخل كود التفعيل (Activation Code):' : 'Enter Activation Code:'}</span>
             </label>
 
@@ -248,12 +248,12 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder="XXXX-XXXX"
-                className="flex-1 bg-neutral-950 text-amber-300 font-mono font-bold text-sm tracking-widest text-center border border-neutral-700 rounded-xl px-3 py-2.5 focus:outline-none focus:border-amber-400 uppercase"
+                className="flex-1 bg-[#0E1016] text-[#BAE6FD] font-mono font-bold text-sm tracking-widest text-center border border-white/15 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#38BDF8] uppercase"
               />
               <button
                 type="submit"
                 disabled={!codeInput.trim() || successDone}
-                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-neutral-950 font-black text-xs transition-all active:scale-95 shrink-0"
+                className="px-4 py-2.5 rounded-xl hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-black text-xs transition-all active:scale-95 shrink-0"
               >
                 {isAr ? 'تفعيل' : 'Unlock'}
               </button>
@@ -268,7 +268,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
             {successDone && (
               <div className="text-xs font-bold text-emerald-300 bg-emerald-950/50 border border-emerald-500/40 rounded-lg px-3 py-2 flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-400" />
-                <span>{isAr ? 'تم تفعيل النسخة الاحترافية بنجاح للأبد!' : 'PRO Version Activated Forever!'}</span>
+                <span>{isAr ? 'تم تفعيل النسخة الكاملة بنجاح' : 'PRO Version Activated'}</span>
               </div>
             )}
           </form>

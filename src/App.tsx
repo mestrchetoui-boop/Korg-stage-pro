@@ -46,7 +46,14 @@ import {
   getSmartModelSpec,
   loadSavedSmartModelId,
 } from './services/protocolRouter';
-import { ShieldAlert, Cpu, X, HelpCircle, Usb, Bluetooth } from 'lucide-react';
+import { ShieldAlert, Cpu, X, HelpCircle, Usb, Bluetooth, Pin } from 'lucide-react';
+import {
+  FloatingPipWindow,
+  KaraokePipActions,
+  KaraokePipStatus,
+} from './components/FloatingPipWindow';
+import { autoBassEngine, AutoBassState } from './services/autoBassEngine';
+import { tapticSoundEngine } from './services/tapticSoundEngine';
 
 export default function App() {
   const [lang, setLang] = useState<'ar' | 'en'>(() => {
@@ -132,6 +139,47 @@ export default function App() {
   const [isConnectionGuideOpen, setIsConnectionGuideOpen] = useState<boolean>(false);
   const [protocolNotice, setProtocolNotice] = useState<string | null>(null);
 
+  // Smart Floating PiP Window State (Opt-in, Dismiss on X, Minimize to small edge icon)
+  const [bassState, setBassState] = useState<AutoBassState>(() => autoBassEngine.getState());
+  const [karaokeMounted, setKaraokeMounted] = useState<boolean>(() => activeTab === 'karaoke');
+  const [karaokeStatus, setKaraokeStatus] = useState<KaraokePipStatus>({
+    hasTrack: false,
+    trackName: '',
+    isPlaying: false,
+    isRecordingMix: false,
+    recordingSeconds: 0,
+    currentTime: 0,
+    duration: 0,
+    vocalRemoverOn: false,
+    isLoop: false,
+  });
+  const karaokeActionsRef = React.useRef<KaraokePipActions | null>(null);
+
+  const [bassPipEnabled, setBassPipEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('korg_bass_pip_enabled') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [karaokePipEnabled, setKaraokePipEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('korg_karaoke_pip_enabled') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [bassPipDismissed, setBassPipDismissed] = useState<boolean>(false);
+  const [karaokePipDismissed, setKaraokePipDismissed] = useState<boolean>(false);
+  const [bassDismissedRestorable, setBassDismissedRestorable] = useState<boolean>(false);
+  const [karaokeDismissedRestorable, setKaraokeDismissedRestorable] = useState<boolean>(false);
+  const [isPipMinimized, setIsPipMinimized] = useState<boolean>(false);
+
+  const [tapticEnabled, setTapticEnabled] = useState<boolean>(() => tapticSoundEngine.isEnabled());
+  const [midiPulseActive, setMidiPulseActive] = useState<boolean>(false);
+  const [midiPulseDir, setMidiPulseDir] = useState<'tx' | 'rx'>('tx');
+  const midiPulseTimerRef = React.useRef<number | null>(null);
+
   // Always start in Equal Temperament (0 cents) on open without sending any SysEx automatically
   const [tunings, setTunings] = useState<Record<NoteName, NoteTuning>>(() => {
     const initial: Record<NoteName, NoteTuning> = {} as Record<NoteName, NoteTuning>;
@@ -203,6 +251,76 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem(YAMAHA_MODEL_STORAGE_KEY, yamahaModel); } catch {}
   }, [yamahaModel]);
+
+  useEffect(() => {
+    if (activeTab === 'karaoke') {
+      setKaraokeMounted(true);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    return autoBassEngine.subscribe(setBassState);
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem('korg_bass_pip_enabled', String(bassPipEnabled)); } catch {}
+  }, [bassPipEnabled]);
+
+  useEffect(() => {
+    try { localStorage.setItem('korg_karaoke_pip_enabled', String(karaokePipEnabled)); } catch {}
+  }, [karaokePipEnabled]);
+
+  // Global iPhone Taptic UI click feedback (excludes live musical piano/scale keys & sliders via [data-no-taptic="true"])
+  useEffect(() => {
+    const unsubTaptic = tapticSoundEngine.subscribe(setTapticEnabled);
+    const onGlobalPointerDown = (e: PointerEvent) => {
+      if (!tapticSoundEngine.isEnabled()) return;
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('[data-no-taptic="true"]')) return;
+      if (
+        target.closest(
+          'input[type="range"], input[type="text"], input[type="number"], input[type="url"], input[type="password"], input[type="color"], textarea'
+        )
+      ) {
+        return;
+      }
+      if (
+        target.closest(
+          'button:not(:disabled), [role="button"]:not([aria-disabled="true"]), select, a[href], summary, input[type="checkbox"], input[type="radio"]'
+        )
+      ) {
+        tapticSoundEngine.playClick();
+      }
+    };
+    window.addEventListener('pointerdown', onGlobalPointerDown, { capture: true, passive: true });
+    return () => {
+      unsubTaptic();
+      window.removeEventListener('pointerdown', onGlobalPointerDown, { capture: true });
+    };
+  }, []);
+
+  // Live Header MIDI Activity Pulse LED (flashes Ice Cyan on TX, Emerald on RX)
+  useEffect(() => {
+    const unsubActivity = midiEngine.subscribeActivity((dir) => {
+      setMidiPulseDir(dir);
+      setMidiPulseActive(true);
+      if (midiPulseTimerRef.current !== null) {
+        window.clearTimeout(midiPulseTimerRef.current);
+      }
+      midiPulseTimerRef.current = window.setTimeout(() => {
+        midiPulseTimerRef.current = null;
+        setMidiPulseActive(false);
+      }, 135);
+    });
+    return () => {
+      unsubActivity();
+      if (midiPulseTimerRef.current !== null) {
+        window.clearTimeout(midiPulseTimerRef.current);
+        midiPulseTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Sync browser Fullscreen state
   useEffect(() => {
@@ -459,6 +577,68 @@ export default function App() {
   const activeQuarterNotes = NOTE_NAMES.filter(n => tunings[n].isQuarterTone);
   const activeTheme = UI_THEME_PRESETS[uiSettings.theme] || UI_THEME_PRESETS.gold;
 
+  const bassIsActive = bassState.isPlaying || bassState.isRecording;
+  const karaokeIsActive = karaokeStatus.isPlaying || karaokeStatus.isRecordingMix;
+
+  const showBassPip = activeTab !== 'bass' && (bassPipEnabled || bassIsActive) && !bassPipDismissed;
+  const showKaraokePip = activeTab !== 'karaoke' && (karaokePipEnabled || karaokeIsActive) && !karaokePipDismissed;
+
+  const canRestoreBassPip = activeTab !== 'bass' && bassPipDismissed && (bassIsActive || bassDismissedRestorable);
+  const canRestoreKaraokePip = activeTab !== 'karaoke' && karaokePipDismissed && (karaokeIsActive || karaokeDismissedRestorable);
+
+  const handleToggleBassPip = () => {
+    if (bassPipEnabled) {
+      setBassPipEnabled(false);
+      setBassPipDismissed(true);
+      setBassDismissedRestorable(false);
+    } else {
+      setBassPipEnabled(true);
+      setBassPipDismissed(false);
+      setBassDismissedRestorable(false);
+      setIsPipMinimized(false);
+    }
+  };
+
+  const handleToggleKaraokePip = () => {
+    if (karaokePipEnabled) {
+      setKaraokePipEnabled(false);
+      setKaraokePipDismissed(true);
+      setKaraokeDismissedRestorable(false);
+    } else {
+      setKaraokePipEnabled(true);
+      setKaraokePipDismissed(false);
+      setKaraokeDismissedRestorable(false);
+      setIsPipMinimized(false);
+    }
+  };
+
+  const handleCloseFloatingPip = () => {
+    if (showBassPip) {
+      setBassPipEnabled(false);
+      setBassPipDismissed(true);
+      setBassDismissedRestorable(true);
+    }
+    if (showKaraokePip) {
+      setKaraokePipEnabled(false);
+      setKaraokePipDismissed(true);
+      setKaraokeDismissedRestorable(true);
+    }
+  };
+
+  const handleRestoreFloatingPip = () => {
+    if (canRestoreBassPip) {
+      setBassPipEnabled(true);
+      setBassPipDismissed(false);
+      setBassDismissedRestorable(false);
+    }
+    if (canRestoreKaraokePip) {
+      setKaraokePipEnabled(true);
+      setKaraokePipDismissed(false);
+      setKaraokeDismissedRestorable(false);
+    }
+    setIsPipMinimized(false);
+  };
+
   return (
     <div
       onContextMenu={(e) => {
@@ -467,7 +647,7 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen min-h-[100dvh] w-full overscroll-none bg-[#000000] text-[#FFFFFF] flex flex-col font-sans selection:bg-[#FACC15]/30 selection:text-amber-100"
+      className="safe-area-fullscreen min-h-[100dvh] w-full overscroll-none bg-[#0B0D12] text-[#F4F4F6] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
       <div className="flex-1 flex flex-col w-full ui-brightness-target">
       
@@ -497,6 +677,10 @@ export default function App() {
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         hasAppUpdate={autoUpdateState.updateAvailable}
+        tapticEnabled={tapticEnabled}
+        onToggleTaptic={() => tapticSoundEngine.toggle()}
+        midiPulseActive={midiPulseActive}
+        midiPulseDir={midiPulseDir}
         onOpenAppUpdate={() => {
           if (autoUpdateState.updateAvailable) {
             appAutoUpdater.openUpdateModal();
@@ -521,7 +705,7 @@ export default function App() {
       />
 
       {/* Slim Pro Studio Hardware Status Strip */}
-      <section className="bg-[#000000] border-b-[0.5px] border-[#FACC15]/35 px-3 sm:px-5 py-1">
+      <section className="bg-[#0E1016] border-b-[0.5px] border-[#38BDF8]/30 px-3 sm:px-5 py-1">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
           
           {/* Active Model & Scale */}
@@ -535,7 +719,7 @@ export default function App() {
             <span className="text-[#1F2937] hidden sm:inline">|</span>
             <div className="flex items-center gap-1.5">
               <span className="text-neutral-500">{isAr ? 'التشريق:' : 'Scale:'}</span>
-              <span className="font-mono font-bold text-[#FDE047]">
+              <span className="font-mono font-bold text-[#BAE6FD]">
                 {activeQuarterNotes.length > 0
                   ? `${activeQuarterNotes.map(n => NOTE_ARABIC_NAMES[n].ar).join(' · ')} (-50¢)`
                   : (isAr ? 'طبيعي (0¢)' : 'Natural (0¢)')}
@@ -549,18 +733,30 @@ export default function App() {
               {isAr ? 'العزف:' : 'Upper 1:'} <strong className="text-[#F8FAFC]">Ch {channels.upper1}</strong>
             </span>
             <span className="hidden md:inline">
-              {isAr ? 'الباز:' : 'Bass:'} <strong className="text-[#FDE047]">Ch 5</strong>
+              {isAr ? 'الباز:' : 'Bass:'} <strong className="text-[#BAE6FD]">Ch 5</strong>
             </span>
             <span className="hidden md:inline">
               {isAr ? 'الإيقاع:' : 'Arr:'} <strong className="text-[#F8FAFC]">Ch {channels.arranger}</strong>
             </span>
 
             <div className="inline-flex items-center gap-1.5">
+              {(canRestoreBassPip || canRestoreKaraokePip) && (
+                <button
+                  type="button"
+                  onClick={handleRestoreFloatingPip}
+                  title={isAr ? 'استعادة النافذة العائمة' : 'Restore Floating PiP'}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#14161D] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/50 text-[#BAE6FD] font-bold text-[10px] active:scale-95"
+                >
+                  <Pin className="w-3 h-3 text-[#38BDF8]" />
+                  <span>{isAr ? 'استعادة النافذة' : 'Restore PiP'}</span>
+                </button>
+              )}
+
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border-[0.5px] font-bold text-[10px] ${
                   isMidiConnected
                     ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300'
-                    : 'bg-[#090909] border-[#FACC15]/30 text-neutral-300'
+                    : 'bg-[#14161D] border-[#38BDF8]/30 text-neutral-300'
                 }`}
               >
                 <span
@@ -582,7 +778,7 @@ export default function App() {
                 onClick={() => setIsConnectionGuideOpen(true)}
                 aria-label={isAr ? 'دليل التوصيل السريع' : 'Quick Connection Guide'}
                 title={isAr ? 'دليل التوصيل السريع (USB / BLE)' : 'Quick Connection Guide (USB / BLE)'}
-                className="w-5 h-5 rounded-full bg-[#0A0A0A] hover:bg-[#1A1A1A] border-[0.5px] border-[#FACC15]/70 text-[#FDE047] font-black text-[11px] inline-flex items-center justify-center active:scale-95"
+                className="w-5 h-5 rounded-full bg-[#14161D] hover:bg-[#1E222D] border-[0.5px] border-[#38BDF8]/55 text-[#BAE6FD] font-black text-[11px] inline-flex items-center justify-center active:scale-95"
               >
                 ?
               </button>
@@ -631,15 +827,23 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'karaoke' && (
-          <KaraokePageSection
-            lang={lang}
-          />
+        {karaokeMounted && (
+          <div className={activeTab === 'karaoke' ? 'block' : 'hidden'}>
+            <KaraokePageSection
+              lang={lang}
+              pipEnabled={karaokePipEnabled}
+              onTogglePip={handleToggleKaraokePip}
+              onPipStateChange={setKaraokeStatus}
+              pipActionsRef={karaokeActionsRef}
+            />
+          </div>
         )}
 
         {activeTab === 'bass' && (
           <AutoBassPageSection
             lang={lang}
+            pipEnabled={bassPipEnabled}
+            onTogglePip={handleToggleBassPip}
           />
         )}
 
@@ -687,26 +891,26 @@ export default function App() {
 
       {/* Panic Feedback Toast */}
       {panicToast && (
-        <div className="fixed top-20 start-1/2 -translate-x-1/2 z-50 bg-red-950 border border-red-500 text-red-200 px-6 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-bold animate-bounce">
+        <div className="fixed top-20 start-1/2 -translate-x-1/2 z-50 bg-red-950/95 border border-red-500/60 text-red-100 px-6 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-bold">
           <ShieldAlert className="w-5 h-5 text-red-400" />
           <span>
             {isAr 
-              ? 'تم تنفيذ أمر الطوارئ: إيقاف جميع الأصوات وإعادة ضبط لوحة المفاتيح!' 
-              : 'PANIC EXECUTED: All notes muted and controllers reset!'}
+              ? 'تم إيقاف جميع الأصوات وإعادة ضبط وحدة التحكم.' 
+              : 'PANIC: All notes muted and controllers reset.'}
           </span>
         </div>
       )}
 
       {/* Subtle Hardware Footer (hidden in fullscreen Stage mode for clean screen lock) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer className="border-t-[0.5px] border-[#FACC15]/35 bg-[#000000] py-4 px-4 sm:px-6 mt-auto">
+        <footer className="border-t-[0.5px] border-[#38BDF8]/30 bg-[#0E1016] py-4 px-4 sm:px-6 mt-auto">
           <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-500">
             <div>
-              <span className="font-bold text-[#FFF08A]">Korg &amp; Yamaha Pro</span>
+              <span className="font-bold text-[#BAE6FD]">Korg &amp; Yamaha Pro</span>
               <span className="mx-1.5 text-neutral-600">·</span>
-              <span className="font-black bg-gradient-to-r from-[#FFF08A] via-[#FACC15] to-[#B45309] bg-clip-text text-transparent drop-shadow-[0_0_6px_rgba(250,204,21,0.45)]">Wael Chetoui</span>
+              <span className="font-black bg-gradient-to-r from-[#E2E8F0] via-[#7DD3FC] to-[#38BDF8] bg-clip-text text-transparent">Wael Chetoui</span>
               <span className="mx-2">·</span>
-              <span>{isAr ? 'التحكم الاحترافي في أورجات KORG و Yamaha' : 'Pro Workstation Controller for KORG & Yamaha'}</span>
+              <span>{isAr ? 'التحكم الاحترافي في أورغات KORG و Yamaha' : 'Pro Workstation Controller for KORG & Yamaha'}</span>
             </div>
             <div className="flex items-center gap-4">
               <button
@@ -750,7 +954,7 @@ export default function App() {
 
       {/* Auto-Protocol Switch Toast */}
       {protocolNotice && (
-        <div className="fixed bottom-6 end-6 z-50 bg-[#050505] border-[0.5px] border-[#FACC15]/75 text-[#FFF08A] px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl max-w-md">
+        <div className="fixed bottom-6 end-6 z-50 bg-[#14161D] border-[0.5px] border-[#38BDF8]/55 text-[#BAE6FD] px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl max-w-md">
           {protocolNotice}
         </div>
       )}
@@ -759,16 +963,16 @@ export default function App() {
       {isConnectionGuideOpen && (() => {
         const setupGuide = getSmartModelSetupGuide(smartModelId, isAr);
         const lineIcons = [
-          <Cpu key="cpu" className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />,
+          <Cpu key="cpu" className="w-4 h-4 text-[#7DD3FC] shrink-0 mt-0.5" />,
           <Usb key="usb" className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />,
           <Bluetooth key="ble" className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />,
         ];
         return (
-          <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3">
-            <div className="bg-[#050505] border-[0.5px] border-[#FACC15]/65 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-2xl">
-              <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#FACC15]/30">
-                <h3 className="font-black text-[#FDE047] text-sm sm:text-base flex items-center gap-2">
-                  <HelpCircle className="w-4 h-4 text-[#FACC15] shrink-0" />
+          <div className="fixed inset-0 z-50 bg-[#0B0D12]/85 flex items-center justify-center p-3">
+            <div className="bg-[#14161D] border-[0.5px] border-[#38BDF8]/45 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-2xl">
+              <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#38BDF8]/25">
+                <h3 className="font-black text-[#BAE6FD] text-sm sm:text-base flex items-center gap-2">
+                  <HelpCircle className="w-4 h-4 text-[#38BDF8] shrink-0" />
                   <span>{setupGuide.title}</span>
                 </h3>
                 <button
@@ -784,33 +988,22 @@ export default function App() {
                 {setupGuide.lines.map((line, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#000000] border-[0.5px] border-[#FACC15]/30 rounded-xl p-3 flex items-start gap-2.5"
+                    className="bg-[#0E1016] border-[0.5px] border-[#38BDF8]/25 rounded-xl p-3 flex items-start gap-2.5"
                   >
                     {lineIcons[idx]}
                     <div>
-                      <div className="font-black text-[#FFF08A]">{line.title}</div>
+                      <div className="font-black text-[#BAE6FD]">{line.title}</div>
                       <p className="text-neutral-300 mt-0.5">{line.detail}</p>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsConnectionGuideOpen(false);
-                    appAutoUpdater.triggerPreviewUpdateAlert(isAr);
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-[#0B1120] hover:bg-[#172036] border border-[#FACC15]/55 text-[#FFF08A] font-black text-xs cursor-pointer"
-                >
-                  {isAr ? '🧪 معاينة تنبيه التحديث الكبير' : '🧪 Preview Big Update Alert'}
-                </button>
-
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setIsConnectionGuideOpen(false)}
-                  className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#000000] font-black text-xs"
+                  className="px-4 py-2 rounded-xl hardware-keycap-gold text-[#0B0D12] font-black text-xs"
                 >
                   {isAr ? 'فهمت · إغلاق' : 'Got It · Close'}
                 </button>
@@ -826,6 +1019,21 @@ export default function App() {
         lang={lang}
         onUpdateNow={() => void appAutoUpdater.applyUpdateNow()}
         onLater={() => appAutoUpdater.dismissForLater()}
+      />
+
+      {/* Smart Floating PiP Window (Auto-Bass & Karaoke) */}
+      <FloatingPipWindow
+        lang={lang}
+        showBass={showBassPip}
+        showKaraoke={showKaraokePip}
+        bassState={bassState}
+        karaokeStatus={karaokeStatus}
+        karaokeActionsRef={karaokeActionsRef}
+        isMinimized={isPipMinimized}
+        onToggleMinimize={setIsPipMinimized}
+        onClosePip={handleCloseFloatingPip}
+        onOpenBassPage={() => setActiveTab('bass')}
+        onOpenKaraokePage={() => setActiveTab('karaoke')}
       />
 
       {/* Offline connectivity badge */}

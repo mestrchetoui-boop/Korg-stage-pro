@@ -374,8 +374,8 @@ class AppAutoUpdateManager {
         version: '1.0.2',
         buildTime: new Date().toISOString(),
         notes: isAr
-          ? 'معاينة تجريبية لبطاقة التحديث التلقائي وشريط التقدم الذهبي وتحسينات الأوفلاين 100%.'
-          : 'Live preview of the Auto-Update Alert, golden progress bar, and 100% offline cache refresh.',
+          ? 'معاينة تجريبية لبطاقة التحديث التلقائي وشريط التقدم السماوي الثلجي وتحسينات الأوفلاين 100%.'
+          : 'Live preview of the Auto-Update Alert, Ice Cyan progress bar, and 100% offline cache refresh.',
       },
     });
   }

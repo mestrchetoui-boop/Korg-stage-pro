@@ -230,8 +230,8 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
       {/* 1. Upgraded Machined-Metal Crystal Pitch Bend / Ribbon Controller */}
       <div className={compact ? 'space-y-1' : 'space-y-2'}>
         <div className="flex flex-wrap items-center justify-between text-xs gap-1.5">
-          <span className="font-bold text-[#FFF08A] flex items-center gap-1.5">
-            <span className={`w-1.5 h-1.5 rounded-full ${currentRaw14 !== 8192 ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]' : 'bg-[#FACC15] shadow-[0_0_6px_#FACC15]'}`} />
+          <span className="font-bold text-[#BAE6FD] flex items-center gap-1.5">
+            <span className={`w-1.5 h-1.5 rounded-full ${currentRaw14 !== 8192 ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]' : 'bg-[#7DD3FC] shadow-[0_0_6px_rgba(56,189,248,0.65)]'}`} />
             <MoveHorizontal className="w-3.5 h-3.5" />
             <span>
               {wheelMode === 'ribbon'
@@ -244,7 +244,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             {/* Pitch Bend Range Selector (±2, ±5, ±12 semitones) via MIDI RPN */}
             <div
               dir="ltr"
-              className="inline-flex items-center rounded-lg overflow-hidden border-[1.5px] border-white/15 bg-[#030508] text-[10px] font-mono font-black shadow-inner"
+              className="inline-flex items-center rounded-lg overflow-hidden border-[1.5px] border-white/15 bg-[#0E1016] text-[10px] font-mono font-black shadow-inner"
             >
               <span className="px-1.5 py-0.5 text-slate-500 border-e border-white/10">RNG</span>
               {PITCH_BEND_RANGES.map((rng) => (
@@ -254,8 +254,8 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                   onClick={() => handleSelectPbRange(rng)}
                   className={`px-2 py-0.5 transition-colors ${
                     pbRange === rng
-                      ? 'crystal-sapphire-jewel-active text-[#030508]'
-                      : 'text-slate-300 hover:text-white hover:bg-[#111827]'
+                      ? 'crystal-sapphire-jewel-active text-[#0B0D12]'
+                      : 'text-slate-300 hover:text-white hover:bg-[#1B1E28]'
                   }`}
                 >
                   ±{rng}
@@ -264,7 +264,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             </div>
 
             {/* Spring / Ribbon Mode Toggle */}
-            <div dir="ltr" className="inline-flex rounded-lg overflow-hidden border-[1.5px] border-white/15 bg-[#030508] text-[10px] font-mono font-black shadow-inner">
+            <div dir="ltr" className="inline-flex rounded-lg overflow-hidden border-[1.5px] border-white/15 bg-[#0E1016] text-[10px] font-mono font-black shadow-inner">
               <button
                 type="button"
                 onClick={() => {
@@ -273,7 +273,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 }}
                 className={`px-2.5 py-0.5 transition-colors ${
                   wheelMode === 'pitch'
-                    ? 'hardware-keycap-gold text-[#030508]'
+                    ? 'hardware-keycap-gold text-[#0B0D12]'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -284,7 +284,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 onClick={() => setWheelMode('ribbon')}
                 className={`px-2.5 py-0.5 transition-colors ${
                   wheelMode === 'ribbon'
-                    ? 'crystal-sapphire-jewel-active text-[#030508]'
+                    ? 'crystal-sapphire-jewel-active text-[#0B0D12]'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -313,10 +313,10 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               disabled={wheelMode === 'ribbon'}
               className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border transition-all ${
                 wheelMode === 'ribbon'
-                  ? 'bg-[#05070B] border-[#1F2937] text-slate-600 cursor-not-allowed'
+                  ? 'bg-[#0E1016] border-white/10 text-slate-600 cursor-not-allowed'
                   : returnSpeed === 'fast'
-                  ? 'bg-[#0B1120] border-[#38BDF8]/50 text-[#38BDF8]'
-                  : 'bg-[#FDE047]/15 border-[#FDE047]/50 text-[#FDE047]'
+                  ? 'bg-[#14161D] border-[#38BDF8]/50 text-[#38BDF8]'
+                  : 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#BAE6FD]'
               }`}
             >
               {returnSpeedLabel}
@@ -327,14 +327,14 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               onClick={() => setSendAllUpper(!sendAllUpper)}
               className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border transition-all ${
                 sendAllUpper
-                  ? 'bg-[#FDE047]/15 border-[#FDE047]/60 text-[#FDE047]'
-                  : 'bg-[#0B1120] border-[#1F2937] text-neutral-400'
+                  ? 'bg-[#38BDF8]/15 border-[#38BDF8]/55 text-[#BAE6FD]'
+                  : 'bg-[#14161D] border-white/10 text-neutral-400'
               }`}
             >
               {sendAllUpper ? 'Ch 1-3 (Upper)' : `Ch ${channel}`}
             </button>
 
-            <span dir="ltr" className="font-mono text-[11px] font-black text-[#FFF08A] bg-[#030508] border-[1.5px] border-white/15 px-2 py-0.5 rounded min-w-[66px] text-center shadow-inner tabular-nums">
+            <span dir="ltr" className="font-mono text-[11px] font-black text-[#BAE6FD] bg-[#0E1016] border-[1.5px] border-white/15 px-2 py-0.5 rounded min-w-[66px] text-center shadow-inner tabular-nums">
               {currentRaw14 === 8192 || Math.abs(currentSemitones) < 0.05
                 ? '0.0 ST'
                 : currentSemitones > 0
@@ -348,6 +348,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
         <div
           ref={pitchRef}
           dir="ltr"
+          data-no-taptic="true"
           onPointerDown={(e) => {
             e.preventDefault();
             cancelReturnAnim();
@@ -384,7 +385,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             className={`absolute top-0 bottom-0 pointer-events-none ${
               wheelMode === 'ribbon'
                 ? 'bg-gradient-to-r from-[#38BDF8]/30 via-[#0EA5E9]/20 to-[#38BDF8]/35'
-                : 'bg-gradient-to-r from-[#FFF08A]/25 via-[#FACC15]/18 to-[#B45309]/35'
+                : 'bg-gradient-to-r from-[#BAE6FD]/22 via-[#38BDF8]/20 to-[#0284C7]/30'
             }`}
           />
 
@@ -412,7 +413,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                   <div
                     className={
                       isCenter
-                        ? 'w-0.5 h-full bg-[#FDE047]/80 shadow-[0_0_8px_rgba(253,224,71,0.75)]'
+                        ? 'w-0.5 h-full bg-[#38BDF8]/80 shadow-[0_0_8px_rgba(56,189,248,0.65)]'
                         : isEdge
                         ? 'w-px h-full bg-slate-600/80'
                         : pbRange === 12 && step % 3 !== 0
@@ -424,8 +425,8 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                     <span
                       className={`px-1 rounded font-mono leading-none ${compact ? 'text-[8px]' : 'text-[9px] sm:text-[10px]'} ${
                         isCenter
-                          ? 'bg-[#05070B] text-[#FDE047] font-black border border-[#FDE047]/50 py-0.5'
-                          : 'bg-[#05070B]/90 text-slate-400 font-bold'
+                          ? 'bg-[#0E1016] text-[#BAE6FD] font-black border border-[#38BDF8]/50 py-0.5'
+                          : 'bg-[#0E1016]/90 text-slate-400 font-bold'
                       }`}
                     >
                       {step > 0 ? `+${step}` : step}
@@ -441,7 +442,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             style={{ left: `${((pitchBend + 1) / 2) * 100}%` }}
             className={`absolute ${compact ? 'top-1.5 bottom-1.5 w-11 sm:w-14 rounded-lg' : 'top-2 bottom-2 w-14 sm:w-16 rounded-xl'} -translate-x-1/2 z-20 flex items-center justify-center pointer-events-none hardware-wheel-knurl transition-shadow ${
               isPitchDragging
-                ? 'border-2 border-[#FEF08A] ring-2 ring-[#FDE047]/70 shadow-[0_0_24px_rgba(253,224,71,0.85),inset_0_1px_1px_rgba(255,255,255,0.45)]'
+                ? 'border-2 border-[#BAE6FD] ring-2 ring-[#38BDF8]/65 shadow-[0_0_20px_rgba(56,189,248,0.65),inset_0_1px_1px_rgba(255,255,255,0.4)]'
                 : wheelMode === 'ribbon'
                 ? 'border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.55),inset_0_1px_1px_rgba(255,255,255,0.35)]'
                 : 'border-2 border-[#94A3B8]/80 shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.3)]'
@@ -453,8 +454,8 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 wheelMode === 'ribbon'
                   ? 'bg-[#38BDF8] shadow-[0_0_12px_#38BDF8]'
                   : isPitchDragging
-                  ? 'bg-[#FEF08A] shadow-[0_0_14px_#FDE047]'
-                  : 'bg-[#FDE047] shadow-[0_0_10px_#FDE047]'
+                  ? 'bg-[#BAE6FD] shadow-[0_0_12px_rgba(56,189,248,0.85)]'
+                  : 'bg-[#7DD3FC] shadow-[0_0_8px_rgba(56,189,248,0.65)]'
               }`}
             />
           </div>
@@ -468,7 +469,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 e.stopPropagation();
                 snapPitchToZero();
               }}
-              className="absolute top-2 right-2 z-30 px-2.5 py-1 rounded-lg bg-[#05070B]/95 hover:bg-[#1E293B] border border-[#38BDF8] text-[#38BDF8] font-mono font-black text-[10px] shadow-lg pointer-events-auto"
+              className="absolute top-2 right-2 z-30 px-2.5 py-1 rounded-lg bg-[#0E1016]/95 hover:bg-[#1B1E28] border border-[#38BDF8] text-[#38BDF8] font-mono font-black text-[10px] shadow-lg pointer-events-auto"
             >
               Reset 0
             </button>
@@ -492,6 +493,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
         <div
           ref={modRef}
           dir="ltr"
+          data-no-taptic="true"
           onPointerDown={(e) => {
             e.preventDefault();
             try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}

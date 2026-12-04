@@ -17,6 +17,8 @@ import {
   Wind,
   Mic,
   Activity,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { UiThemeId, UI_THEME_PRESETS } from '../data/uiThemes';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
@@ -60,6 +62,10 @@ interface HeaderProps {
   onToggleFullscreen?: () => void;
   hasAppUpdate?: boolean;
   onOpenAppUpdate?: () => void;
+  tapticEnabled?: boolean;
+  onToggleTaptic?: () => void;
+  midiPulseActive?: boolean;
+  midiPulseDir?: 'tx' | 'rx';
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -88,6 +94,10 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleFullscreen,
   hasAppUpdate = false,
   onOpenAppUpdate,
+  tapticEnabled = true,
+  onToggleTaptic,
+  midiPulseActive = false,
+  midiPulseDir = 'tx',
 }) => {
   const isAr = lang === 'ar';
   const theme = UI_THEME_PRESETS[themeId] || UI_THEME_PRESETS.gold;
@@ -163,7 +173,7 @@ export const Header: React.FC<HeaderProps> = ({
       id: 'pitch',
       labelAr: 'بيتش (Pitch)',
       labelEn: 'Pitch (بيتش)',
-      icon: <MoveHorizontal className="w-5 h-5 text-[#FDE047]" />,
+      icon: <MoveHorizontal className="w-5 h-5 text-[#7DD3FC]" />,
       isActive: activeTab === 'pitch',
       onClick: () => setActiveTab('pitch'),
     },
@@ -171,7 +181,7 @@ export const Header: React.FC<HeaderProps> = ({
       id: 'karaoke',
       labelAr: 'كاريوكي (Karaoke)',
       labelEn: 'Karaoke',
-      icon: <Mic className="w-5 h-5 text-[#FACC15]" />,
+      icon: <Mic className="w-5 h-5 text-[#E2E8F0]" />,
       isActive: activeTab === 'karaoke',
       onClick: () => setActiveTab('karaoke'),
     },
@@ -179,7 +189,7 @@ export const Header: React.FC<HeaderProps> = ({
       id: 'bass',
       labelAr: 'عازف الباز (Auto-Bass)',
       labelEn: 'Auto-Bass',
-      icon: <Activity className="w-5 h-5 text-[#FACC15]" />,
+      icon: <Activity className="w-5 h-5 text-[#38BDF8]" />,
       isActive: activeTab === 'bass',
       onClick: () => setActiveTab('bass'),
     },
@@ -195,7 +205,7 @@ export const Header: React.FC<HeaderProps> = ({
       id: 'effects',
       labelAr: 'الماسترينغ (MAXX EQ)',
       labelEn: 'MAXX EQ & Audio',
-      icon: <Sparkles className="w-5 h-5 text-[#FDE047]" />,
+      icon: <Sparkles className="w-5 h-5 text-[#BAE6FD]" />,
       isActive: activeTab === 'effects',
       onClick: () => setActiveTab('effects'),
     },
@@ -207,7 +217,7 @@ export const Header: React.FC<HeaderProps> = ({
       isActive: activeTab === 'pa_manager',
       onClick: () => setActiveTab('pa_manager'),
       badge: !isPro ? (
-        <span className="absolute -top-1 -end-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[#030508] border-[1.5px] border-[#FACC15]/75 text-[#FFF08A] text-[8px] font-black leading-none shadow">
+        <span className="absolute -top-1 -end-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[#0E1016] border-[1.5px] border-[#38BDF8]/65 text-[#BAE6FD] text-[8px] font-black leading-none shadow">
           <Lock className="w-2 h-2" />
           PRO
         </span>
@@ -254,8 +264,8 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2 shrink-0 min-w-0">
           <div className="flex flex-col leading-none">
             <h1 className="text-[12px] sm:text-sm md:text-[15px] font-black tracking-tight text-white whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-              Korg <span className="text-[#FFF08A]">&amp;</span> Yamaha{' '}
-              <span className="bg-gradient-to-b from-[#FEF9C3] via-[#FACC15] to-[#B45309] bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(250,204,21,0.45)]">
+              Korg <span className="text-[#7DD3FC]">&amp;</span> Yamaha{' '}
+              <span className="bg-gradient-to-b from-[#F8FAFC] via-[#7DD3FC] to-[#38BDF8] bg-clip-text text-transparent">
                 Pro
               </span>
             </h1>
@@ -263,7 +273,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onSignatureTap}
               onContextMenu={(e) => e.preventDefault()}
-              className="text-start text-[9px] sm:text-[10px] font-black tracking-[0.16em] uppercase bg-gradient-to-r from-[#FFF08A] via-[#FACC15] to-[#B45309] bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(250,204,21,0.6)] select-none touch-manipulation cursor-default whitespace-nowrap mt-0.5"
+              className="text-start text-[9px] sm:text-[10px] font-black tracking-[0.16em] uppercase bg-gradient-to-r from-[#E2E8F0] via-[#7DD3FC] to-[#38BDF8] bg-clip-text text-transparent select-none touch-manipulation cursor-default whitespace-nowrap mt-0.5"
             >
               Wael Chetoui
             </button>
@@ -274,7 +284,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex flex-wrap items-center justify-center gap-1.5 min-w-0">
           <div
             dir="ltr"
-            className="inline-flex items-center rounded-xl border-[0.5px] border-[#FACC15]/40 bg-[#000000] p-0.5 shrink-0"
+            className="inline-flex items-center rounded-xl border-[0.5px] border-[#38BDF8]/35 bg-[#0E1016] p-0.5 shrink-0"
           >
             <button
               type="button"
@@ -288,7 +298,7 @@ export const Header: React.FC<HeaderProps> = ({
               aria-pressed={activeBrand === 'korg' && keyboardMode === 'pa_series'}
               className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-black tracking-wide transition-all active-press flex items-center gap-1.5 whitespace-nowrap ${
                 activeBrand === 'korg' && keyboardMode === 'pa_series'
-                  ? 'hardware-keycap-gold text-[#030508] border-[1.5px] border-[#FEF9C3] shadow-[0_0_16px_rgba(250,204,21,0.65)]'
+                  ? 'hardware-keycap-gold text-[#0B0D12] border-[1.5px] border-[#BAE6FD] shadow-[0_0_12px_rgba(56,189,248,0.35)]'
                   : 'text-slate-400 hover:text-white'
               }`}
               title="KORG PA Arranger Mode (Universal Scale SysEx + Ch 16 Performance & Style)"
@@ -343,7 +353,7 @@ export const Header: React.FC<HeaderProps> = ({
               aria-pressed={activeBrand === 'yamaha'}
               className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-black tracking-wide transition-all active-press flex items-center gap-1.5 whitespace-nowrap ${
                 activeBrand === 'yamaha'
-                  ? 'hardware-keycap-gold text-[#030508] border-[1.5px] border-[#FEF9C3] shadow-[0_0_16px_rgba(250,204,21,0.65)]'
+                  ? 'hardware-keycap-gold text-[#0B0D12] border-[1.5px] border-[#BAE6FD] shadow-[0_0_12px_rgba(56,189,248,0.35)]'
                   : 'text-slate-400 hover:text-white'
               }`}
               title="Yamaha Oriental & Arranger Mode (Yamaha Scale Tune SysEx & XG Banks)"
@@ -351,7 +361,7 @@ export const Header: React.FC<HeaderProps> = ({
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   activeBrand === 'yamaha'
-                    ? 'bg-[#38BDF8] shadow-[0_0_6px_#38BDF8]'
+                    ? 'bg-emerald-500 shadow-[0_0_6px_#10B981]'
                     : 'bg-slate-600'
                 }`}
               />
@@ -368,25 +378,25 @@ export const Header: React.FC<HeaderProps> = ({
                 onChangeSmartModel(nextId);
               }}
               aria-label={isAr ? 'اختيار موديل الأورج (المبدل الذكي)' : 'Keyboard Model Auto-Protocol Switcher'}
-              className="px-2.5 py-1 rounded-xl border-[0.5px] border-[#FACC15]/75 bg-[#000000] text-[#FFF08A] text-[10px] sm:text-[11px] font-mono font-bold outline-none transition-all cursor-pointer max-w-[140px] sm:max-w-[200px]"
+              className="px-2.5 py-1 rounded-xl border-[0.5px] border-[#38BDF8]/50 bg-[#0E1016] text-[#BAE6FD] text-[10px] sm:text-[11px] font-mono font-bold outline-none transition-all cursor-pointer max-w-[140px] sm:max-w-[200px]"
             >
-              <optgroup label="── KORG PA Series ──" className="bg-[#030508] text-[#FACC15]">
+              <optgroup label="── KORG PA Series ──" className="bg-[#0E1016] text-[#7DD3FC]">
                 {SMART_MODELS.filter((m) => m.category === 'korg_pa').map((m) => (
-                  <option key={m.id} value={m.id} className="bg-[#030508] text-white">
+                  <option key={m.id} value={m.id} className="bg-[#0E1016] text-white">
                     {m.label}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="── Yamaha Oriental & Arranger ──" className="bg-[#030508] text-[#38BDF8]">
+              <optgroup label="── Yamaha Oriental & Arranger ──" className="bg-[#0E1016] text-[#38BDF8]">
                 {SMART_MODELS.filter((m) => m.category === 'yamaha').map((m) => (
-                  <option key={m.id} value={m.id} className="bg-[#030508] text-white">
+                  <option key={m.id} value={m.id} className="bg-[#0E1016] text-white">
                     {m.label}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="── Synthesizers (MTS + PB) ──" className="bg-[#030508] text-emerald-400">
+              <optgroup label="── Synthesizers (MTS + PB) ──" className="bg-[#0E1016] text-emerald-400">
                 {SMART_MODELS.filter((m) => m.category === 'synth').map((m) => (
-                  <option key={m.id} value={m.id} className="bg-[#030508] text-white">
+                  <option key={m.id} value={m.id} className="bg-[#0E1016] text-white">
                     {m.label}
                   </option>
                 ))}
@@ -399,7 +409,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onOpenSetupGuide}
                 aria-label={isAr ? 'دليل الربط السريع' : 'Setup Guide'}
                 title={isAr ? 'دليل الربط السريع حسب الموديل (? Setup Guide)' : 'Quick Setup Guide (?)'}
-                className="w-6 h-6 rounded-full bg-[#090909] hover:bg-[#171717] border-[0.5px] border-[#FACC15]/75 text-[#FDE047] font-black text-[11px] inline-flex items-center justify-center transition-all active:scale-95 shrink-0"
+                className="w-6 h-6 rounded-full bg-[#14161D] hover:bg-[#1E222D] border-[0.5px] border-[#38BDF8]/50 text-[#BAE6FD] font-black text-[11px] inline-flex items-center justify-center transition-all active:scale-95 shrink-0"
               >
                 ?
               </button>
@@ -415,7 +425,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenPro}
-              className="px-2 py-0.5 rounded-md bg-[#070B12] hover:bg-[#111827] border-[1.5px] border-[#FACC15]/60 text-[#FFF08A] text-[9px] font-black inline-flex items-center gap-0.5 transition-colors shrink-0 leading-none"
+              className="px-2 py-0.5 rounded-md bg-[#14161D] hover:bg-[#1E222D] border-[1.5px] border-[#38BDF8]/50 text-[#BAE6FD] text-[9px] font-black inline-flex items-center gap-0.5 transition-colors shrink-0 leading-none"
             >
               <Lock className="w-2.5 h-2.5" />
               <span>{isAr ? 'تفعيل PRO' : 'PRO'}</span>
@@ -423,8 +433,66 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* End: Compact Fullscreen Fixation + PANIC + AR/EN Buttons */}
+        {/* End: Live MIDI Pulse LED + Taptic Mute + Fullscreen + Update + PANIC + AR/EN */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* Live MIDI TX/RX Pulse LED */}
+          <div
+            dir="ltr"
+            title={
+              isAr
+                ? `مؤشر نبض الـ MIDI المباشر (${midiPulseDir.toUpperCase()})`
+                : `Live MIDI Activity Pulse (${midiPulseDir.toUpperCase()})`
+            }
+            className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg border-[1px] transition-all duration-75 ${
+              midiPulseActive
+                ? 'bg-[#082F49]/90 border-[#38BDF8] shadow-[0_0_10px_rgba(56,189,248,0.6)]'
+                : 'bg-[#0E1016] border-white/10'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full transition-transform duration-75 ${
+                midiPulseActive
+                  ? midiPulseDir === 'rx'
+                    ? 'bg-emerald-400 shadow-[0_0_8px_#34D399] scale-125'
+                    : 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8] scale-125'
+                  : 'bg-slate-600'
+              }`}
+            />
+            <span
+              className={`hidden md:inline text-[9px] font-mono font-black tracking-wider ${
+                midiPulseActive ? 'text-[#BAE6FD]' : 'text-slate-500'
+              }`}
+            >
+              MIDI
+            </span>
+          </div>
+
+          {/* Instant Taptic Click Sound Mute / Unmute Toggle */}
+          {onToggleTaptic && (
+            <button
+              type="button"
+              data-no-taptic="true"
+              onClick={onToggleTaptic}
+              aria-pressed={!tapticEnabled}
+              title={
+                tapticEnabled
+                  ? isAr
+                    ? 'كتم صوت نقرة اللمس'
+                    : 'Mute touch click sound'
+                  : isAr
+                  ? 'تفعيل صوت نقرة اللمس'
+                  : 'Enable touch click sound'
+              }
+              className={`flex items-center justify-center w-7 h-7 rounded-lg border-[1.5px] transition-all active:scale-95 ${
+                tapticEnabled
+                  ? 'hardware-keycap-dark border-[#38BDF8]/45 text-[#7DD3FC] hover:text-white'
+                  : 'bg-[#14161D] border-white/15 text-slate-500 hover:text-slate-300'
+              }`}
+            >
+              {tapticEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
+          )}
+
           {onToggleFullscreen && (
             <button
               type="button"
@@ -447,8 +515,8 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenAppUpdate}
               className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-black rounded-lg transition-all active:scale-95 whitespace-nowrap cursor-pointer ${
                 hasAppUpdate
-                  ? 'bg-gradient-to-r from-rose-600 via-amber-500 to-yellow-400 text-[#FFFFFF] border-[1.5px] border-[#FEF9C3] shadow-[0_0_18px_rgba(244,63,94,0.85)] animate-pulse'
-                  : 'hardware-keycap-dark border-[1.5px] border-[#FACC15]/45 hover:border-[#FACC15] text-[#FFF08A]'
+                  ? 'bg-gradient-to-r from-rose-600 via-[#0EA5E9] to-[#38BDF8] text-[#FFFFFF] border-[1.5px] border-[#BAE6FD] shadow-[0_0_14px_rgba(244,63,94,0.7)] animate-pulse'
+                  : 'hardware-keycap-dark border-[1.5px] border-[#38BDF8]/45 hover:border-[#38BDF8] text-[#BAE6FD]'
               }`}
               title={
                 hasAppUpdate
@@ -496,9 +564,9 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Row 2: Collapsible Circular Navigation Carousel Drawer */}
       <div
         aria-hidden={!isNavExpanded}
-        className={`w-full bg-[#000000] overflow-hidden transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
+        className={`w-full bg-[#0E1016] overflow-hidden transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
           isNavExpanded
-            ? 'max-h-[108px] opacity-100 translate-y-0 border-t-[0.5px] border-[#FACC15]/30'
+            ? 'max-h-[108px] opacity-100 translate-y-0 border-t-[0.5px] border-[#38BDF8]/25'
             : 'max-h-0 opacity-0 -translate-y-3 border-t-0 pointer-events-none'
         }`}
       >
@@ -542,7 +610,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Centered Sleek Pull-Tab Handle (Tap or Swipe Up/Down) */}
-      <div className="w-full flex items-center justify-center bg-[#000000] border-t-[0.5px] border-[#FACC15]/30">
+      <div className="w-full flex items-center justify-center bg-[#0E1016] border-t-[0.5px] border-[#38BDF8]/25">
         <button
           type="button"
           onClick={() => setIsNavExpanded((prev) => !prev)}
@@ -567,7 +635,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'اضغط أو اسحب للأسفل لإظهار القائمة'
                 : 'Tap or swipe down to show menu'
           }
-          className="touch-none group flex items-center justify-center gap-1.5 px-6 py-0.5 my-[2px] rounded-full bg-[#050505] hover:bg-[#111111] border-[0.5px] border-[#FACC15]/40 transition-all active:scale-95 cursor-pointer select-none"
+          className="touch-none group flex items-center justify-center gap-1.5 px-6 py-0.5 my-[2px] rounded-full bg-[#14161D] hover:bg-[#1E222D] border-[0.5px] border-[#38BDF8]/35 transition-all active:scale-95 cursor-pointer select-none"
         >
           <span className="w-7 h-1 rounded-full bg-slate-500/70 group-hover:bg-slate-300 transition-colors" />
           {isNavExpanded ? (

@@ -46,11 +46,11 @@ const STORAGE_CUSTOM_PRESETS_KEY = 'korg_global_mastering_presets_v1';
 const STORAGE_ACTIVE_PRESET_KEY = 'korg_global_mastering_active_preset_v1';
 
 const BAND_COLORS = [
-  '#38BDF8', // 43Hz Low Shelf (Cyan)
+  '#38BDF8', // 43Hz Low Shelf (Ice Cyan)
   '#60A5FA', // 76Hz Sub Bass (Sky Blue)
   '#34D399', // 215Hz Low Mid (Emerald)
-  '#FACC15', // 575Hz Mid (Royal Gold)
-  '#FB923C', // 2734Hz Presence (Amber)
+  '#BAE6FD', // 575Hz Mid (Metallic Ice Silver)
+  '#FB923C', // 2734Hz Presence (Copper)
   '#F472B6', // 6502Hz Brilliance (Rose)
   '#A78BFA', // 15464Hz Air Shelf (Violet)
 ];
@@ -514,17 +514,17 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
   return (
     <div className="space-y-3 pb-6 touch-pan-y select-none">
       {/* Korg Pa3X / Pa4X GLOBAL: Mastering Suite Top Header Card */}
-      <div className="oled-metal-panel rounded-2xl border border-[#FACC15]/40 p-3 sm:p-4 shadow-2xl">
+      <div className="oled-metal-panel rounded-2xl border border-[#38BDF8]/35 p-3 sm:p-4 shadow-2xl">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Left: KORG GLOBAL Title + Sub-Tab Switcher (MAXX EQ | MAXX AUDIO) */}
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FACC15]/25 to-[#B45309]/10 border border-[#FACC15]/60 flex items-center justify-center shadow-[0_0_16px_rgba(250,204,21,0.22)]">
-                <Sliders className="w-5 h-5 text-[#FEF08A]" />
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#38BDF8]/20 to-[#0284C7]/10 border border-[#38BDF8]/50 flex items-center justify-center shadow-[0_0_14px_rgba(56,189,248,0.22)]">
+                <Sliders className="w-5 h-5 text-[#BAE6FD]" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="px-1.5 py-0.5 rounded bg-[#FACC15]/20 border border-[#FACC15]/50 text-[#FEF08A] text-[10px] font-black tracking-wider uppercase">
+                  <span className="px-1.5 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/45 text-[#7DD3FC] text-[10px] font-black tracking-wider uppercase">
                     GLOBAL
                   </span>
                   <h2 className="text-sm sm:text-base font-black tracking-tight text-white">
@@ -533,20 +533,20 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 </div>
                 <p className="text-[11px] text-neutral-400">
                   {isAr
-                    ? 'معالج الماسترينغ الملكي Korg Pa3X/Pa4X · إرسال MIDI فوري للأورج'
+                    ? 'معالج الماسترينغ الاحترافي · إرسال MIDI فوري للأورج'
                     : 'Korg Pa3X / Pa4X Master Processor · Direct Hardware MIDI Out'}
                 </p>
               </div>
             </div>
 
             {/* Hardware Sub-Tabs: MAXX EQ / MAXX AUDIO */}
-            <div className="flex items-center p-1 rounded-xl bg-[#05070B] border border-white/10 shadow-inner">
+            <div className="flex items-center p-1 rounded-xl bg-[#0E1016] border border-white/10 shadow-inner">
               <button
                 type="button"
                 {...getPressProps('tab_maxx_eq', () => setSubTab('maxx_eq'))}
                 className={`px-3.5 sm:px-5 py-2 rounded-lg text-xs font-black tracking-wide transition-all flex items-center gap-1.5 ${
                   subTab === 'maxx_eq'
-                    ? 'hardware-keycap-gold-active text-black shadow-lg'
+                    ? 'hardware-keycap-gold-active text-[#0B0D12] shadow-lg'
                     : 'text-neutral-300 hover:text-white'
                 }`}
               >
@@ -571,8 +571,8 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
           {/* Right: Preset Selector + Default Preset + Master Power + Send */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Preset Selector */}
-            <div className="flex items-center gap-1.5 bg-[#05070B] border border-[#FACC15]/35 rounded-xl px-2.5 py-1.5">
-              <span className="text-[10px] font-black text-[#FACC15] uppercase tracking-wider">
+            <div className="flex items-center gap-1.5 bg-[#0E1016] border border-[#38BDF8]/35 rounded-xl px-2.5 py-1.5">
+              <span className="text-[10px] font-black text-[#7DD3FC] uppercase tracking-wider">
                 {isAr ? 'البريسيت:' : 'PRESET:'}
               </span>
               <select
@@ -585,21 +585,21 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer max-w-[170px] sm:max-w-[220px]"
               >
                 {activePresetId === 'custom_unsaved' && (
-                  <option value="custom_unsaved" className="bg-[#0B0E14] text-[#FACC15]">
+                  <option value="custom_unsaved" className="bg-[#14161D] text-[#7DD3FC]">
                     {isAr ? '★ تعديل مخصص (غير محفوظ)' : '★ Custom (Unsaved)'}
                   </option>
                 )}
-                <optgroup label={isAr ? 'بريسيتات المصنع' : 'Factory Presets'} className="bg-[#0B0E14] text-neutral-300">
+                <optgroup label={isAr ? 'بريسيتات المصنع' : 'Factory Presets'} className="bg-[#14161D] text-neutral-300">
                   {FACTORY_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id} className="bg-[#0B0E14] text-white">
+                    <option key={p.id} value={p.id} className="bg-[#14161D] text-white">
                       {isAr ? p.nameAr : p.nameEn}
                     </option>
                   ))}
                 </optgroup>
                 {customPresets.length > 0 && (
-                  <optgroup label={isAr ? 'بريسيتاتي المحفوظة' : 'Saved User Presets'} className="bg-[#0B0E14] text-amber-300">
+                  <optgroup label={isAr ? 'بريسيتاتي المحفوظة' : 'Saved User Presets'} className="bg-[#14161D] text-[#BAE6FD]">
                     {customPresets.map((p) => (
-                      <option key={p.id} value={p.id} className="bg-[#0B0E14] text-white">
+                      <option key={p.id} value={p.id} className="bg-[#14161D] text-white">
                         {p.nameEn}
                       </option>
                     ))}
@@ -626,13 +626,13 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               <button
                 type="button"
                 {...getPressProps('open_save_preset', () => setIsSavingPreset(true))}
-                className="px-3 py-2 rounded-xl hardware-keycap-dark text-[11px] font-bold text-amber-200 hover:text-white flex items-center gap-1.5"
+                className="px-3 py-2 rounded-xl hardware-keycap-dark text-[11px] font-bold text-[#BAE6FD] hover:text-white flex items-center gap-1.5"
               >
-                <Save className="w-3.5 h-3.5 text-[#FACC15]" />
+                <Save className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span>{isAr ? 'حفظ' : 'Save'}</span>
               </button>
             ) : (
-              <div className="flex items-center gap-1 bg-[#080B12] border border-[#FACC15]/60 rounded-xl p-1">
+              <div className="flex items-center gap-1 bg-[#0E1016] border border-[#38BDF8]/50 rounded-xl p-1">
                 <input
                   type="text"
                   value={newPresetName}
@@ -682,7 +682,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               )}
               className={`px-3 py-2 rounded-xl text-[11px] font-black flex items-center gap-1.5 transition-all ${
                 (subTab === 'maxx_eq' ? state.masterEqEnabled : state.maxxAudio.enabled)
-                  ? 'crystal-emerald-jewel-active text-black'
+                  ? 'crystal-emerald-jewel-active text-[#0B0D12]'
                   : 'hardware-keycap-dark text-neutral-400'
               }`}
             >
@@ -702,7 +702,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
             <button
               type="button"
               {...getPressProps('send_all_midi', handleSendAllToOrgan)}
-              className="px-3 py-2 rounded-xl hardware-keycap-gold text-[11px] font-black text-black flex items-center gap-1.5 active-press"
+              className="px-3 py-2 rounded-xl hardware-keycap-gold text-[11px] font-black text-[#0B0D12] flex items-center gap-1.5 active-press"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{isAr ? 'إرسال للأورج' : 'Send MIDI'}</span>
@@ -717,16 +717,16 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               className={`w-2 h-2 rounded-full ${
                 isConnected
                   ? 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]'
-                  : 'bg-amber-400'
+                  : 'bg-[#38BDF8]'
               }`}
             />
             <span>
               {isConnected
                 ? isAr
-                  ? 'إرسال فوري عبر MIDI (USB + BLE) · قنوات الأصوات Ch 1..16 محمية بالكامل'
+                  ? 'إرسال فوري عبر MIDI (USB + BLE) · قنوات الأصوات Ch 1..16 محمية'
                   : 'Live MIDI Out (USB + BLE) · Voice/Style channels Ch 1..16 untouched'
                 : isAr
-                  ? 'جاهز للإرسال عند توصيل الكابل أو البلوتوث (قنوات Ch 1..16 محمية)'
+                  ? 'جاهز للإرسال عند توصيل الكابل أو البلوتوث (Ch 1..16 محمية)'
                   : 'Ready to transmit on USB/BLE connection (Ch 1..16 protected)'}
             </span>
           </div>
@@ -745,7 +745,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
           <div className="retina-gold-card rounded-2xl p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-black tracking-wide text-[#FEF08A] uppercase">
+                <span className="text-xs font-black tracking-wide text-[#BAE6FD] uppercase">
                   7-Band Master Parametric EQ Curve
                 </span>
                 <span className="text-[10px] font-mono text-neutral-400">
@@ -753,7 +753,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 </span>
               </div>
               {selectedBand && (
-                <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#050810] border border-white/10 text-[11px] font-mono">
+                <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0E1016] border border-white/10 text-[11px] font-mono">
                   <span
                     className="w-2.5 h-2.5 rounded-full"
                     style={{ backgroundColor: BAND_COLORS[selectedBandIdx] }}
@@ -774,13 +774,13 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                       : selectedBand.gainDb.toFixed(1)}
                     dB
                   </span>
-                  <span className="text-amber-300">Q={selectedBand.q.toFixed(1)}</span>
+                  <span className="text-[#BAE6FD]">Q={selectedBand.q.toFixed(1)}</span>
                 </div>
               )}
             </div>
 
             {/* Interactive SVG Curve */}
-            <div className="relative rounded-xl overflow-hidden bg-[#020408] border border-white/10 shadow-inner">
+            <div className="relative rounded-xl overflow-hidden bg-[#0B0D12] border border-white/10 shadow-inner">
               <svg
                 ref={svgRef}
                 viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -806,13 +806,13 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               >
                 <defs>
                   <linearGradient id="eqAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#FACC15" stopOpacity="0.42" />
-                    <stop offset="50%" stopColor="#FACC15" stopOpacity="0.08" />
-                    <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.32" />
+                    <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.35" />
+                    <stop offset="50%" stopColor="#0EA5E9" stopOpacity="0.08" />
+                    <stop offset="100%" stopColor="#E2E8F0" stopOpacity="0.24" />
                   </linearGradient>
                   <linearGradient id="eqLineGrad" x1="0" y1="0" x2="1" y2="0">
                     <stop offset="0%" stopColor="#38BDF8" />
-                    <stop offset="50%" stopColor="#FEF08A" />
+                    <stop offset="50%" stopColor="#BAE6FD" />
                     <stop offset="100%" stopColor="#A78BFA" />
                   </linearGradient>
                 </defs>
@@ -828,7 +828,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         y1={y}
                         x2={SVG_W - PAD_R}
                         y2={y}
-                        stroke={isZero ? 'rgba(250, 204, 21, 0.35)' : 'rgba(255, 255, 255, 0.08)'}
+                        stroke={isZero ? 'rgba(56, 189, 248, 0.38)' : 'rgba(255, 255, 255, 0.08)'}
                         strokeWidth={isZero ? 1.2 : 0.8}
                         strokeDasharray={isZero ? undefined : '3 3'}
                       />
@@ -836,7 +836,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         x={PAD_L - 6}
                         y={y + 3.5}
                         textAnchor="end"
-                        fill={isZero ? '#FDE047' : '#64748B'}
+                        fill={isZero ? '#7DD3FC' : '#64748B'}
                         fontSize="10"
                         fontFamily="monospace"
                         fontWeight={isZero ? 'bold' : 'normal'}
@@ -930,14 +930,14 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         cy={cy}
                         r={isSelected ? 8 : 6.5}
                         fill={band.enabled && state.masterEqEnabled ? color : '#1E293B'}
-                        stroke="#020408"
+                        stroke="#0B0D12"
                         strokeWidth={1.6}
                       />
                       <text
                         x={cx}
                         y={cy + 3}
                         textAnchor="middle"
-                        fill={band.enabled && state.masterEqEnabled ? '#020408' : '#94A3B8'}
+                        fill={band.enabled && state.masterEqEnabled ? '#0B0D12' : '#94A3B8'}
                         fontSize="8.5"
                         fontWeight="900"
                         fontFamily="monospace"
@@ -952,8 +952,8 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
             </div>
           </div>
 
-          {/* 7 Band Control Columns (43Hz, 76Hz, 215Hz, 575Hz, 2734Hz, 6502Hz, 15464Hz) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 touch-pan-y">
+          {/* 7 Band Control Columns — Always 7 Side-by-Side (43Hz..15464Hz) */}
+          <div dir="ltr" className="grid grid-cols-7 gap-1 sm:gap-2 touch-pan-y">
             {state.bands.map((band, idx) => {
               const color = BAND_COLORS[idx];
               const isSelected = selectedBandIdx === idx;
@@ -965,23 +965,23 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 <div
                   key={band.id}
                   onPointerDown={() => setSelectedBandIdx(idx)}
-                  className={`oled-metal-panel rounded-2xl p-2.5 flex flex-col gap-2 transition-all ${
+                  className={`oled-metal-panel rounded-xl sm:rounded-2xl p-1 sm:p-2 flex flex-col gap-1 sm:gap-1.5 transition-all min-w-0 ${
                     isSelected
-                      ? 'border border-[#FACC15]/80 shadow-[0_0_16px_rgba(250,204,21,0.18)]'
+                      ? 'border border-[#38BDF8]/75 shadow-[0_0_14px_rgba(56,189,248,0.2)]'
                       : 'border border-white/10'
                   } ${!isActive ? 'opacity-70' : ''}`}
                 >
                   {/* Column Header: Band # + Independent On/Off Button */}
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="flex items-center gap-1.5">
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-1">
+                    <div className="flex items-center gap-1">
                       <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0"
                         style={{
                           backgroundColor: isActive ? color : '#475569',
                           boxShadow: isActive ? `0 0 8px ${color}` : undefined,
                         }}
                       />
-                      <span className="text-[11px] font-black tracking-wide text-white">
+                      <span className="text-[9px] sm:text-[11px] font-black tracking-wide text-white">
                         {idx === 0
                           ? 'LOW'
                           : idx === 6
@@ -995,7 +995,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                       {...getPressProps(`band_onoff_${band.id}`, () =>
                         updateBand(idx, { enabled: !band.enabled }, true)
                       )}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-black tracking-wide transition-all ${
+                      className={`w-full sm:w-auto px-1 sm:px-2 py-0.5 rounded-md text-[8px] sm:text-[10px] font-black tracking-wide transition-all text-center ${
                         band.enabled
                           ? 'bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.25)]'
                           : 'bg-neutral-900 border border-white/10 text-neutral-500'
@@ -1006,39 +1006,40 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   </div>
 
                   {/* GAIN Readout & Quick Reset to 0dB */}
-                  <div className="flex items-center justify-between bg-[#04060A] border border-white/10 rounded-lg px-2 py-1">
-                    <span className="text-[9px] font-bold text-neutral-400 uppercase">GAIN</span>
+                  <div className="flex items-center justify-center sm:justify-between bg-[#0E1016] border border-white/10 rounded-lg px-1 sm:px-2 py-0.5 sm:py-1">
+                    <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">GAIN</span>
                     <button
                       type="button"
                       title={isAr ? 'تصفير 0.0 dB' : 'Reset to 0.0 dB'}
                       {...getPressProps(`reset_gain_${band.id}`, () =>
                         updateBand(idx, { gainDb: 0 }, true)
                       )}
-                      className={`text-xs font-mono font-black ${
+                      className={`text-[10px] sm:text-xs font-mono font-black tabular-nums ${
                         band.gainDb > 0
                           ? 'text-emerald-400'
                           : band.gainDb < 0
                             ? 'text-rose-400'
-                            : 'text-[#FEF08A]'
+                            : 'text-[#BAE6FD]'
                       }`}
                     >
                       {band.gainDb >= 0
                         ? `+${band.gainDb.toFixed(1)}`
                         : band.gainDb.toFixed(1)}
-                      <span className="text-[9px] text-neutral-400 ms-0.5">dB</span>
+                      <span className="hidden md:inline text-[9px] text-neutral-400 ms-0.5">dB</span>
                     </button>
                   </div>
 
                   {/* Vertical Hardware Fader (-12dB to +12dB) */}
-                  <div className="flex items-center justify-center gap-1.5 py-1">
-                    <div className="flex flex-col justify-between h-32 text-[8px] font-mono text-neutral-500 py-0.5">
+                  <div className="flex items-center justify-center gap-1 py-0.5">
+                    <div className="hidden sm:flex flex-col justify-between h-28 sm:h-32 text-[8px] font-mono text-neutral-500 py-0.5">
                       <span>+12</span>
-                      <span className="text-[#FACC15]/80">0</span>
+                      <span className="text-[#38BDF8]/80">0</span>
                       <span>-12</span>
                     </div>
 
                     <div
-                      className="relative w-10 h-32 rounded-xl bg-[#030508] border border-white/15 shadow-inner touch-none cursor-ns-resize flex items-center justify-center"
+                      data-no-taptic="true"
+                      className="relative w-full max-w-[34px] sm:w-10 h-28 sm:h-32 rounded-xl bg-[#0E1016] border border-white/15 shadow-inner touch-none cursor-ns-resize flex items-center justify-center"
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         const el = e.currentTarget;
@@ -1063,10 +1064,10 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                       }}
                     >
                       {/* Center 0dB line */}
-                      <div className="absolute left-1 right-1 top-1/2 h-[1px] bg-[#FACC15]/40 pointer-events-none" />
+                      <div className="absolute left-1 right-1 top-1/2 h-[1px] bg-[#38BDF8]/45 pointer-events-none" />
 
                       {/* Track groove */}
-                      <div className="w-1.5 h-[108px] rounded-full bg-neutral-900 relative overflow-hidden pointer-events-none">
+                      <div className="w-1.5 h-[92px] sm:h-[108px] rounded-full bg-neutral-900 relative overflow-hidden pointer-events-none">
                         {/* Fill from 0dB center */}
                         {band.gainDb >= 0 ? (
                           <div
@@ -1087,67 +1088,67 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         )}
                       </div>
 
-                      {/* Machined Fader Cap */}
+                      {/* Machined Metallic Silver Fader Cap */}
                       <div
-                        className="absolute left-1.5 right-1.5 h-4 rounded-md border border-white/40 bg-gradient-to-b from-slate-300 via-slate-500 to-slate-800 shadow-[0_2px_6px_rgba(0,0,0,0.9)] flex items-center justify-center pointer-events-none"
+                        className="absolute left-1 right-1 sm:left-1.5 sm:right-1.5 h-3.5 sm:h-4 rounded-md border border-white/45 bg-gradient-to-b from-slate-200 via-slate-400 to-slate-700 shadow-[0_2px_6px_rgba(0,0,0,0.9)] flex items-center justify-center pointer-events-none"
                         style={{
-                          top: `calc(${Math.max(8, Math.min(92, gainPct))}% - 8px)`,
+                          top: `calc(${Math.max(8, Math.min(92, gainPct))}% - 7px)`,
                         }}
                       >
                         <div
-                          className="w-4 h-[2px] rounded-full"
+                          className="w-3.5 sm:w-4 h-[2px] rounded-full"
                           style={{ backgroundColor: isActive ? color : '#94A3B8' }}
                         />
                       </div>
                     </div>
-
-                    {/* Fine +/- Gain Buttons */}
-                    <div className="flex flex-col gap-1.5">
-                      <button
-                        type="button"
-                        aria-label={`Increase Band ${band.id} Gain`}
-                        {...getPressProps(`gain_plus_${band.id}`, () =>
-                          updateBand(
-                            idx,
-                            { gainDb: Math.min(12, Math.round((band.gainDb + 0.5) * 2) / 2) },
-                            true
-                          )
-                        )}
-                        className="w-6 h-7 rounded-lg hardware-keycap-dark flex items-center justify-center text-neutral-200 hover:text-white"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Reset Band ${band.id} Gain`}
-                        {...getPressProps(`gain_zero_${band.id}`, () =>
-                          updateBand(idx, { gainDb: 0 }, true)
-                        )}
-                        className="w-6 h-6 rounded-lg bg-[#050810] border border-white/10 text-[9px] font-mono font-bold text-[#FACC15] hover:border-[#FACC15]/50"
-                      >
-                        0
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Decrease Band ${band.id} Gain`}
-                        {...getPressProps(`gain_minus_${band.id}`, () =>
-                          updateBand(
-                            idx,
-                            { gainDb: Math.max(-12, Math.round((band.gainDb - 0.5) * 2) / 2) },
-                            true
-                          )
-                        )}
-                        className="w-6 h-7 rounded-lg hardware-keycap-dark flex items-center justify-center text-neutral-200 hover:text-white"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                    </div>
                   </div>
 
-                  {/* FREQ Control (Exact Korg Pa3X/Pa4X default: 43, 76, 215, 575, 2734, 6502, 15464 Hz) */}
-                  <div className="bg-[#04060A] border border-white/10 rounded-xl p-1.5 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-bold text-neutral-400 uppercase">FREQ</span>
+                  {/* Fine - / 0 / + Strip (Compact row keeps all 7 bands wide on mobile) */}
+                  <div className="grid grid-cols-3 gap-0.5 sm:gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Decrease Band ${band.id} Gain`}
+                      {...getPressProps(`gain_minus_${band.id}`, () =>
+                        updateBand(
+                          idx,
+                          { gainDb: Math.max(-12, Math.round((band.gainDb - 0.5) * 2) / 2) },
+                          true
+                        )
+                      )}
+                      className="h-6 rounded-md hardware-keycap-dark flex items-center justify-center text-neutral-200 hover:text-white"
+                    >
+                      <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Reset Band ${band.id} Gain`}
+                      {...getPressProps(`gain_zero_${band.id}`, () =>
+                        updateBand(idx, { gainDb: 0 }, true)
+                      )}
+                      className="h-6 rounded-md bg-[#0E1016] border border-white/10 text-[9px] font-mono font-bold text-[#7DD3FC] hover:border-[#38BDF8]/50 flex items-center justify-center"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Increase Band ${band.id} Gain`}
+                      {...getPressProps(`gain_plus_${band.id}`, () =>
+                        updateBand(
+                          idx,
+                          { gainDb: Math.min(12, Math.round((band.gainDb + 0.5) * 2) / 2) },
+                          true
+                        )
+                      )}
+                      className="h-6 rounded-md hardware-keycap-dark flex items-center justify-center text-neutral-200 hover:text-white"
+                    >
+                      <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                    </button>
+                  </div>
+
+                  {/* FREQ Control */}
+                  <div className="bg-[#0E1016] border border-white/10 rounded-lg sm:rounded-xl p-1 sm:p-1.5 space-y-0.5 sm:space-y-1">
+                    <div className="flex items-center justify-center sm:justify-between">
+                      <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">FREQ</span>
                       <button
                         type="button"
                         title={
@@ -1158,12 +1159,12 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         {...getPressProps(`reset_freq_${band.id}`, () =>
                           updateBand(idx, { freqHz: band.defaultFreqHz }, true)
                         )}
-                        className="text-[11px] font-mono font-black text-sky-300 hover:text-white"
+                        className="text-[8px] sm:text-[11px] font-mono font-black text-sky-300 hover:text-white truncate"
                       >
-                        {band.freqHz}Hz
+                        {formatFreqShort(band.freqHz)}
                       </button>
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5 sm:gap-1">
                       <button
                         type="button"
                         aria-label={`Decrease Band ${band.id} Frequency`}
@@ -1174,9 +1175,9 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                             true
                           )
                         )}
-                        className="flex-1 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
+                        className="flex-1 py-0.5 sm:py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
                       >
-                        <Minus className="w-3 h-3" />
+                        <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                       </button>
                       <button
                         type="button"
@@ -1188,22 +1189,22 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                             true
                           )
                         )}
-                        className="flex-1 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
+                        className="flex-1 py-0.5 sm:py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
                       >
-                        <Plus className="w-3 h-3" />
+                        <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                       </button>
                     </div>
                   </div>
 
                   {/* Q Factor Control (0.4 .. 10.0) */}
-                  <div className="bg-[#04060A] border border-white/10 rounded-xl p-1.5 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-bold text-neutral-400 uppercase">Q</span>
-                      <span className="text-[11px] font-mono font-black text-amber-300">
-                        {band.q.toFixed(1)}
+                  <div className="bg-[#0E1016] border border-white/10 rounded-lg sm:rounded-xl p-1 sm:p-1.5 space-y-0.5 sm:space-y-1">
+                    <div className="flex items-center justify-center sm:justify-between">
+                      <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">Q</span>
+                      <span className="text-[9px] sm:text-[11px] font-mono font-black text-[#BAE6FD]">
+                        <span className="sm:hidden text-[8px] text-neutral-500">Q</span>{band.q.toFixed(1)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5 sm:gap-1">
                       <button
                         type="button"
                         aria-label={`Decrease Band ${band.id} Q`}
@@ -1214,9 +1215,9 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                             true
                           )
                         )}
-                        className="flex-1 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
+                        className="flex-1 py-0.5 sm:py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
                       >
-                        <Minus className="w-3 h-3" />
+                        <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                       </button>
                       <button
                         type="button"
@@ -1228,9 +1229,9 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                             true
                           )
                         )}
-                        className="flex-1 py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
+                        className="flex-1 py-0.5 sm:py-1 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-neutral-300"
                       >
-                        <Plus className="w-3 h-3" />
+                        <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                       </button>
                     </div>
                   </div>
@@ -1257,7 +1258,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   </h3>
                   <p className="text-[11px] text-neutral-400">
                     {isAr
-                      ? 'معالج الديناميك والباص والوضوح الصوتي العالمي كما في Korg Pa3X / Pa4X'
+                      ? 'معالج الديناميك والباص والوضوح الصوتي العالمي'
                       : 'Global Mastering Dynamics, Bass Extension & Stereo Imaging'}
                   </p>
                 </div>
@@ -1274,7 +1275,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   )}
                   className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-all ${
                     state.maxxAudio.limiterEnabled
-                      ? 'bg-amber-500/20 border border-[#FACC15]/60 text-[#FEF08A]'
+                      ? 'bg-[#38BDF8]/18 border border-[#38BDF8]/55 text-[#BAE6FD]'
                       : 'bg-neutral-900 border border-white/10 text-neutral-400'
                   }`}
                 >
@@ -1303,7 +1304,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                     title: 'MaxxTreble',
                     descAr: 'بريق التربل CC#74',
                     descEn: 'Brightness Cutoff CC#74',
-                    accent: '#FACC15',
+                    accent: '#BAE6FD',
                   },
                   {
                     key: 'maxxStereo' as const,
@@ -1342,7 +1343,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         </div>
                       </div>
                       <span
-                        className="text-base font-mono font-black px-2 py-0.5 rounded-lg bg-[#030508] border border-white/10"
+                        className="text-base font-mono font-black px-2 py-0.5 rounded-lg bg-[#0E1016] border border-white/10"
                         style={{ color: mod.accent }}
                       >
                         {value}%
@@ -1378,7 +1379,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         updateMaxxAudio({ [mod.key]: Number(e.target.value) }, false)
                       }
                       onPointerUp={() => scheduleMaxxAudioMidi(latestMaxxRef.current, true)}
-                      className="w-full accent-[#FACC15] cursor-pointer h-2"
+                      className="w-full accent-[#38BDF8] cursor-pointer h-2"
                     />
 
                     <div className="flex items-center justify-between gap-2">
@@ -1440,7 +1441,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   <span className="text-xs font-black text-white uppercase">
                     {isAr ? 'Output Level (مستوى الخرج النهائي)' : 'Output Level'}
                   </span>
-                  <span className="text-xs font-mono font-black text-[#FEF08A]">
+                  <span className="text-xs font-mono font-black text-[#BAE6FD]">
                     {state.maxxAudio.outputDb >= 0
                       ? `+${state.maxxAudio.outputDb.toFixed(1)}`
                       : state.maxxAudio.outputDb.toFixed(1)}{' '}
@@ -1458,7 +1459,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                     updateMaxxAudio({ outputDb: Number(e.target.value) }, false)
                   }
                   onPointerUp={() => scheduleMaxxAudioMidi(latestMaxxRef.current, true)}
-                  className="w-full accent-[#FACC15] cursor-pointer h-2"
+                  className="w-full accent-[#38BDF8] cursor-pointer h-2"
                 />
               </div>
             </div>

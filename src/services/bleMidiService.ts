@@ -135,6 +135,7 @@ type BleWindow = Window & {
     messageHandlers?: Record<string, { postMessage?: (arg: unknown) => void }>;
   };
   __onNativeBlePermissionsResult?: (granted: boolean, status?: string) => void;
+  __onNativeBleBluetoothEnabled?: (enabled: boolean) => void;
   __onNativeBleScanUpdate?: (devices: unknown) => void;
   __onNativeBleStateChanged?: (connected: boolean, deviceName?: string, error?: string) => void;
   __onNativeMidiIn?: (bytes: number[]) => void;
@@ -170,6 +171,7 @@ class BleMidiService {
   private scanPollTimer: number | null = null;
   private scanAutoStopTimer: number | null = null;
   private pendingPermissionResolver: ((granted: boolean) => void) | null = null;
+  private pendingBtEnableResolver: ((enabled: boolean) => void) | null = null;
   private pendingNativeConnectResolver: ((res: BleConnectResult) => void) | null = null;
   private nativeCallbacksBound: boolean = false;
   private pluginListenersBound: boolean = false;
@@ -283,6 +285,14 @@ class BleMidiService {
         const resolve = this.pendingPermissionResolver;
         this.pendingPermissionResolver = null;
         resolve(Boolean(granted));
+      }
+    };
+
+    win.__onNativeBleBluetoothEnabled = (enabled: boolean) => {
+      if (this.pendingBtEnableResolver) {
+        const resolve = this.pendingBtEnableResolver;
+        this.pendingBtEnableResolver = null;
+        resolve(Boolean(enabled));
       }
     };
 
@@ -574,7 +584,7 @@ class BleMidiService {
           this.pendingPermissionResolver = null;
           resolve(Boolean(bridge.hasBlePermissions?.()));
         }
-      }, 15000);
+      }, 20000);
       this.pendingPermissionResolver = (granted: boolean) => {
         window.clearTimeout(timeout);
         resolve(granted);
@@ -584,6 +594,39 @@ class BleMidiService {
       } catch {
         window.clearTimeout(timeout);
         this.pendingPermissionResolver = null;
+        resolve(false);
+      }
+    });
+  }
+
+  private async requestAndroidEnableBluetooth(bridge: NativeAndroidBleBridge): Promise<boolean> {
+    if (!bridge.isBluetoothEnabled || bridge.isBluetoothEnabled()) {
+      return true;
+    }
+    if (!bridge.promptEnableBluetooth) {
+      return false;
+    }
+    return new Promise<boolean>((resolve) => {
+      const timeout = window.setTimeout(() => {
+        if (this.pendingBtEnableResolver) {
+          this.pendingBtEnableResolver = null;
+          resolve(Boolean(bridge.isBluetoothEnabled?.()));
+        }
+      }, 15000);
+      this.pendingBtEnableResolver = (enabled: boolean) => {
+        window.clearTimeout(timeout);
+        resolve(enabled || Boolean(bridge.isBluetoothEnabled?.()));
+      };
+      try {
+        const prompted = bridge.promptEnableBluetooth?.();
+        if (!prompted) {
+          window.clearTimeout(timeout);
+          this.pendingBtEnableResolver = null;
+          resolve(Boolean(bridge.isBluetoothEnabled?.()));
+        }
+      } catch {
+        window.clearTimeout(timeout);
+        this.pendingBtEnableResolver = null;
         resolve(false);
       }
     });
@@ -837,14 +880,16 @@ class BleMidiService {
       }
 
       if (androidBridge.isBluetoothEnabled && !androidBridge.isBluetoothEnabled()) {
-        androidBridge.promptEnableBluetooth?.();
-        this.scanning = false;
-        this.notifyState();
-        return {
-          success: false,
-          code: 'bluetooth_disabled',
-          error: 'Bluetooth is turned off',
-        };
+        const btEnabled = await this.requestAndroidEnableBluetooth(androidBridge);
+        if (!btEnabled) {
+          this.scanning = false;
+          this.notifyState();
+          return {
+            success: false,
+            code: 'bluetooth_disabled',
+            error: 'Bluetooth is turned off',
+          };
+        }
       }
 
       androidBridge.startBleScan?.();
