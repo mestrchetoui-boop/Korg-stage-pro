@@ -718,7 +718,7 @@ class AutoBassEngine {
   private async ensureMidiInputListeners() {
     midiEngine.refreshNativeMidiIn();
     if (this.unsubMidiNotes) return;
-    if (!midiEngine.getInputs().length && typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator) {
+    if (!midiEngine.getInputs().length && midiEngine.checkMidiSupport()) {
       try {
         await midiEngine.initialize();
       } catch (_) {}

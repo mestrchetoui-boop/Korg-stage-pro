@@ -179,7 +179,9 @@ class BleMidiService {
   private pluginListenersBound: boolean = false;
 
   constructor() {
-    this.bindNativeCallbacks();
+    try {
+      this.bindNativeCallbacks();
+    } catch {}
   }
 
   private getWin(): BleWindow | null {
@@ -426,24 +428,36 @@ class BleMidiService {
   };
 
   public isSupported(): boolean {
-    if (this.isNativeEnvironment()) {
-      return true;
+    try {
+      if (this.isNativeEnvironment()) {
+        return true;
+      }
+      if (typeof navigator === 'undefined') return false;
+      const nav = navigator as Navigator & { bluetooth?: NavigatorBluetoothLike };
+      return Boolean(
+        'bluetooth' in nav &&
+          nav.bluetooth &&
+          typeof nav.bluetooth.requestDevice === 'function'
+      );
+    } catch {
+      return false;
     }
-    if (typeof navigator === 'undefined') return false;
-    const nav = navigator as Navigator & { bluetooth?: NavigatorBluetoothLike };
-    return Boolean(nav.bluetooth && typeof nav.bluetooth.requestDevice === 'function');
   }
 
   public isConnected(): boolean {
     if (this.nativeConnected) return true;
-    const androidBridge = this.getAndroidBridge();
-    if (androidBridge?.isBleConnected && androidBridge.isBleConnected()) {
-      this.nativeConnected = true;
-      this.nativeDeviceName = androidBridge.getConnectedBleDeviceName?.() || this.nativeDeviceName || 'BLE MIDI';
-      this.activeSource = 'android_bridge';
-      return true;
+    try {
+      const androidBridge = this.getAndroidBridge();
+      if (androidBridge?.isBleConnected && androidBridge.isBleConnected()) {
+        this.nativeConnected = true;
+        this.nativeDeviceName = androidBridge.getConnectedBleDeviceName?.() || this.nativeDeviceName || 'BLE MIDI';
+        this.activeSource = 'android_bridge';
+        return true;
+      }
+      return Boolean(this.device?.gatt?.connected && this.characteristic);
+    } catch {
+      return false;
     }
-    return Boolean(this.device?.gatt?.connected && this.characteristic);
   }
 
   public isConnecting(): boolean {
@@ -1068,8 +1082,16 @@ class BleMidiService {
 
   public async connect(): Promise<BleConnectResult> {
     // Inside installed Android APK / iOS IPA: ALWAYS use Native BLE MIDI bridge, NEVER Web Bluetooth
-    if (this.isNativeEnvironment()) {
-      return this.startNativePermissionsAndScan();
+    try {
+      if (this.isNativeEnvironment()) {
+        return await this.startNativePermissionsAndScan();
+      }
+    } catch (err: unknown) {
+      return {
+        success: false,
+        code: 'error',
+        error: err instanceof Error ? err.message : String(err),
+      };
     }
 
     if (!this.isSupported()) {
@@ -1087,12 +1109,28 @@ class BleMidiService {
       };
     }
 
-    const nav = navigator as Navigator & { bluetooth: NavigatorBluetoothLike };
+    let bluetoothApi: NavigatorBluetoothLike | undefined;
+    try {
+      if (typeof navigator !== 'undefined' && 'bluetooth' in navigator) {
+        bluetoothApi = (navigator as Navigator & { bluetooth?: NavigatorBluetoothLike }).bluetooth;
+      }
+    } catch {
+      bluetoothApi = undefined;
+    }
+
+    if (!bluetoothApi || typeof bluetoothApi.requestDevice !== 'function') {
+      return {
+        success: false,
+        code: 'unsupported',
+        error: 'Web Bluetooth API is not available in this WebView',
+      };
+    }
+
     this.connecting = true;
     this.notifyState();
 
     try {
-      const selectedDevice = await nav.bluetooth.requestDevice({
+      const selectedDevice = await bluetoothApi.requestDevice({
         filters: [{ services: [BLE_MIDI_SERVICE_UUID] }],
         optionalServices: [BLE_MIDI_SERVICE_UUID],
       });

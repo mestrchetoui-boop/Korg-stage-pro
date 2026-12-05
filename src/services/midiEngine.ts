@@ -134,9 +134,22 @@ class MidiEngine {
   };
 
   constructor() {
-    this.checkMidiSupport();
-    this.loadSavedSettings();
-    this.bindNativeMidiInListener();
+    try {
+      this.checkMidiSupport();
+    } catch {
+      this.isSupported = false;
+      this.isSimulationMode = true;
+    }
+    try {
+      this.loadSavedSettings();
+    } catch {
+      this.korgModel = KORG_MODELS.find(m => m.id === 'pa600') || KORG_MODELS[3];
+      this.tuningProtocol = 'korg_pa3x_gs';
+      this.channels = this.getModelDefaultChannels(this.korgModel);
+    }
+    try {
+      this.bindNativeMidiInListener();
+    } catch {}
   }
 
   private bindNativeMidiInListener() {
@@ -267,9 +280,18 @@ class MidiEngine {
   }
 
   public checkMidiSupport(): boolean {
-    if (typeof window !== 'undefined' && 'navigator' in window && 'requestMIDIAccess' in navigator) {
-      this.isSupported = true;
-      return true;
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        typeof navigator !== 'undefined' &&
+        'requestMIDIAccess' in navigator &&
+        typeof navigator.requestMIDIAccess === 'function'
+      ) {
+        this.isSupported = true;
+        return true;
+      }
+    } catch {
+      // Restricted WebView or Android browser throwing on navigator access
     }
     this.isSupported = false;
     this.isSimulationMode = true;
@@ -323,6 +345,9 @@ class MidiEngine {
       this.isSimulationMode = true;
       this.sysexEnabled = false;
       this.log('system', 'out', 'Web MIDI API غير مدعوم في هذا المتصفح. تم تفعيل وضع المحاكاة الداخلي الكامل.', 'SIMULATOR_ACTIVE');
+      try {
+        void bleMidiService.autoCheckPermissionsAndBluetoothOnLaunch().catch(() => {});
+      } catch {}
       this.notifyStateCallbacks();
       return { success: false, sysex: false, error: 'Web MIDI API not supported in this browser' };
     }
@@ -345,32 +370,49 @@ class MidiEngine {
           'INIT_NO_SYSEX'
         );
       } catch (err: unknown) {
+        this.midiAccess = null;
         this.sysexEnabled = false;
         this.isSimulationMode = true;
         const errorMsg = err instanceof Error ? err.message : String(err);
         this.log('system', 'out', `تعذر الوصول لأجهزة MIDI (${errorMsg}). تم تفعيل المحاكاة الصوتية.`, 'SYS_FALLBACK');
+        try {
+          void bleMidiService.autoCheckPermissionsAndBluetoothOnLaunch().catch(() => {});
+        } catch {}
         this.notifyStateCallbacks();
         return { success: false, sysex: false, error: errorMsg };
       }
     }
 
-    await this.autoConnectPorts(true);
-    void bleMidiService.autoCheckPermissionsAndBluetoothOnLaunch();
+    try {
+      await this.autoConnectPorts(true);
+    } catch {}
 
-    this.midiAccess.onstatechange = (e: MIDIConnectionEvent) => {
-      if (e && e.port && e.port.state === 'connected') {
-        void bleMidiService.handleUsbMidiPlugged();
+    try {
+      void bleMidiService.autoCheckPermissionsAndBluetoothOnLaunch().catch(() => {});
+    } catch {}
+
+    try {
+      if (this.midiAccess) {
+        this.midiAccess.onstatechange = (e: MIDIConnectionEvent) => {
+          try {
+            if (e && e.port && e.port.state === 'connected') {
+              void bleMidiService.handleUsbMidiPlugged().catch(() => {});
+            }
+            if (this.stateChangeTimer !== null) {
+              clearTimeout(this.stateChangeTimer);
+            }
+            this.stateChangeTimer = window.setTimeout(async () => {
+              this.stateChangeTimer = null;
+              try {
+                await this.autoConnectPorts(false);
+                this.log('system', 'in', 'تم اكتشاف تغيير في كابل/أجهزة MIDI المتصلة.', 'STATE_CHANGE');
+                this.notifyStateCallbacks();
+              } catch {}
+            }, 120);
+          } catch {}
+        };
       }
-      if (this.stateChangeTimer !== null) {
-        clearTimeout(this.stateChangeTimer);
-      }
-      this.stateChangeTimer = window.setTimeout(async () => {
-        this.stateChangeTimer = null;
-        await this.autoConnectPorts(false);
-        this.log('system', 'in', 'تم اكتشاف تغيير في كابل/أجهزة MIDI المتصلة.', 'STATE_CHANGE');
-        this.notifyStateCallbacks();
-      }, 120);
-    };
+    } catch {}
 
     this.notifyStateCallbacks();
     return { success: true, sysex: this.sysexEnabled };
@@ -387,7 +429,7 @@ class MidiEngine {
         savedInId = localStorage.getItem(STORAGE_KEYS.IN_ID);
       } catch (_) {}
 
-      const currentOutputs = Array.from(this.midiAccess.outputs.values());
+      const currentOutputs = this.midiAccess.outputs ? Array.from(this.midiAccess.outputs.values()) : [];
       const stillValidOut = this.selectedOutput && currentOutputs.some(
         o => o.id === this.selectedOutput?.id && o.state === 'connected'
       );
@@ -406,7 +448,7 @@ class MidiEngine {
         } catch (_) {}
       }
 
-      const currentInputs = Array.from(this.midiAccess.inputs.values());
+      const currentInputs = this.midiAccess.inputs ? Array.from(this.midiAccess.inputs.values()) : [];
       const stillValidIn = this.selectedInput && currentInputs.some(
         i => i.id === this.selectedInput?.id && i.state === 'connected'
       );
@@ -427,6 +469,8 @@ class MidiEngine {
 
       // Attach Omni MIDI IN listeners across ALL connected Web MIDI inputs (Ch 1..16)
       await this.syncAllWebMidiInputListeners(currentInputs);
+    } catch {
+      // Safe fallback when WebView blocks MIDIAccess port iteration
     } finally {
       this.isAutoConnecting = false;
     }
@@ -557,30 +601,38 @@ class MidiEngine {
   }
 
   public getOutputs(): MidiDeviceOption[] {
-    if (!this.midiAccess) return [];
+    if (!this.midiAccess?.outputs) return [];
     const list: MidiDeviceOption[] = [];
-    this.midiAccess.outputs.forEach((output) => {
-      list.push({
-        id: output.id,
-        name: output.name || `MIDI Output (${output.id})`,
-        manufacturer: output.manufacturer || 'Unknown',
-        state: output.state as 'connected' | 'disconnected',
+    try {
+      this.midiAccess.outputs.forEach((output) => {
+        list.push({
+          id: output.id,
+          name: output.name || `MIDI Output (${output.id})`,
+          manufacturer: output.manufacturer || 'Unknown',
+          state: output.state as 'connected' | 'disconnected',
+        });
       });
-    });
+    } catch {
+      return [];
+    }
     return list;
   }
 
   public getInputs(): MidiDeviceOption[] {
-    if (!this.midiAccess) return [];
+    if (!this.midiAccess?.inputs) return [];
     const list: MidiDeviceOption[] = [];
-    this.midiAccess.inputs.forEach((input) => {
-      list.push({
-        id: input.id,
-        name: input.name || `MIDI Input (${input.id})`,
-        manufacturer: input.manufacturer || 'Unknown',
-        state: input.state as 'connected' | 'disconnected',
+    try {
+      this.midiAccess.inputs.forEach((input) => {
+        list.push({
+          id: input.id,
+          name: input.name || `MIDI Input (${input.id})`,
+          manufacturer: input.manufacturer || 'Unknown',
+          state: input.state as 'connected' | 'disconnected',
+        });
       });
-    });
+    } catch {
+      return [];
+    }
     return list;
   }
 

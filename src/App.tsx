@@ -19,6 +19,7 @@ import { ProActivationModal } from './components/ProActivationModal';
 import { DeveloperKeygenModal } from './components/DeveloperKeygenModal';
 import { UiCustomizationDrawer } from './components/UiCustomizationDrawer';
 import { AutoUpdateModal } from './components/AutoUpdateModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { appAutoUpdater, AutoUpdateState } from './services/pwaUpdater';
 import {
   UiCustomizationSettings,
@@ -407,38 +408,62 @@ export default function App() {
 
   // Initialize MIDI & Audio engines (NO SysEx sent on open or MIDI connect)
   useEffect(() => {
-    audioEngine.setTunings(tunings);
-    midiEngine.setInitialTunings(tunings);
+    try {
+      audioEngine.setTunings(tunings);
+      midiEngine.setInitialTunings(tunings);
+    } catch {}
 
     const syncMidiState = () => {
-      const usbConnected = midiEngine.hasConnectedOutput();
-      const bleConnected = bleMidiService.isConnected();
-      setIsMidiConnected(usbConnected || bleConnected);
-      setChannels(midiEngine.getChannels());
-      setCurrentModel(midiEngine.getModel());
-      const outName = midiEngine.getSelectedOutputName();
-      const bleName = bleMidiService.getDeviceName();
-      if (outName && bleConnected) {
-        setSelectedOutputName(`${outName} + BLE`);
-      } else if (outName) {
-        setSelectedOutputName(outName);
-      } else if (bleConnected) {
-        setSelectedOutputName(bleName || 'Bluetooth MIDI');
-      } else {
-        setSelectedOutputName('KORG Workstation');
-      }
+      try {
+        const usbConnected = midiEngine.hasConnectedOutput();
+        const bleConnected = bleMidiService.isConnected();
+        setIsMidiConnected(usbConnected || bleConnected);
+        setChannels(midiEngine.getChannels());
+        setCurrentModel(midiEngine.getModel());
+        const outName = midiEngine.getSelectedOutputName();
+        const bleName = bleMidiService.getDeviceName();
+        if (outName && bleConnected) {
+          setSelectedOutputName(`${outName} + BLE`);
+        } else if (outName) {
+          setSelectedOutputName(outName);
+        } else if (bleConnected) {
+          setSelectedOutputName(bleName || 'Bluetooth MIDI');
+        } else {
+          setSelectedOutputName('KORG Workstation');
+        }
+      } catch {}
     };
 
-    const unsubState = midiEngine.subscribeState(syncMidiState);
-    const unsubBleState = bleMidiService.subscribeState(syncMidiState);
+    let unsubState: () => void = () => {};
+    let unsubBleState: () => void = () => {};
 
-    midiEngine.initialize().then(() => {
+    try {
+      unsubState = midiEngine.subscribeState(syncMidiState);
+    } catch {}
+    try {
+      unsubBleState = bleMidiService.subscribeState(syncMidiState);
+    } catch {}
+
+    try {
+      void midiEngine
+        .initialize()
+        .then(() => {
+          syncMidiState();
+        })
+        .catch(() => {
+          syncMidiState();
+        });
+    } catch {
       syncMidiState();
-    });
+    }
 
     return () => {
-      unsubState();
-      unsubBleState();
+      try {
+        unsubState();
+      } catch {}
+      try {
+        unsubBleState();
+      } catch {}
     };
   }, []);
 
@@ -790,6 +815,7 @@ export default function App() {
 
       {/* Main Workspace Stage */}
       <main key={restoreRevision} className="flex-1 w-full max-w-[1440px] mx-auto px-2 sm:px-3.5 py-1.5">
+        <ErrorBoundary lang={lang} sectionName={activeTab}>
         {activeTab === 'stage' && (
           <KorgStageView
             tunings={tunings}
@@ -887,6 +913,7 @@ export default function App() {
             }}
           />
         )}
+        </ErrorBoundary>
       </main>
 
       {/* Panic Feedback Toast */}

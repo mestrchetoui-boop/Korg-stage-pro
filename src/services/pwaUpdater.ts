@@ -371,7 +371,7 @@ class AppAutoUpdateManager {
       isPreview: true,
       sourceBaseUrl: normalizeOtaBaseUrl(OTA_GITHUB_PAGES_BASE_URL),
       latestInfo: {
-        version: '1.0.2',
+        version: '1.0.10',
         buildTime: new Date().toISOString(),
         notes: isAr
           ? 'معاينة تجريبية لبطاقة التحديث التلقائي وشريط التقدم السماوي الثلجي وتحسينات الأوفلاين 100%.'
@@ -456,6 +456,61 @@ class AppAutoUpdateManager {
     });
   }
 
+  private isCodeAssetCacheUrl(urlString: string): boolean {
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://localhost';
+      const parsed = new URL(urlString, origin);
+      const p = (parsed.pathname || '/').toLowerCase();
+      return (
+        p === '/' ||
+        p.endsWith('/') ||
+        p.endsWith('/index.html') ||
+        p.endsWith('.html') ||
+        p.endsWith('.htm') ||
+        p.endsWith('.js') ||
+        p.endsWith('.mjs') ||
+        p.endsWith('.css')
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Clears ONLY HTML/JS/CSS code entries from Cache Storage & removes stale cache buckets.
+   * Strictly NEVER clears localStorage or IndexedDB so all user sounds, colors, and MIDI settings stay 100% safe.
+   */
+  private async purgeCodeOnlyBrowserCache(): Promise<void> {
+    if (typeof window === 'undefined' || !('caches' in window)) return;
+    try {
+      const cache = await caches.open(OFFLINE_CACHE_NAME);
+      const keys = await cache.keys();
+      await Promise.all(
+        keys.map((req) => (this.isCodeAssetCacheUrl(req.url) ? cache.delete(req) : Promise.resolve(false)))
+      );
+    } catch {}
+    try {
+      const allBucketNames = await caches.keys();
+      await Promise.all(
+        allBucketNames
+          .filter((name) => name !== OFFLINE_CACHE_NAME)
+          .map((oldName) => caches.delete(oldName))
+      );
+    } catch {}
+  }
+
+  private forceHardReloadWithCacheBust(): void {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('v', String(Date.now()));
+      window.location.replace(url.toString());
+    } catch {
+      try {
+        window.location.reload();
+      } catch {}
+    }
+  }
+
   private async refreshCacheDirectly(urls: string[], sourceBaseUrl: string): Promise<void> {
     if (typeof window === 'undefined' || !('caches' in window)) return;
     const cleanSourceBase = normalizeOtaBaseUrl(sourceBaseUrl) || window.location.origin;
@@ -476,6 +531,7 @@ class AppAutoUpdateManager {
         if (htmlRes && htmlRes.ok) {
           const htmlText = await htmlRes.text();
           if (validateOtaHtmlPayload(htmlText)) {
+            await this.purgeCodeOnlyBrowserCache();
             discoveredAssets = extractOtaAssetPathsFromHtml(htmlText);
             const storedHtmlRes = new Response(htmlText, {
               status: 200,
@@ -569,6 +625,12 @@ class AppAutoUpdateManager {
     try {
       if (this.swRegistration) {
         await this.swRegistration.update().catch(() => {});
+        if (this.swRegistration.waiting) {
+          try {
+            this.swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+          } catch {}
+          await new Promise((r) => setTimeout(r, 150));
+        }
       }
 
       const swResult = await this.refreshCacheViaSw(assetUrls, preferredSourceBase);
@@ -596,8 +658,8 @@ class AppAutoUpdateManager {
 
       this.setState({ progress: 100 });
       await new Promise((r) => setTimeout(r, 420));
-      // Strictly in-app internal reload — zero external browser launched
-      window.location.reload();
+      // Strictly in-app internal hard reload with ?v=timestamp — zero external browser launched & user data preserved
+      this.forceHardReloadWithCacheBust();
     } catch {
       if (smoothTimer !== null) window.clearInterval(smoothTimer);
       if (this.state.latestInfo?.buildTime) {
@@ -606,7 +668,7 @@ class AppAutoUpdateManager {
         } catch {}
       }
       this.setState({ progress: 100 });
-      window.location.reload();
+      this.forceHardReloadWithCacheBust();
     }
   }
 }

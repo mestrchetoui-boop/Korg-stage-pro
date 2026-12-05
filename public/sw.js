@@ -1,6 +1,6 @@
 /* KORG & Yamaha Pro — 100% Offline-First & In-App OTA Service Worker */
 const CACHE_NAME = 'korg-pro-offline-v1';
-let SW_BUILD_TAG = 'dev';
+let SW_BUILD_TAG = '1.0.10';
 const DEFAULT_OTA_BASE_URL = 'https://mestrchetoui-boop.github.io/Korg-stage-pro';
 
 // Core app shell & assets (automatically enriched with all built dist/* chunks during vite build)
@@ -55,6 +55,47 @@ function normalizeRemoteUrl(sourceBaseUrl, relPath) {
   const cleanBase = String(sourceBaseUrl || self.location.origin).replace(/\/+$/, '');
   const cleanRel = '/' + String(relPath || '/').replace(/^\/+/, '');
   return cleanBase + cleanRel;
+}
+
+function isCodeAssetUrl(urlString) {
+  try {
+    const parsed = new URL(urlString, self.location.origin);
+    const p = (parsed.pathname || '/').toLowerCase();
+    return (
+      p === '/' ||
+      p.endsWith('/') ||
+      p.endsWith('/index.html') ||
+      p.endsWith('.html') ||
+      p.endsWith('.htm') ||
+      p.endsWith('.js') ||
+      p.endsWith('.mjs') ||
+      p.endsWith('.css')
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Purges ONLY HTML/JS/CSS code cache entries & stale cache buckets.
+ * Strictly NEVER touches localStorage or IndexedDB user data.
+ */
+async function purgeCodeOnlyCache() {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const requests = await cache.keys();
+    await Promise.all(
+      requests.map((req) => (isCodeAssetUrl(req.url) ? cache.delete(req) : Promise.resolve(false)))
+    );
+  } catch {}
+  try {
+    const allCaches = await caches.keys();
+    await Promise.all(
+      allCaches
+        .filter((k) => k !== CACHE_NAME)
+        .map((k) => caches.delete(k))
+    );
+  } catch {}
 }
 
 self.addEventListener('install', (event) => {
@@ -131,7 +172,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests (SPA HTML shell): Offline-first Cache-First with network fallback
+  // Navigation requests (SPA HTML shell): Network-first when cache-busted (?v=), else offline-first Cache-First
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
@@ -139,6 +180,23 @@ self.addEventListener('fetch', (event) => {
         const scopeBase = self.registration ? self.registration.scope : self.location.origin + '/';
         const scopedIndex = new URL('index.html', scopeBase).href;
         const scopedRoot = new URL('./', scopeBase).href;
+        const forceNetwork = url.searchParams.has('v');
+
+        if (forceNetwork) {
+          try {
+            const freshRes = await fetch(request, { cache: 'no-store' });
+            if (freshRes && freshRes.ok) {
+              await cache.put(scopedIndex, freshRes.clone());
+              await cache.put(scopedRoot, freshRes.clone());
+              await cache.put('/index.html', freshRes.clone());
+              await cache.put('/', freshRes.clone());
+              return freshRes;
+            }
+          } catch {
+            // Fall through to cached shell if offline
+          }
+        }
+
         const cached =
           (await cache.match(scopedIndex)) ||
           (await cache.match(scopedRoot)) ||
@@ -209,6 +267,8 @@ async function refreshAllAppCaches(extraUrls, reportProgress, sourceBaseUrl) {
     if (htmlRes && htmlRes.ok) {
       const htmlText = await htmlRes.text();
       if (isValidOtaHtml(htmlText)) {
+        // Purge ONLY code files (HTML/JS/CSS) after validating fresh payload — keeps localStorage & IndexedDB untouched
+        await purgeCodeOnlyCache();
         discoveredAssets = extractRelativeAssetsFromHtml(htmlText);
         const storedHtmlRes = new Response(htmlText, {
           status: 200,
@@ -286,6 +346,21 @@ self.addEventListener('message', (event) => {
   const data = event.data || {};
   if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+
+  if (data.type === 'PURGE_CODE_CACHE') {
+    const port = event.ports && event.ports[0];
+    event.waitUntil(
+      (async () => {
+        await purgeCodeOnlyCache();
+        if (port) {
+          try {
+            port.postMessage({ type: 'CODE_CACHE_PURGED', buildTag: SW_BUILD_TAG });
+          } catch {}
+        }
+      })()
+    );
     return;
   }
 

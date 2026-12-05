@@ -554,7 +554,7 @@ class AutoSoloEngine {
     this.recordedFxCount = 0;
 
     midiEngine.refreshNativeMidiIn();
-    if (!midiEngine.getInputs().length && typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator) {
+    if (!midiEngine.getInputs().length && midiEngine.checkMidiSupport()) {
       try {
         await midiEngine.initialize();
       } catch (_) {}
