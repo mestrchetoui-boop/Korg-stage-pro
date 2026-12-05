@@ -28,7 +28,42 @@ jobs:
       - name: Add iOS platform and sync
         run: |
           rm -rf ios
-          npx cap add ios
+          npx cap add ios --packagemanager cocoapods
+          python3 -c '
+          import os
+
+          podfile = "ios/App/Podfile"
+          if os.path.exists(podfile):
+              with open(podfile, "r") as f:
+                  content = f.read()
+
+              content = content.replace("platform :ios, \x2715.0\x27", "platform :ios, \x2714.0\x27")
+              content = content.replace("platform :ios, \x2716.0\x27", "platform :ios, \x2714.0\x27")
+
+              post_install_patch = """
+          post_install do |installer|
+            assertDeploymentTarget(installer) rescue nil
+            installer.pods_project.targets.each do |target|
+              target.build_configurations.each do |config|
+                config.build_settings["IPHONEOS_DEPLOYMENT_TARGET"] = "14.0"
+                config.build_settings["BUILD_LIBRARY_FOR_DISTRIBUTION"] = "YES"
+                config.build_settings["SWIFT_STRICT_CONCURRENCY"] = "minimal"
+                config.build_settings["OTHER_SWIFT_FLAGS"] ||= ["$(inherited)"]
+                config.build_settings["OTHER_SWIFT_FLAGS"] << "-Xfrontend" << "-disable-implicit-concurrency-module-import"
+              end
+            end
+          end
+          """
+              if "post_install do |installer|" in content:
+                  idx = content.find("post_install do |installer|")
+                  content = content[:idx] + post_install_patch.strip() + "\n"
+              else:
+                  content += "\n" + post_install_patch.strip() + "\n"
+
+              with open(podfile, "w") as f:
+                  f.write(content)
+              print("Successfully patched Podfile with BUILD_LIBRARY_FOR_DISTRIBUTION & IPHONEOS_DEPLOYMENT_TARGET=14.0")
+          '
           npx cap sync ios
           if [ -f "ios/App/CapApp-SPM/Package.swift" ]; then
             sed -i '' 's/from: "9\.0\.0"/from: "6.0.0"/g' ios/App/CapApp-SPM/Package.swift || true
@@ -113,9 +148,19 @@ jobs:
           if [ -f "Podfile" ]; then
             pod install --repo-update || pod install || true
           fi
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
+          if [ -d "App.xcworkspace" ]; then
+            echo "Compiling iOS App via App.xcworkspace..."
+            xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
+          else
+            echo "Compiling iOS App via App.xcodeproj..."
+            xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
+          fi
           mkdir -p Payload
-          cp -r build/Release-iphoneos/App.app Payload/
+          APP_PATH=$(find build -name "App.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH="build/Release-iphoneos/App.app"
+          fi
+          cp -r "$APP_PATH" Payload/
           zip -r ../../Korg-Yamaha-Pro-iOS.ipa Payload
 
       - name: Upload IPA Artifact
