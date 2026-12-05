@@ -1,6 +1,6 @@
 {
-  "version": "3.131.0",
-  "versionCode": 161,
-  "apkUrl": "https://github.com{{ github.repository }}/releases/download/v3.131.0/Korg-Yamaha-Pro-latest.apk",
-  "notes": "تحديث جديد متوفر الآن"
+  "version": "1.0.6",
+  "versionCode": 106,
+  "apkUrl": "https://github.com/mestrchetoui-boop/Korg-stage-pro/releases/download/v1.0.6/Korg-Yamaha-Pro-latest.apk",
+  "notes": "تحديث جديد متوفر الآن v1.0.6"
 }

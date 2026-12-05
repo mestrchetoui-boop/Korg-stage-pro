@@ -50,8 +50,8 @@ export const DEFAULT_UI_SETTINGS: UiCustomizationSettings = {
 export function normalizeHexColor(raw?: string, fallback = '#F8FAFC'): string {
   if (typeof raw !== 'string') return fallback;
   const trimmed = raw.trim().toUpperCase();
-  if (trimmed === '#E5C76B' || trimmed === '#D4AF37' || trimmed === '#9C7A1F') {
-    return '#BAE6FD';
+  if (trimmed === '#E5C76B' || trimmed === '#D4AF37' || trimmed === '#9C7A1F' || trimmed === '#F59E0B' || trimmed === '#FBBF24' || trimmed === '#FDE68A') {
+    return trimmed;
   }
   if (/^#[0-9A-F]{6}$/.test(trimmed)) {
     return trimmed;
@@ -80,23 +80,23 @@ export interface UiThemePreset {
 export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
   gold: {
     id: 'gold',
-    nameAr: 'سماوي ثلجي وفضي معدني (Ice Cyan)',
-    nameEn: 'Ice Cyan & Metallic Silver',
-    swatchColor: 'bg-gradient-to-br from-[#E2E8F0] via-[#38BDF8] to-[#0284C7]',
-    panelBorder: 'border-[0.5px] border-[#38BDF8]/38',
-    headerBorder: 'border-[#38BDF8]/38',
-    accentText: 'text-[#7DD3FC]',
-    secondaryAccentText: 'text-[#E2E8F0]',
+    nameAr: 'ذهبي ملكي فاخر (Liquid Gold)',
+    nameEn: 'Liquid Royal Gold',
+    swatchColor: 'bg-gradient-to-br from-[#F59E0B] via-[#D4AF37] to-[#9C7A1F]',
+    panelBorder: 'border-[1.5px] border-[#D4AF37]/65 shadow-[0_0_16px_rgba(212,175,55,0.3)]',
+    headerBorder: 'border-[#D4AF37]/60',
+    accentText: 'text-[#FBBF24]',
+    secondaryAccentText: 'text-[#FDE68A]',
     buttonIdle:
-      'hardware-keycap-gold border-[0.5px] border-[#7DD3FC]/55',
+      'hardware-keycap-gold border-[1.5px] border-[#D4AF37]/80',
     buttonActive:
-      'hardware-keycap-gold-active border-[0.5px] border-[#BAE6FD]',
+      'hardware-keycap-gold-active border-[1.5px] border-[#FDE68A]',
     buttonTextIdle: 'text-[#0B0D12]',
     buttonTextActive: 'text-[#0B0D12]',
     tabActive:
-      'crystal-sapphire-jewel-active text-[#0B0D12] font-bold',
-    pillActive: 'hardware-keycap-gold-active text-[#0B0D12] border-[#BAE6FD]',
-    glowBox: '',
+      'hardware-keycap-gold-active text-[#0B0D12] font-black border-[#FDE68A] shadow-[0_0_12px_rgba(245,158,11,0.5)]',
+    pillActive: 'hardware-keycap-gold-active text-[#0B0D12] border-[#FDE68A]',
+    glowBox: 'shadow-[0_0_16px_rgba(212,175,55,0.4)]',
   },
   cyan: {
     id: 'cyan',
