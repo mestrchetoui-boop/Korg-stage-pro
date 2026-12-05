@@ -12,6 +12,7 @@ export function clampSafeBassChannel(ch: unknown): number {
 
 export type BassLoopPhase = 'idle' | 'recording' | 'playing';
 export type FollowKeyRange = 'left_hand' | 'all_keys';
+export type RecordingLengthMode = 'free' | 1 | 2 | 4;
 
 export interface RecordedBassEvent {
   timeMs: number;
@@ -51,14 +52,18 @@ export interface AutoBassState {
   transposeSemitones: number;
   followMeEnabled: boolean;
   followRange: FollowKeyRange;
+  recordingLengthMode: RecordingLengthMode;
+  isCapturingNew: boolean;
+  liveOverrideActive: boolean;
 }
 
 type BassListener = (state: AutoBassState) => void;
 
-const LOOP_STORAGE_KEY = 'korg_auto_bass_live_loop_v3';
+const LOOP_STORAGE_KEY = 'korg_auto_bass_live_loop_v4';
 const CHANNEL_STORAGE_KEY = 'korg_auto_bass_channel_v2';
 const FOLLOW_STORAGE_KEY = 'korg_auto_bass_follow_me_v3';
 const FOLLOW_RANGE_STORAGE_KEY = 'korg_auto_bass_follow_range_v3';
+const LENGTH_MODE_STORAGE_KEY = 'korg_auto_bass_length_mode_v1';
 
 class AutoBassEngine {
   private phase: BassLoopPhase = 'idle';
@@ -68,12 +73,14 @@ class AutoBassEngine {
   private transposeSemitones: number = 0;
   private followMeEnabled: boolean = true;
   private followRange: FollowKeyRange = 'left_hand';
+  private recordingLengthMode: RecordingLengthMode = 'free';
 
-  // Playback cursor & scheduler
+  // Playback cursor & drift-free scheduler
   private loopCursorMs: number = 0;
   private nextEventIndex: number = 0;
-  private lastTickPerfMs: number = 0;
-  private tickTimer: number | null = null;
+  private loopCycleStartPerfMs: number = 0;
+  private loopTimerId: number | null = null;
+  private loopVersion: number = 0;
   private activeHeldNotes: Map<string, { channel: number; note: number }> = new Map();
 
   // Live MIDI Recording
@@ -83,11 +90,18 @@ class AutoBassEngine {
   private recordedHeldNotes: Set<number> = new Set();
   private recordedNoteCount: number = 0;
 
-  // Unified MIDI Input subscription (Web MIDI Omni Ch 1..16 + Android native-midi-in)
-  private unsubMidiNotes: (() => void) | null = null;
-  private lastFollowEventPerfMs: number = 0;
-  private lastFollowMidiNote: number = -1;
+  // Follow-Me Auto-Capture (Zero Overlap Guarantee)
+  private isCapturingNew: boolean = false;
+  private captureStartPerfMs: number = 0;
+  private tempCapturedEvents: RecordedBassEvent[] = [];
+  private captureHeldNotes: Set<number> = new Set();
+  private captureDebounceTimer: number | null = null;
 
+  // Live Band Controls
+  private liveOverrideActive: boolean = false;
+
+  // Unified MIDI Input subscription
+  private unsubMidiNotes: (() => void) | null = null;
   private listeners: Set<BassListener> = new Set();
 
   constructor() {
@@ -111,6 +125,13 @@ class AutoBassEngine {
     } catch {}
 
     try {
+      const savedMode = localStorage.getItem(LENGTH_MODE_STORAGE_KEY);
+      if (savedMode === 'free' || savedMode === '1' || savedMode === '2' || savedMode === '4') {
+        this.recordingLengthMode = savedMode === 'free' ? 'free' : (Number(savedMode) as 1 | 2 | 4);
+      }
+    } catch {}
+
+    try {
       const rawLoop = localStorage.getItem(LOOP_STORAGE_KEY);
       if (rawLoop) {
         const parsed = JSON.parse(rawLoop) as RecordedBassLoop;
@@ -125,6 +146,8 @@ class AutoBassEngine {
         }
       }
     } catch {}
+
+    void this.ensureMidiInputListeners();
   }
 
   public reloadFromStorage() {
@@ -136,45 +159,10 @@ class AutoBassEngine {
     this.transposeSemitones = 0;
     this.followMeEnabled = true;
     this.followRange = 'left_hand';
+    this.recordingLengthMode = 'free';
     this.channel = DEFAULT_BASS_CHANNEL;
-    this.lastFollowMidiNote = -1;
-    this.lastFollowEventPerfMs = 0;
-
-    try {
-      const savedCh = Number(localStorage.getItem(CHANNEL_STORAGE_KEY));
-      this.channel = clampSafeBassChannel(savedCh || DEFAULT_BASS_CHANNEL);
-    } catch {
-      this.channel = DEFAULT_BASS_CHANNEL;
-    }
-
-    try {
-      const savedFollow = localStorage.getItem(FOLLOW_STORAGE_KEY);
-      if (savedFollow !== null) this.followMeEnabled = savedFollow === 'true';
-    } catch {}
-
-    try {
-      const savedRange = localStorage.getItem(FOLLOW_RANGE_STORAGE_KEY);
-      if (savedRange === 'all_keys' || savedRange === 'left_hand') {
-        this.followRange = savedRange;
-      }
-    } catch {}
-
-    try {
-      const rawLoop = localStorage.getItem(LOOP_STORAGE_KEY);
-      if (rawLoop) {
-        const parsed = JSON.parse(rawLoop) as RecordedBassLoop;
-        if (parsed && Array.isArray(parsed.events) && parsed.events.length > 0) {
-          this.savedLoop = {
-            ...parsed,
-            channel: clampSafeBassChannel(this.channel),
-            baseBpm: Math.max(40, Math.min(240, Number(parsed.baseBpm) || 115)),
-            durationMs: Math.max(250, Number(parsed.durationMs) || 1000),
-          };
-          this.bpm = this.savedLoop.baseBpm;
-        }
-      }
-    } catch {}
-
+    this.isCapturingNew = false;
+    this.liveOverrideActive = false;
     this.notify();
   }
 
@@ -228,6 +216,9 @@ class AutoBassEngine {
       transposeSemitones: this.transposeSemitones,
       followMeEnabled: this.followMeEnabled,
       followRange: this.followRange,
+      recordingLengthMode: this.recordingLengthMode,
+      isCapturingNew: this.isCapturingNew,
+      liveOverrideActive: this.liveOverrideActive,
     };
   }
 
@@ -272,17 +263,27 @@ class AutoBassEngine {
     this.notify();
   }
 
+  public setRecordingLengthMode(mode: RecordingLengthMode) {
+    this.recordingLengthMode = mode;
+    try {
+      localStorage.setItem(LENGTH_MODE_STORAGE_KEY, String(mode));
+    } catch {}
+    this.notify();
+  }
+
+  public setLiveOverride(active: boolean) {
+    this.liveOverrideActive = active;
+    if (active) {
+      this.flushActiveNotes(true, this.channel);
+    }
+    this.notify();
+  }
+
   public setFollowMeEnabled(enabled: boolean) {
     this.followMeEnabled = enabled;
     try {
       localStorage.setItem(FOLLOW_STORAGE_KEY, String(enabled));
     } catch {}
-    if (!enabled && this.phase === 'playing') {
-      // Optionally keep listener idle; keep existing transpose unless user resets
-      this.detachMidiInputListeners();
-    } else if (enabled && this.phase === 'playing') {
-      void this.ensureMidiInputListeners();
-    }
     this.notify();
   }
 
@@ -332,12 +333,6 @@ class AutoBassEngine {
     }
   }
 
-  // =========================================================================
-  // ONE-TAP 3-PHASE CYCLE:
-  //   1st Tap (idle)      -> Start Live Recording (captures left-hand Note On/Off only)
-  //   2nd Tap (recording) -> Save & Immediately Loop Exact Groove on Ch 5
-  //   3rd Tap (playing)   -> Clear Old Loop & Immediately Start Recording New Groove
-  // =========================================================================
   public async handleOneTapCycle(): Promise<'recording_started' | 'loop_started' | 'empty_recording'> {
     if (this.phase === 'recording') {
       const captured = this.finishRecordingToLoop();
@@ -348,15 +343,14 @@ class AutoBassEngine {
       return 'loop_started';
     }
 
-    // Either idle or playing -> clear old loop and immediately start fresh recording
     await this.startRecordingFresh();
     return 'recording_started';
   }
 
   public async startRecordingFresh(): Promise<void> {
-    if (this.tickTimer !== null) {
-      window.clearInterval(this.tickTimer);
-      this.tickTimer = null;
+    if (this.loopTimerId !== null) {
+      window.clearTimeout(this.loopTimerId);
+      this.loopTimerId = null;
     }
     if (this.phase === 'playing') {
       this.flushActiveNotes(true, this.channel);
@@ -365,6 +359,7 @@ class AutoBassEngine {
     this.savedLoop = null;
     this.persistLoop(null);
     this.transposeSemitones = 0;
+    this.isCapturingNew = false;
 
     this.phase = 'recording';
     this.recordFirstNotePerfMs = null;
@@ -380,7 +375,6 @@ class AutoBassEngine {
   private finishRecordingToLoop(): RecordedBassLoop | null {
     if (this.recordedRawEvents.length === 0 || this.recordRefRootMidi === null || this.recordFirstNotePerfMs === null) {
       this.phase = 'idle';
-      this.detachMidiInputListeners();
       this.recordedRawEvents = [];
       this.recordedHeldNotes.clear();
       this.recordedNoteCount = 0;
@@ -394,7 +388,6 @@ class AutoBassEngine {
     const elapsedSinceFirstMs = Math.max(120, now - this.recordFirstNotePerfMs);
     const lastEventMs = this.recordedRawEvents[this.recordedRawEvents.length - 1].timeMs;
 
-    // Close any still-held notes cleanly at loop end
     this.recordedHeldNotes.forEach((midi) => {
       this.recordedRawEvents.push({
         timeMs: elapsedSinceFirstMs,
@@ -405,20 +398,24 @@ class AutoBassEngine {
     this.recordedHeldNotes.clear();
 
     const sorted = [...this.recordedRawEvents].sort((a, b) => a.timeMs - b.timeMs);
+    const beatMs = 60000 / this.bpm;
+    const barMs = beatMs * 4;
 
-    // Preserve tight rhythmic phrasing; only trim long dead hesitation tail (> 1.2s after last event)
-    const tailGap = Math.max(0, elapsedSinceFirstMs - lastEventMs);
-    const loopDurationMs = Math.max(
-      250,
-      Math.round(tailGap > 1200 ? lastEventMs + 120 : elapsedSinceFirstMs)
-    );
+    let targetDurationMs = Math.max(250, lastEventMs + 60);
+    if (this.recordingLengthMode !== 'free') {
+      const bars = Number(this.recordingLengthMode);
+      targetDurationMs = bars * barMs;
+    } else {
+      const rawBars = Math.max(1, Math.round(targetDurationMs / barMs));
+      targetDurationMs = rawBars * barMs;
+    }
 
     const loop: RecordedBassLoop = {
       id: `bass_live_${Date.now()}`,
       channel: clampSafeBassChannel(this.channel),
       referenceRootMidi: this.recordRefRootMidi,
       referenceRootName: midiNoteToName(this.recordRefRootMidi),
-      durationMs: loopDurationMs,
+      durationMs: Math.round(targetDurationMs),
       baseBpm: this.bpm,
       noteCount: this.recordedNoteCount,
       events: sorted,
@@ -439,29 +436,22 @@ class AutoBassEngine {
   public startLoopPlayback() {
     if (!this.savedLoop || this.savedLoop.events.length === 0) return;
 
-    if (this.tickTimer !== null) {
-      window.clearInterval(this.tickTimer);
-      this.tickTimer = null;
+    if (this.loopTimerId !== null) {
+      window.clearTimeout(this.loopTimerId);
+      this.loopTimerId = null;
     }
     this.flushActiveNotes(false, this.channel);
 
     this.phase = 'playing';
     this.loopCursorMs = 0;
     this.nextEventIndex = 0;
-    this.lastTickPerfMs = performance.now();
+    this.loopCycleStartPerfMs = performance.now();
+    this.loopVersion++;
 
-    if (this.followMeEnabled) {
-      void this.ensureMidiInputListeners();
-    } else {
-      this.detachMidiInputListeners();
-    }
+    void this.ensureMidiInputListeners();
 
-    // Immediate Beat 1 dispatch (zero-latency start)
-    this.processLoopWindow(1);
-
-    this.tickTimer = window.setInterval(() => {
-      this.tick();
-    }, 10);
+    this.processLoopWindow(0);
+    this.scheduleNextTick();
 
     this.notify();
   }
@@ -475,23 +465,28 @@ class AutoBassEngine {
     this.flushActiveNotes(false, this.channel);
     this.loopCursorMs = 0;
     this.nextEventIndex = 0;
-    this.lastTickPerfMs = performance.now();
-    this.processLoopWindow(1);
+    this.loopCycleStartPerfMs = performance.now();
+    this.processLoopWindow(0);
     this.notify();
   }
 
   public stopBass(explicitChannel?: number) {
-    if (this.tickTimer !== null) {
-      window.clearInterval(this.tickTimer);
-      this.tickTimer = null;
+    if (this.loopTimerId !== null) {
+      window.clearTimeout(this.loopTimerId);
+      this.loopTimerId = null;
     }
-    this.detachMidiInputListeners();
+    if (this.captureDebounceTimer !== null) {
+      window.clearTimeout(this.captureDebounceTimer);
+      this.captureDebounceTimer = null;
+    }
 
     this.recordedRawEvents = [];
     this.recordedHeldNotes.clear();
     this.recordedNoteCount = 0;
     this.recordFirstNotePerfMs = null;
     this.recordRefRootMidi = null;
+    this.isCapturingNew = false;
+    this.liveOverrideActive = false;
 
     this.phase = 'idle';
     this.loopCursorMs = 0;
@@ -510,6 +505,7 @@ class AutoBassEngine {
   }
 
   private dispatchBassEvent(ev: RecordedBassEvent) {
+    if (this.liveOverrideActive) return;
     const safeCh = clampSafeBassChannel(this.channel);
     const chIdx = safeCh - 1;
     const note = this.clampNote(ev.midi + this.transposeSemitones);
@@ -552,39 +548,32 @@ class AutoBassEngine {
     }
   }
 
-  private tick() {
+  private scheduleNextTick() {
     if (this.phase !== 'playing' || !this.savedLoop) return;
-
     const now = performance.now();
-    const dtRealMs = Math.max(0, now - this.lastTickPerfMs);
-    this.lastTickPerfMs = now;
-
-    const speedRatio = this.bpm / Math.max(40, this.savedLoop.baseBpm || this.bpm);
-    this.loopCursorMs += dtRealMs * speedRatio;
-
     const durationMs = this.savedLoop.durationMs;
-    if (this.loopCursorMs >= durationMs) {
-      this.processLoopWindow(durationMs + 2);
-      // Clean wrap without hung notes
+    const elapsed = now - this.loopCycleStartPerfMs;
+
+    if (elapsed >= durationMs - 3 && elapsed < durationMs) {
       this.flushActiveNotes(false, this.channel);
-      this.loopCursorMs = this.loopCursorMs % durationMs;
-      this.nextEventIndex = 0;
-      this.processLoopWindow(this.loopCursorMs + 1);
-      this.notify();
-      return;
     }
 
-    this.processLoopWindow(this.loopCursorMs);
+    if (elapsed >= durationMs) {
+      this.loopCycleStartPerfMs += durationMs;
+      this.loopCursorMs = 0;
+      this.nextEventIndex = 0;
+      this.processLoopWindow(0);
+    } else {
+      this.loopCursorMs = elapsed;
+      this.processLoopWindow(this.loopCursorMs);
+    }
+
     this.notify();
+    this.loopTimerId = window.setTimeout(() => this.scheduleNextTick(), 10);
   }
 
-  // =========================================================================
-  // LIVE MIDI INPUT HANDLER (Used for Recording & Follow-Me on Ch 5)
-  // Captures ONLY Note On (0x90) / Note Off (0x80). Ignores Pitch Bend & PC.
-  // =========================================================================
   private processIncomingNote(midi: number, velocity: number, isNoteOn: boolean, sourceChannel?: number) {
-    // Ignore playback echo only while playing back on the Bass channel; during recording accept Omni Ch 1..16
-    if (this.phase === 'playing' && sourceChannel !== undefined && sourceChannel === this.channel) {
+    if (this.phase === 'playing' && sourceChannel !== undefined && sourceChannel === this.channel && !this.isCapturingNew) {
       return;
     }
 
@@ -619,35 +608,104 @@ class AutoBassEngine {
       return;
     }
 
-    // Live Follow-Me: transpose running loop instantaneously when left-hand key is struck
-    if (
-      this.phase === 'playing' &&
-      this.followMeEnabled &&
-      this.savedLoop &&
-      isNoteOn
-    ) {
-      if (this.followRange === 'left_hand' && midi > 60) {
-        // Ignore right-hand melody notes above Middle C4 when Left-Hand Split is enabled
-        return;
-      }
-      if (midi === this.lastFollowMidiNote && now - this.lastFollowEventPerfMs < 40) {
-        return;
-      }
-      this.lastFollowMidiNote = midi;
-      this.lastFollowEventPerfMs = now;
+    if (this.phase === 'playing' && this.followMeEnabled && !this.liveOverrideActive) {
+      const isLeftHand = this.followRange === 'all_keys' || midi <= 60;
+      if (!isLeftHand) return;
 
-      let delta = midi - this.savedLoop.referenceRootMidi;
-      while (delta > 12) delta -= 12;
-      while (delta < -12) delta += 12;
-
-      if (delta !== this.transposeSemitones) {
-        if (this.activeHeldNotes.size > 0) {
-          this.flushActiveNotes(false, this.channel);
+      if (isNoteOn) {
+        if (!this.isCapturingNew) {
+          this.isCapturingNew = true;
+          this.flushActiveNotes(true, this.channel);
+          this.captureStartPerfMs = now;
+          this.tempCapturedEvents = [];
+          this.captureHeldNotes.clear();
+          if (this.captureDebounceTimer !== null) {
+            window.clearTimeout(this.captureDebounceTimer);
+            this.captureDebounceTimer = null;
+          }
+          this.recordRefRootMidi = midi;
+          this.notify();
         }
-        this.transposeSemitones = delta;
-        this.notify();
+
+        this.captureHeldNotes.add(midi);
+        this.tempCapturedEvents.push({
+          timeMs: Math.max(0, Math.round(now - this.captureStartPerfMs)),
+          type: 'note_on',
+          midi,
+          velocity: Math.max(1, Math.min(127, velocity)),
+        });
+      } else if (this.isCapturingNew) {
+        this.captureHeldNotes.delete(midi);
+        this.tempCapturedEvents.push({
+          timeMs: Math.max(0, Math.round(now - this.captureStartPerfMs)),
+          type: 'note_off',
+          midi,
+        });
+
+        if (this.captureHeldNotes.size === 0) {
+          if (this.captureDebounceTimer !== null) {
+            window.clearTimeout(this.captureDebounceTimer);
+          }
+          this.captureDebounceTimer = window.setTimeout(() => {
+            this.finalizeNewCapture();
+          }, 200);
+        }
+      } else {
+        if (this.savedLoop) {
+          let delta = midi - this.savedLoop.referenceRootMidi;
+          while (delta > 12) delta -= 12;
+          while (delta < -12) delta += 12;
+          if (delta !== this.transposeSemitones) {
+            this.flushActiveNotes(false, this.channel);
+            this.transposeSemitones = delta;
+            this.notify();
+          }
+        }
       }
     }
+  }
+
+  private finalizeNewCapture() {
+    if (!this.isCapturingNew) return;
+    this.isCapturingNew = false;
+    if (this.captureDebounceTimer !== null) {
+      window.clearTimeout(this.captureDebounceTimer);
+      this.captureDebounceTimer = null;
+    }
+
+    if (this.tempCapturedEvents.length === 0 || this.recordRefRootMidi === null) {
+      this.notify();
+      return;
+    }
+
+    const sorted = [...this.tempCapturedEvents].sort((a, b) => a.timeMs - b.timeMs);
+    const lastMs = sorted[sorted.length - 1].timeMs;
+    const beatMs = 60000 / this.bpm;
+    const barMs = beatMs * 4;
+
+    const rawDurationMs = Math.max(250, lastMs + 60);
+    const exactBars = Math.max(1, Math.round(rawDurationMs / barMs));
+    const exactDurationMs = exactBars * barMs;
+
+    const newLoop: RecordedBassLoop = {
+      id: `bass_live_${Date.now()}`,
+      channel: clampSafeBassChannel(this.channel),
+      referenceRootMidi: this.recordRefRootMidi,
+      referenceRootName: midiNoteToName(this.recordRefRootMidi),
+      durationMs: Math.round(exactDurationMs),
+      baseBpm: this.bpm,
+      noteCount: sorted.filter(e => e.type === 'note_on').length,
+      events: sorted,
+      recordedAt: Date.now(),
+    };
+
+    this.savedLoop = newLoop;
+    this.persistLoop(newLoop);
+    this.transposeSemitones = 0;
+    this.tempCapturedEvents = [];
+    this.captureHeldNotes.clear();
+
+    this.startLoopPlayback();
   }
 
   private detachMidiInputListeners() {
@@ -667,9 +725,6 @@ class AutoBassEngine {
     }
 
     this.unsubMidiNotes = midiEngine.subscribeNotes((note, velocity, isNoteOn, channel) => {
-      if (this.phase !== 'recording' && !(this.phase === 'playing' && this.followMeEnabled)) {
-        return;
-      }
       this.processIncomingNote(note, velocity, isNoteOn, channel);
     });
   }

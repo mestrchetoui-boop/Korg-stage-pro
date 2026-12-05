@@ -79,7 +79,6 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
     };
   }, []);
 
-  // Clean up UI timers on unmount (keep autoBassEngine playing in the background across tab switches)
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
@@ -159,7 +158,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
 
   return (
     <div className="space-y-3 select-none antialiased tabular-nums touch-pan-y">
-      {/* 1. Top Header: Live Loop Recorder + Independent Channel Selector (Ch 5..15) */}
+      {/* 1. Top Header */}
       <div className="bg-gradient-to-b from-[#14161D]/95 to-[#0E1016] backdrop-blur-md border-[0.5px] border-[#38BDF8]/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl hardware-keycap-gold flex items-center justify-center shrink-0">
@@ -173,7 +172,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             </h2>
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-neutral-400 mt-0.5">
               <span className="text-emerald-400 font-bold">
-                PURE MIDI NOTE ON/OFF · ZERO PRESETS
+                DRIFT-FREE BEAT GRID · ZERO OVERLAP
               </span>
               <span>•</span>
               <span className="text-[#BAE6FD]">
@@ -185,8 +184,43 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
           </div>
         </div>
 
-        {/* Green MIDI IN Blink Indicator + 4-Beat Visual LED Bar + Independent Ch 5..15 */}
         <div className="flex flex-wrap items-center gap-2">
+          {/* Recording Length Mode Selector */}
+          <div
+            dir="ltr"
+            className="flex items-center gap-1 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-xl p-1"
+          >
+            <span className="text-[10px] font-mono font-bold text-[#38BDF8] px-1">LEN</span>
+            {(['free', 1, 2, 4] as const).map((mode) => (
+              <button
+                key={String(mode)}
+                type="button"
+                onClick={() => autoBassEngine.setRecordingLengthMode(mode)}
+                className={`px-2 py-1 rounded-lg font-bold text-[10px] transition-all ${
+                  bassState.recordingLengthMode === mode
+                    ? 'hardware-keycap-gold text-[#0B0D12]'
+                    : 'bg-[#14161D] text-neutral-400 hover:text-white'
+                }`}
+              >
+                {mode === 'free' ? (isAr ? 'حر' : 'Free') : `${mode} Bar`}
+              </button>
+            ))}
+          </div>
+
+          {/* Live Override Button */}
+          <button
+            type="button"
+            onClick={() => autoBassEngine.setLiveOverride(!bassState.liveOverrideActive)}
+            className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 border-[0.5px] transition-all ${
+              bassState.liveOverrideActive
+                ? 'bg-amber-500/20 border-amber-500/60 text-amber-300 ring-1 ring-amber-400/50'
+                : 'bg-[#14161D] hover:bg-[#1B1E28] border-white/10 text-neutral-300'
+            }`}
+            title={isAr ? 'عزف حي: كتم اللوب مؤقتاً والعزف بحرية دون مسحه' : 'Live Override: Mute loop temporarily and play freely'}
+          >
+            <span>{isAr ? '🎹 عزف حي (Live)' : '🎹 Live Override'}</span>
+          </button>
+
           <div
             dir="ltr"
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 border-[0.5px] transition-all duration-75 ${
@@ -194,7 +228,6 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                 ? 'bg-emerald-950/90 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.75)]'
                 : 'bg-[#0E1016] border-white/10'
             }`}
-            title={isAr ? 'مؤشر استقبال MIDI IN (Omni Ch 1..16)' : 'MIDI IN Signal Indicator (Omni Ch 1..16)'}
           >
             <span
               className={`w-2.5 h-2.5 rounded-full transition-all duration-75 ${
@@ -249,7 +282,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             })}
           </div>
 
-          {/* Independent Bass MIDI Channel Selector (Ch 5..15) */}
+          {/* Independent Bass MIDI Channel Selector */}
           <div
             dir="ltr"
             className="flex items-center gap-1.5 bg-gradient-to-b from-[#14161D]/95 to-[#0E1016] border-[0.5px] border-[#38BDF8]/35 rounded-xl px-2 py-1"
@@ -259,7 +292,6 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
               value={bassState.channel}
               onChange={(e) => handleGlobalChannelChange(Number(e.target.value))}
               className="bg-[#0E1016] text-[#BAE6FD] font-mono font-black text-xs px-1.5 py-1 rounded border-[0.5px] border-[#38BDF8]/35 focus:outline-none"
-              title={isAr ? 'قنوات فارغة مستقلة Ch 5..15' : 'Independent empty channels Ch 5..15'}
             >
               {SAFE_BASS_CHANNELS.map((ch) => (
                 <option key={ch} value={ch}>
@@ -285,11 +317,6 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                     : 'Bass Floating PiP disabled'
                 );
               })}
-              title={
-                isAr
-                  ? 'إظهار أو إخفاء النافذة العائمة للباز عند الانتقال إلى المسرح وبقية الصفحات'
-                  : 'Show or hide Floating Bass PiP when switching tabs'
-              }
               className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y transition-colors ${
                 pipEnabled
                   ? 'hardware-keycap-gold-active text-[#0B0D12] border-[#BAE6FD]'
@@ -304,9 +331,8 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
 
       {/* 2. ONE-TAP LIVE LOOP RECORDER + FOLLOW-ME DECK */}
       <div className="bg-gradient-to-b from-[#14161D]/95 to-[#0E1016] backdrop-blur-md border-[0.5px] border-[#38BDF8]/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-2xl p-3 sm:p-4 space-y-3 touch-pan-y">
-        {/* Primary Action Row: Big One-Tap Record/Loop Button | SYNC | STOP */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch touch-pan-y">
-          {/* Primary One-Tap 3-Phase Button */}
+          {/* Primary One-Tap Button */}
           <button
             type="button"
             {...getPressProps('one_tap_cycle', () => {
@@ -409,9 +435,9 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
           </div>
         )}
 
-        {/* Secondary Row: Follow-Me Toggle + BPM Speed + Saved Loop Quick Controls */}
+        {/* Secondary Row */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch pt-1 border-t-[0.5px] border-[#38BDF8]/25 touch-pan-y">
-          {/* FOLLOW-ME LIVE TRANSPOSITION TOGGLE */}
+          {/* FOLLOW-ME DECK WITH CAPTURING / LOCKED VISUAL INDICATORS */}
           <div className="md:col-span-6 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
@@ -419,15 +445,23 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                 autoBassEngine.setFollowMeEnabled(!bassState.followMeEnabled)
               )}
               className={`px-3 py-2 rounded-xl font-black text-xs flex items-center gap-2 border-[0.5px] active-press touch-pan-y ${
-                bassState.followMeEnabled
+                bassState.isCapturingNew
+                  ? 'bg-rose-950/80 border-rose-500 text-rose-200 animate-pulse'
+                  : bassState.followMeEnabled && bassState.isPlaying
+                  ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200 shadow-[0_0_10px_#10B981]'
+                  : bassState.followMeEnabled
                   ? 'hardware-keycap-gold-active text-[#0B0D12]'
                   : 'bg-[#14161D] text-neutral-300 border-[#38BDF8]/35'
               }`}
             >
               <Compass className="w-4 h-4" />
               <span>
-                {isAr
-                  ? `اتبعني عند الدخول: ${bassState.followMeEnabled ? 'مفعّل' : 'متوقف'}`
+                {bassState.isCapturingNew
+                  ? (isAr ? '🔴 يلتقط عزفك الجديد...' : '🔴 Capturing New Loop...')
+                  : bassState.followMeEnabled && bassState.isPlaying
+                  ? (isAr ? '🟢 اتبعني (مغلق ومفعل)' : '🟢 Follow-Me (Locked & Active)')
+                  : isAr
+                  ? `اتبعني: ${bassState.followMeEnabled ? 'مفعّل' : 'متوقف'}`
                   : `Follow-Me: ${bassState.followMeEnabled ? 'ON' : 'OFF'}`}
               </span>
             </button>
@@ -441,7 +475,6 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                   )
                 )}
                 className="px-2.5 py-1.5 rounded-lg bg-[#14161D] border-[0.5px] border-[#38BDF8]/35 text-[#BAE6FD] font-bold text-[10px] touch-pan-y"
-                title={isAr ? 'نطاق مفاتيح المتابعة' : 'Follow key detection range'}
               >
                 {bassState.followRange === 'left_hand'
                   ? isAr
@@ -457,7 +490,6 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                   type="button"
                   {...getPressProps('reset_trp', () => autoBassEngine.resetTranspose())}
                   className="px-2 py-1.5 rounded-lg bg-[#14161D] border-[0.5px] border-[#38BDF8]/50 text-[#38BDF8] font-mono font-black text-[10px] flex items-center gap-1 touch-pan-y"
-                  title={isAr ? 'إرجاع للدرجة الأصلية' : 'Reset to original key'}
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>0</span>
@@ -482,7 +514,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             </div>
           </div>
 
-          {/* BPM Speed Scaling Control */}
+          {/* BPM Speed Control */}
           <div
             dir="ltr"
             className="md:col-span-4 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-2xl px-3 py-2 flex flex-col justify-center gap-2"
@@ -525,7 +557,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             />
           </div>
 
-          {/* Replay Saved Loop / Clear Saved Loop */}
+          {/* Replay / Clear Loop */}
           <div className="md:col-span-2 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-2xl p-2 flex flex-col justify-center gap-1.5">
             <button
               type="button"
@@ -558,10 +590,8 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
         </div>
       </div>
 
-      {/* 3. AUTO-SOLO & MIDI / MP3 SOLO LOOP SECTION (Pure Hardware MIDI Out on Ch 6 Global + Phone MP3 Trimmer) */}
       <AutoSoloPanel lang={lang} defaultPlayChannel={6} onToast={showToast} />
 
-      {/* Toast Feedback */}
       {toast && (
         <div className="fixed bottom-16 start-1/2 -translate-x-1/2 z-50 bg-[#14161D] border-[0.5px] border-[#38BDF8]/60 text-[#BAE6FD] px-4 py-2 rounded-xl text-xs font-black shadow-2xl text-center max-w-md">
           {toast}

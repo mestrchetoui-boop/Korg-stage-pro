@@ -1103,6 +1103,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
       duration,
       vocalRemoverOn,
       isLoop,
+      isVideo: effectiveIsVideo,
+      videoUrl: effectiveIsVideo ? effectiveMediaUrl : null,
     });
   }, [
     onPipStateChange,

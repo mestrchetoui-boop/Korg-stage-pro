@@ -10,6 +10,7 @@ import {
   Circle,
   Zap,
   Minus,
+  Plus,
   X,
   Pin,
   ExternalLink,
@@ -27,6 +28,8 @@ export interface KaraokePipStatus {
   duration: number;
   vocalRemoverOn: boolean;
   isLoop: boolean;
+  isVideo?: boolean;
+  videoUrl?: string | null;
 }
 
 export interface KaraokePipActions {
@@ -75,15 +78,27 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
   const [selectedModule, setSelectedModule] = useState<'bass' | 'karaoke'>(() =>
     showBass ? 'bass' : 'karaoke'
   );
-  const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const dragRef = useRef<{
+
+  // Position state with default (x: 20, y: 100)
+  const [pos, setPos] = useState<{ x: number; y: number }>({ x: 20, y: 100 });
+  // Width and height state for thick resizable border frame
+  const [customWidth, setCustomWidth] = useState<number>(290);
+  const [customHeight, setCustomHeight] = useState<number | null>(null);
+
+  const isDraggingRef = useRef<boolean>(false);
+  const dragOffsetRef = useRef<{ startX: number; startY: number }>({ startX: 0, startY: 0 });
+  const resizingRef = useRef<{
+    edge: string;
     startX: number;
     startY: number;
-    originX: number;
-    originY: number;
-    moved: boolean;
+    startWidth: number;
+    startHeight: number;
+    startPosX: number;
+    startPosY: number;
   } | null>(null);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (showBass && !showKaraoke) {
@@ -102,26 +117,16 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
     }
   }, [showBass, showKaraoke, bassState.isRecording, bassState.isPlaying, karaokeStatus.isRecordingMix]);
 
-  // Re-clamp offset when toggling between minimized icon & expanded card or viewport resize
+  // Sync video play/pause state
   useEffect(() => {
-    const clampOffset = () => {
-      setOffset((prev) => {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const elRect = containerRef.current?.getBoundingClientRect();
-        const maxSide = Math.max(80, vw - (elRect?.width || 120) - 16);
-        const maxUp = Math.max(80, vh - (elRect?.height || 80) - 24);
-        const minX = isAr ? 0 : -maxSide;
-        const maxX = isAr ? maxSide : 0;
-        return {
-          x: Math.max(minX, Math.min(maxX, prev.x)),
-          y: Math.max(-maxUp, Math.min(0, prev.y)),
-        };
-      });
-    };
-    window.addEventListener('resize', clampOffset);
-    return () => window.removeEventListener('resize', clampOffset);
-  }, [isAr, isMinimized]);
+    if (videoRef.current && karaokeStatus.videoUrl) {
+      if (karaokeStatus.isPlaying) {
+        videoRef.current.play().catch(() => {});
+      } else {
+        videoRef.current.pause();
+      }
+    }
+  }, [karaokeStatus.isPlaying, karaokeStatus.videoUrl]);
 
   if (!showBass && !showKaraoke) {
     return null;
@@ -141,80 +146,155 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
     (showBass && bassState.isPlaying) ||
     (showKaraoke && karaokeStatus.isPlaying);
 
-  const handleDragStart = (e: React.PointerEvent) => {
+  // Pointer event handlers for inner dragging
+  const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    const isInteractive = target.closest('button, input, select, a');
+    if (isInteractive) return;
+
+    isDraggingRef.current = true;
+    dragOffsetRef.current = {
+      startX: e.clientX - pos.x,
+      startY: e.clientY - pos.y,
+    };
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = {
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!isDraggingRef.current) return;
+    const newX = e.clientX - dragOffsetRef.current.startX;
+    const newY = e.clientY - dragOffsetRef.current.startY;
+
+    const maxX = Math.max(0, window.innerWidth - 60);
+    const maxY = Math.max(0, window.innerHeight - 60);
+    const clampedX = Math.max(-100, Math.min(maxX, newX));
+    const clampedY = Math.max(-50, Math.min(maxY, newY));
+
+    setPos({ x: clampedX, y: clampedY });
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (isDraggingRef.current) {
+      isDraggingRef.current = false;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
+  };
+
+  // Edge and Corner Resizing Handlers via Thick Frame
+  const handleResizePointerDown = (edge: string, e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+
+    const rect = containerRef.current?.getBoundingClientRect();
+    resizingRef.current = {
+      edge,
       startX: e.clientX,
       startY: e.clientY,
-      originX: offset.x,
-      originY: offset.y,
-      moved: false,
+      startWidth: rect?.width || customWidth,
+      startHeight: rect?.height || 220,
+      startPosX: pos.x,
+      startPosY: pos.y,
     };
   };
 
-  const handleDragMove = (e: React.PointerEvent) => {
-    const d = dragRef.current;
-    if (!d) return;
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
-    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
-      d.moved = true;
+  const handleResizePointerMove = (e: React.PointerEvent) => {
+    const r = resizingRef.current;
+    if (!r) return;
+    e.stopPropagation();
+
+    const dx = e.clientX - r.startX;
+    const dy = e.clientY - r.startY;
+
+    let newWidth = r.startWidth;
+    let newHeight = r.startHeight;
+    let newX = r.startPosX;
+    let newY = r.startPosY;
+
+    if (r.edge.includes('right')) {
+      newWidth = Math.max(160, Math.min(window.innerWidth - r.startPosX, r.startWidth + dx));
     }
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const rect = containerRef.current?.getBoundingClientRect();
-    const w = rect?.width || 270;
-    const h = rect?.height || 140;
-    const maxHoriz = Math.max(40, vw - w - 16);
-    const maxVert = Math.max(40, vh - h - 24);
-    const nextX = d.originX + dx;
-    const nextY = d.originY + dy;
-    const clampedX = isAr
-      ? Math.max(0, Math.min(maxHoriz, nextX))
-      : Math.max(-maxHoriz, Math.min(0, nextX));
-    const clampedY = Math.max(-maxVert, Math.min(0, nextY));
-    setOffset({ x: clampedX, y: clampedY });
+    if (r.edge.includes('left')) {
+      const potentialWidth = r.startWidth - dx;
+      if (potentialWidth >= 160) {
+        newWidth = potentialWidth;
+        newX = r.startPosX + dx;
+      }
+    }
+    if (r.edge.includes('bottom')) {
+      newHeight = Math.max(110, Math.min(window.innerHeight - r.startPosY, r.startHeight + dy));
+    }
+    if (r.edge.includes('top')) {
+      const potentialHeight = r.startHeight - dy;
+      if (potentialHeight >= 110) {
+        newHeight = potentialHeight;
+        newY = r.startPosY + dy;
+      }
+    }
+
+    setCustomWidth(newWidth);
+    setCustomHeight(newHeight);
+    if (newX !== pos.x || newY !== pos.y) {
+      setPos({ x: newX, y: newY });
+    }
   };
 
-  const handleDragEnd = (onTapIfNotDragged?: () => void) => {
-    const d = dragRef.current;
-    dragRef.current = null;
-    if (d && !d.moved && onTapIfNotDragged) {
-      onTapIfNotDragged();
+  const handleResizePointerUp = (e: React.PointerEvent) => {
+    if (resizingRef.current) {
+      resizingRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
     }
+  };
+
+  // Zoom controls (+ / - buttons)
+  const handleZoomIn = () => {
+    setCustomWidth((w) => Math.min(window.innerWidth * 0.9, Math.round(w * 1.15)));
+  };
+
+  const handleZoomOut = () => {
+    setCustomWidth((w) => Math.max(160, Math.round(w * 0.85)));
   };
 
   // ---------------------------------------------------------------------------
-  // 1. MINIMIZED SMALL EDGE ICON MODE (does not cover Stage buttons)
+  // 1. MINIMIZED 56PX CIRCULAR BUBBLE MODE
   // ---------------------------------------------------------------------------
   if (isMinimized) {
     return (
       <div
         ref={containerRef}
-        style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }}
-        className="fixed bottom-3 end-2.5 z-40 select-none"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        style={{
+          position: 'fixed',
+          left: `${pos.x}px`,
+          top: `${pos.y}px`,
+          zIndex: 9999,
+          touchAction: 'none',
+          userSelect: 'none',
+        }}
+        className="cursor-grab active:cursor-grabbing"
       >
         <button
           type="button"
-          onPointerDown={handleDragStart}
-          onPointerMove={handleDragMove}
-          onPointerUp={() => handleDragEnd(() => onToggleMinimize(false))}
-          onPointerCancel={() => {
-            dragRef.current = null;
-          }}
+          onClick={() => onToggleMinimize(false)}
           title={
             isAr
-              ? 'اضغط لفتح النافذة العائمة (الباز / الكاريوكي)'
-              : 'Tap to open Floating PiP (Bass / Karaoke)'
+              ? 'اسحب للتحريك | اضغط لفتح النافذة'
+              : 'Drag to move | Tap to open'
           }
-          aria-label={
-            isAr ? 'فتح النافذة العائمة' : 'Open Floating PiP Window'
-          }
-          className="h-10 px-2.5 rounded-full bg-[#14161D]/92 backdrop-blur-md border-[0.5px] border-[#38BDF8]/65 shadow-[0_6px_20px_rgba(0,0,0,0.75)] flex items-center gap-1.5 text-[#BAE6FD] active:scale-95 touch-none cursor-pointer"
+          aria-label={isAr ? 'فتح النافذة العائمة' : 'Open Floating PiP'}
+          className="relative w-14 h-14 rounded-full bg-[#14161D]/95 backdrop-blur-xl border-[1.5px] border-[#38BDF8]/80 shadow-[0_8px_28px_rgba(0,0,0,0.85)] flex items-center justify-center text-[#BAE6FD] hover:border-[#38BDF8] active:scale-95 transition-transform pointer-events-auto"
         >
+          {/* Pulsing Status Dot */}
           <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
+            className={`absolute top-1 end-1 w-3.5 h-3.5 rounded-full border-2 border-[#14161D] ${
               anyRecording
                 ? 'bg-rose-500 animate-ping'
                 : anyPlaying
@@ -222,13 +302,15 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                 : 'bg-[#38BDF8]'
             }`}
           />
+
           {activeModule === 'karaoke' ? (
-            <Mic className="w-4 h-4 text-[#BAE6FD] shrink-0" />
+            <Mic className="w-6 h-6 text-[#BAE6FD]" />
           ) : (
-            <Activity className="w-4 h-4 text-[#BAE6FD] shrink-0" />
+            <Activity className="w-6 h-6 text-[#BAE6FD]" />
           )}
+
           {anyRecording && (
-            <span className="text-[10px] font-mono font-black text-rose-300 tabular-nums">
+            <span className="absolute -bottom-2 px-1 rounded bg-rose-950/90 border border-rose-500 text-[9px] font-mono font-black text-rose-200 tabular-nums">
               {showKaraoke && karaokeStatus.isRecordingMix
                 ? formatTime(karaokeStatus.recordingSeconds)
                 : 'REC'}
@@ -240,26 +322,87 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
   }
 
   // ---------------------------------------------------------------------------
-  // 2. EXPANDED COMPACT FLOATING PiP WINDOW
+  // 2. EXPANDED DRAGGABLE PiP WINDOW WITH THICK RESIZABLE BORDER FRAME
   // ---------------------------------------------------------------------------
   return (
     <div
       ref={containerRef}
-      style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }}
-      className="fixed bottom-3 end-3 z-40 w-[274px] sm:w-[298px] max-w-[calc(100vw-20px)] rounded-2xl bg-[#14161D]/95 backdrop-blur-xl border-[0.5px] border-[#38BDF8]/50 shadow-[0_12px_36px_rgba(0,0,0,0.85)] overflow-hidden select-none antialiased tabular-nums"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      style={{
+        position: 'fixed',
+        left: `${pos.x}px`,
+        top: `${pos.y}px`,
+        zIndex: 9999,
+        touchAction: 'none',
+        userSelect: 'none',
+        width: `${customWidth}px`,
+        height: customHeight ? `${customHeight}px` : 'auto',
+      }}
+      className="rounded-3xl bg-[#14161D]/98 backdrop-blur-2xl border-[8px] border-[#D4AF37] shadow-[0_20px_60px_rgba(0,0,0,0.95)] overflow-hidden antialiased tabular-nums cursor-grab active:cursor-grabbing relative"
     >
-      {/* Top Drag Header + Minimize (—) + Instant Close (✕) */}
-      <div className="bg-[#0E1016] border-b-[0.5px] border-[#38BDF8]/25 px-2.5 py-1.5 flex items-center justify-between gap-2">
-        <div
-          onPointerDown={handleDragStart}
-          onPointerMove={handleDragMove}
-          onPointerUp={() => handleDragEnd()}
-          onPointerCancel={() => {
-            dragRef.current = null;
-          }}
-          className="flex items-center gap-1.5 min-w-0 flex-1 cursor-grab active:cursor-grabbing touch-none py-0.5"
-          title={isAr ? 'اسحب لتحريك النافذة' : 'Drag to move'}
-        >
+      {/* Edge & Corner Resizing Touch Handles */}
+      {/* Top Edge */}
+      <div
+        onPointerDown={(e) => handleResizePointerDown('top', e)}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        className="absolute top-0 inset-x-0 h-3 cursor-ns-resize z-30"
+      />
+      {/* Bottom Edge */}
+      <div
+        onPointerDown={(e) => handleResizePointerDown('bottom', e)}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        className="absolute bottom-0 inset-x-0 h-3 cursor-ns-resize z-30"
+      />
+      {/* Left Edge */}
+      <div
+        onPointerDown={(e) => handleResizePointerDown('left', e)}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        className="absolute left-0 inset-y-0 w-3 cursor-ew-resize z-30"
+      />
+      {/* Right Edge */}
+      <div
+        onPointerDown={(e) => handleResizePointerDown('right', e)}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        className="absolute right-0 inset-y-0 w-3 cursor-ew-resize z-30"
+      />
+      {/* Corners */}
+      <div
+        onPointerDown={(e) => handleResizePointerDown('top-left', e)}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        className="absolute top-0 left-0 w-6 h-6 cursor-nwse-resize z-40"
+      />
+      <div
+        onPointerDown={(e) => handleResizePointerDown('top-right', e)}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        className="absolute top-0 right-0 w-6 h-6 cursor-nesw-resize z-40"
+      />
+      <div
+        onPointerDown={(e) => handleResizePointerDown('bottom-left', e)}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        className="absolute bottom-0 left-0 w-6 h-6 cursor-nesw-resize z-40"
+      />
+      <div
+        onPointerDown={(e) => handleResizePointerDown('bottom-right', e)}
+        onPointerMove={handleResizePointerMove}
+        onPointerUp={handleResizePointerUp}
+        className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize z-40 flex items-end justify-end p-1 text-[#D4AF37]"
+      >
+        <span className="w-2.5 h-2.5 border-b-2 border-r-2 border-current rounded-br-sm" />
+      </div>
+
+      {/* Top Header Bar with Pin, Title, Zoom, Minimize, Close */}
+      <div className="bg-[#0E1016]/95 border-b-[0.5px] border-[#38BDF8]/25 px-2.5 py-1.5 flex items-center justify-between gap-1.5 z-20 relative pointer-events-auto">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1 py-0.5">
           <GripVertical className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
           <Pin className="w-3 h-3 text-[#38BDF8] shrink-0" />
           <span className="text-[11px] font-black text-[#BAE6FD] truncate">
@@ -273,14 +416,34 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
           </span>
         </div>
 
-        {/* Minimize to small icon & Close (✕) */}
+        {/* Quick Controls */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
+            onClick={handleZoomOut}
+            title={isAr ? 'تصغير الحجم' : 'Zoom Out'}
+            aria-label={isAr ? 'تصغير الحجم' : 'Zoom Out'}
+            className="w-5 h-5 rounded bg-[#14161D] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/30 text-[#BAE6FD] text-[10px] font-black flex items-center justify-center active-press pointer-events-auto"
+          >
+            <Minus className="w-3 h-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            title={isAr ? 'تكبير الحجم' : 'Zoom In'}
+            aria-label={isAr ? 'تكبير الحجم' : 'Zoom In'}
+            className="w-5 h-5 rounded bg-[#14161D] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/30 text-[#BAE6FD] text-[10px] font-black flex items-center justify-center active-press pointer-events-auto"
+          >
+            <Plus className="w-3 h-3" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => onToggleMinimize(true)}
-            title={isAr ? 'تصغير إلى أيقونة صغيرة' : 'Minimize to Small Icon'}
+            title={isAr ? 'تصغير إلى فقاعة عائمة (56px)' : 'Minimize to Bubble'}
             aria-label={isAr ? 'تصغير' : 'Minimize'}
-            className="w-6 h-6 rounded-lg bg-[#14161D] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/35 text-[#BAE6FD] flex items-center justify-center active-press"
+            className="w-5 h-5 rounded bg-[#14161D] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/35 text-[#BAE6FD] flex items-center justify-center active-press pointer-events-auto"
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
@@ -290,20 +453,20 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
             onClick={onClosePip}
             title={isAr ? 'إغلاق وإخفاء النافذة العائمة' : 'Close & Hide PiP'}
             aria-label={isAr ? 'إغلاق' : 'Close'}
-            className="w-6 h-6 rounded-lg bg-[#1A0D10] hover:bg-rose-900/70 border-[0.5px] border-rose-500/45 text-rose-200 flex items-center justify-center active-press"
+            className="w-5 h-5 rounded bg-[#1A0D10] hover:bg-rose-900/80 border-[0.5px] border-rose-500/45 text-rose-200 flex items-center justify-center active-press pointer-events-auto"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Dual-Module Switcher when BOTH Bass & Karaoke are opted-in/active */}
+      {/* Dual-Module Switcher when BOTH Bass & Karaoke are active */}
       {showBass && showKaraoke && (
-        <div className="px-2.5 pt-2 flex items-center gap-1.5">
+        <div className="px-2.5 pt-2 flex items-center gap-1.5 z-20 relative pointer-events-auto">
           <button
             type="button"
             onClick={() => setSelectedModule('bass')}
-            className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-black border-[0.5px] flex items-center justify-center gap-1.5 transition-colors ${
+            className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-black border-[0.5px] flex items-center justify-center gap-1.5 transition-colors pointer-events-auto ${
               activeModule === 'bass'
                 ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#BAE6FD]'
                 : 'bg-[#0E1016] border-white/10 text-neutral-400 hover:text-white'
@@ -324,7 +487,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
           <button
             type="button"
             onClick={() => setSelectedModule('karaoke')}
-            className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-black border-[0.5px] flex items-center justify-center gap-1.5 transition-colors ${
+            className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-black border-[0.5px] flex items-center justify-center gap-1.5 transition-colors pointer-events-auto ${
               activeModule === 'karaoke'
                 ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#BAE6FD]'
                 : 'bg-[#0E1016] border-white/10 text-neutral-400 hover:text-white'
@@ -378,8 +541,8 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
             </div>
           </div>
 
-          {/* Bass Action Buttons */}
-          <div className="grid grid-cols-3 gap-1.5">
+          {/* Bass Action Buttons (pointer-events-auto) */}
+          <div className="grid grid-cols-3 gap-1.5 z-20 relative pointer-events-auto">
             <button
               type="button"
               onClick={() => void autoBassEngine.handleOneTapCycle()}
@@ -442,7 +605,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
           <button
             type="button"
             onClick={onOpenBassPage}
-            className="w-full py-1 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/25 text-[10px] font-bold text-[#BAE6FD] flex items-center justify-center gap-1"
+            className="w-full py-1 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/25 text-[10px] font-bold text-[#BAE6FD] flex items-center justify-center gap-1 z-20 relative pointer-events-auto"
           >
             <ExternalLink className="w-3 h-3 text-[#38BDF8]" />
             <span>{isAr ? 'الانتقال لصفحة الباز' : 'Open Auto-Bass Page'}</span>
@@ -450,6 +613,24 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
         </div>
       ) : (
         <div className="p-2.5 space-y-2">
+          {/* Optional Video preview with transparent touch-shield overlay */}
+          {karaokeStatus.isVideo && karaokeStatus.videoUrl && (
+            <div className="relative rounded-xl overflow-hidden bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30">
+              <video
+                ref={videoRef}
+                src={karaokeStatus.videoUrl}
+                muted
+                playsInline
+                preload="auto"
+                className="w-full h-24 object-cover pointer-events-none"
+              />
+              <div
+                className="absolute inset-0 z-10"
+                style={{ background: 'rgba(0,0,0,0.001)' }}
+              />
+            </div>
+          )}
+
           {/* Track & Timer Status */}
           <div className="flex items-center justify-between gap-2 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/25 rounded-xl px-2.5 py-1.5">
             <span className="text-[11px] font-black text-[#F8FAFC] truncate flex-1">
@@ -467,8 +648,8 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
             )}
           </div>
 
-          {/* Karaoke Controls */}
-          <div className="grid grid-cols-4 gap-1.5">
+          {/* Karaoke Controls (pointer-events-auto, z-index: 20) */}
+          <div className="grid grid-cols-4 gap-1.5 z-20 relative pointer-events-auto">
             <button
               type="button"
               disabled={!karaokeStatus.hasTrack}
@@ -531,7 +712,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
           <button
             type="button"
             onClick={onOpenKaraokePage}
-            className="w-full py-1 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/25 text-[10px] font-bold text-[#BAE6FD] flex items-center justify-center gap-1"
+            className="w-full py-1 rounded-lg bg-[#0E1016] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/25 text-[10px] font-bold text-[#BAE6FD] flex items-center justify-center gap-1 z-20 relative pointer-events-auto"
           >
             <ExternalLink className="w-3 h-3 text-[#38BDF8]" />
             <span>{isAr ? 'الانتقال لصفحة الكاريوكي' : 'Open Karaoke Studio'}</span>
