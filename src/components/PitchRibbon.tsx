@@ -225,7 +225,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   const currentRaw14 = normalizedToRaw14(pitchBend);
 
   return (
-    <div className={`w-full oled-metal-panel rounded-xl border-[1.5px] border-white/15 select-none ${compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3.5 py-3 space-y-2.5'}`}>
+    <div className={`w-full bg-gradient-to-b from-[#0D111A] to-[#07090E] rounded-[14px] border border-[rgba(148,163,184,0.25)] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_0_20px_rgba(56,189,248,0.08)] select-none ${compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3.5 py-3 space-y-2.5'}`}>
 
       {/* 1. Upgraded Machined-Metal Crystal Pitch Bend / Ribbon Controller */}
       <div className={compact ? 'space-y-1' : 'space-y-2'}>
@@ -244,7 +244,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             {/* Pitch Bend Range Selector (±2, ±5, ±12 semitones) via MIDI RPN */}
             <div
               dir="ltr"
-              className="inline-flex items-center rounded-lg overflow-hidden border-[1.5px] border-white/15 bg-[#0E1016] text-[10px] font-mono font-black shadow-inner"
+              className="inline-flex items-center rounded-lg overflow-hidden border border-[rgba(148,163,184,0.25)] bg-[#07090E] text-[10px] font-mono font-black shadow-inner"
             >
               <span className="px-1.5 py-0.5 text-slate-500 border-e border-white/10">RNG</span>
               {PITCH_BEND_RANGES.map((rng) => (
@@ -264,7 +264,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             </div>
 
             {/* Spring / Ribbon Mode Toggle */}
-            <div dir="ltr" className="inline-flex rounded-lg overflow-hidden border-[1.5px] border-white/15 bg-[#0E1016] text-[10px] font-mono font-black shadow-inner">
+            <div dir="ltr" className="inline-flex rounded-lg overflow-hidden border border-[rgba(148,163,184,0.25)] bg-[#07090E] text-[10px] font-mono font-black shadow-inner">
               <button
                 type="button"
                 onClick={() => {
@@ -334,7 +334,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               {sendAllUpper ? 'Ch 1-3 (Upper)' : `Ch ${channel}`}
             </button>
 
-            <span dir="ltr" className="font-mono text-[11px] font-black text-[#BAE6FD] bg-[#0E1016] border-[1.5px] border-white/15 px-2 py-0.5 rounded min-w-[66px] text-center shadow-inner tabular-nums">
+            <span dir="ltr" className="font-mono text-[11px] font-black text-[#BAE6FD] bg-[#07090E] border border-[rgba(148,163,184,0.25)] px-2 py-0.5 rounded min-w-[66px] text-center shadow-inner tabular-nums">
               {currentRaw14 === 8192 || Math.abs(currentSemitones) < 0.05
                 ? '0.0 ST'
                 : currentSemitones > 0
@@ -371,7 +371,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             if (!isPitchDragging || activePitchPointerIdRef.current !== e.pointerId) return;
             releasePitch();
           }}
-          className={`relative w-full ${compact ? 'h-14 sm:h-16' : 'h-28 sm:h-32'} oled-subpanel border-[1.5px] border-white/20 rounded-xl cursor-ew-resize overflow-hidden flex items-center touch-none`}
+          className={`relative w-full ${compact ? 'h-14 sm:h-16' : 'h-28 sm:h-32'} oled-subpanel border border-[rgba(148,163,184,0.28)] rounded-[12px] cursor-ew-resize overflow-hidden flex items-center touch-none`}
         >
           {/* Top Crystal-Glass Specular Reflection */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 via-white/[0.03] to-transparent z-10" />
@@ -513,7 +513,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           onPointerCancel={() => {
             setIsModDragging(false);
           }}
-          className="relative h-8 oled-subpanel border-[1.5px] border-white/20 rounded-lg cursor-ew-resize overflow-hidden flex items-center touch-none"
+          className="relative h-8 oled-subpanel border border-[rgba(148,163,184,0.28)] rounded-[12px] cursor-ew-resize overflow-hidden flex items-center touch-none"
         >
           {/* Top Crystal-Glass Specular Reflection */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent z-10" />

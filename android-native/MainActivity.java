@@ -112,9 +112,31 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         mainHandler = new Handler(Looper.getMainLooper());
+        configureWebViewScroll();
         initBluetoothAdapter();
         registerNativeAudioBridge();
         initNativeUsbMidiIn();
+    }
+
+    private void configureWebViewScroll() {
+        try {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                WebView webView = getBridge().getWebView();
+                webView.setVerticalScrollBarEnabled(true);
+                webView.setHorizontalScrollBarEnabled(false);
+                webView.setScrollContainer(true);
+                webView.setFocusable(true);
+                webView.setFocusableInTouchMode(true);
+                webView.setNestedScrollingEnabled(true);
+                webView.setOverScrollMode(android.view.View.OVER_SCROLL_ALWAYS);
+                android.webkit.WebSettings webSettings = webView.getSettings();
+                if (webSettings != null) {
+                    webSettings.setDomStorageEnabled(true);
+                    webSettings.setUseWideViewPort(true);
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void initBluetoothAdapter() {

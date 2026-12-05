@@ -672,9 +672,10 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen min-h-[100dvh] w-full overscroll-none bg-[#0B0D12] text-[#F4F4F6] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
+      className="safe-area-fullscreen stage-smooth-surface min-h-[100dvh] h-auto w-full touch-pan-y bg-[#07090E] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
-      <div className="flex-1 flex flex-col w-full ui-brightness-target">
+      <div className="flex-1 flex flex-col w-full ui-brightness-target p-1 sm:p-2">
+      <div className="flex-1 flex flex-col w-full max-w-[1460px] mx-auto rounded-[14px] border border-[rgba(148,163,184,0.25)] bg-gradient-to-b from-[#0D111A]/85 via-[#07090E] to-[#07090E] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_0_28px_rgba(56,189,248,0.08)]">
       
       {/* Top Header */}
       <Header
@@ -730,7 +731,7 @@ export default function App() {
       />
 
       {/* Slim Pro Studio Hardware Status Strip */}
-      <section className="bg-[#0E1016] border-b-[0.5px] border-[#38BDF8]/30 px-3 sm:px-5 py-1">
+      <section className="bg-[#0D111A]/90 border-b border-[rgba(148,163,184,0.25)] px-3 sm:px-5 py-1">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
           
           {/* Active Model & Scale */}
@@ -930,12 +931,12 @@ export default function App() {
 
       {/* Subtle Hardware Footer (hidden in fullscreen Stage mode for clean screen lock) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer className="border-t-[0.5px] border-[#38BDF8]/30 bg-[#0E1016] py-4 px-4 sm:px-6 mt-auto">
-          <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-500">
+        <footer className="border-t border-[rgba(148,163,184,0.25)] bg-[#0D111A]/90 py-4 px-4 sm:px-6 mt-auto rounded-b-[14px]">
+          <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
             <div>
-              <span className="font-bold text-[#BAE6FD]">Korg &amp; Yamaha Pro</span>
+              <span className="font-extrabold text-[#F5D061]">Korg &amp; Yamaha Pro</span>
               <span className="mx-1.5 text-neutral-600">·</span>
-              <span className="font-black bg-gradient-to-r from-[#E2E8F0] via-[#7DD3FC] to-[#38BDF8] bg-clip-text text-transparent">Wael Chetoui</span>
+              <span className="font-bold tracking-wider uppercase text-[#D4AF37]">WAEL CHETOUI</span>
               <span className="mx-2">·</span>
               <span>{isAr ? 'التحكم الاحترافي في أورغات KORG و Yamaha' : 'Pro Workstation Controller for KORG & Yamaha'}</span>
             </div>
@@ -946,11 +947,12 @@ export default function App() {
               >
                 {isAr ? 'إعدادات MIDI' : 'MIDI Log'}
               </button>
-              <span>v2.4 Pro</span>
+              <span className="font-mono font-bold text-[#7DD3FC]">v1.0.13</span>
             </div>
           </div>
         </footer>
       )}
+      </div>
       </div>
 
       {/* Collapsible Side Display & Theme Settings Drawer */}

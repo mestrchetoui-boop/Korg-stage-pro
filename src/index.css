@@ -4,28 +4,48 @@
   box-sizing: border-box;
 }
 
+:root {
+  --font-stage-sans: "Cairo", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+}
+
 @layer base {
   html,
   body,
   #root {
     width: 100%;
     min-height: 100dvh;
+    height: auto !important;
     margin: 0;
     padding: 0;
-    background-color: #0B0D12;
-    color: #F4F4F6;
+    background-color: #07090E;
+    color: #F8FAFC;
+    font-family: var(--font-stage-sans);
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    overscroll-behavior-y: contain;
-    touch-action: manipulation;
+    overflow-y: auto !important;
     overflow-x: hidden;
+    -webkit-overflow-scrolling: touch !important;
+    scroll-behavior: smooth;
+    touch-action: pan-y !important;
+    overscroll-behavior-y: contain;
     position: relative;
   }
 
   button,
-  [role="button"],
+  [role="button"] {
+    transition: all 0.18s cubic-bezier(0.25, 0.8, 0.25, 1);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:active,
+  [role="button"]:active {
+    transform: scale(0.95);
+  }
+
   select,
   input,
   textarea {
@@ -49,11 +69,14 @@
 .safe-area-fullscreen {
   width: 100%;
   min-height: 100dvh;
+  height: auto;
+  overflow: visible;
+  touch-action: pan-y;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  background-color: #0B0D12;
+  background-color: #07090E;
 }
 
 /* Global stage brightness adjustment without breaking modals/fixed backdrops */
@@ -77,62 +100,106 @@ html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(.text-neu
   color: color-mix(in srgb, var(--app-text-color, #F8FAFC) 74%, #000000);
 }
 
-/* Zero-latency hardware touch feedback */
+/* 120Hz iOS/Android Tactile Touch Feedback */
 .active-press {
-  transition: transform 40ms cubic-bezier(0.22, 1, 0.36, 1);
-  touch-action: manipulation;
+  transition: all 0.18s cubic-bezier(0.25, 0.8, 0.25, 1);
+  touch-action: pan-y;
 }
 
 .active-press:active {
-  transform: scale(0.965) translateY(1px);
+  transform: scale(0.95);
 }
 
 .stage-smooth-surface {
-  -webkit-overflow-scrolling: touch;
+  -webkit-overflow-scrolling: touch !important;
+  scroll-behavior: smooth;
+  touch-action: pan-y;
 }
 
-/* Refined Dark Slate & Royal Gold Framed Surfaces */
+/* Solid Crisp Luxury Gold Header Brand (Zero background-clip clipping) */
+.header-brand-gold {
+  color: #F5D061 !important;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+.header-dev-gold {
+  color: #D4AF37 !important;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  line-height: 1.25;
+}
+
+/* Luxury Korg Kronos / Pa5X Deep Obsidian Framed Surfaces */
 .oled-metal-panel {
-  background-color: #14161D;
-  background-image: linear-gradient(180deg, rgba(24, 27, 36, 0.94) 0%, #101218 100%);
+  background-color: #0D111A;
+  background-image: linear-gradient(180deg, #0D111A 0%, #07090E 100%);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 14px;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 8px 24px rgba(0, 0, 0, 0.72);
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 10px 28px rgba(0, 0, 0, 0.72);
 }
 
 .retina-gold-card {
-  background-color: #14161D;
-  background-image: linear-gradient(180deg, rgba(24, 27, 36, 0.96) 0%, #101218 100%);
+  background-color: #0D111A;
+  background-image: linear-gradient(180deg, #0D111A 0%, #07090E 100%);
+  border-radius: 14px;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(212, 175, 55, 0.55);
+  border: 1px solid rgba(251, 191, 36, 0.42);
   box-shadow:
-    inset 0 1px 0 rgba(253, 230, 138, 0.2),
+    0 0 18px rgba(251, 191, 36, 0.14),
+    inset 0 1px 0 rgba(253, 230, 138, 0.22),
     inset 0 -1px 2px rgba(0, 0, 0, 0.75),
     0 8px 24px rgba(0, 0, 0, 0.75);
 }
 
 .oled-subpanel {
-  background-color: #0E1016;
-  background-image: linear-gradient(180deg, rgba(20, 22, 29, 0.92) 0%, #0C0E13 100%);
+  background-color: #090C14;
+  background-image: linear-gradient(180deg, #0D111A 0%, #07090E 100%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
     inset 0 1px 2px rgba(0, 0, 0, 0.78);
 }
 
 .crystal-glass-bevel {
-  border-width: 0.5px;
+  border-width: 1px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
     inset 0 -1px 2px rgba(0, 0, 0, 0.65);
 }
 
+/* Sleek Hairline Metallic Kronos Frame (replaces flat black border) */
 .royal-black-frame {
-  border: 1px solid #000000 !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 6px 20px rgba(0, 0, 0, 0.68);
+}
+
+.luxury-active-panel-blue {
+  border: 1px solid rgba(56, 189, 248, 0.42) !important;
+  box-shadow:
+    0 0 22px rgba(56, 189, 248, 0.12),
+    inset 0 1px 0 rgba(186, 230, 253, 0.14),
+    0 8px 24px rgba(0, 0, 0, 0.72);
+}
+
+.luxury-active-panel-gold {
+  border: 1px solid rgba(251, 191, 36, 0.4) !important;
+  box-shadow:
+    0 0 22px rgba(245, 158, 11, 0.12),
+    inset 0 1px 0 rgba(253, 230, 138, 0.14),
+    0 8px 24px rgba(0, 0, 0, 0.72);
 }
 
 /* Full Royal Liquid Gold Hardware Keycaps */
@@ -140,43 +207,43 @@ button.hardware-keycap-gold,
 .hardware-keycap-gold {
   background-color: #F59E0B !important;
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.12) 28%, rgba(255, 255, 255, 0) 50%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.14) 30%, rgba(255, 255, 255, 0) 52%),
     linear-gradient(180deg, #FDE68A 0%, #F59E0B 52%, #B45309 100%) !important;
-  border: 1px solid #000000 !important;
+  border: 1px solid rgba(253, 230, 138, 0.65) !important;
   color: #000000;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    inset 0 -1.5px 3px rgba(120, 53, 15, 0.65),
-    0 3px 8px rgba(0, 0, 0, 0.64);
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -1.5px 3px rgba(120, 53, 15, 0.55),
+    0 3px 10px rgba(0, 0, 0, 0.58);
 }
 
 button.hardware-keycap-gold-active,
 .hardware-keycap-gold-active {
   background-color: #FBBF24 !important;
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.22) 32%, rgba(255, 255, 255, 0) 52%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.22) 32%, rgba(255, 255, 255, 0) 52%),
     linear-gradient(180deg, #FEF3C7 0%, #FBBF24 48%, #D97706 100%) !important;
-  border: 1px solid #000000 !important;
+  border: 1.5px solid #FEF08A !important;
   color: #000000;
   box-shadow:
-    0 0 14px rgba(245, 158, 11, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1.5px 3px rgba(146, 64, 14, 0.5),
-    0 3px 8px rgba(0, 0, 0, 0.72);
+    0 0 16px rgba(245, 158, 11, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1.5px 3px rgba(146, 64, 14, 0.45),
+    0 4px 10px rgba(0, 0, 0, 0.65);
 }
 
 button.crystal-sapphire-jewel,
 .crystal-sapphire-jewel {
-  background-color: #0F2766 !important;
+  background-color: #1D4ED8 !important;
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.09) 34%, rgba(255, 255, 255, 0) 46%),
-    linear-gradient(180deg, #1E3A8A 0%, #0F2766 55%, #09173D 100%) !important;
-  border: 1px solid #000000 !important;
+    linear-gradient(180deg, #2563EB 0%, #1E40AF 55%, #0F2766 100%) !important;
+  border: 1px solid rgba(147, 197, 253, 0.42) !important;
   color: #FFFFFF;
   box-shadow:
-    inset 0 1px 0 rgba(186, 230, 253, 0.35),
-    inset 0 -2px 3px rgba(2, 6, 23, 0.72),
-    0 3px 8px rgba(0, 0, 0, 0.75);
+    inset 0 1px 0 rgba(191, 219, 254, 0.42),
+    inset 0 -2px 3px rgba(2, 6, 23, 0.65),
+    0 3px 10px rgba(0, 0, 0, 0.68);
 }
 
 button.crystal-sapphire-jewel-active,
@@ -185,37 +252,37 @@ button.crystal-sapphire-jewel-active,
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.16) 38%, rgba(255, 255, 255, 0) 48%),
     linear-gradient(180deg, #38BDF8 0%, #0284C7 45%, #1D4ED8 100%) !important;
-  border: 1px solid #000000 !important;
+  border: 1.5px solid #BAE6FD !important;
   color: #FFFFFF;
   box-shadow:
-    0 0 12px rgba(56, 189, 248, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    0 2px 6px rgba(0, 0, 0, 0.8);
+    0 0 16px rgba(56, 189, 248, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 3px 10px rgba(0, 0, 0, 0.72);
 }
 
 button.crystal-cyan-jewel,
 .crystal-cyan-jewel {
-  background-color: #0C4A6E !important;
+  background-color: #0284C7 !important;
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0) 46%),
-    linear-gradient(180deg, #0E7490 0%, #0C4A6E 60%, #082F49 100%) !important;
-  border: 1px solid #000000 !important;
+    linear-gradient(180deg, #06B6D4 0%, #0E7490 60%, #0C4A6E 100%) !important;
+  border: 1px solid rgba(125, 211, 252, 0.45) !important;
   box-shadow:
-    inset 0 1px 0 rgba(165, 243, 252, 0.35),
-    0 3px 7px rgba(0, 0, 0, 0.72);
+    inset 0 1px 0 rgba(165, 243, 252, 0.42),
+    0 3px 9px rgba(0, 0, 0, 0.68);
 }
 
 button.crystal-emerald-jewel,
 .crystal-emerald-jewel {
-  background-color: #065F46 !important;
+  background-color: #059669 !important;
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0) 45%),
-    linear-gradient(180deg, #059669 0%, #065F46 58%, #022C22 100%) !important;
-  border: 0.5px solid rgba(110, 231, 183, 0.55);
+    linear-gradient(180deg, #10B981 0%, #059669 58%, #064E3B 100%) !important;
+  border: 1px solid rgba(110, 231, 183, 0.5);
   color: #FFFFFF;
   box-shadow:
-    inset 0 1px 0 rgba(167, 243, 208, 0.45),
-    0 3px 7px rgba(0, 0, 0, 0.72);
+    inset 0 1px 0 rgba(167, 243, 208, 0.48),
+    0 3px 9px rgba(0, 0, 0, 0.68);
 }
 
 button.crystal-emerald-jewel-active,
@@ -227,7 +294,7 @@ button.crystal-emerald-jewel-active,
   border: 1.5px solid #D1FAE5;
   color: #FFFFFF;
   box-shadow:
-    0 0 12px rgba(16, 185, 129, 0.72),
+    0 0 14px rgba(16, 185, 129, 0.72),
     inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
@@ -236,13 +303,13 @@ button.crystal-ruby-jewel,
   background-color: #E11D48 !important;
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.12) 34%, rgba(255, 255, 255, 0) 46%),
-    linear-gradient(180deg, #FB7185 0%, #E11D48 48%, #881337 100%) !important;
-  border: 0.5px solid rgba(254, 205, 211, 0.78);
+    linear-gradient(180deg, #FB7185 0%, #E11D48 48%, #9F1239 100%) !important;
+  border: 1px solid rgba(254, 205, 211, 0.58);
   color: #FFFFFF;
   box-shadow:
-    0 0 10px rgba(225, 29, 72, 0.48),
+    0 0 10px rgba(225, 29, 72, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 3px 8px rgba(0, 0, 0, 0.78);
+    0 3px 9px rgba(0, 0, 0, 0.72);
 }
 
 button.crystal-ruby-jewel-active,
@@ -254,7 +321,7 @@ button.crystal-ruby-jewel-active,
   border: 1.5px solid #FFE4E6;
   color: #FFFFFF;
   box-shadow:
-    0 0 14px rgba(244, 63, 94, 0.78),
+    0 0 16px rgba(244, 63, 94, 0.78),
     inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
@@ -264,190 +331,209 @@ button.hardware-keycap-blue,
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.12) 34%, rgba(255, 255, 255, 0) 44%),
     linear-gradient(180deg, #3B82F6 0%, #1D4ED8 54%, #1E3A8A 100%) !important;
-  border: 0.5px solid rgba(147, 197, 253, 0.65);
+  border: 1px solid rgba(147, 197, 253, 0.65);
   color: #FFFFFF;
   box-shadow:
     inset 0 1px 0 rgba(191, 219, 254, 0.65),
-    0 3px 7px rgba(0, 0, 0, 0.75);
+    0 3px 9px rgba(0, 0, 0, 0.68);
 }
 
 button.hardware-keycap-dark,
 .hardware-keycap-dark {
-  background-color: #14161D !important;
+  background-color: #0D111A !important;
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 32%, rgba(255, 255, 255, 0) 44%),
-    linear-gradient(180deg, #1E212B 0%, #14161D 56%, #0D0F14 100%) !important;
-  border: 1px solid #000000 !important;
-  color: #FFFFFF;
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 34%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, #161B28 0%, #0D111A 56%, #07090E 100%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  color: #F8FAFC;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.78),
-    0 3px 7px rgba(0, 0, 0, 0.68);
+    inset 0 -1px 2px rgba(0, 0, 0, 0.72),
+    0 3px 8px rgba(0, 0, 0, 0.62);
 }
 
 /* ============================================================================
-   Full-Fill 8-Color Pad & Bank Palette (1px solid #000000 Royal Black Frame)
+   Full-Fill 8-Color Luxury Pad & Bank Palette (Korg Kronos / Pa5X Specular)
    ============================================================================ */
 button.pad-fill-gold,
 .pad-fill-gold {
   background-color: #F59E0B !important;
   background-image: linear-gradient(180deg, #FEF08A 0%, #F59E0B 52%, #D97706 100%) !important;
-  border: 1px solid #000000 !important;
+  border: 1px solid rgba(254, 240, 138, 0.65) !important;
+  border-radius: 12px;
   color: #000000 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 4px 10px rgba(0, 0, 0, 0.55);
 }
 button.pad-fill-gold-active,
 .pad-fill-gold-active {
   background-color: #FBBF24 !important;
   background-image: linear-gradient(180deg, #FEF9C3 0%, #FBBF24 48%, #B45309 100%) !important;
-  border: 1px solid #000000 !important;
+  border: 1.5px solid #FEF08A !important;
+  border-radius: 12px;
   color: #000000 !important;
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 button.pad-fill-cyan,
 .pad-fill-cyan {
   background-color: #0284C7 !important;
-  background-image: linear-gradient(180deg, #0EA5E9 0%, #0284C7 55%, #0369A1 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #38BDF8 0%, #0284C7 55%, #0369A1 100%) !important;
+  border: 1px solid rgba(186, 230, 253, 0.36) !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 10px rgba(0, 0, 0, 0.58);
 }
 button.pad-fill-cyan-active,
 .pad-fill-cyan-active {
   background-color: #0EA5E9 !important;
-  background-image: linear-gradient(180deg, #38BDF8 0%, #0EA5E9 50%, #0284C7 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #7DD3FC 0%, #0EA5E9 50%, #0284C7 100%) !important;
+  border: 1.5px solid #E0F2FE !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 button.pad-fill-emerald,
 .pad-fill-emerald {
   background-color: #059669 !important;
-  background-image: linear-gradient(180deg, #10B981 0%, #059669 55%, #047857 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #34D399 0%, #059669 55%, #047857 100%) !important;
+  border: 1px solid rgba(167, 243, 208, 0.36) !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 10px rgba(0, 0, 0, 0.58);
 }
 button.pad-fill-emerald-active,
 .pad-fill-emerald-active {
   background-color: #10B981 !important;
-  background-image: linear-gradient(180deg, #34D399 0%, #10B981 50%, #059669 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #6EE7B7 0%, #10B981 50%, #059669 100%) !important;
+  border: 1.5px solid #D1FAE5 !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 button.pad-fill-crimson,
 .pad-fill-crimson {
   background-color: #DC2626 !important;
-  background-image: linear-gradient(180deg, #EF4444 0%, #DC2626 52%, #991B1B 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #F87171 0%, #DC2626 52%, #991B1B 100%) !important;
+  border: 1px solid rgba(254, 202, 202, 0.36) !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 10px rgba(0, 0, 0, 0.58);
 }
 button.pad-fill-crimson-active,
 .pad-fill-crimson-active {
   background-color: #EF4444 !important;
-  background-image: linear-gradient(180deg, #F87171 0%, #EF4444 48%, #B91C1C 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #FCA5A5 0%, #EF4444 48%, #B91C1C 100%) !important;
+  border: 1.5px solid #FEE2E2 !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: 0 0 14px rgba(239, 68, 68, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 button.pad-fill-purple,
 .pad-fill-purple {
   background-color: #7E22CE !important;
-  background-image: linear-gradient(180deg, #9333EA 0%, #7E22CE 52%, #581C87 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #A855F7 0%, #7E22CE 52%, #581C87 100%) !important;
+  border: 1px solid rgba(233, 213, 255, 0.35) !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 10px rgba(0, 0, 0, 0.58);
 }
 button.pad-fill-purple-active,
 .pad-fill-purple-active {
   background-color: #A855F7 !important;
-  background-image: linear-gradient(180deg, #C084FC 0%, #9333EA 50%, #6B21A8 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #D8B4FE 0%, #9333EA 50%, #6B21A8 100%) !important;
+  border: 1.5px solid #F3E8FF !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: 0 0 14px rgba(168, 85, 247, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 button.pad-fill-amber,
 .pad-fill-amber {
   background-color: #1D4ED8 !important;
-  background-image: linear-gradient(180deg, #3B82F6 0%, #2563EB 52%, #1E3A8A 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #60A5FA 0%, #2563EB 52%, #1E3A8A 100%) !important;
+  border: 1px solid rgba(191, 219, 254, 0.36) !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 10px rgba(0, 0, 0, 0.58);
 }
 button.pad-fill-amber-active,
 .pad-fill-amber-active {
   background-color: #2563EB !important;
-  background-image: linear-gradient(180deg, #60A5FA 0%, #3B82F6 50%, #1D4ED8 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #93C5FD 0%, #3B82F6 50%, #1D4ED8 100%) !important;
+  border: 1.5px solid #DBEAFE !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: 0 0 14px rgba(59, 130, 246, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 16px rgba(59, 130, 246, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 button.pad-fill-silver,
 .pad-fill-silver {
   background-color: #E2E8F0 !important;
-  background-image: linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 52%, #CBD5E1 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 52%, #CBD5E1 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  border-radius: 12px;
   color: #000000 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 10px rgba(0, 0, 0, 0.55);
 }
 button.pad-fill-silver-active,
 .pad-fill-silver-active {
   background-color: #FFFFFF !important;
   background-image: linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 52%, #CBD5E1 100%) !important;
-  border: 1px solid #000000 !important;
+  border: 1.5px solid #FFFFFF !important;
+  border-radius: 12px;
   color: #000000 !important;
-  box-shadow: 0 0 14px rgba(255, 255, 255, 0.85), inset 0 1px 0 #FFFFFF;
+  box-shadow: 0 0 16px rgba(255, 255, 255, 0.85), inset 0 1px 0 #FFFFFF;
 }
 
 button.pad-fill-magenta,
 .pad-fill-magenta {
   background-color: #DB2777 !important;
-  background-image: linear-gradient(180deg, #EC4899 0%, #DB2777 52%, #9D174D 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #F472B6 0%, #DB2777 52%, #9D174D 100%) !important;
+  border: 1px solid rgba(251, 207, 232, 0.36) !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 10px rgba(0, 0, 0, 0.58);
 }
 button.pad-fill-magenta-active,
 .pad-fill-magenta-active {
   background-color: #EC4899 !important;
-  background-image: linear-gradient(180deg, #F472B6 0%, #EC4899 50%, #BE185D 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #F9A8D4 0%, #EC4899 50%, #BE185D 100%) !important;
+  border: 1.5px solid #FCE7F3 !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: 0 0 14px rgba(236, 72, 153, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 16px rgba(236, 72, 153, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 button.pad-fill-dark,
 .pad-fill-dark {
-  background-color: #181C26 !important;
-  background-image: linear-gradient(180deg, #252A38 0%, #181C26 55%, #10131B 100%) !important;
-  border: 1px solid #000000 !important;
+  background-color: #141926 !important;
+  background-image: linear-gradient(180deg, #1E2538 0%, #141926 55%, #0B0E17 100%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 10px rgba(0, 0, 0, 0.58);
 }
 
 button.pad-fill-orange,
 .pad-fill-orange {
   background-color: #EA580C !important;
-  background-image: linear-gradient(180deg, #FB923C 0%, #EA580C 52%, #C2410C 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #FDBA74 0%, #EA580C 52%, #C2410C 100%) !important;
+  border: 1px solid rgba(254, 215, 170, 0.42) !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 3px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 10px rgba(0, 0, 0, 0.58);
 }
 button.pad-fill-orange-active,
 .pad-fill-orange-active {
   background-color: #F97316 !important;
-  background-image: linear-gradient(180deg, #FDBA74 0%, #F97316 50%, #C2410C 100%) !important;
-  border: 1px solid #000000 !important;
+  background-image: linear-gradient(180deg, #FED7AA 0%, #F97316 50%, #C2410C 100%) !important;
+  border: 1.5px solid #FFEDD5 !important;
+  border-radius: 12px;
   color: #FFFFFF !important;
-  box-shadow: 0 0 14px rgba(249, 115, 22, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 button.crystal-piano-blue,
@@ -456,24 +542,24 @@ button.crystal-piano-blue,
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.12) 26%, rgba(255, 255, 255, 0) 52%),
     linear-gradient(180deg, #60A5FA 0%, #2563EB 48%, #172554 100%) !important;
-  border: 0.5px solid rgba(147, 197, 253, 0.68);
+  border: 1px solid rgba(147, 197, 253, 0.55);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.56),
-    inset 0 -3px 6px rgba(15, 23, 42, 0.76),
-    0 4px 10px rgba(0, 0, 0, 0.78);
+    inset 0 -3px 6px rgba(15, 23, 42, 0.72),
+    0 4px 10px rgba(0, 0, 0, 0.74);
 }
 
 button.crystal-piano-obsidian,
 .crystal-piano-obsidian {
-  background-color: #14161D !important;
+  background-color: #0D111A !important;
   background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.06) 28%, rgba(255, 255, 255, 0) 44%),
-    linear-gradient(180deg, #272B36 0%, #14161D 45%, #090B10 100%) !important;
-  border: 0.5px solid rgba(148, 163, 184, 0.42);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.05) 28%, rgba(255, 255, 255, 0) 44%),
+    linear-gradient(180deg, #1E2538 0%, #0D111A 48%, #07090E 100%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.35);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -3px 5px rgba(0, 0, 0, 0.85),
-    0 4px 10px rgba(0, 0, 0, 0.8);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.82),
+    0 4px 10px rgba(0, 0, 0, 0.78);
 }
 
 button.crystal-piano-gold,
@@ -482,11 +568,11 @@ button.crystal-piano-gold,
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.16) 32%, rgba(255, 255, 255, 0) 50%),
     linear-gradient(180deg, #FEF3C7 0%, #F59E0B 48%, #B45309 100%) !important;
-  border: 0.5px solid #FDE68A;
+  border: 1px solid #FDE68A;
   box-shadow:
-    0 0 16px rgba(245, 158, 11, 0.5),
+    0 0 16px rgba(245, 158, 11, 0.52),
     inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    inset 0 -2px 4px rgba(120, 53, 15, 0.6);
+    inset 0 -2px 4px rgba(120, 53, 15, 0.55);
 }
 
 .hardware-wheel-knurl {

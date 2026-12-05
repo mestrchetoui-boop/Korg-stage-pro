@@ -371,7 +371,7 @@ class AppAutoUpdateManager {
       isPreview: true,
       sourceBaseUrl: normalizeOtaBaseUrl(OTA_GITHUB_PAGES_BASE_URL),
       latestInfo: {
-        version: '1.0.10',
+        version: '1.0.13',
         buildTime: new Date().toISOString(),
         notes: isAr
           ? 'معاينة تجريبية لبطاقة التحديث التلقائي وشريط التقدم السماوي الثلجي وتحسينات الأوفلاين 100%.'
