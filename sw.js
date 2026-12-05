@@ -1,19 +1,20 @@
 /* KORG & Yamaha Pro — 100% Offline-First & In-App OTA Service Worker */
 const CACHE_NAME = 'korg-pro-offline-v1';
-let SW_BUILD_TAG = '1.0.13';
+let SW_BUILD_TAG = '2026-12-05T170132074Z';
 const DEFAULT_OTA_BASE_URL = 'https://mestrchetoui-boop.github.io/Korg-stage-pro';
 
 // Core app shell & assets (automatically enriched with all built dist/* chunks during vite build)
 const PRECACHE_URLS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/favicon.ico',
-  '/icon.svg',
-  '/apple-touch-icon.png',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/pwa-maskable-512x512.png',
+  "/",
+  "/index.html",
+  "/apple-touch-icon.png",
+  "/assets/aistudio/IMG_1037_caa11b40.png",
+  "/assets/aistudio/IMG_1315_bea388ab.png",
+  "/assets/aistudio/IMG_1316_7c0296d5.png",
+  "/favicon.ico",
+  "/icon.png",
+  "/icon.svg",
+  "/manifest.json"
 ];
 
 function isBypassVersionRequest(url) {
@@ -162,10 +163,16 @@ self.addEventListener('fetch', (event) => {
 
   if (!isSameOriginAsset(url)) return;
 
+  // Never intercept AI Studio dev preview origins so Vite CSS/JS modules stay fresh
+  if (url.hostname.startsWith('ais-dev-')) {
+    return;
+  }
+
   // Skip Vite dev HMR / internal endpoints so development mode never gets stale modules
   if (
     url.pathname.startsWith('/@vite') ||
     url.pathname.startsWith('/@react-refresh') ||
+    url.pathname.startsWith('/@id/') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/node_modules/')
   ) {
