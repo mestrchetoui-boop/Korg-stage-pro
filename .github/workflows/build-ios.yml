@@ -1,0 +1,96 @@
+name: Build iOS IPA (Standalone)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    name: Build Unsigned IPA on macOS
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies and build web app
+        run: |
+          npm install --legacy-peer-deps
+          CORE_VER=$(node -p "require('./package.json').dependencies['@capacitor/core'] || '^6.0.0'")
+          npm install @capacitor/ios@"$CORE_VER" capacitor-musetrainer-midi --legacy-peer-deps
+          npm run build
+
+      - name: Add iOS platform and sync
+        run: |
+          npm uninstall @capacitor/filesystem @capacitor/share --legacy-peer-deps || true
+          rm -rf ios
+          npx cap add ios
+          npx cap sync ios
+          if [ -f "ios/App/CapApp-SPM/Package.swift" ]; then
+            sed -i '' 's/from: "9\.0\.0"/from: "6.0.0"/g' ios/App/CapApp-SPM/Package.swift || true
+          fi
+
+      - name: Inject CoreMIDI Framework & Bluetooth Permissions into Info.plist
+        run: |
+          python3 -c '
+          import os, glob, plistlib
+
+          plist_files = glob.glob("ios/App/**/Info.plist", recursive=True)
+          for p in plist_files:
+              try:
+                  with open(p, "rb") as f:
+                      pl = plistlib.load(f)
+                  pl["NSBluetoothAlwaysUsageDescription"] = "Korg & Yamaha Pro connects directly to Bluetooth MIDI instruments and CoreMIDI arrangers."
+                  pl["NSBluetoothPeripheralUsageDescription"] = "Korg & Yamaha Pro connects directly to Bluetooth MIDI instruments and CoreMIDI keyboards."
+                  modes = pl.get("UIBackgroundModes", [])
+                  for m in ["audio", "bluetooth-central"]:
+                      if m not in modes:
+                          modes.append(m)
+                  pl["UIBackgroundModes"] = modes
+                  pl["CFBundleShortVersionString"] = "1.0.22"
+                  pl["CFBundleVersion"] = "122"
+                  pl["CFBundleDisplayName"] = "Korg & Yamaha Pro"
+                  with open(p, "wb") as f:
+                      plistlib.dump(pl, f)
+                  print("Successfully injected CoreMIDI & Bluetooth permissions into:", p)
+              except Exception as e:
+                  print("Error updating", p, e)
+          '
+
+      - name: Apply custom app icon (icon.png) to iOS
+        run: |
+          ICON_SRC=""
+          if [ -f "icon.png" ]; then ICON_SRC="icon.png";
+          elif [ -f "public/icon.png" ]; then ICON_SRC="public/icon.png"; fi
+          if [ -n "$ICON_SRC" ]; then
+            ICON_SET="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+            if [ -d "$ICON_SET" ]; then
+              for img in "$ICON_SET"/*.png; do
+                [ -f "$img" ] || continue
+                W=$(sips -g pixelWidth "$img" | awk '/pixelWidth:/{print $2}')
+                H=$(sips -g pixelHeight "$img" | awk '/pixelHeight:/{print $2}')
+                sips -s format png -z "$H" "$W" "$ICON_SRC" --out "$img"
+              done
+            fi
+          fi
+
+      - name: Build Unsigned iOS App & Package IPA
+        run: |
+          cd ios/App
+          if [ -f "Podfile" ]; then
+            pod install --repo-update || pod install || true
+          fi
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth' build SYMROOT=build
+          mkdir -p Payload
+          cp -r build/Release-iphoneos/App.app Payload/
+          zip -r ../../Korg-Yamaha-Pro-iOS.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Korg-Yamaha-Pro-iOS-ipa
+          path: Korg-Yamaha-Pro-iOS.ipa

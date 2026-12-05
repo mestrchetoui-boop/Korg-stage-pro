@@ -974,7 +974,7 @@ export default function App() {
               >
                 {isAr ? 'إعدادات MIDI' : 'MIDI Log'}
               </button>
-              <span className="font-mono font-bold text-[#7DD3FC]">v1.0.21</span>
+              <span className="font-mono font-bold text-[#7DD3FC]">v1.0.22</span>
             </div>
           </div>
         </footer>

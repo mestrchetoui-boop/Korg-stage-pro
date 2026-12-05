@@ -33,8 +33,8 @@ function korgAutoVersionAndOfflinePlugin(rootDir: string): Plugin {
       const publicVersionPath = path.resolve(rootDir, 'public/version.json');
       const distVersionPath = path.resolve(distDir, 'version.json');
       let versionPayload: { version: string; versionCode?: number; buildTime: string; notes: string } = {
-        version: '1.0.21',
-        versionCode: 121,
+        version: '1.0.22',
+        versionCode: 122,
         buildTime,
         notes: 'تحسينات جديدة وإصلاحات شاملة',
       };
@@ -42,7 +42,7 @@ function korgAutoVersionAndOfflinePlugin(rootDir: string): Plugin {
         if (fs.existsSync(publicVersionPath)) {
           const parsed = JSON.parse(fs.readFileSync(publicVersionPath, 'utf8'));
           versionPayload = {
-            version: typeof parsed.version === 'string' ? parsed.version : '1.0.21',
+            version: typeof parsed.version === 'string' ? parsed.version : '1.0.22',
             ...(typeof parsed.versionCode === 'number' ? { versionCode: parsed.versionCode } : {}),
             buildTime,
             notes:

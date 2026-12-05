@@ -49,12 +49,12 @@ jobs:
           mkdir -p android/app/src/main/java/com/waelchetoui/clavier/oriental
           cp -f android-native/MainActivity.java android/app/src/main/java/com/waelchetoui/clavier/oriental/MainActivity.java
 
-      - name: Set App Name, Version 1.0.21 & Royal Icon
+      - name: Set App Name, Version 1.0.22 & Royal Icon
         run: |
           sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">Korg \&amp; Yamaha Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
           sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">Korg \&amp; Yamaha Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
-          sed -i 's/versionCode [0-9]*/versionCode 121/g' android/app/build.gradle || true
-          sed -i 's/versionName ".*"/versionName "1.0.21"/g' android/app/build.gradle || true
+          sed -i 's/versionCode [0-9]*/versionCode 122/g' android/app/build.gradle || true
+          sed -i 's/versionName ".*"/versionName "1.0.22"/g' android/app/build.gradle || true
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           python3 -c '
           import os, glob

@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { NOTE_NAMES, KORG_MODELS } from '../data/korgPresets';
 import { bleMidiService } from './bleMidiService';
+import { registerPlugin } from '@capacitor/core';
 
 export type TuningProtocol =
   | 'korg_pa3x_gs'
@@ -61,6 +62,14 @@ const KORG_PA3X_RESET_SYSEX = [
 declare global {
   interface Window {
     __onNativeMidiIn?: (bytes: number[]) => void;
+    __onCoreMidiIn?: (bytes: number[]) => void;
+    webkit?: {
+      messageHandlers?: {
+        coreMidi?: {
+          postMessage?: (data: unknown) => void;
+        };
+      };
+    };
   }
 }
 
@@ -132,6 +141,9 @@ class MidiEngine {
     inSysEx: false,
     sysExBuffer: [],
   };
+  private iosCoreMidiConnected: boolean = false;
+  private iosCoreMidiDeviceName: string = '';
+  private iosCoreMidiInitialized: boolean = false;
 
   constructor() {
     try {
@@ -149,6 +161,9 @@ class MidiEngine {
     }
     try {
       this.bindNativeMidiInListener();
+    } catch {}
+    try {
+      this.initIosCoreMidiBridge();
     } catch {}
   }
 
@@ -180,6 +195,213 @@ class MidiEngine {
         .KorgAndroidAudio;
       bridge?.refreshMidiIn?.();
     } catch (_) {}
+    try {
+      this.initIosCoreMidiBridge();
+    } catch (_) {}
+  }
+
+  public isIosDevice(): boolean {
+    if (typeof window === 'undefined') return false;
+    const ua = window.navigator.userAgent || '';
+    const isIos =
+      /iPad|iPhone|iPod/.test(ua) ||
+      (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    const cap = (window as unknown as {
+      Capacitor?: { getPlatform?: () => string; isNativePlatform?: () => boolean };
+    }).Capacitor;
+    return Boolean(cap?.getPlatform?.() === 'ios' || isIos);
+  }
+
+  public isIosNativeCapacitor(): boolean {
+    if (typeof window === 'undefined') return false;
+    const cap = (window as unknown as {
+      Capacitor?: { getPlatform?: () => string; isNativePlatform?: () => boolean };
+    }).Capacitor;
+    return cap?.getPlatform?.() === 'ios' || (this.isIosDevice() && Boolean(cap?.isNativePlatform?.()));
+  }
+
+  public hasIosCoreMidi(): boolean {
+    return this.iosCoreMidiConnected || (this.isIosDevice() && this.isIosNativeCapacitor());
+  }
+
+  private initIosCoreMidiBridge() {
+    if (typeof window === 'undefined' || this.iosCoreMidiInitialized) return;
+    this.iosCoreMidiInitialized = true;
+
+    window.__onCoreMidiIn = (bytes: number[]) => {
+      if (!Array.isArray(bytes) || bytes.length === 0) return;
+      this.lastNativeMidiInMs = Date.now();
+      this.iosCoreMidiConnected = true;
+      this.processIncomingStream(bytes, this.nativeStreamParser, 'CoreMIDI (iOS)');
+    };
+
+    window.addEventListener('coremidi-in', ((e: Event) => {
+      const custom = e as CustomEvent<unknown>;
+      const raw = custom?.detail;
+      if (!Array.isArray(raw) && !(raw instanceof Uint8Array)) return;
+      const bytes = Array.from(raw as ArrayLike<number>).map((b) => Number(b) & 0xFF);
+      if (bytes.length === 0) return;
+      this.lastNativeMidiInMs = Date.now();
+      this.iosCoreMidiConnected = true;
+      this.processIncomingStream(bytes, this.nativeStreamParser, 'CoreMIDI (iOS)');
+    }) as EventListener);
+
+    // Register CapacitorMuseTrainerMidi CoreMIDI plugin
+    try {
+      const plugin = registerPlugin<any>('CapacitorMuseTrainerMidi');
+      if (plugin) {
+        void plugin
+          .addListener('deviceChange', (data: { devices?: any[] }) => {
+            const rawDevs = data?.devices || [];
+            const names = rawDevs
+              .map((d: any) =>
+                typeof d === 'string'
+                  ? d
+                  : d?.name || d?.displayName || d?.manufacturer || 'CoreMIDI Device'
+              )
+              .filter(Boolean);
+            if (names.length > 0) {
+              this.iosCoreMidiConnected = true;
+              this.iosCoreMidiDeviceName = names.join(', ');
+              this.log(
+                'system',
+                'in',
+                `[CoreMIDI · iOS] تم اكتشاف أجهزة CoreMIDI: ${this.iosCoreMidiDeviceName}`,
+                `DEV:${names.length}`
+              );
+            } else {
+              this.iosCoreMidiConnected = false;
+              this.iosCoreMidiDeviceName = '';
+            }
+            this.notifyStateCallbacks();
+          })
+          .catch(() => {});
+
+        void plugin
+          .addListener('commandReceive', (cmd: any) => {
+            this.handleIncomingCoreMidiCommand(cmd);
+          })
+          .catch(() => {});
+
+        void plugin
+          .listDevices()
+          .then((res: { devices?: any[] }) => {
+            const rawDevs = res?.devices || [];
+            const names = rawDevs
+              .map((d: any) =>
+                typeof d === 'string'
+                  ? d
+                  : d?.name || d?.displayName || d?.manufacturer || 'CoreMIDI Device'
+              )
+              .filter(Boolean);
+            if (names.length > 0) {
+              this.iosCoreMidiConnected = true;
+              this.iosCoreMidiDeviceName = names.join(', ');
+            }
+            this.notifyStateCallbacks();
+          })
+          .catch(() => {});
+      }
+    } catch (_) {}
+
+    // Register CapacitorMidi plugin if present
+    try {
+      const altPlugin = registerPlugin<any>('CapacitorMidi');
+      if (altPlugin) {
+        void altPlugin
+          .addListener('MIDI_CON_EVENT', (data: { value?: string[] }) => {
+            const devs = data?.value || [];
+            if (devs.length > 0) {
+              this.iosCoreMidiConnected = true;
+              this.iosCoreMidiDeviceName = devs.join(', ');
+              this.notifyStateCallbacks();
+            }
+          })
+          .catch(() => {});
+
+        void altPlugin
+          .addListener('MIDI_MSG_EVENT', (msg: any) => {
+            if (msg) {
+              const b1 = Number(msg.note) || 0;
+              const b2 = Number(msg.velocity) || 0;
+              const isOff = String(msg.type || '').toLowerCase().includes('off');
+              const bytes = [isOff ? 0x80 : 0x90, b1, b2];
+              this.iosCoreMidiConnected = true;
+              this.processIncomingStream(bytes, this.nativeStreamParser, 'CoreMIDI (iOS)');
+            }
+          })
+          .catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  private handleIncomingCoreMidiCommand(cmd: any) {
+    if (!cmd) return;
+    this.lastNativeMidiInMs = Date.now();
+    this.iosCoreMidiConnected = true;
+    this.notifyActivity('rx');
+
+    if (Array.isArray(cmd.command) || Array.isArray(cmd.bytes) || Array.isArray(cmd.data)) {
+      const raw = cmd.command || cmd.bytes || cmd.data;
+      this.processIncomingStream(raw, this.nativeStreamParser, 'CoreMIDI (iOS)');
+      return;
+    }
+
+    const type = String(cmd.type || '').toLowerCase();
+    const b1 = Number(cmd.dataByte1) || 0;
+    const b2 = Number(cmd.dataByte2) || 0;
+
+    let bytes: number[] = [];
+    if (type === 'noteon') {
+      bytes = [0x90, b1, b2];
+    } else if (type === 'noteoff') {
+      bytes = [0x80, b1, b2];
+    } else if (type === 'controlchage' || type === 'controlchange') {
+      bytes = [0xB0, b1, b2];
+    } else if (type === 'programchange') {
+      bytes = [0xC0, b1];
+    } else if (type === 'pitchwheelchange') {
+      bytes = [0xE0, b1, b2];
+    } else if (type === 'channelpressure') {
+      bytes = [0xD0, b1];
+    } else if (type === 'polyphonickeypressure') {
+      bytes = [0xA0, b1, b2];
+    }
+
+    if (bytes.length > 0) {
+      this.processIncomingStream(bytes, this.nativeStreamParser, 'CoreMIDI (iOS)');
+    }
+  }
+
+  private sendCoreMidi(bytes: number[]): boolean {
+    if (typeof window === 'undefined') return false;
+    let handled = false;
+
+    try {
+      const plugin = registerPlugin<any>('CapacitorMuseTrainerMidi');
+      if (plugin && typeof plugin.sendCommand === 'function') {
+        void plugin.sendCommand({ command: bytes, timestamp: 0 }).catch(() => {});
+        handled = true;
+      }
+    } catch (_) {}
+
+    try {
+      const altPlugin = registerPlugin<any>('CapacitorMidi');
+      if (altPlugin && typeof altPlugin.sendCommand === 'function') {
+        void altPlugin.sendCommand({ command: bytes }).catch(() => {});
+        handled = true;
+      }
+    } catch (_) {}
+
+    try {
+      const webkitHandler = window.webkit?.messageHandlers?.coreMidi;
+      if (webkitHandler && typeof webkitHandler.postMessage === 'function') {
+        webkitHandler.postMessage({ command: bytes });
+        handled = true;
+      }
+    } catch (_) {}
+
+    return handled;
   }
 
   public getRxStats(): MidiRxStats {
@@ -564,11 +786,24 @@ class MidiEngine {
   }
 
   public hasConnectedOutput(): boolean {
-    return this.selectedOutput !== null && this.selectedOutput.state === 'connected';
+    return (
+      (this.selectedOutput !== null && this.selectedOutput.state === 'connected') ||
+      this.iosCoreMidiConnected ||
+      (this.isIosDevice() && this.isIosNativeCapacitor())
+    );
   }
 
   public getSelectedOutputName(): string {
-    return this.selectedOutput?.name || '';
+    if (this.selectedOutput?.name) {
+      return this.selectedOutput.name;
+    }
+    if (this.iosCoreMidiDeviceName) {
+      return `CoreMIDI (${this.iosCoreMidiDeviceName})`;
+    }
+    if (this.isIosDevice() && this.isIosNativeCapacitor()) {
+      return 'CoreMIDI (Lightning/USB/BLE)';
+    }
+    return '';
   }
 
   public getSelectedOutputId(): string {
@@ -931,6 +1166,12 @@ class MidiEngine {
       bleMidiService.sendMidi(sanitized);
     }
 
+    const isIos = this.isIosDevice();
+    let coreMidiSent = false;
+    if (isIos) {
+      coreMidiSent = this.sendCoreMidi(sanitized);
+    }
+
     if (this.selectedOutput && this.selectedOutput.state === 'connected') {
       if (isSysExMsg && !this.sysexEnabled) {
         this.log(
@@ -940,7 +1181,7 @@ class MidiEngine {
           hex,
           channel
         );
-        return bleConnected;
+        return bleConnected || coreMidiSent;
       }
 
       const targetOutput = this.selectedOutput;
@@ -976,8 +1217,12 @@ class MidiEngine {
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
         this.log(type, 'out', `فشل الإرسال: ${errorMsg}`, hex, channel);
-        return bleConnected;
+        return bleConnected || coreMidiSent;
       }
+    } else if (this.iosCoreMidiConnected || (isIos && coreMidiSent)) {
+      this.log(type, 'out', `[CoreMIDI · iOS] ${description}`, hex, channel);
+      this.notifyActivity('tx');
+      return true;
     } else if (bleConnected) {
       this.log(type, 'out', `[BLE · ${bleMidiService.getDeviceName() || 'Bluetooth'}] ${description}`, hex, channel);
       this.notifyActivity('tx');
@@ -1649,6 +1894,7 @@ class MidiEngine {
     const targetOut =
       this.selectedOutput && this.selectedOutput.state === 'connected' ? this.selectedOutput : null;
     const bleConnected = bleMidiService.isConnected();
+    const isIos = this.isIosDevice();
 
     if (targetOut && targetOut.connection === 'open') {
       for (let i = 0; i < uniqueChannels.length; i++) {
@@ -1660,6 +1906,9 @@ class MidiEngine {
         } catch (_) {}
         if (bleConnected) {
           bleMidiService.sendMidi(msg);
+        }
+        if (isIos) {
+          this.sendCoreMidi(msg);
         }
       }
       this.notifyActivity('tx');
@@ -1698,6 +1947,9 @@ class MidiEngine {
           if (bleConnected) {
             bleMidiService.sendMidi([0xE0 | ch, lsb, msb]);
           }
+          if (isIos) {
+            this.sendCoreMidi([0xE0 | ch, lsb, msb]);
+          }
         }
       });
       return;
@@ -1708,6 +1960,14 @@ class MidiEngine {
         const chNum = uniqueChannels[i];
         const ch = Math.max(0, Math.min(15, chNum - 1));
         bleMidiService.sendMidi([0xE0 | ch, lsb, msb]);
+      }
+    }
+
+    if (isIos) {
+      for (let i = 0; i < uniqueChannels.length; i++) {
+        const chNum = uniqueChannels[i];
+        const ch = Math.max(0, Math.min(15, chNum - 1));
+        this.sendCoreMidi([0xE0 | ch, lsb, msb]);
       }
     }
 
@@ -1724,7 +1984,11 @@ class MidiEngine {
       this.log(
         'system',
         'out',
-        bleConnected ? `[BLE · ${bleMidiService.getDeviceName() || 'Bluetooth'}] ${desc}` : `[محاكاة KORG] ${desc}`,
+        this.iosCoreMidiConnected || isIos
+          ? `[CoreMIDI · iOS] ${desc}`
+          : bleConnected
+          ? `[BLE · ${bleMidiService.getDeviceName() || 'Bluetooth'}] ${desc}`
+          : `[محاكاة KORG] ${desc}`,
         hex,
         primaryCh
       );
@@ -1741,6 +2005,7 @@ class MidiEngine {
         ]
       : [channel];
 
+    const isIos = this.isIosDevice();
     const uniqueChannels = Array.from(new Set(channels));
     uniqueChannels.forEach((chNum, i) => {
       const ch = Math.max(0, Math.min(15, chNum - 1));
@@ -1754,6 +2019,9 @@ class MidiEngine {
         }
         if (bleMidiService.isConnected()) {
           bleMidiService.sendMidi([0xB0 | ch, 1, val]);
+        }
+        if (isIos) {
+          this.sendCoreMidi([0xB0 | ch, 1, val]);
         }
       }
     });
