@@ -35,7 +35,10 @@ import android.os.Looper;
 import android.os.ParcelUuid;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
@@ -111,6 +114,14 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            getWindow().setFlags(
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+            );
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } catch (Exception ignored) {
+        }
         mainHandler = new Handler(Looper.getMainLooper());
         configureWebViewScroll();
         initBluetoothAdapter();
@@ -118,21 +129,31 @@ public class MainActivity extends BridgeActivity {
         initNativeUsbMidiIn();
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
     private void configureWebViewScroll() {
         try {
             if (getBridge() != null && getBridge().getWebView() != null) {
                 WebView webView = getBridge().getWebView();
+                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                 webView.setVerticalScrollBarEnabled(true);
                 webView.setHorizontalScrollBarEnabled(false);
                 webView.setScrollContainer(true);
                 webView.setFocusable(true);
                 webView.setFocusableInTouchMode(true);
                 webView.setNestedScrollingEnabled(true);
-                webView.setOverScrollMode(android.view.View.OVER_SCROLL_ALWAYS);
-                android.webkit.WebSettings webSettings = webView.getSettings();
+                webView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                }
+                WebSettings webSettings = webView.getSettings();
                 if (webSettings != null) {
+                    webSettings.setJavaScriptEnabled(true);
                     webSettings.setDomStorageEnabled(true);
+                    webSettings.setDatabaseEnabled(true);
                     webSettings.setUseWideViewPort(true);
+                    webSettings.setLoadWithOverviewMode(true);
+                    webSettings.setMediaPlaybackRequiresUserGesture(false);
+                    webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
                 }
             }
         } catch (Exception ignored) {
@@ -169,7 +190,26 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        try {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().onResume();
+                getBridge().getWebView().resumeTimers();
+            }
+        } catch (Exception ignored) {
+        }
         refreshConnectedMidiDevices();
+    }
+
+    @Override
+    public void onPause() {
+        // Keep WebView timers and WebAudio/MIDI streams active without freezing background playback
+        try {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().resumeTimers();
+            }
+        } catch (Exception ignored) {
+        }
+        super.onPause();
     }
 
     @Override

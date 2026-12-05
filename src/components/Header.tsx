@@ -10,6 +10,8 @@ import {
   Palette,
   ChevronUp,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Sparkles,
   Maximize2,
   Minimize2,
@@ -118,8 +120,39 @@ export const Header: React.FC<HeaderProps> = ({
   }, [isNavExpanded]);
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const navScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateNavScrollHints = () => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    setCanScrollLeft(el.scrollLeft > 6);
+    setCanScrollRight(maxScroll - el.scrollLeft > 6);
+  };
+
+  useEffect(() => {
+    updateNavScrollHints();
+    const timer = window.setTimeout(updateNavScrollHints, 60);
+    window.addEventListener('resize', updateNavScrollHints);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', updateNavScrollHints);
+    };
+  }, [lang, isNavExpanded]);
+
+  const scrollTabsBy = (delta: number) => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if ((e.target as HTMLElement)?.closest?.('.nav-tabs-scroll')) {
+      touchStartRef.current = null;
+      return;
+    }
     if (e.touches.length !== 1) return;
     touchStartRef.current = {
       x: e.touches[0].clientX,
@@ -253,15 +286,16 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header
+      dir="ltr"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onContextMenu={(e) => e.preventDefault()}
-      className={`border-b ${theme.headerBorder} bg-gradient-to-b from-[#0D111A] to-[#07090E] rounded-t-[14px] sticky top-0 z-40 select-none touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]`}
+      className={`w-full border-b ${theme.headerBorder} bg-gradient-to-b from-[#0D111A] to-[#07090E] relative z-40 select-none touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]`}
     >
       {/* Row 1: Model Selector + Mode Switcher -> Centered Gold Brand & PRO -> Action Controls */}
-      <div className="w-full max-w-[1440px] mx-auto px-2.5 sm:px-5 py-1.5 flex flex-col items-center gap-1.5">
+      <div dir="ltr" className="w-full max-w-[1440px] mx-auto px-2.5 sm:px-5 py-1.5 flex flex-col items-center gap-1.5">
         {/* Top Row: Model Selector (KORG Pa3X / Pa600) + ? button + [KORG PA | Synth | YAMAHA] */}
-        <div className="w-full flex flex-wrap items-center justify-center gap-1.5 min-w-0">
+        <div dir="ltr" className="w-full flex flex-wrap items-center justify-center gap-1.5 min-w-0">
           {/* Unified Smart Model Selector + Quick ? Setup Guide */}
           <div dir="ltr" className="inline-flex items-center gap-1 shrink-0">
             <select
@@ -398,7 +432,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Middle Row: Centered Solid Gold App Name / WAEL CHETOUI + Gold PRO Button */}
-        <div className="w-full flex flex-wrap items-center justify-center gap-2.5 text-center py-0.5">
+        <div dir="ltr" className="w-full flex flex-wrap items-center justify-center gap-2.5 text-center py-0.5">
           <div className="flex flex-col items-center justify-center text-center">
             <h1
               style={{ color: '#F5D061', fontSize: '16px', fontWeight: 800, lineHeight: 1.3 }}
@@ -435,11 +469,11 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Bottom Action Row: Language (عربي/EN) / PANIC / Update / Fullscreen / Sound + MIDI Pulse LED */}
-        <div className="w-full flex flex-wrap items-center justify-center gap-1.5">
+        <div dir="ltr" className="w-full flex flex-wrap items-center justify-center gap-1.5">
           <button
             type="button"
             onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-            className="px-2.5 py-1 text-[11px] font-bold text-neutral-100 hover:text-white border border-[rgba(148,163,184,0.3)] hover:border-white/40 rounded-lg hardware-keycap-dark transition-colors whitespace-nowrap"
+            className="px-2.5 py-1 text-[11px] font-bold text-white crystal-sapphire-jewel hover:brightness-110 rounded-lg transition-all active:scale-95 whitespace-nowrap"
             title="Switch Language / تغيير اللغة"
           >
             {lang === 'ar' ? 'EN' : 'عربي'}
@@ -462,7 +496,7 @@ export const Header: React.FC<HeaderProps> = ({
               className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-black rounded-lg transition-all active:scale-95 whitespace-nowrap cursor-pointer ${
                 hasAppUpdate
                   ? 'bg-gradient-to-r from-rose-600 via-[#0EA5E9] to-[#38BDF8] text-[#FFFFFF] border border-[#BAE6FD] shadow-[0_0_14px_rgba(244,63,94,0.7)] animate-pulse'
-                  : 'hardware-keycap-dark border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[#BAE6FD]'
+                  : 'crystal-emerald-jewel text-white hover:brightness-110'
               }`}
               title={
                 hasAppUpdate
@@ -474,7 +508,7 @@ export const Header: React.FC<HeaderProps> = ({
                   : 'Check for updates'
               }
             >
-              <span className={hasAppUpdate ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]' : ''}>
+              <span className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 {hasAppUpdate
                   ? isAr
                     ? '🔴 تحديث جديد متوفر'
@@ -490,10 +524,10 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onToggleFullscreen}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-all active:scale-95 whitespace-nowrap ${
+              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all active:scale-95 whitespace-nowrap ${
                 isFullscreen
-                  ? 'crystal-sapphire-jewel-active text-[#030508] border-[#BAE6FD]'
-                  : 'hardware-keycap-dark border-[rgba(148,163,184,0.3)] text-neutral-200 hover:text-white'
+                  ? 'crystal-sapphire-jewel-active text-white'
+                  : 'crystal-orange-jewel text-white hover:brightness-110'
               }`}
               title={isAr ? 'تثبيت ملء الشاشة وإخفاء شريط المتصفح' : 'Lock Fullscreen Mode'}
             >
@@ -520,8 +554,8 @@ export const Header: React.FC<HeaderProps> = ({
               }
               className={`flex items-center justify-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all active:scale-95 whitespace-nowrap ${
                 tapticEnabled
-                  ? 'hardware-keycap-dark border-[#38BDF8]/45 text-[#7DD3FC] hover:text-white'
-                  : 'bg-[#14161D] border-[rgba(148,163,184,0.25)] text-slate-400 hover:text-slate-200'
+                  ? 'crystal-cyan-jewel text-white hover:brightness-110'
+                  : 'bg-[#14161D] border-[rgba(148,163,184,0.3)] text-slate-400 hover:text-slate-200'
               }`}
             >
               {tapticEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -563,20 +597,40 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Row 2: Collapsible Navigation Drawer */}
+      {/* Row 2: Collapsible Horizontal-Scroll Navigation Drawer */}
       <div
+        dir="ltr"
         aria-hidden={!isNavExpanded}
-        className={`w-full bg-[#07090E]/95 overflow-hidden transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
+        className={`w-full bg-[#07090E]/95 transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
           isNavExpanded
-            ? 'max-h-[80px] opacity-100 translate-y-0 border-t border-[rgba(148,163,184,0.22)]'
-            : 'max-h-0 opacity-0 -translate-y-3 border-t-0 pointer-events-none'
+            ? 'max-h-[84px] opacity-100 translate-y-0 border-t border-[rgba(148,163,184,0.22)] overflow-visible'
+            : 'max-h-0 opacity-0 -translate-y-3 border-t-0 pointer-events-none overflow-hidden'
         }`}
       >
         <nav
+          dir="ltr"
           aria-label={isAr ? 'القائمة الرئيسية' : 'Main Navigation'}
-          className="w-full"
+          className="relative w-full"
         >
-          <div className="flex flex-nowrap overflow-x-auto stage-smooth-surface touch-pan-x gap-2 py-2 px-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden w-full items-center">
+          {canScrollLeft && (
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#07090E] via-[#07090E]/75 to-transparent flex items-center justify-start pl-1">
+              <button
+                type="button"
+                onClick={() => scrollTabsBy(-180)}
+                aria-label="Scroll tabs left"
+                className="pointer-events-auto w-6 h-6 rounded-full bg-[#111726]/95 border border-[#38BDF8]/45 text-[#BAE6FD] flex items-center justify-center shadow-lg active:scale-90"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <div
+            ref={navScrollRef}
+            dir="ltr"
+            onScroll={updateNavScrollHints}
+            className="nav-tabs-scroll flex flex-nowrap gap-2 py-2 pl-3 pr-10 w-full items-center"
+          >
             {navItems.map((item) => (
               <button
                 key={item.id}
@@ -586,8 +640,8 @@ export const Header: React.FC<HeaderProps> = ({
                 title={item.tooltip || (isAr ? item.labelAr : item.labelEn)}
                 className={`px-3 py-1.5 rounded-lg border whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 focus:outline-none relative ${
                   item.isActive
-                    ? 'bg-[#1C1F2B] border-amber-500/80 text-[#F8FAFC] shadow-[0_0_10px_rgba(245,158,11,0.25)]'
-                    : 'bg-[#14161D] border-amber-500/30 text-neutral-300 hover:text-white hover:border-amber-500/60'
+                    ? 'crystal-sapphire-jewel-active text-white font-extrabold'
+                    : 'bg-[#111726] border-[#38BDF8]/30 text-slate-200 hover:text-white hover:border-[#38BDF8]/65'
                 }`}
               >
                 <span className="w-4 h-4 shrink-0 flex items-center justify-center">
@@ -600,6 +654,19 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             ))}
           </div>
+
+          {canScrollRight && (
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-11 bg-gradient-to-l from-[#07090E] via-[#07090E]/80 to-transparent flex items-center justify-end pr-1">
+              <button
+                type="button"
+                onClick={() => scrollTabsBy(180)}
+                aria-label="Scroll tabs right"
+                className="pointer-events-auto w-6 h-6 rounded-full bg-[#111726]/95 border border-[#38BDF8]/55 text-[#BAE6FD] flex items-center justify-center shadow-[0_0_10px_rgba(56,189,248,0.35)] active:scale-90"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </nav>
       </div>
 

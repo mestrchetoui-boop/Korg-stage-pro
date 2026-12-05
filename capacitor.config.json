@@ -1,9 +1,0 @@
-{
-  "appId": "com.korgyamaha.pro",
-  "appName": "Korg & Yamaha Pro",
-  "webDir": "dist",
-  "server": {
-    "url": "https://mestrchetoui-boop.github.io/Korg-stage-pro/",
-    "cleartext": true
-  }
-}

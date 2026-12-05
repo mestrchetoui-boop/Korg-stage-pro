@@ -196,9 +196,9 @@ export default function App() {
     return initial;
   });
 
-  // Persist user settings automatically
+  // Persist user settings automatically (keep structural layout LTR across all languages)
   useEffect(() => {
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.dir = 'ltr';
     document.documentElement.lang = lang;
     try { localStorage.setItem('korg_lang', lang); } catch {}
   }, [lang]);
@@ -474,7 +474,7 @@ export default function App() {
       if (savedLang === 'ar' || savedLang === 'en') {
         nextLang = savedLang;
         setLang(savedLang);
-        document.documentElement.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
+        document.documentElement.dir = 'ltr';
         document.documentElement.lang = savedLang;
       }
     } catch {}
@@ -664,18 +664,45 @@ export default function App() {
     setIsPipMinimized(false);
   };
 
+  const handleQuickScroll = (direction: 'up' | 'down') => {
+    const maxScroll = Math.max(
+      document.documentElement?.scrollHeight || 0,
+      document.body?.scrollHeight || 0,
+      document.getElementById('root')?.scrollHeight || 0
+    );
+    const targetY = direction === 'up' ? 0 : maxScroll;
+    try {
+      window.scrollTo({ top: targetY, behavior: 'smooth' });
+    } catch {
+      window.scrollTo(0, targetY);
+    }
+    [
+      document.scrollingElement,
+      document.documentElement,
+      document.body,
+      document.getElementById('root'),
+    ].forEach((el) => {
+      if (!el) return;
+      try {
+        el.scrollTo({ top: targetY, behavior: 'smooth' });
+      } catch {
+        (el as HTMLElement).scrollTop = targetY;
+      }
+    });
+  };
+
   return (
     <div
+      dir="ltr"
       onContextMenu={(e) => {
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen stage-smooth-surface min-h-[100dvh] h-auto w-full touch-pan-y bg-[#07090E] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
+      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#07090E] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
-      <div className="flex-1 flex flex-col w-full ui-brightness-target p-1 sm:p-2">
-      <div className="flex-1 flex flex-col w-full max-w-[1460px] mx-auto rounded-[14px] border border-[rgba(148,163,184,0.25)] bg-gradient-to-b from-[#0D111A]/85 via-[#07090E] to-[#07090E] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_0_28px_rgba(56,189,248,0.08)]">
+      <div dir="ltr" className="flex-1 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#07090E]">
       
       {/* Top Header */}
       <Header
@@ -731,7 +758,7 @@ export default function App() {
       />
 
       {/* Slim Pro Studio Hardware Status Strip */}
-      <section className="bg-[#0D111A]/90 border-b border-[rgba(148,163,184,0.25)] px-3 sm:px-5 py-1">
+      <section dir="ltr" className="bg-[#0D111A]/90 border-b border-[rgba(148,163,184,0.25)] px-3 sm:px-5 py-1">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
           
           {/* Active Model & Scale */}
@@ -815,7 +842,7 @@ export default function App() {
       </section>
 
       {/* Main Workspace Stage */}
-      <main key={restoreRevision} className="flex-1 w-full max-w-[1440px] mx-auto px-2 sm:px-3.5 py-1.5">
+      <main dir="ltr" key={restoreRevision} className="flex-1 w-full max-w-[1440px] mx-auto px-2 sm:px-3.5 py-1.5">
         <ErrorBoundary lang={lang} sectionName={activeTab}>
         {activeTab === 'stage' && (
           <KorgStageView
@@ -931,7 +958,7 @@ export default function App() {
 
       {/* Subtle Hardware Footer (hidden in fullscreen Stage mode for clean screen lock) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer className="border-t border-[rgba(148,163,184,0.25)] bg-[#0D111A]/90 py-4 px-4 sm:px-6 mt-auto rounded-b-[14px]">
+        <footer dir="ltr" className="border-t border-[rgba(148,163,184,0.25)] bg-[#0D111A]/90 py-4 px-4 sm:px-6 mt-auto">
           <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
             <div>
               <span className="font-extrabold text-[#F5D061]">Korg &amp; Yamaha Pro</span>
@@ -947,12 +974,11 @@ export default function App() {
               >
                 {isAr ? 'إعدادات MIDI' : 'MIDI Log'}
               </button>
-              <span className="font-mono font-bold text-[#7DD3FC]">v1.0.13</span>
+              <span className="font-mono font-bold text-[#7DD3FC]">v1.0.21</span>
             </div>
           </div>
         </footer>
       )}
-      </div>
       </div>
 
       {/* Collapsible Side Display & Theme Settings Drawer */}
@@ -1064,6 +1090,33 @@ export default function App() {
         onOpenBassPage={() => setActiveTab('bass')}
         onOpenKaraokePage={() => setActiveTab('karaoke')}
       />
+
+      {/* Floating Quick Top/Bottom Scroll Buttons (Bottom-Right Corner) */}
+      <div
+        dir="ltr"
+        style={{ position: 'fixed', right: '14px', bottom: '20px', zIndex: 9999 }}
+        className="flex flex-col gap-1.5 pointer-events-auto"
+        aria-label={isAr ? 'أزرار التمرير السريع' : 'Quick Page Scroll'}
+      >
+        <button
+          type="button"
+          onClick={() => handleQuickScroll('up')}
+          aria-label={isAr ? 'التمرير لأعلى الصفحة' : 'Scroll to top'}
+          title={isAr ? 'للأعلى' : 'Scroll Up'}
+          className="w-9 h-9 rounded-full bg-[#0D111A]/90 hover:bg-[#161D2B] border border-[rgba(245,208,97,0.45)] text-[#F5D061] shadow-[0_4px_14px_rgba(0,0,0,0.75)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
+        >
+          ▲
+        </button>
+        <button
+          type="button"
+          onClick={() => handleQuickScroll('down')}
+          aria-label={isAr ? 'التمرير لأسفل الصفحة' : 'Scroll to bottom'}
+          title={isAr ? 'للأسفل' : 'Scroll Down'}
+          className="w-9 h-9 rounded-full bg-[#0D111A]/90 hover:bg-[#161D2B] border border-[rgba(245,208,97,0.45)] text-[#F5D061] shadow-[0_4px_14px_rgba(0,0,0,0.75)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
+        >
+          ▼
+        </button>
+      </div>
 
       {/* Offline connectivity badge */}
       <OfflineIndicator lang={lang} />

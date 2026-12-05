@@ -1,13 +1,36 @@
 import { createRoot } from 'react-dom/client';
-import App from './App.tsx';
 import './index.css';
+import App from './App.tsx';
 import { registerPwaAutoUpdate } from './services/pwaUpdater.ts';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
-try {
-  registerPwaAutoUpdate();
-} catch {
-  // Non-fatal in restricted offline WebViews
+if (import.meta.env.DEV) {
+  try {
+    if ('serviceWorker' in navigator) {
+      void navigator.serviceWorker.getRegistrations().then((regs) => {
+        regs.forEach((reg) => {
+          void reg.unregister();
+        });
+      });
+    }
+    if ('caches' in window) {
+      void caches.keys().then((keys) => {
+        keys.forEach((k) => {
+          if (k.startsWith('korg-pro-')) {
+            void caches.delete(k);
+          }
+        });
+      });
+    }
+  } catch {
+    // Non-fatal in restricted WebViews
+  }
+} else {
+  try {
+    registerPwaAutoUpdate();
+  } catch {
+    // Non-fatal in restricted offline WebViews
+  }
 }
 
 const rootEl =

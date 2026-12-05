@@ -225,7 +225,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   const currentRaw14 = normalizedToRaw14(pitchBend);
 
   return (
-    <div className={`w-full bg-gradient-to-b from-[#0D111A] to-[#07090E] rounded-[14px] border border-[rgba(148,163,184,0.25)] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_0_20px_rgba(56,189,248,0.08)] select-none ${compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3.5 py-3 space-y-2.5'}`}>
+    <div dir="ltr" className={`w-full bg-gradient-to-b from-[#0D111A] to-[#07090E] rounded-[14px] border border-[rgba(148,163,184,0.25)] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_0_20px_rgba(56,189,248,0.08)] select-none ${compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3.5 py-3 space-y-2.5'}`}>
 
       {/* 1. Upgraded Machined-Metal Crystal Pitch Bend / Ribbon Controller */}
       <div className={compact ? 'space-y-1' : 'space-y-2'}>

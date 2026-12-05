@@ -113,12 +113,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'gold',
     labelAr: 'ذهبي فاتح',
     labelEn: 'Light Gold',
-    swatchClass: 'bg-[#F59E0B] border-[rgba(255,255,255,0.45)]',
-    dotClass: 'bg-[#F59E0B]',
-    tabActive: 'pad-fill-gold-active text-[#000000] border border-[#FEF08A] ring-1 ring-[#FBBF24]/70',
-    tabInactive: 'bg-[#0D111A] text-[#FDE68A] border border-[rgba(148,163,184,0.25)] hover:border-[#FBBF24]/50',
+    swatchClass: 'bg-[#F5D061] border-[rgba(255,255,255,0.55)]',
+    dotClass: 'bg-[#F5D061]',
+    tabActive: 'pad-fill-gold-active text-[#000000] border border-[#FEF08A] ring-1 ring-[#F5D061]/80',
+    tabInactive: 'bg-[#121622] text-[#F5D061] border border-[#F5D061]/40 hover:border-[#F5D061]',
     padIdle: 'pad-fill-gold border border-[rgba(254,240,138,0.65)]',
-    padActive: 'pad-fill-gold-active border border-[#FEF08A] ring-1 ring-[#FBBF24]/80',
+    padActive: 'pad-fill-gold-active border border-[#FEF08A] ring-1 ring-[#F5D061]/85',
     padTextIdle: 'text-[#000000] font-bold',
     padTextActive: 'text-[#000000] font-extrabold',
   },
@@ -126,12 +126,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'cyan',
     labelAr: 'سماوي',
     labelEn: 'Cyan',
-    swatchClass: 'bg-[#0EA5E9] border-[rgba(255,255,255,0.45)]',
+    swatchClass: 'bg-[#0EA5E9] border-[rgba(255,255,255,0.55)]',
     dotClass: 'bg-[#38BDF8]',
-    tabActive: 'pad-fill-cyan-active text-[#FFFFFF] border border-[#BAE6FD] shadow-[0_0_10px_rgba(56,189,248,0.65)]',
-    tabInactive: 'bg-[#0D111A] text-sky-300 border border-[rgba(148,163,184,0.25)] hover:bg-sky-500/15',
-    padIdle: 'pad-fill-cyan border border-[rgba(186,230,253,0.35)]',
-    padActive: 'pad-fill-cyan-active border border-[#E0F2FE] ring-1 ring-[#38BDF8]/80',
+    tabActive: 'pad-fill-cyan-active text-[#FFFFFF] border border-[#BAE6FD] shadow-[0_0_12px_rgba(56,189,248,0.72)]',
+    tabInactive: 'bg-[#0E1726] text-[#38BDF8] border border-[#38BDF8]/40 hover:bg-sky-500/20',
+    padIdle: 'pad-fill-cyan border border-[rgba(186,230,253,0.42)]',
+    padActive: 'pad-fill-cyan-active border border-[#E0F2FE] ring-1 ring-[#38BDF8]/85',
     padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
     padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
   },
@@ -139,12 +139,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'emerald',
     labelAr: 'أخضر زمردي',
     labelEn: 'Emerald',
-    swatchClass: 'bg-[#10B981] border-[rgba(255,255,255,0.45)]',
+    swatchClass: 'bg-[#10B981] border-[rgba(255,255,255,0.55)]',
     dotClass: 'bg-[#10B981]',
-    tabActive: 'pad-fill-emerald-active text-[#FFFFFF] border border-[#D1FAE5] shadow-[0_0_10px_rgba(16,185,129,0.65)]',
-    tabInactive: 'bg-[#0D111A] text-emerald-300 border border-[rgba(148,163,184,0.25)] hover:bg-emerald-500/15',
-    padIdle: 'pad-fill-emerald border border-[rgba(167,243,208,0.35)]',
-    padActive: 'pad-fill-emerald-active border border-[#D1FAE5] ring-1 ring-[#34D399]/80',
+    tabActive: 'pad-fill-emerald-active text-[#FFFFFF] border border-[#D1FAE5] shadow-[0_0_12px_rgba(16,185,129,0.72)]',
+    tabInactive: 'bg-[#0D1A18] text-[#34D399] border border-[#34D399]/40 hover:bg-emerald-500/20',
+    padIdle: 'pad-fill-emerald border border-[rgba(167,243,208,0.42)]',
+    padActive: 'pad-fill-emerald-active border border-[#D1FAE5] ring-1 ring-[#34D399]/85',
     padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
     padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
   },
@@ -152,12 +152,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'crimson',
     labelAr: 'أحمر',
     labelEn: 'Crimson',
-    swatchClass: 'bg-[#DC2626] border-[rgba(255,255,255,0.45)]',
+    swatchClass: 'bg-[#DC2626] border-[rgba(255,255,255,0.55)]',
     dotClass: 'bg-[#EF4444]',
-    tabActive: 'pad-fill-crimson-active text-[#FFFFFF] border border-[#FEE2E2] shadow-[0_0_10px_rgba(239,68,68,0.65)]',
-    tabInactive: 'bg-[#0D111A] text-rose-300 border border-[rgba(148,163,184,0.25)] hover:bg-rose-500/15',
-    padIdle: 'pad-fill-crimson border border-[rgba(254,202,202,0.35)]',
-    padActive: 'pad-fill-crimson-active border border-[#FEE2E2] ring-1 ring-[#FB7185]/80',
+    tabActive: 'pad-fill-crimson-active text-[#FFFFFF] border border-[#FEE2E2] shadow-[0_0_12px_rgba(239,68,68,0.72)]',
+    tabInactive: 'bg-[#1C1016] text-[#FB7185] border border-[#FB7185]/40 hover:bg-rose-500/20',
+    padIdle: 'pad-fill-crimson border border-[rgba(254,202,202,0.42)]',
+    padActive: 'pad-fill-crimson-active border border-[#FEE2E2] ring-1 ring-[#FB7185]/85',
     padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
     padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
   },
@@ -165,12 +165,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'purple',
     labelAr: 'بنفسجي',
     labelEn: 'Purple',
-    swatchClass: 'bg-[#9333EA] border-[rgba(255,255,255,0.45)]',
+    swatchClass: 'bg-[#9333EA] border-[rgba(255,255,255,0.55)]',
     dotClass: 'bg-[#A855F7]',
-    tabActive: 'pad-fill-purple-active text-[#FFFFFF] border border-[#F3E8FF] shadow-[0_0_10px_rgba(168,85,247,0.65)]',
-    tabInactive: 'bg-[#0D111A] text-purple-300 border border-[rgba(148,163,184,0.25)] hover:bg-purple-500/15',
-    padIdle: 'pad-fill-purple border border-[rgba(233,213,255,0.35)]',
-    padActive: 'pad-fill-purple-active border border-[#F3E8FF] ring-1 ring-[#C084FC]/80',
+    tabActive: 'pad-fill-purple-active text-[#FFFFFF] border border-[#F3E8FF] shadow-[0_0_12px_rgba(168,85,247,0.72)]',
+    tabInactive: 'bg-[#171126] text-[#C084FC] border border-[#C084FC]/40 hover:bg-purple-500/20',
+    padIdle: 'pad-fill-purple border border-[rgba(233,213,255,0.42)]',
+    padActive: 'pad-fill-purple-active border border-[#F3E8FF] ring-1 ring-[#C084FC]/85',
     padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
     padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
   },
@@ -178,12 +178,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'amber',
     labelAr: 'أزرق ملكي',
     labelEn: 'Royal Blue',
-    swatchClass: 'bg-[#2563EB] border-[rgba(255,255,255,0.45)]',
+    swatchClass: 'bg-[#2563EB] border-[rgba(255,255,255,0.55)]',
     dotClass: 'bg-[#3B82F6]',
-    tabActive: 'pad-fill-amber-active text-[#FFFFFF] border border-[#DBEAFE] shadow-[0_0_10px_rgba(59,130,246,0.65)]',
-    tabInactive: 'bg-[#0D111A] text-blue-300 border border-[rgba(148,163,184,0.25)] hover:bg-blue-500/15',
-    padIdle: 'pad-fill-amber border border-[rgba(191,219,254,0.35)]',
-    padActive: 'pad-fill-amber-active border border-[#DBEAFE] ring-1 ring-[#60A5FA]/80',
+    tabActive: 'pad-fill-amber-active text-[#FFFFFF] border border-[#DBEAFE] shadow-[0_0_12px_rgba(59,130,246,0.72)]',
+    tabInactive: 'bg-[#0F172A] text-[#60A5FA] border border-[#60A5FA]/40 hover:bg-blue-500/20',
+    padIdle: 'pad-fill-amber border border-[rgba(191,219,254,0.42)]',
+    padActive: 'pad-fill-amber-active border border-[#DBEAFE] ring-1 ring-[#60A5FA]/85',
     padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
     padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
   },
@@ -191,12 +191,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'silver',
     labelAr: 'فضي فاتح',
     labelEn: 'Silver',
-    swatchClass: 'bg-[#E2E8F0] border-[rgba(255,255,255,0.75)]',
+    swatchClass: 'bg-[#E2E8F0] border-[rgba(255,255,255,0.85)]',
     dotClass: 'bg-[#E2E8F0]',
-    tabActive: 'pad-fill-silver-active text-[#000000] border border-[#FFFFFF] shadow-[0_0_10px_rgba(226,232,240,0.6)]',
-    tabInactive: 'bg-[#0D111A] text-slate-200 border border-[rgba(148,163,184,0.25)] hover:bg-slate-400/15',
-    padIdle: 'pad-fill-silver border border-[rgba(255,255,255,0.7)]',
-    padActive: 'pad-fill-silver-active border border-[#FFFFFF] ring-1 ring-white/80',
+    tabActive: 'pad-fill-silver-active text-[#000000] border border-[#FFFFFF] shadow-[0_0_12px_rgba(226,232,240,0.68)]',
+    tabInactive: 'bg-[#161B26] text-slate-200 border border-slate-300/40 hover:bg-slate-400/20',
+    padIdle: 'pad-fill-silver border border-[rgba(255,255,255,0.75)]',
+    padActive: 'pad-fill-silver-active border border-[#FFFFFF] ring-1 ring-white/85',
     padTextIdle: 'text-[#000000] font-bold',
     padTextActive: 'text-[#000000] font-extrabold',
   },
@@ -204,12 +204,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'magenta',
     labelAr: 'وردي',
     labelEn: 'Magenta',
-    swatchClass: 'bg-[#DB2777] border-[rgba(255,255,255,0.45)]',
+    swatchClass: 'bg-[#DB2777] border-[rgba(255,255,255,0.55)]',
     dotClass: 'bg-[#EC4899]',
-    tabActive: 'pad-fill-magenta-active text-[#FFFFFF] border border-[#FCE7F3] shadow-[0_0_10px_rgba(236,72,153,0.65)]',
-    tabInactive: 'bg-[#0D111A] text-pink-300 border border-[rgba(148,163,184,0.25)] hover:bg-pink-500/15',
-    padIdle: 'pad-fill-magenta border border-[rgba(251,207,232,0.35)]',
-    padActive: 'pad-fill-magenta-active border border-[#FCE7F3] ring-1 ring-[#F472B6]/80',
+    tabActive: 'pad-fill-magenta-active text-[#FFFFFF] border border-[#FCE7F3] shadow-[0_0_12px_rgba(236,72,153,0.72)]',
+    tabInactive: 'bg-[#1F101E] text-[#F472B6] border border-[#F472B6]/40 hover:bg-pink-500/20',
+    padIdle: 'pad-fill-magenta border border-[rgba(251,207,232,0.42)]',
+    padActive: 'pad-fill-magenta-active border border-[#FCE7F3] ring-1 ring-[#F472B6]/85',
     padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
     padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
   },
@@ -1374,7 +1374,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     <div
       dir="ltr"
       data-no-taptic="true"
-      className={`relative ${heightClass} w-full select-none bg-gradient-to-b from-[#0D111A] to-[#07090E] backdrop-blur-md border border-[rgba(148,163,184,0.25)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-[14px] p-1.5 overflow-hidden`}
+      className={`relative ${heightClass} w-full select-none touch-pan-y bg-gradient-to-b from-[#0D111A] to-[#07090E] backdrop-blur-md border border-[rgba(148,163,184,0.25)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-[14px] p-1.5 overflow-hidden`}
     >
       {!isPro && (
         <button
@@ -1719,8 +1719,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             onClick={() => setSoundOnlyMode((prev) => !prev)}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all active:scale-95 ${
               soundOnlyMode
-                ? 'hardware-keycap-gold-active text-[#0B0D12] border-[#BAE6FD]'
-                : 'bg-[#14161D] border-[#262B38] text-slate-200 hover:border-[#38BDF8]/55'
+                ? 'hardware-keycap-gold-active text-[#000000] border-[#FEF08A]'
+                : 'bg-[#121726] border-[#F5D061]/45 text-[#F5D061] hover:border-[#F5D061]'
             }`}
             title={
               isAr
@@ -1736,7 +1736,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             <button
               type="button"
               onClick={() => setTashreeqSide((prev) => (prev === 'right' ? 'left' : 'right'))}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-[#38BDF8]/15 border-[#38BDF8]/60 text-[#38BDF8] hover:bg-[#38BDF8]/25 transition-all active:scale-95"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-[#0EA5E9]/20 border-[#38BDF8]/75 text-[#7DD3FC] hover:bg-[#0EA5E9]/30 transition-all active:scale-95"
               title={isAr ? 'نقل علبة التشريق بين اليمين واليسار' : 'Swap Scale Box Left / Right'}
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
@@ -1766,10 +1766,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             }}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all active:scale-95 ${
               isCableConnected && !isSysExBlocked
-                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                ? 'crystal-emerald-jewel text-white'
                 : isCableConnected && isSysExBlocked
-                ? 'bg-[#38BDF8]/15 border-[#38BDF8]/60 text-[#BAE6FD] animate-pulse'
-                : 'bg-[#14161D] border-rose-500/60 text-rose-300'
+                ? 'crystal-orange-jewel text-white animate-pulse'
+                : 'bg-[#1A1219] border-rose-500/70 text-rose-300 hover:border-rose-400'
             }`}
             title={
               isCableConnected
@@ -1793,8 +1793,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               onClick={onToggleFullscreen}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all active:scale-95 ${
                 isFullscreen
-                  ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-[#38BDF8] shadow-[0_0_10px_rgba(56,189,248,0.3)]'
-                  : 'bg-[#14161D] border-[#262B38] text-slate-200 hover:border-[#38BDF8]/60'
+                  ? 'crystal-sapphire-jewel-active text-white'
+                  : 'bg-[#121726] border-[#38BDF8]/45 text-[#7DD3FC] hover:border-[#38BDF8]'
               }`}
               title={isAr ? 'تثبيت الشاشة كاملة للمسرح ومنع خروج أشرطة المتصفح' : 'Lock Fullscreen Stage View'}
             >
@@ -1810,14 +1810,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               onClick={() => setLayoutMode(layoutMode === 'portrait' ? 'landscape' : 'portrait')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all active:scale-95 ${
                 effectiveIsLandscape
-                  ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-[#38BDF8]'
-                  : 'bg-[#14161D] border-[#262B38] text-[#BAE6FD] hover:border-[#38BDF8]/55'
+                  ? 'crystal-sapphire-jewel-active text-white'
+                  : 'bg-[#121726] border-[#38BDF8]/55 text-[#BAE6FD] hover:border-[#38BDF8]'
               }`}
               title={isAr ? 'تدوير الشاشة بين الوضع العامودي والأفقي' : 'Rotate screen between Portrait and Landscape'}
             >
               {effectiveIsLandscape ? (
                 <>
-                  <Smartphone className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <Smartphone className="w-3.5 h-3.5 text-white" />
                   <span>{isAr ? 'عامودي' : 'Portrait'}</span>
                 </>
               ) : (
@@ -1839,10 +1839,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             }}
             className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all border ${
               !isPro
-                ? 'bg-[#0E1016] text-[#BAE6FD]/85 border-[#38BDF8]/30'
+                ? 'bg-[#0E1016] text-[#BAE6FD]/85 border-[#38BDF8]/35'
                 : isEditMode
-                ? 'bg-[#38BDF8] text-[#0B0D12] border-[#BAE6FD] ring-2 ring-[#38BDF8]/50'
-                : 'bg-[#14161D] text-[#BAE6FD] hover:bg-[#1B1E28] border-[#262B38]'
+                ? 'crystal-orange-jewel text-white ring-2 ring-orange-300/80'
+                : 'bg-[#121726] text-[#F5D061] hover:border-[#F5D061] border-[#F5D061]/45'
             }`}
           >
             {isPro ? <Edit3 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5 text-[#38BDF8]" />}
@@ -1880,8 +1880,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   onClick={() => setIsBankColorPickerOpen((prev) => !prev)}
                   className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold flex items-center gap-1 transition-all ${
                     isBankColorPickerOpen
-                      ? 'bg-white/15 border-white/60 text-white'
-                      : 'bg-[#090D16] border-[#334155] text-slate-300 hover:border-slate-500'
+                      ? 'crystal-sapphire-jewel-active text-white'
+                      : 'bg-[#121726] border-[#F5D061]/45 text-[#F5D061] hover:border-[#F5D061]'
                   }`}
                   title={isAr ? `تلوين بنك B${activeSoundBank}` : `Pick color for Bank B${activeSoundBank}`}
                 >
@@ -1985,7 +1985,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     midiEngine.sendSTS(sts as any);
                     showToast(`STS ${sts}`);
                   })}
-                  className={`flex-1 py-1 rounded-lg hardware-keycap-dark border border-[rgba(148,163,184,0.25)] ${theme.secondaryAccentText} font-bold text-center active-press touch-pan-y`}
+                  className="flex-1 py-1 rounded-lg bg-gradient-to-b from-[#1E293B] to-[#0F172A] hover:brightness-110 border border-[#F5D061]/45 text-[#F5D061] font-bold text-center active-press touch-pan-y shadow-sm"
                 >
                   STS {sts}
                 </button>
@@ -2019,7 +2019,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </button>
                 <button
                   onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
-                  className="px-1.5 py-0.5 rounded bg-[#111827] hover:bg-[#1E293B] border border-[#1E293B] text-[#38BDF8] text-[9px] font-bold flex items-center gap-0.5"
+                  className="px-1.5 py-0.5 rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 border border-[#38BDF8]/70 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5"
                   title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
                 >
                   <Send className="w-2.5 h-2.5" />
@@ -2152,8 +2152,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   onClick={() => setIsBankColorPickerOpen((prev) => !prev)}
                   className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold flex items-center gap-1 transition-all ${
                     isBankColorPickerOpen
-                      ? 'bg-white/15 border-white/60 text-white'
-                      : 'bg-[#090D16] border-[#334155] text-slate-300 hover:border-slate-500'
+                      ? 'crystal-sapphire-jewel-active text-white'
+                      : 'bg-[#121726] border-[#F5D061]/45 text-[#F5D061] hover:border-[#F5D061]'
                   }`}
                   title={isAr ? `تلوين بنك B${activeSoundBank}` : `Pick color for Bank B${activeSoundBank}`}
                 >
@@ -2257,7 +2257,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     midiEngine.sendSTS(sts as any);
                     showToast(`STS ${sts}`);
                   })}
-                  className={`flex-1 py-1 rounded-lg hardware-keycap-dark border border-[rgba(148,163,184,0.25)] ${theme.secondaryAccentText} font-bold text-center active-press touch-pan-y`}
+                  className="flex-1 py-1 rounded-lg bg-gradient-to-b from-[#1E293B] to-[#0F172A] hover:brightness-110 border border-[#F5D061]/45 text-[#F5D061] font-bold text-center active-press touch-pan-y shadow-sm"
                 >
                   STS {sts}
                 </button>
@@ -2276,7 +2276,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
-                  className="px-1.5 py-0.5 rounded bg-[#14161D] hover:bg-[#1B1E28] border border-[#262B38] text-[#38BDF8] text-[9px] font-bold flex items-center gap-0.5"
+                  className="px-1.5 py-0.5 rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 border border-[#38BDF8]/70 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5"
                   title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
                 >
                   <Send className="w-2.5 h-2.5" />
@@ -2411,8 +2411,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   onClick={() => setIsStyleBankColorPickerOpen((prev) => !prev)}
                   className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold flex items-center gap-1 transition-all ${
                     isStyleBankColorPickerOpen
-                      ? 'bg-white/15 border-white/60 text-white'
-                      : 'bg-[#090D16] border-[#334155] text-slate-300 hover:border-slate-500'
+                      ? 'crystal-sapphire-jewel-active text-white'
+                      : 'bg-[#121726] border-[#38BDF8]/45 text-[#7DD3FC] hover:border-[#38BDF8]'
                   }`}
                   title={isAr ? `تلوين بنك الإيقاع B${activeStyleBank}` : `Pick color for Style Bank B${activeStyleBank}`}
                 >
@@ -2438,10 +2438,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   className={`px-3 py-1 rounded-lg text-[10px] font-black flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y text-white ${
                     isPlayingRhythm
                       ? 'crystal-ruby-jewel-active animate-pulse'
-                      : 'crystal-ruby-jewel'
+                      : 'crystal-emerald-jewel'
                   }`}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full ${isPlayingRhythm ? 'bg-white' : 'bg-rose-200/80'}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full ${isPlayingRhythm ? 'bg-white' : 'bg-emerald-100'}`} />
                   {isPlayingRhythm ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-2.5 h-2.5 fill-current" />}
                   <span>{isPlayingRhythm ? 'STOP' : 'START'}</span>
                 </button>
@@ -2573,13 +2573,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         <div className="space-y-3 max-w-lg md:max-w-2xl mx-auto touch-pan-y">
           
           {/* Vertical Phone Section Switcher */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-gradient-to-b from-[#0D111A] to-[#07090E] backdrop-blur-md rounded-[14px] border border-[rgba(148,163,184,0.25)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] touch-pan-y">
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-gradient-to-b from-[#0D111A] to-[#07090E] backdrop-blur-md rounded-[14px] border border-[rgba(56,189,248,0.28)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] touch-pan-y">
             <button
               {...getPressProps('p_sec_sounds', () => setPortraitSection('sounds'))}
               className={`py-2 rounded-[10px] font-bold text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y border ${
                 portraitSection === 'sounds'
-                  ? `${soundTheme.pillActive} font-black`
-                  : 'border-[rgba(148,163,184,0.22)] text-slate-300 hover:text-white'
+                  ? 'hardware-keycap-gold-active text-[#000000] font-black'
+                  : 'bg-[#121726] border-[#F5D061]/30 text-[#F5D061] hover:border-[#F5D061]'
               }`}
             >
               <Music className="w-3.5 h-3.5" />
@@ -2590,8 +2590,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               {...getPressProps('p_sec_styles', () => setPortraitSection('styles'))}
               className={`py-2 rounded-[10px] font-bold text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y border ${
                 portraitSection === 'styles'
-                  ? `${styleTheme.pillActive} font-black`
-                  : 'border-[rgba(148,163,184,0.22)] text-slate-300 hover:text-white'
+                  ? 'crystal-sapphire-jewel-active text-white font-black'
+                  : 'bg-[#121726] border-[#38BDF8]/35 text-[#7DD3FC] hover:border-[#38BDF8]'
               }`}
             >
               <Radio className="w-3.5 h-3.5" />
@@ -2600,10 +2600,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
             <button
               {...getPressProps('p_sec_all', () => setPortraitSection('all'))}
-              className={`py-2 rounded-[10px] font-bold text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y border border-[rgba(148,163,184,0.22)] ${
+              className={`py-2 rounded-[10px] font-bold text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y border ${
                 portraitSection === 'all'
-                  ? 'hardware-keycap-blue text-white font-black'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'crystal-emerald-jewel-active text-white font-black'
+                  : 'bg-[#121726] border-[#34D399]/35 text-[#6EE7B7] hover:border-[#34D399]'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -2643,8 +2643,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     )}
                     className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 transition-all touch-pan-y ${
                       isBankColorPickerOpen
-                        ? 'bg-white/15 border-white/60 text-white'
-                        : 'bg-[#090D16] border-[#334155] text-slate-300 hover:border-slate-500'
+                        ? 'crystal-sapphire-jewel-active text-white'
+                        : 'bg-[#121726] border-[#F5D061]/50 text-[#F5D061] hover:border-[#F5D061]'
                     }`}
                     title={isAr ? `تلوين بنك الأصوات B${activeSoundBank}` : `Color Sound Bank B${activeSoundBank}`}
                   >
@@ -2652,7 +2652,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       className={`w-2.5 h-2.5 rounded-full border border-white/60 ${
                         bankColors[activeSoundBank]
                           ? BANK_COLOR_PALETTE[bankColors[activeSoundBank]].dotClass
-                          : 'bg-[#F59E0B]'
+                          : 'bg-[#F5D061]'
                       }`}
                     />
                     <Palette className="w-3 h-3" />
@@ -2668,8 +2668,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     )}
                     className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 transition-all touch-pan-y ${
                       isStyleBankColorPickerOpen
-                        ? 'bg-white/15 border-white/60 text-white'
-                        : 'bg-[#090D16] border-[#334155] text-slate-300 hover:border-slate-500'
+                        ? 'crystal-sapphire-jewel-active text-white'
+                        : 'bg-[#121726] border-[#38BDF8]/50 text-[#7DD3FC] hover:border-[#38BDF8]'
                     }`}
                     title={isAr ? `تلوين بنك الإيقاع B${activeStyleBank}` : `Color Style Bank B${activeStyleBank}`}
                   >
@@ -2699,10 +2699,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     className={`px-3 py-1 rounded-lg text-[11px] font-black flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y text-white ${
                       isPlayingRhythm
                         ? 'crystal-ruby-jewel-active animate-pulse'
-                        : 'crystal-ruby-jewel'
+                        : 'crystal-emerald-jewel'
                     }`}
                   >
-                    <span className={`w-1.5 h-1.5 rounded-full ${isPlayingRhythm ? 'bg-white' : 'bg-rose-200/80'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full ${isPlayingRhythm ? 'bg-white' : 'bg-emerald-100'}`} />
                     {isPlayingRhythm ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
                     <span>{isPlayingRhythm ? 'STOP' : 'START'}</span>
                   </button>
@@ -3040,7 +3040,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'SysEx Sent')}
-                  className="px-2 py-1 rounded-lg bg-[#111827] hover:bg-[#1E293B] border border-[#38BDF8]/50 text-[#38BDF8] text-[11px] font-bold flex items-center gap-1 active:scale-95"
+                  className="px-2 py-1 rounded-lg bg-[#0284C7]/25 hover:bg-[#0284C7]/45 border border-[#38BDF8]/70 text-[#7DD3FC] text-[11px] font-bold flex items-center gap-1 active:scale-95"
                 >
                   <Send className="w-3 h-3" />
                   <span>{isAr ? 'إرسال' : 'Send'}</span>

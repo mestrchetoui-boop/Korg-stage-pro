@@ -42,7 +42,7 @@ export const DEFAULT_UI_SETTINGS: UiCustomizationSettings = {
   theme: 'gold',
   soundColor: 'gold',
   styleColor: 'cyan',
-  useIndividualPadColors: false,
+  useIndividualPadColors: true,
   appTextColor: '#F8FAFC',
   customAppTextActive: false,
 };
@@ -80,23 +80,23 @@ export interface UiThemePreset {
 export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
   gold: {
     id: 'gold',
-    nameAr: 'ذهبي ملكي فاخر (Liquid Gold)',
-    nameEn: 'Liquid Royal Gold',
-    swatchColor: 'bg-gradient-to-br from-[#F59E0B] via-[#D4AF37] to-[#9C7A1F]',
-    panelBorder: 'border border-[rgba(148,163,184,0.25)] rounded-[14px]',
-    headerBorder: 'border-[rgba(148,163,184,0.25)]',
-    accentText: 'text-[#FBBF24]',
+    nameAr: 'ذهبي ملكي فاخر (Royal Gold)',
+    nameEn: 'Royal Gold',
+    swatchColor: 'bg-gradient-to-br from-[#F5D061] via-[#D4AF37] to-[#B45309]',
+    panelBorder: 'border border-[rgba(245,208,97,0.32)] rounded-[14px]',
+    headerBorder: 'border-[rgba(245,208,97,0.28)]',
+    accentText: 'text-[#F5D061]',
     secondaryAccentText: 'text-[#FDE68A]',
     buttonIdle:
-      'hardware-keycap-gold rounded-[12px] border border-[rgba(253,230,138,0.65)]',
+      'hardware-keycap-gold rounded-[12px] border border-[rgba(253,230,138,0.75)]',
     buttonActive:
-      'hardware-keycap-gold-active rounded-[12px] border border-[#FEF08A] ring-1 ring-[#FBBF24]/75',
+      'hardware-keycap-gold-active rounded-[12px] border border-[#FEF08A] ring-2 ring-[#F5D061]/85',
     buttonTextIdle: 'text-[#000000] font-bold',
     buttonTextActive: 'text-[#000000] font-extrabold',
     tabActive:
-      'hardware-keycap-gold-active text-[#000000] font-extrabold rounded-[12px] border border-[#FEF08A] shadow-[0_0_14px_rgba(245,158,11,0.5)]',
-    pillActive: 'hardware-keycap-gold-active text-[#000000] font-extrabold rounded-[12px] border border-[#FEF08A]',
-    glowBox: 'shadow-[0_0_18px_rgba(212,175,55,0.35)]',
+      'hardware-keycap-gold-active text-[#000000] font-extrabold rounded-[12px] border border-[#FEF08A] shadow-[0_0_16px_rgba(245,208,97,0.58)]',
+    pillActive: 'hardware-keycap-gold-active text-[#000000] font-extrabold rounded-[12px] border border-[#FEF08A] shadow-[0_0_14px_rgba(245,208,97,0.48)]',
+    glowBox: 'shadow-[0_0_20px_rgba(245,208,97,0.4)]',
   },
   cyan: {
     id: 'cyan',
@@ -244,7 +244,7 @@ export function loadUiSettings(): UiCustomizationSettings {
   try {
     const raw = localStorage.getItem(UI_SETTINGS_STORAGE_KEY);
     if (!raw) return DEFAULT_UI_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<UiCustomizationSettings>;
+    const parsed = JSON.parse(raw) as Partial<UiCustomizationSettings> & { vibrantV15Migrated?: boolean };
     const buttonSize: UiButtonSize =
       parsed.buttonSize === 'small' ||
       parsed.buttonSize === 'medium' ||
@@ -274,7 +274,20 @@ export function loadUiSettings(): UiCustomizationSettings {
       parsed.styleColor && parsed.styleColor in UI_THEME_PRESETS
         ? (parsed.styleColor as UiThemeId)
         : DEFAULT_UI_SETTINGS.styleColor;
-    const useIndividualPadColors = Boolean(parsed.useIndividualPadColors);
+    let useIndividualPadColors =
+      typeof parsed.useIndividualPadColors === 'boolean'
+        ? parsed.useIndividualPadColors
+        : DEFAULT_UI_SETTINGS.useIndividualPadColors;
+    try {
+      if (!localStorage.getItem('korg_vibrant_v15_migrated')) {
+        useIndividualPadColors = true;
+        localStorage.setItem('korg_vibrant_v15_migrated', '1');
+        localStorage.setItem(
+          UI_SETTINGS_STORAGE_KEY,
+          JSON.stringify({ ...parsed, useIndividualPadColors: true })
+        );
+      }
+    } catch {}
     const appTextColor = normalizeHexColor(parsed.appTextColor, DEFAULT_UI_SETTINGS.appTextColor);
     const customAppTextActive = Boolean(parsed.customAppTextActive);
     return {
