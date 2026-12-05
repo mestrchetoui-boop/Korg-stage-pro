@@ -246,11 +246,11 @@ class MidiEngine {
       this.processIncomingStream(bytes, this.nativeStreamParser, 'CoreMIDI (iOS)');
     }) as EventListener);
 
-    // Register CapacitorMuseTrainerMidi CoreMIDI plugin
+    // Register Embedded Native CoreMidiPlugin (Zero npm dependencies)
     try {
-      const plugin = registerPlugin<any>('CapacitorMuseTrainerMidi');
-      if (plugin) {
-        void plugin
+      const corePlugin = registerPlugin<any>('CoreMidiPlugin');
+      if (corePlugin) {
+        void corePlugin
           .addListener('deviceChange', (data: { devices?: any[] }) => {
             const rawDevs = data?.devices || [];
             const names = rawDevs
@@ -269,6 +269,58 @@ class MidiEngine {
                 `[CoreMIDI · iOS] تم اكتشاف أجهزة CoreMIDI: ${this.iosCoreMidiDeviceName}`,
                 `DEV:${names.length}`
               );
+            } else {
+              this.iosCoreMidiConnected = false;
+              this.iosCoreMidiDeviceName = '';
+            }
+            this.notifyStateCallbacks();
+          })
+          .catch(() => {});
+
+        void corePlugin
+          .addListener('commandReceive', (cmd: any) => {
+            this.handleIncomingCoreMidiCommand(cmd);
+          })
+          .catch(() => {});
+
+        void corePlugin
+          .listDevices()
+          .then((res: { devices?: any[] }) => {
+            const rawDevs = res?.devices || [];
+            const names = rawDevs
+              .map((d: any) =>
+                typeof d === 'string'
+                  ? d
+                  : d?.name || d?.displayName || d?.manufacturer || 'CoreMIDI Device'
+              )
+              .filter(Boolean);
+            if (names.length > 0) {
+              this.iosCoreMidiConnected = true;
+              this.iosCoreMidiDeviceName = names.join(', ');
+            }
+            this.notifyStateCallbacks();
+          })
+          .catch(() => {});
+      }
+    } catch (_) {}
+
+    // Register CapacitorMuseTrainerMidi fallback if present
+    try {
+      const plugin = registerPlugin<any>('CapacitorMuseTrainerMidi');
+      if (plugin) {
+        void plugin
+          .addListener('deviceChange', (data: { devices?: any[] }) => {
+            const rawDevs = data?.devices || [];
+            const names = rawDevs
+              .map((d: any) =>
+                typeof d === 'string'
+                  ? d
+                  : d?.name || d?.displayName || d?.manufacturer || 'CoreMIDI Device'
+              )
+              .filter(Boolean);
+            if (names.length > 0) {
+              this.iosCoreMidiConnected = true;
+              this.iosCoreMidiDeviceName = names.join(', ');
             } else {
               this.iosCoreMidiConnected = false;
               this.iosCoreMidiDeviceName = '';
@@ -304,7 +356,7 @@ class MidiEngine {
       }
     } catch (_) {}
 
-    // Register CapacitorMidi plugin if present
+    // Register CapacitorMidi plugin fallback if present
     try {
       const altPlugin = registerPlugin<any>('CapacitorMidi');
       if (altPlugin) {
@@ -373,10 +425,40 @@ class MidiEngine {
     }
   }
 
+  public async openIosBluetoothMidiDialog(): Promise<boolean> {
+    try {
+      const corePlugin = registerPlugin<any>('CoreMidiPlugin');
+      if (corePlugin && typeof corePlugin.openBluetoothMidiDialog === 'function') {
+        await corePlugin.openBluetoothMidiDialog();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   private sendCoreMidi(bytes: number[]): boolean {
     if (typeof window === 'undefined') return false;
     let handled = false;
 
+    // 1. WebKit Script MessageHandler (Direct Fast-Path to Native Swift)
+    try {
+      const webkitHandler = window.webkit?.messageHandlers?.coreMidi;
+      if (webkitHandler && typeof webkitHandler.postMessage === 'function') {
+        webkitHandler.postMessage({ command: bytes });
+        handled = true;
+      }
+    } catch (_) {}
+
+    // 2. Embedded Native CoreMidiPlugin
+    try {
+      const corePlugin = registerPlugin<any>('CoreMidiPlugin');
+      if (corePlugin && typeof corePlugin.sendCommand === 'function') {
+        void corePlugin.sendCommand({ command: bytes }).catch(() => {});
+        handled = true;
+      }
+    } catch (_) {}
+
+    // 3. Fallbacks
     try {
       const plugin = registerPlugin<any>('CapacitorMuseTrainerMidi');
       if (plugin && typeof plugin.sendCommand === 'function') {
@@ -389,14 +471,6 @@ class MidiEngine {
       const altPlugin = registerPlugin<any>('CapacitorMidi');
       if (altPlugin && typeof altPlugin.sendCommand === 'function') {
         void altPlugin.sendCommand({ command: bytes }).catch(() => {});
-        handled = true;
-      }
-    } catch (_) {}
-
-    try {
-      const webkitHandler = window.webkit?.messageHandlers?.coreMidi;
-      if (webkitHandler && typeof webkitHandler.postMessage === 'function') {
-        webkitHandler.postMessage({ command: bytes });
         handled = true;
       }
     } catch (_) {}
