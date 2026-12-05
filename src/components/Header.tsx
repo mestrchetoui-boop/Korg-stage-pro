@@ -259,7 +259,7 @@ export const Header: React.FC<HeaderProps> = ({
       className={`border-b-[0.5px] ${theme.headerBorder} bg-[#000000] oled-metal-panel sticky top-0 z-40 select-none touch-manipulation`}
     >
       {/* Row 1: Fixed Top OLED Hardware Branding, Mode Switcher & Controls */}
-      <div className="w-full max-w-[1440px] mx-auto px-2.5 sm:px-5 py-1.5 grid grid-cols-[auto_1fr_auto] items-center gap-1.5 sm:gap-3">
+      <div className="w-full max-w-[1440px] mx-auto px-2.5 sm:px-5 py-1.5 flex items-center justify-between gap-2 flex-wrap">
         {/* Start: Brand Title + Signature */}
         <div className="flex items-center gap-2 shrink-0 min-w-0">
           <div className="flex flex-col leading-none">
@@ -561,20 +561,20 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Row 2: Collapsible Circular Navigation Carousel Drawer */}
+      {/* Row 2: Collapsible Navigation Drawer */}
       <div
         aria-hidden={!isNavExpanded}
         className={`w-full bg-[#0E1016] overflow-hidden transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
           isNavExpanded
-            ? 'max-h-[108px] opacity-100 translate-y-0 border-t-[0.5px] border-[#38BDF8]/25'
+            ? 'max-h-[80px] opacity-100 translate-y-0 border-t-[0.5px] border-[#38BDF8]/25'
             : 'max-h-0 opacity-0 -translate-y-3 border-t-0 pointer-events-none'
         }`}
       >
         <nav
           aria-label={isAr ? 'القائمة الرئيسية' : 'Main Navigation'}
-          className="w-full overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          className="w-full"
         >
-          <div className="flex items-start justify-start md:justify-center gap-4 px-4 py-2 w-max min-w-full">
+          <div className="flex flex-nowrap overflow-x-auto gap-2 py-2 px-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden w-full items-center">
             {navItems.map((item) => (
               <button
                 key={item.id}
@@ -582,27 +582,19 @@ export const Header: React.FC<HeaderProps> = ({
                 tabIndex={isNavExpanded ? 0 : -1}
                 onClick={item.onClick}
                 title={item.tooltip || (isAr ? item.labelAr : item.labelEn)}
-                className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none"
+                className={`px-3 py-1.5 rounded-lg border whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 focus:outline-none relative ${
+                  item.isActive
+                    ? 'bg-[#1C1F2B] border-amber-500/80 text-[#F8FAFC] shadow-[0_0_10px_rgba(245,158,11,0.25)]'
+                    : 'bg-[#14161D] border-amber-500/30 text-neutral-300 hover:text-white hover:border-amber-500/60'
+                }`}
               >
-                <span
-                  className={`relative w-[52px] h-[52px] rounded-full border-[1.5px] flex items-center justify-center transition-all active:scale-95 ${
-                    item.isActive
-                      ? theme.tabActive
-                      : 'hardware-keycap-dark border-white/15 text-neutral-300 group-hover:text-white group-hover:border-white/35'
-                  }`}
-                >
+                <span className="w-4 h-4 shrink-0 flex items-center justify-center">
                   {item.icon}
-                  {item.badge}
                 </span>
-                <span
-                  className={`text-[11px] leading-tight text-center whitespace-nowrap transition-colors ${
-                    item.isActive
-                      ? 'text-[#F8FAFC] font-bold'
-                      : 'text-neutral-400 group-hover:text-neutral-200 font-medium'
-                  }`}
-                >
+                <span className="text-xs font-bold">
                   {isAr ? item.labelAr : item.labelEn}
                 </span>
+                {item.badge}
               </button>
             ))}
           </div>
