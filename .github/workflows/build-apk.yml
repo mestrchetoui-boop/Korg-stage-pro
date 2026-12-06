@@ -156,6 +156,37 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
+          
+          # Ensure release signingConfig is wired in build.gradle to use persistent keystore
+          BUILD_GRADLE="app/build.gradle"
+          if grep -q "signingConfigs" "$BUILD_GRADLE"; then
+            echo "signingConfigs already present in build.gradle"
+          else
+            python3 -c '
+            with open("app/build.gradle", "r") as f:
+                content = f.read()
+            
+            signing_config_block = """
+            signingConfigs {
+                release {
+                    storeFile file("../../../android-native/wael-persistent.keystore")
+                    storePassword "maqamstage123"
+                    keyAlias "maqamstagekey"
+                    keyPassword "maqamstage123"
+                }
+            }
+            """
+            
+            if " buildTypes {" in content:
+                content = content.replace(" buildTypes {", signing_config_block + "\n buildTypes {", 1)
+                content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release", 1)
+            
+            with open("app/build.gradle", "w") as f:
+                f.write(content)
+            print("Wired persistent release signingConfigs into app/build.gradle")
+            '
+          fi
+
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > app/release-key.jks
             ./gradlew assembleRelease \
@@ -164,7 +195,7 @@ jobs:
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
           else
-            ./gradlew assembleDebug
+            ./gradlew assembleRelease
           fi
 
       - name: Upload APK Artifact
