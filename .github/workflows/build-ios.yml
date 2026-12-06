@@ -25,7 +25,7 @@ jobs:
           npm install @capacitor/ios@"$CORE_VER" --no-audit --no-fund --legacy-peer-deps
           npm run build
 
-      - name: Add iOS platform and sync
+      - name: Add iOS platform and configure CocoaPods
         run: |
           rm -rf ios
           npx cap add ios --packagemanager cocoapods
@@ -48,8 +48,9 @@ jobs:
                 config.build_settings["IPHONEOS_DEPLOYMENT_TARGET"] = "14.0"
                 config.build_settings["BUILD_LIBRARY_FOR_DISTRIBUTION"] = "YES"
                 config.build_settings["SWIFT_STRICT_CONCURRENCY"] = "minimal"
-                config.build_settings["OTHER_SWIFT_FLAGS"] ||= ["$(inherited)"]
-                config.build_settings["OTHER_SWIFT_FLAGS"] << "-Xfrontend" << "-disable-implicit-concurrency-module-import"
+                config.build_settings["CODE_SIGNING_ALLOWED"] = "NO"
+                config.build_settings["CODE_SIGNING_REQUIRED"] = "NO"
+                config.build_settings["CODE_SIGN_IDENTITY"] = ""
               end
             end
           end
@@ -62,12 +63,11 @@ jobs:
 
               with open(podfile, "w") as f:
                   f.write(content)
-              print("Successfully patched Podfile with BUILD_LIBRARY_FOR_DISTRIBUTION & IPHONEOS_DEPLOYMENT_TARGET=14.0")
+              print("Patched Podfile successfully")
           '
-          npx cap sync ios
-          if [ -f "ios/App/CapApp-SPM/Package.swift" ]; then
-            sed -i '' 's/from: "9\.0\.0"/from: "6.0.0"/g' ios/App/CapApp-SPM/Package.swift || true
-          fi
+          npx cap copy ios
+          cd ios/App
+          pod install --repo-update
 
       - name: Inject Native CoreMIDI Plugin into iOS Project
         run: |
@@ -94,8 +94,6 @@ jobs:
               with open("ios/App/App.xcodeproj/project.pbxproj", "w") as f:
                   f.write(content)
               print("CoreMidiPlugin successfully injected into project.pbxproj")
-          else:
-              print("CoreMidiPlugin already present in project.pbxproj")
           '
 
       - name: Inject CoreMIDI Framework & Bluetooth Permissions into Info.plist
@@ -120,7 +118,7 @@ jobs:
                   pl["CFBundleDisplayName"] = "Korg & Yamaha Pro"
                   with open(p, "wb") as f:
                       plistlib.dump(pl, f)
-                  print("Successfully injected CoreMIDI & Bluetooth permissions into:", p)
+                  print("Updated Info.plist:", p)
               except Exception as e:
                   print("Error updating", p, e)
           '
@@ -179,21 +177,21 @@ jobs:
       - name: Build Unsigned iOS App & Package IPA
         run: |
           cd ios/App
-          if [ -f "Podfile" ]; then
-            pod install --repo-update || pod install || true
-          fi
-          if [ -d "App.xcworkspace" ]; then
-            echo "Compiling iOS App via App.xcworkspace..."
-            xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SWIFT_STRICT_CONCURRENCY=minimal OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
-          else
-            echo "Compiling iOS App via App.xcodeproj..."
-            xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SWIFT_STRICT_CONCURRENCY=minimal OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
-          fi
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            SWIFT_STRICT_CONCURRENCY=minimal \
+            build
+
           mkdir -p Payload
           APP_PATH=$(find build -name "App.app" -type d | head -n 1)
-          if [ -z "$APP_PATH" ]; then
-            APP_PATH="build/Release-iphoneos/App.app"
-          fi
+          echo "Found App.app at: $APP_PATH"
           cp -r "$APP_PATH" Payload/
           zip -r ../../Korg-Yamaha-Pro-iOS.ipa Payload
 
