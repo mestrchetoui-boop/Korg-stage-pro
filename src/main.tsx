@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.tsx';
 import { registerPwaAutoUpdate } from './services/pwaUpdater.ts';
+import { initNativeOtaUpdater } from './services/nativeOtaUpdater.ts';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 if (import.meta.env.DEV) {
@@ -32,6 +33,10 @@ if (import.meta.env.DEV) {
     // Non-fatal in restricted offline WebViews
   }
 }
+
+try {
+  void initNativeOtaUpdater();
+} catch {}
 
 const rootEl =
   document.getElementById('root') ||

@@ -148,6 +148,40 @@ jobs:
             -Pandroid.injected.signing.key.alias=maqamstagekey \
             -Pandroid.injected.signing.key.password=maqamstage123
 
+      - name: Package OTA Bundle & Publish to GitHub Release
+        run: |
+          mkdir -p ota_release
+          cd dist
+          zip -r ../ota_release/dist.zip .
+          cd ..
+          
+          VERSION="1.0.${{ github.run_number }}"
+          REPO="${{ github.repository }}"
+          DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/latest/dist.zip"
+          
+          cat <<EOF > ota_release/version.json
+          {
+            "version": "$VERSION",
+            "url": "$DOWNLOAD_URL"
+          }
+          EOF
+          
+          echo "Generated OTA version: $VERSION"
+
+      - name: Release OTA Bundle to GitHub Latest Tag
+        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
+        with:
+          tag_name: latest
+          files: |
+            ota_release/dist.zip
+            ota_release/version.json
+          body: "Maqam Stage Pro OTA Bundle Release ${{ github.run_number }}"
+          prerelease: false
+          overwrite: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:

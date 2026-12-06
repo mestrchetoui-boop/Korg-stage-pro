@@ -235,8 +235,8 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             <MoveHorizontal className="w-3.5 h-3.5" />
             <span>
               {wheelMode === 'ribbon'
-                ? (isAr ? 'بيتش ريبون (Ribbon)' : 'Pitch (Ribbon)')
-                : (isAr ? 'عجلة البيتش (Spring)' : 'Pitch (Spring)')}
+                ? (isAr ? 'بيتش ريبون' : 'Ribbon')
+                : (isAr ? 'بيتش بند' : 'Pitch Bend')}
             </span>
           </span>
 
@@ -331,7 +331,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                   : 'bg-[#0D0E14] text-neutral-400'
               }`}
             >
-              {sendAllUpper ? 'Ch 1-3 (Upper)' : `Ch ${channel}`}
+              {sendAllUpper ? 'ALL' : `Ch ${channel}`}
             </button>
 
             <span dir="ltr" className="font-mono text-[11px] font-black text-[#BAE6FD] bg-[#050507] px-2 py-0.5 rounded min-w-[66px] text-center shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] tabular-nums">
@@ -483,7 +483,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           <span className="font-bold text-[#38BDF8] flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${modulation > 0 ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]' : 'bg-slate-600'}`} />
             <Waves className="w-3.5 h-3.5" />
-            <span>{isAr ? 'عجلة المودوليشن المعدنية (Modulation CC#1)' : 'Hardware Modulation Wheel'}</span>
+            <span>{isAr ? 'مودوليشن' : 'Modulation'}</span>
           </span>
           <span className="font-mono text-[11px] font-bold text-[#38BDF8] bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] px-1.5 py-0.5 rounded">
             {modulation} / 127

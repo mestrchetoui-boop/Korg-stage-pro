@@ -148,17 +148,8 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <Sliders className="w-5 h-5 text-[#38BDF8]" />
-              <span>{isAr ? 'تشريق المقامات الشرقية' : 'Oriental Quarter-Tone Scale Tuning'}</span>
+              <span>{isAr ? 'التشريق' : 'Quarter-Tone Scale Tuning'}</span>
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              {activeBrand === 'yamaha'
-                ? (isAr
-                    ? `وضع ${getYamahaModelSpec(yamahaModel).label} · إرسال مباشر للسلم الشرقي.`
-                    : `${getYamahaModelSpec(yamahaModel).label} mode · direct scale tuning SysEx.`)
-                : (isAr
-                    ? 'اختر المقام أو النغمة لإرسال التشريق مباشرة للأورغ.'
-                    : 'Tap any Maqam or key to send scale tuning directly to your keyboard.')}
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -350,9 +341,6 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                     {maqam.quarterNotes.length > 0 ? maqam.quarterNotes.join(' + ') : '0¢'}
                   </span>
                 </div>
-                <p className="text-[11px] text-neutral-400 leading-relaxed">
-                  {isAr ? maqam.descriptionAr : maqam.descriptionEn}
-                </p>
                 <div className="text-[10px] font-bold text-cyan-300">
                   {maqam.character}
                 </div>
