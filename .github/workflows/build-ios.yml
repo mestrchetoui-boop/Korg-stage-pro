@@ -106,8 +106,9 @@ jobs:
               try:
                   with open(p, "rb") as f:
                       pl = plistlib.load(f)
-                  pl["NSBluetoothAlwaysUsageDescription"] = "Korg & Yamaha Pro connects directly to Bluetooth MIDI instruments and CoreMIDI arrangers."
-                  pl["NSBluetoothPeripheralUsageDescription"] = "Korg & Yamaha Pro connects directly to Bluetooth MIDI instruments and CoreMIDI keyboards."
+                  pl["NSMicrophoneUsageDescription"] = "Maqam Stage Pro needs microphone access for Karaoke recording, Auto-Sync Doum beat detection, and Breath MIDI control."
+                  pl["NSBluetoothAlwaysUsageDescription"] = "Maqam Stage Pro connects directly to Bluetooth MIDI instruments and CoreMIDI arrangers."
+                  pl["NSBluetoothPeripheralUsageDescription"] = "Maqam Stage Pro connects directly to Bluetooth MIDI instruments and CoreMIDI keyboards."
                   modes = pl.get("UIBackgroundModes", [])
                   for m in ["audio", "bluetooth-central"]:
                       if m not in modes:
@@ -115,7 +116,7 @@ jobs:
                   pl["UIBackgroundModes"] = modes
                   pl["CFBundleShortVersionString"] = "1.0.22"
                   pl["CFBundleVersion"] = "122"
-                  pl["CFBundleDisplayName"] = "Korg & Yamaha Pro"
+                  pl["CFBundleDisplayName"] = "Maqam Stage Pro"
                   with open(p, "wb") as f:
                       plistlib.dump(pl, f)
                   print("Updated Info.plist:", p)
