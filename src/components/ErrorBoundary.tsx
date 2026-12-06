@@ -59,10 +59,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     return (
       <div
         dir={isAr ? 'rtl' : 'ltr'}
-        className="min-h-[260px] w-full flex items-center justify-center p-4 bg-[#000000] text-[#F8FAFC]"
+        className="min-h-[260px] w-full flex items-center justify-center p-4 bg-[#050507] text-[#F8FAFC]"
       >
-        <div className="max-w-md w-full rounded-[14px] bg-gradient-to-b from-[#0B0B0E] to-[#050507] border border-[rgba(148,163,184,0.25)] p-5 shadow-2xl space-y-4 text-center">
-          <div className="w-12 h-12 mx-auto rounded-xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-amber-400">
+        <div className="max-w-md w-full rounded-[14px] bg-gradient-to-b from-[#09090D] to-[#050507] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_16px_40px_rgba(0,0,0,0.9)] space-y-4 text-center">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-amber-500/15 shadow-[inset_0_1px_0_rgba(251,191,36,0.22)] flex items-center justify-center text-amber-400">
             <AlertTriangle className="w-6 h-6" />
           </div>
 
@@ -76,7 +76,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 : 'A temporary display error was safely contained. All your sounds, styles, colors, and MIDI settings remain 100% preserved.'}
             </p>
             {this.state.errorMessage && (
-              <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#050507] border border-[rgba(148,163,184,0.25)] text-[10px] font-mono text-neutral-400 break-words">
+              <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[10px] font-mono text-neutral-400 break-words">
                 {this.state.errorMessage}
               </div>
             )}
@@ -86,7 +86,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleReset}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/40 text-xs font-black active:scale-95"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.28)] text-xs font-black active:scale-95"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{isAr ? 'إعادة المحاولة' : 'Try Again'}</span>
@@ -94,7 +94,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleSafeReload}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#141418] hover:bg-[#1E1E24] text-[#F8FAFC] border border-[rgba(148,163,184,0.25)] text-xs font-black active:scale-95"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#12131A] hover:bg-[#1A1C26] text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.75)] text-xs font-black active:scale-95"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{isAr ? 'إعادة تحميل آمنة' : 'Safe Reload'}</span>

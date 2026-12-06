@@ -225,7 +225,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   const currentRaw14 = normalizedToRaw14(pitchBend);
 
   return (
-    <div dir="ltr" className={`w-full bg-gradient-to-b from-[#0B0B0E] to-[#050507] rounded-[14px] border border-[rgba(148,163,184,0.25)] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_0_20px_rgba(56,189,248,0.08)] select-none ${compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3.5 py-3 space-y-2.5'}`}>
+    <div dir="ltr" className={`w-full bg-gradient-to-b from-[#09090D] to-[#050507] rounded-[14px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.82)] select-none ${compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3.5 py-3 space-y-2.5'}`}>
 
       {/* 1. Upgraded Machined-Metal Crystal Pitch Bend / Ribbon Controller */}
       <div className={compact ? 'space-y-1' : 'space-y-2'}>
@@ -244,9 +244,9 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             {/* Pitch Bend Range Selector (±2, ±5, ±12 semitones) via MIDI RPN */}
             <div
               dir="ltr"
-              className="inline-flex items-center rounded-lg overflow-hidden border border-[rgba(148,163,184,0.25)] bg-[#050507] text-[10px] font-mono font-black shadow-inner"
+              className="inline-flex items-center rounded-lg overflow-hidden bg-[#050507] text-[10px] font-mono font-black shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)]"
             >
-              <span className="px-1.5 py-0.5 text-slate-500 border-e border-white/10">RNG</span>
+              <span className="px-1.5 py-0.5 text-slate-500">RNG</span>
               {PITCH_BEND_RANGES.map((rng) => (
                 <button
                   key={rng}
@@ -264,7 +264,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             </div>
 
             {/* Spring / Ribbon Mode Toggle */}
-            <div dir="ltr" className="inline-flex rounded-lg overflow-hidden border border-[rgba(148,163,184,0.25)] bg-[#050507] text-[10px] font-mono font-black shadow-inner">
+            <div dir="ltr" className="inline-flex rounded-lg overflow-hidden bg-[#050507] text-[10px] font-mono font-black shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)]">
               <button
                 type="button"
                 onClick={() => {
@@ -296,10 +296,10 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             <button
               type="button"
               onClick={snapPitchToZero}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono font-black border flex items-center gap-1 active-press ${
+              className={`px-2 py-0.5 rounded text-[10px] font-mono font-black flex items-center gap-1 active-press ${
                 wheelMode === 'ribbon' || currentRaw14 !== 8192
-                  ? 'bg-sky-500/20 hover:bg-sky-500/30 border-[#38BDF8]/80 text-[#38BDF8] shadow-[0_0_10px_rgba(56,189,248,0.25)]'
-                  : 'hardware-keycap-dark border-[#334155] text-slate-300 hover:text-white'
+                  ? 'bg-sky-500/20 hover:bg-sky-500/30 text-[#38BDF8] shadow-[0_0_10px_rgba(56,189,248,0.28)]'
+                  : 'hardware-keycap-dark text-slate-300 hover:text-white'
               }`}
             >
               <RotateCcw className="w-2.5 h-2.5" />
@@ -311,12 +311,12 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               type="button"
               onClick={cycleReturnSpeed}
               disabled={wheelMode === 'ribbon'}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border transition-all ${
+              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
                 wheelMode === 'ribbon'
-                  ? 'bg-[#050507] border-white/10 text-slate-600 cursor-not-allowed'
+                  ? 'bg-[#050507] text-slate-600 cursor-not-allowed'
                   : returnSpeed === 'fast'
-                  ? 'bg-[#0B0B0E] border-[#38BDF8]/50 text-[#38BDF8]'
-                  : 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#BAE6FD]'
+                  ? 'bg-[#0D0E14] text-[#38BDF8] shadow-sm'
+                  : 'bg-[#38BDF8]/15 text-[#BAE6FD] shadow-sm'
               }`}
             >
               {returnSpeedLabel}
@@ -325,16 +325,16 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             <button
               type="button"
               onClick={() => setSendAllUpper(!sendAllUpper)}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border transition-all ${
+              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
                 sendAllUpper
-                  ? 'bg-[#38BDF8]/15 border-[#38BDF8]/55 text-[#BAE6FD]'
-                  : 'bg-[#0B0B0E] border-white/10 text-neutral-400'
+                  ? 'bg-[#38BDF8]/15 text-[#BAE6FD] shadow-sm'
+                  : 'bg-[#0D0E14] text-neutral-400'
               }`}
             >
               {sendAllUpper ? 'Ch 1-3 (Upper)' : `Ch ${channel}`}
             </button>
 
-            <span dir="ltr" className="font-mono text-[11px] font-black text-[#BAE6FD] bg-[#050507] border border-[rgba(148,163,184,0.25)] px-2 py-0.5 rounded min-w-[66px] text-center shadow-inner tabular-nums">
+            <span dir="ltr" className="font-mono text-[11px] font-black text-[#BAE6FD] bg-[#050507] px-2 py-0.5 rounded min-w-[66px] text-center shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] tabular-nums">
               {currentRaw14 === 8192 || Math.abs(currentSemitones) < 0.05
                 ? '0.0 ST'
                 : currentSemitones > 0
@@ -371,7 +371,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             if (!isPitchDragging || activePitchPointerIdRef.current !== e.pointerId) return;
             releasePitch();
           }}
-          className={`relative w-full ${compact ? 'h-14 sm:h-16' : 'h-28 sm:h-32'} oled-subpanel border border-[rgba(148,163,184,0.28)] rounded-[12px] cursor-ew-resize overflow-hidden flex items-center touch-none`}
+          className={`relative w-full ${compact ? 'h-14 sm:h-16' : 'h-28 sm:h-32'} oled-subpanel rounded-[12px] cursor-ew-resize overflow-hidden flex items-center touch-none`}
         >
           {/* Top Crystal-Glass Specular Reflection */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 via-white/[0.03] to-transparent z-10" />
@@ -425,7 +425,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                     <span
                       className={`px-1 rounded font-mono leading-none ${compact ? 'text-[8px]' : 'text-[9px] sm:text-[10px]'} ${
                         isCenter
-                          ? 'bg-[#050507] text-[#BAE6FD] font-black border border-[#38BDF8]/50 py-0.5'
+                          ? 'bg-[#050507] text-[#BAE6FD] font-black shadow-[0_0_8px_rgba(56,189,248,0.28)] py-0.5'
                           : 'bg-[#050507]/90 text-slate-400 font-bold'
                       }`}
                     >
@@ -442,10 +442,10 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             style={{ left: `${((pitchBend + 1) / 2) * 100}%` }}
             className={`absolute ${compact ? 'top-1.5 bottom-1.5 w-11 sm:w-14 rounded-lg' : 'top-2 bottom-2 w-14 sm:w-16 rounded-xl'} -translate-x-1/2 z-20 flex items-center justify-center pointer-events-none hardware-wheel-knurl transition-shadow ${
               isPitchDragging
-                ? 'border-2 border-[#BAE6FD] ring-2 ring-[#38BDF8]/65 shadow-[0_0_20px_rgba(56,189,248,0.65),inset_0_1px_1px_rgba(255,255,255,0.4)]'
+                ? 'ring-2 ring-[#38BDF8]/75 shadow-[0_0_20px_rgba(56,189,248,0.65),inset_0_1px_1px_rgba(255,255,255,0.4)]'
                 : wheelMode === 'ribbon'
-                ? 'border-2 border-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.55),inset_0_1px_1px_rgba(255,255,255,0.35)]'
-                : 'border-2 border-[#94A3B8]/80 shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.3)]'
+                ? 'ring-1 ring-[#38BDF8]/70 shadow-[0_0_18px_rgba(56,189,248,0.55),inset_0_1px_1px_rgba(255,255,255,0.35)]'
+                : 'shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.3)]'
             }`}
           >
             {/* Illuminated Center Position LED Needle */}
@@ -469,7 +469,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 e.stopPropagation();
                 snapPitchToZero();
               }}
-              className="absolute top-2 right-2 z-30 px-2.5 py-1 rounded-lg bg-[#050507]/95 hover:bg-[#141418] border border-[#38BDF8] text-[#38BDF8] font-mono font-black text-[10px] shadow-lg pointer-events-auto"
+              className="absolute top-2 right-2 z-30 px-2.5 py-1 rounded-lg bg-[#09090D]/95 hover:bg-[#141418] text-[#38BDF8] font-mono font-black text-[10px] shadow-[0_0_14px_rgba(56,189,248,0.35)] pointer-events-auto"
             >
               Reset 0
             </button>
@@ -485,7 +485,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             <Waves className="w-3.5 h-3.5" />
             <span>{isAr ? 'عجلة المودوليشن المعدنية (Modulation CC#1)' : 'Hardware Modulation Wheel'}</span>
           </span>
-          <span className="font-mono text-[11px] font-bold text-[#38BDF8] bg-[#030508] border-[1.5px] border-white/15 px-1.5 py-0.5 rounded">
+          <span className="font-mono text-[11px] font-bold text-[#38BDF8] bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] px-1.5 py-0.5 rounded">
             {modulation} / 127
           </span>
         </div>
@@ -513,7 +513,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           onPointerCancel={() => {
             setIsModDragging(false);
           }}
-          className="relative h-8 oled-subpanel border border-[rgba(148,163,184,0.28)] rounded-[12px] cursor-ew-resize overflow-hidden flex items-center touch-none"
+          className="relative h-8 oled-subpanel rounded-[12px] cursor-ew-resize overflow-hidden flex items-center touch-none"
         >
           {/* Top Crystal-Glass Specular Reflection */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent z-10" />
@@ -521,7 +521,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           {/* Illuminated Cyan Track Bar */}
           <div
             style={{ width: `${(modulation / 127) * 100}%` }}
-            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-[#0284C7]/30 to-[#38BDF8]/45 border-r-2 border-[#38BDF8] pointer-events-none"
+            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-[#0284C7]/30 to-[#38BDF8]/45 pointer-events-none"
           />
 
           {/* Knurled Metal Modulation Wheel */}
@@ -529,8 +529,8 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             style={{ left: `${(modulation / 127) * 100}%` }}
             className={`absolute top-0.5 bottom-0.5 w-8 -translate-x-1/2 rounded-md flex items-center justify-center pointer-events-none hardware-wheel-knurl ${
               isModDragging
-                ? 'border-[1.5px] border-[#BAE6FD] ring-2 ring-[#38BDF8]/65 led-glow-cyan'
-                : 'border-[1.5px] border-slate-400/80 shadow-[0_2px_8px_rgba(0,0,0,0.8)]'
+                ? 'ring-2 ring-[#38BDF8]/75 led-glow-cyan'
+                : 'shadow-[0_2px_8px_rgba(0,0,0,0.8)]'
             }`}
           >
             <div className="w-1 h-4 bg-[#38BDF8] rounded-full shadow-[0_0_8px_#38BDF8]" />
@@ -547,7 +547,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 lastModStepRef.current = 0;
                 midiEngine.sendModulation(0, channel, sendAllUpper);
               }}
-              className="text-[10px] font-bold text-slate-300 hover:text-white bg-[#030508]/85 px-2 rounded border-[1.5px] border-white/15 pointer-events-auto"
+              className="text-[10px] font-bold text-slate-300 hover:text-white bg-[#09090D]/90 px-2 rounded shadow-sm pointer-events-auto"
             >
               Reset
             </button>

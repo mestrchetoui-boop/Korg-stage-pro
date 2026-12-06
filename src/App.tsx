@@ -949,9 +949,9 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#000000] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
+      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
-      <div dir="ltr" className="flex-1 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#000000]">
+      <div dir="ltr" className="flex-1 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507]">
       
       {/* Top Header */}
       <Header
@@ -1007,8 +1007,8 @@ export default function App() {
       />
 
       {/* Slim Pro Studio Hardware Status Strip */}
-      <section dir="ltr" className="bg-[#050507] border-b border-white/12 px-3 sm:px-5 py-1">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <section dir="ltr" className="bg-[#050507] px-1.5 sm:px-2.5 py-1 shadow-[0_6px_18px_rgba(0,0,0,0.65)]">
+        <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs">
           
           {/* Active Model & Scale */}
           <div className="flex items-center gap-3 min-w-0">
@@ -1047,10 +1047,10 @@ export default function App() {
                   type="button"
                   onClick={() => setIsTabFloating((f) => !f)}
                   title={isAr ? 'تشغيل أو إيقاف النافذة العائمة للصفحة الحالية' : 'Toggle floating window for current page'}
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-mono font-bold text-[10px] transition-all active:scale-95 ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-mono font-bold text-[10px] transition-all active:scale-95 ${
                     isTabFloating
-                      ? 'hardware-keycap-gold text-[#0B0D12] border-[#F5D061] shadow-[0_0_8px_rgba(245,208,97,0.4)]'
-                      : 'bg-[#0B0B0E] border-[#F5D061]/35 text-[#BAE6FD] hover:border-[#F5D061]'
+                      ? 'hardware-keycap-gold text-[#0B0D12] shadow-[0_0_12px_rgba(245,208,97,0.45)]'
+                      : 'bg-[#0C0D12] text-[#BAE6FD] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_8px_rgba(0,0,0,0.7)] hover:bg-[#12141C]'
                   }`}
                 >
                   <Pin className="w-3 h-3 text-[#F5D061]" />
@@ -1063,7 +1063,7 @@ export default function App() {
                   type="button"
                   onClick={handleRestoreFloatingPip}
                   title={isAr ? 'استعادة النافذة العائمة' : 'Restore Floating PiP'}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0B0B0E] hover:bg-[#141418] border-[0.5px] border-[#F5D061]/45 text-[#BAE6FD] font-bold text-[10px] active:scale-95"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0C0D12] hover:bg-[#14151C] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_8px_rgba(0,0,0,0.7)] text-[#BAE6FD] font-bold text-[10px] active:scale-95"
                 >
                   <Pin className="w-3 h-3 text-[#38BDF8]" />
                   <span>{isAr ? 'استعادة النافذة' : 'Restore PiP'}</span>
@@ -1071,10 +1071,10 @@ export default function App() {
               )}
 
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border-[0.5px] font-bold text-[10px] ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold text-[10px] ${
                   isMidiConnected
-                    ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300'
-                    : 'bg-[#0B0B0E] border-white/15 text-neutral-300'
+                    ? 'bg-emerald-950/60 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(16,185,129,0.2)]'
+                    : 'bg-[#0C0D12] text-neutral-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
                 }`}
               >
                 <span
@@ -1096,7 +1096,7 @@ export default function App() {
                 onClick={() => setIsConnectionGuideOpen(true)}
                 aria-label={isAr ? 'دليل التوصيل السريع' : 'Quick Connection Guide'}
                 title={isAr ? 'دليل التوصيل السريع (USB / BLE)' : 'Quick Connection Guide (USB / BLE)'}
-                className="w-5 h-5 rounded-full bg-[#0B0B0E] hover:bg-[#141418] border-[0.5px] border-[#F5D061]/50 text-[#F5D061] font-black text-[11px] inline-flex items-center justify-center active:scale-95"
+                className="w-5 h-5 rounded-full bg-[#0C0D12] hover:bg-[#14151C] shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_2px_8px_rgba(0,0,0,0.75)] text-[#F5D061] font-black text-[11px] inline-flex items-center justify-center active:scale-95"
               >
                 ?
               </button>
@@ -1107,7 +1107,7 @@ export default function App() {
       </section>
 
       {/* Permanent Background Stage Workspace (Always Active & Ready) */}
-      <main dir="ltr" key={restoreRevision} className="flex-1 w-full max-w-[1440px] mx-auto px-2 sm:px-3.5 py-1.5 flex flex-col min-h-0">
+      <main dir="ltr" key={restoreRevision} className="flex-1 w-full px-0.5 sm:px-1 py-1 flex flex-col min-h-0">
         <ErrorBoundary lang={lang} sectionName={activeTab}>
           <div className={activeTab === 'stage' || isTabFloating ? 'block flex-1 min-h-0' : 'hidden'}>
             <KorgStageView
@@ -1239,7 +1239,7 @@ export default function App() {
             }
             className={
               isTabWindowVisible
-                ? 'flex flex-col rounded-2xl bg-[#0B0B0E]/96 backdrop-blur-xl border-[1.5px] border-[#F5D061]/75 shadow-[0_20px_60px_rgba(0,0,0,0.95),0_0_26px_rgba(245,208,97,0.18)] overflow-hidden'
+                ? 'flex flex-col rounded-2xl bg-[#09090D]/96 backdrop-blur-xl shadow-[0_24px_64px_rgba(0,0,0,0.96),0_0_28px_rgba(245,208,97,0.16),inset_0_1px_0_rgba(245,208,97,0.22)] overflow-hidden'
                 : 'hidden'
             }
           >
@@ -1251,7 +1251,7 @@ export default function App() {
                 onPointerUp={handleTabWinDragEnd}
                 onPointerCancel={handleTabWinDragEnd}
                 style={{ touchAction: 'none', userSelect: 'none' }}
-                className={`flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-r from-[#120E05] via-[#0B0B0E] to-[#050507] border-b border-[#F5D061]/40 shrink-0 ${
+                className={`flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-r from-[#120E05] via-[#0B0B0E] to-[#050507] shadow-[0_4px_14px_rgba(0,0,0,0.75)] shrink-0 ${
                   isTabWinMaximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
                 }`}
               >
@@ -1271,7 +1271,7 @@ export default function App() {
                     onClick={() => handleTabWinZoom(0.88)}
                     title={isAr ? 'تصغير الحجم (-)' : 'Shrink Window (-)'}
                     aria-label={isAr ? 'تصغير الحجم' : 'Shrink Window'}
-                    className="w-7 h-7 rounded-lg bg-[#050507] hover:bg-[#141418] border border-[rgba(245,208,97,0.35)] text-[#F5D061] flex items-center justify-center active:scale-90 transition-all"
+                    className="w-7 h-7 rounded-lg bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(245,208,97,0.2)] text-[#F5D061] flex items-center justify-center active:scale-90 transition-all"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
@@ -1280,7 +1280,7 @@ export default function App() {
                     onClick={() => handleTabWinZoom(1.14)}
                     title={isAr ? 'تكبير الحجم (+)' : 'Expand Window (+)'}
                     aria-label={isAr ? 'تكبير الحجم' : 'Expand Window'}
-                    className="w-7 h-7 rounded-lg bg-[#050507] hover:bg-[#141418] border border-[rgba(245,208,97,0.35)] text-[#F5D061] flex items-center justify-center active:scale-90 transition-all"
+                    className="w-7 h-7 rounded-lg bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(245,208,97,0.2)] text-[#F5D061] flex items-center justify-center active:scale-90 transition-all"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -1289,10 +1289,10 @@ export default function App() {
                     onClick={() => setIsTabWinMinimized((m) => !m)}
                     title={isTabWinMinimized ? (isAr ? 'فتح النافذة' : 'Expand Bar') : (isAr ? 'طيّ النافذة للشريط' : 'Minimize to Bar')}
                     aria-label={isTabWinMinimized ? (isAr ? 'فتح النافذة' : 'Expand Bar') : (isAr ? 'طيّ النافذة' : 'Minimize Window')}
-                    className={`w-7 h-7 rounded-lg border flex items-center justify-center active:scale-90 transition-all ${
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center active:scale-90 transition-all ${
                       isTabWinMinimized
-                        ? 'bg-[#0B0B0E] border-[#F5D061] text-[#F5D061]'
-                        : 'bg-[#050507] hover:bg-[#141418] border-white/20 text-white'
+                        ? 'bg-[#12131A] shadow-[0_0_10px_rgba(245,208,97,0.28)] text-[#F5D061]'
+                        : 'bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] text-white'
                     }`}
                   >
                     <Minimize2 className="w-3.5 h-3.5" />
@@ -1305,10 +1305,10 @@ export default function App() {
                     }}
                     title={isTabWinMaximized ? (isAr ? 'استعادة الحجم' : 'Restore Size') : (isAr ? 'ملء الشاشة' : 'Maximize Window')}
                     aria-label={isTabWinMaximized ? (isAr ? 'استعادة الحجم' : 'Restore Size') : (isAr ? 'ملء الشاشة' : 'Maximize Window')}
-                    className={`w-7 h-7 rounded-lg border flex items-center justify-center active:scale-90 transition-all ${
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center active:scale-90 transition-all ${
                       isTabWinMaximized
-                        ? 'bg-[#0B0B0E] border-[#F5D061] text-[#F5D061]'
-                        : 'bg-[#050507] hover:bg-[#141418] border-white/20 text-white'
+                        ? 'bg-[#12131A] shadow-[0_0_10px_rgba(245,208,97,0.28)] text-[#F5D061]'
+                        : 'bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] text-white'
                     }`}
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
@@ -1318,7 +1318,7 @@ export default function App() {
                     onClick={() => setIsTabFloating(false)}
                     title={isAr ? 'إغلاق والعودة لملء الشاشة' : 'Close Floating Window'}
                     aria-label={isAr ? 'إغلاق النافذة' : 'Close Window'}
-                    className="w-7 h-7 rounded-lg bg-rose-950/85 hover:bg-rose-900 border border-rose-500/60 text-rose-200 flex items-center justify-center active:scale-90 transition-all"
+                    className="w-7 h-7 rounded-lg bg-rose-950/85 hover:bg-rose-900 shadow-[0_0_10px_rgba(244,63,94,0.3)] text-rose-200 flex items-center justify-center active:scale-90 transition-all"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1466,7 +1466,7 @@ export default function App() {
 
       {/* Panic Feedback Toast */}
       {panicToast && (
-        <div className="fixed top-20 start-1/2 -translate-x-1/2 z-50 bg-red-950/95 border border-red-500/60 text-red-100 px-6 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-bold">
+        <div className="fixed top-20 start-1/2 -translate-x-1/2 z-50 bg-red-950/95 text-red-100 px-6 py-3 rounded-xl shadow-[0_14px_36px_rgba(0,0,0,0.9),0_0_20px_rgba(239,68,68,0.28)] flex items-center gap-2.5 text-xs font-bold">
           <ShieldAlert className="w-5 h-5 text-red-400" />
           <span>
             {isAr 
@@ -1478,8 +1478,8 @@ export default function App() {
 
       {/* Subtle Hardware Footer (hidden in fullscreen Stage mode for clean screen lock) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer dir="ltr" className="border-t border-white/12 bg-[#050507] py-4 px-4 sm:px-6 mt-auto">
-          <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
+        <footer dir="ltr" className="bg-[#050507] py-4 px-2 sm:px-4 mt-auto shadow-[0_-10px_28px_rgba(0,0,0,0.8)]">
+          <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
             <div>
               <span className="font-extrabold text-[#F5D061]">Korg &amp; Yamaha Pro</span>
               <span className="mx-1.5 text-neutral-600">·</span>
@@ -1529,7 +1529,7 @@ export default function App() {
 
       {/* Auto-Protocol Switch Toast */}
       {protocolNotice && (
-        <div className="fixed bottom-6 end-6 z-50 bg-[#0B0B0E] border-[0.5px] border-[#F5D061]/55 text-[#F5D061] px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl max-w-md">
+        <div className="fixed bottom-6 end-6 z-50 bg-[#0B0B0E] text-[#F5D061] px-4 py-2.5 rounded-xl text-xs font-bold shadow-[0_14px_36px_rgba(0,0,0,0.92),0_0_20px_rgba(245,208,97,0.18)] max-w-md">
           {protocolNotice}
         </div>
       )}
@@ -1544,8 +1544,8 @@ export default function App() {
         ];
         return (
           <div className="fixed inset-0 z-50 bg-black/88 flex items-center justify-center p-3">
-            <div className="bg-[#0B0B0E] border-[0.5px] border-[#F5D061]/45 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-2xl">
-              <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#F5D061]/25">
+            <div className="bg-[#09090D] rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.96),0_0_24px_rgba(245,208,97,0.12),inset_0_1px_0_rgba(255,255,255,0.06)]">
+              <div className="flex items-center justify-between pb-2">
                 <h3 className="font-black text-[#F5D061] text-sm sm:text-base flex items-center gap-2">
                   <HelpCircle className="w-4 h-4 text-[#F5D061] shrink-0" />
                   <span>{setupGuide.title}</span>
@@ -1563,7 +1563,7 @@ export default function App() {
                 {setupGuide.lines.map((line, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#050507] border-[0.5px] border-white/15 rounded-xl p-3 flex items-start gap-2.5"
+                    className="bg-[#050507] rounded-xl p-3 flex items-start gap-2.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.04)]"
                   >
                     {lineIcons[idx]}
                     <div>
@@ -1623,7 +1623,7 @@ export default function App() {
           onClick={() => handleQuickScroll('up')}
           aria-label={isAr ? 'التمرير لأعلى الصفحة' : 'Scroll to top'}
           title={isAr ? 'للأعلى' : 'Scroll Up'}
-          className="w-9 h-9 rounded-full bg-[#0B0B0E]/92 hover:bg-[#141418] border border-[rgba(245,208,97,0.45)] text-[#F5D061] shadow-[0_4px_14px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
+          className="w-9 h-9 rounded-full bg-[#0B0B0E]/92 hover:bg-[#141418] text-[#F5D061] shadow-[0_6px_18px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(245,208,97,0.22)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
         >
           ▲
         </button>
@@ -1632,7 +1632,7 @@ export default function App() {
           onClick={() => handleQuickScroll('down')}
           aria-label={isAr ? 'التمرير لأسفل الصفحة' : 'Scroll to bottom'}
           title={isAr ? 'للأسفل' : 'Scroll Down'}
-          className="w-9 h-9 rounded-full bg-[#0B0B0E]/92 hover:bg-[#141418] border border-[rgba(245,208,97,0.45)] text-[#F5D061] shadow-[0_4px_14px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
+          className="w-9 h-9 rounded-full bg-[#0B0B0E]/92 hover:bg-[#141418] text-[#F5D061] shadow-[0_6px_18px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(245,208,97,0.22)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
         >
           ▼
         </button>

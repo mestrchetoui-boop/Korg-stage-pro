@@ -217,12 +217,12 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-[#000000]/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
       <div
-        className={`bg-[#0B0B0E] border border-[#38BDF8]/40 rounded-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh] ${
+        className={`bg-[#09090D] rounded-2xl w-full shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_20px_50px_rgba(0,0,0,0.92)] overflow-hidden flex flex-col max-h-[92vh] ${
           isUnlocked ? 'max-w-2xl' : 'max-w-md'
         }`}
       >
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 bg-[#050507] border-b border-white/10 flex items-center justify-between shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 bg-[#050507] shadow-[0_6px_16px_rgba(0,0,0,0.5)] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-[#38BDF8]" />
             <div>
@@ -263,7 +263,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                     if (pinError) setPinError(false);
                   }}
                   placeholder="•••••"
-                  className="flex-1 bg-neutral-950 text-cyan-300 font-mono text-center text-lg tracking-[0.4em] border border-neutral-700 rounded-xl px-3 py-2.5 focus:outline-none focus:border-cyan-400"
+                  className="flex-1 bg-[#050507] text-cyan-300 font-mono text-center text-lg tracking-[0.4em] shadow-[inset_0_2px_8px_rgba(0,0,0,0.88)] rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-cyan-400"
                 />
                 <button
                   type="submit"
@@ -273,7 +273,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                 </button>
               </div>
               {pinError && (
-                <div className="text-[11px] font-bold text-rose-400 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
+                <div className="text-[11px] font-bold text-rose-400 bg-rose-950/40 shadow-[inset_0_1px_0_rgba(244,63,94,0.18)] rounded-lg px-3 py-2">
                   {isAr ? 'الرقم السري غير صحيح.' : 'Incorrect developer PIN.'}
                 </div>
               )}
@@ -292,7 +292,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
               {/* Generator + Customer Payment Form */}
               <form
                 onSubmit={handleGenerateAndSaveSale}
-                className="bg-[#050507] border border-white/10 rounded-xl p-3.5 space-y-3"
+                className="bg-[#050507] shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_rgba(0,0,0,0.6)] rounded-xl p-3.5 space-y-3"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {/* Device ID (6 chars) */}
@@ -316,7 +316,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                       value={customerDeviceId}
                       onChange={(e) => setCustomerDeviceId(normalizeDeviceId(e.target.value))}
                       placeholder="A7K9P2"
-                      className="w-full bg-[#0B0B0E] text-white font-mono font-black text-sm tracking-[0.22em] text-center border border-white/15 rounded-xl px-3 py-2 focus:outline-none focus:border-[#38BDF8] uppercase"
+                      className="w-full bg-[#0B0B0E] text-white font-mono font-black text-sm tracking-[0.22em] text-center shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-[#38BDF8] uppercase"
                     />
                   </div>
 
@@ -330,7 +330,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                       value={customerNameInput}
                       onChange={(e) => setCustomerNameInput(e.target.value)}
                       placeholder={isAr ? 'مثال: أحمد 216...' : 'e.g. Ahmed / +216...'}
-                      className="w-full bg-[#0B0B0E] text-white font-bold text-xs border border-white/15 rounded-xl px-3 py-2 focus:outline-none focus:border-[#38BDF8]"
+                      className="w-full bg-[#0B0B0E] text-white font-bold text-xs shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
                     />
                   </div>
 
@@ -347,13 +347,13 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                       value={amountInput}
                       onChange={(e) => setAmountInput(e.target.value)}
                       placeholder="0.00"
-                      className="w-full bg-[#0B0B0E] text-emerald-300 font-mono font-bold text-sm text-center border border-white/15 rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-400"
+                      className="w-full bg-[#0B0B0E] text-emerald-300 font-mono font-bold text-sm text-center shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-emerald-400"
                     />
                   </div>
                 </div>
 
                 {/* Live Generated Code Preview + Generate & Save Payment Button */}
-                <div className="bg-[#0B0B0E] border border-[#38BDF8]/35 rounded-xl p-3 space-y-2.5">
+                <div className="bg-[#0B0B0E] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_6px_18px_rgba(0,0,0,0.65)] rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between text-[11px] text-neutral-400">
                     <span className="flex items-center gap-1 font-bold text-[#BAE6FD]">
                       <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
@@ -363,7 +363,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                   </div>
 
                   {generatedCode ? (
-                    <div className="flex items-center justify-between gap-2 bg-[#050507] border border-[#38BDF8]/35 rounded-lg px-3 py-2">
+                    <div className="flex items-center justify-between gap-2 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.88)] rounded-lg px-3 py-2">
                       <code
                         dir="ltr"
                         className="text-base sm:text-lg font-mono font-black tracking-[0.2em] text-[#BAE6FD] select-all"
@@ -389,7 +389,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <div className="text-center py-2 text-neutral-500 font-mono border border-dashed border-white/10 rounded-lg">
+                    <div className="text-center py-2 text-neutral-500 font-mono bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] rounded-lg">
                       {isAr ? 'أدخل 6 أحرف/أرقام لمعرف الجهاز' : 'Enter 6-character Device ID'}
                     </div>
                   )}
@@ -409,7 +409,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                     <button
                       type="button"
                       onClick={handleActivateCurrentDevice}
-                      className="py-2.5 px-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
+                      className="py-2.5 px-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 shadow-[inset_0_1px_0_rgba(16,185,129,0.22),0_2px_8px_rgba(0,0,0,0.5)] text-emerald-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>
@@ -428,10 +428,10 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
 
               {ledgerNotice && (
                 <div
-                  className={`px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-2 ${
+                  className={`px-3 py-2 rounded-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_4px_12px_rgba(0,0,0,0.6)] text-[11px] font-bold flex items-center gap-2 ${
                     ledgerNotice.isError
-                      ? 'bg-rose-950/60 border-rose-500/50 text-rose-200'
-                      : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-200'
+                      ? 'bg-rose-950/60 text-rose-200'
+                      : 'bg-emerald-950/60 text-emerald-200'
                   }`}
                 >
                   <Check className="w-3.5 h-3.5 shrink-0" />
@@ -440,8 +440,8 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
               )}
 
               {/* Sales Ledger Section */}
-              <div className="bg-[#050507] border border-[#38BDF8]/30 rounded-xl p-3.5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <div className="bg-[#050507] shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_8px_20px_rgba(0,0,0,0.6)] rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
                   <h4 className="font-black text-[#BAE6FD] text-xs sm:text-sm flex items-center gap-1.5">
                     <Wallet className="w-4 h-4 text-[#38BDF8]" />
                     <span>{isAr ? 'سجل المبيعات والزبائن (Sales Ledger)' : 'Sales & Customers Ledger'}</span>
@@ -453,7 +453,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
 
                 {/* Automatic Stats Summary Card */}
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="bg-[#0B0B0E] border border-cyan-500/30 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+                  <div className="bg-[#0B0B0E] shadow-[inset_0_1px_0_rgba(56,189,248,0.12),0_4px_12px_rgba(0,0,0,0.6)] rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
                     <div>
                       <div className="text-[10px] font-bold text-neutral-400">
                         {isAr ? 'عدد الزبائن الكلي' : 'Total Customers'}
@@ -465,7 +465,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                     <Users className="w-6 h-6 text-cyan-400/75 shrink-0" />
                   </div>
 
-                  <div className="bg-[#0B0B0E] border border-emerald-500/30 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+                  <div className="bg-[#0B0B0E] shadow-[inset_0_1px_0_rgba(16,185,129,0.12),0_4px_12px_rgba(0,0,0,0.6)] rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
                     <div>
                       <div className="text-[10px] font-bold text-neutral-400">
                         {isAr ? 'مجموع الأرباح الإجمالي' : 'Total Revenue'}
@@ -489,7 +489,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                       placeholder={
                         isAr ? 'بحث سريع بالاسم أو Device ID...' : 'Search by Name or Device ID...'
                       }
-                      className="w-full bg-[#09090d] text-white text-xs border border-neutral-700 rounded-xl ps-8 pe-7 py-2 focus:outline-none focus:border-cyan-400"
+                      className="w-full bg-[#09090d] text-white text-xs shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-xl ps-8 pe-7 py-2 focus:outline-none focus:ring-1 focus:ring-cyan-400"
                     />
                     {searchQuery && (
                       <button
@@ -505,7 +505,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyWhatsAppReport}
-                    className="px-2.5 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-200 font-bold text-[11px] flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 shadow-[inset_0_1px_0_rgba(16,185,129,0.25),0_2px_8px_rgba(0,0,0,0.5)] text-emerald-200 font-bold text-[11px] flex items-center gap-1 transition-colors"
                   >
                     {copiedReport ? (
                       <>
@@ -523,7 +523,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                   <button
                     type="button"
                     onClick={handleExportJson}
-                    className="px-2.5 py-2 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/40 text-[#BAE6FD] font-bold text-[11px] flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-2 rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 shadow-[inset_0_1px_0_rgba(56,189,248,0.22),0_2px_8px_rgba(0,0,0,0.5)] text-[#BAE6FD] font-bold text-[11px] flex items-center gap-1 transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{isAr ? 'تصدير JSON' : 'Export JSON'}</span>
@@ -532,7 +532,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                   <button
                     type="button"
                     onClick={() => jsonImportRef.current?.click()}
-                    className="px-2.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/45 text-cyan-200 font-bold text-[11px] flex items-center gap-1 transition-colors"
+                    className="px-2.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 shadow-[inset_0_1px_0_rgba(34,211,238,0.22),0_2px_8px_rgba(0,0,0,0.5)] text-cyan-200 font-bold text-[11px] flex items-center gap-1 transition-colors"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>{isAr ? 'استيراد JSON' : 'Import JSON'}</span>
@@ -545,7 +545,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                     {filteredEntries.map((entry) => (
                       <div
                         key={entry.id}
-                        className="bg-[#0B0B0E] border border-white/10 hover:border-[#38BDF8]/35 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"
+                        className="bg-[#0B0B0E] hover:bg-[#101218] shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_4px_12px_rgba(0,0,0,0.55)] rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -554,13 +554,13 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                             </span>
                             <span
                               dir="ltr"
-                              className="px-1.5 py-0.5 rounded bg-[#050507] border border-cyan-500/35 font-mono font-bold text-[10px] text-cyan-300"
+                              className="px-1.5 py-0.5 rounded bg-[#050507] font-mono font-bold text-[10px] text-cyan-300"
                             >
                               ID: {entry.deviceId}
                             </span>
                             <span
                               dir="ltr"
-                              className="px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/40 font-mono font-black text-[10px] text-emerald-300"
+                              className="px-1.5 py-0.5 rounded bg-emerald-950/60 font-mono font-black text-[10px] text-emerald-300"
                             >
                               +{entry.amount}
                             </span>
@@ -569,7 +569,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                           <div className="flex flex-wrap items-center gap-2.5 text-[10px] text-neutral-400">
                             <code
                               dir="ltr"
-                              className="font-mono font-bold text-[#BAE6FD] bg-[#38BDF8]/10 px-1.5 py-0.5 rounded border border-[#38BDF8]/25"
+                              className="font-mono font-bold text-[#BAE6FD] bg-[#38BDF8]/10 px-1.5 py-0.5 rounded"
                             >
                               {entry.activationCode}
                             </code>
@@ -585,7 +585,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                             type="button"
                             onClick={() => handleCopyRowCode(entry)}
                             title={isAr ? 'نسخ كود التفعيل' : 'Copy Code'}
-                            className="px-2 py-1.5 rounded-lg bg-[#050507] hover:bg-[#141418] border border-[#38BDF8]/35 text-[#BAE6FD] text-[10px] font-bold flex items-center gap-1"
+                            className="px-2 py-1.5 rounded-lg bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16)] text-[#BAE6FD] text-[10px] font-bold flex items-center gap-1"
                           >
                             {copiedRowId === entry.id ? (
                               <Check className="w-3 h-3 text-emerald-400" />
@@ -599,7 +599,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                             type="button"
                             onClick={() => handleDeleteRow(entry.id)}
                             title={isAr ? 'حذف من السجل' : 'Delete Entry'}
-                            className="p-1.5 rounded-lg bg-rose-950/50 hover:bg-rose-900/70 border border-rose-500/35 text-rose-300"
+                            className="p-1.5 rounded-lg bg-rose-950/50 hover:bg-rose-900/70 text-rose-300"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -608,7 +608,7 @@ export const DeveloperKeygenModal: React.FC<DeveloperKeygenModalProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <div className="text-center py-4 px-3 rounded-xl border border-dashed border-neutral-800 text-neutral-500 text-[11px]">
+                  <div className="text-center py-4 px-3 rounded-xl bg-[#0B0B0E] text-neutral-500 text-[11px]">
                     {searchQuery
                       ? isAr
                         ? 'لا توجد نتائج مطابقة للبحث.'

@@ -143,8 +143,8 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
     <div className="space-y-6">
 
       {/* Top Controls Card */}
-      <div className="oled-metal-panel border-[1.5px] border-white/15 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/15">
+      <div className="oled-metal-panel rounded-2xl p-4 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <Sliders className="w-5 h-5 text-[#38BDF8]" />
@@ -164,7 +164,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleAudition}
-              className="px-3 py-1.5 rounded-lg hardware-keycap-gold text-[#0B0D12] border-[1.5px] border-[#BAE6FD]/60 text-xs font-black flex items-center gap-1.5 active-press"
+              className="px-3 py-1.5 rounded-lg hardware-keycap-gold text-[#0B0D12] text-xs font-black flex items-center gap-1.5 active-press"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{isAr ? 'سماع السلم' : 'Audition'}</span>
@@ -172,7 +172,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
 
             <button
               onClick={() => applyAndSendTunings(tunings, isAr ? 'تم إرسال التشريق الحالي للأورج' : 'Sent current tuning to keyboard')}
-              className="px-3 py-1.5 rounded-lg crystal-sapphire-jewel text-sky-100 border-[1.5px] text-xs font-bold flex items-center gap-1.5 active-press"
+              className="px-3 py-1.5 rounded-lg crystal-sapphire-jewel text-sky-100 text-xs font-bold flex items-center gap-1.5 active-press"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{isAr ? 'إرسال للأورج' : 'Send SysEx'}</span>
@@ -180,7 +180,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
 
             <button
               onClick={handleReset}
-              className="px-3 py-1.5 rounded-lg hardware-keycap-dark border-[1.5px] text-neutral-200 text-xs font-bold flex items-center gap-1.5 active-press"
+              className="px-3 py-1.5 rounded-lg hardware-keycap-dark text-neutral-200 text-xs font-bold flex items-center gap-1.5 active-press"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{isAr ? 'إعادة ضبط (طبيعي)' : 'Reset (Natural)'}</span>
@@ -189,7 +189,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
         </div>
 
         {/* Active Scale Summary */}
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#050507] border-[1.5px] border-white/12 rounded-xl px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.88)] rounded-xl px-3.5 py-2.5 text-xs">
           <div className="flex items-center gap-2">
             <Volume2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
             <span className="text-neutral-400">{isAr ? 'النغمات المشرّقة حالياً:' : 'Active Quarter-Tones:'}</span>
@@ -208,7 +208,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
         </div>
 
         {sysexBlocked && (
-          <div className="bg-red-950/50 border border-red-500/50 rounded-lg p-3 text-xs text-red-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="bg-red-950/50 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg p-3 text-xs text-red-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
               <span>
@@ -231,12 +231,12 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
         )}
 
         {/* Interactive 12-Note Quarter-Tone 8K Crystal Keys */}
-        <div dir="ltr" data-no-taptic="true" className="relative h-48 sm:h-56 w-full select-none oled-subpanel rounded-xl p-2 border-[1.5px] border-white/15">
+        <div dir="ltr" data-no-taptic="true" className="relative h-48 sm:h-56 w-full select-none oled-subpanel rounded-xl p-2">
           {!isPro && (
             <button
               type="button"
               onClick={() => onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Tuning')}
-              className="absolute top-3 end-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#050507]/95 border-[1.5px] border-[#38BDF8]/55 text-[#BAE6FD] text-[10px] font-black shadow-lg"
+              className="absolute top-3 end-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#050507]/95 text-[#BAE6FD] text-[10px] font-black shadow-lg"
             >
               <Lock className="w-3 h-3" />
               <span>PRO</span>
@@ -249,11 +249,11 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                 <button
                   key={note}
                   onClick={() => handleToggleNote(note)}
-                  className={`flex-1 h-full rounded-b-lg border-[1.5px] flex flex-col justify-end pb-3 items-center active-press ${
+                  className={`flex-1 h-full rounded-b-lg flex flex-col justify-end pb-3 items-center active-press ${
                     !isPro
                       ? 'crystal-piano-blue opacity-70 text-white'
                       : isTuned
-                      ? 'crystal-piano-gold border-[#BAE6FD] text-[#0B0D12] led-glow-cyan'
+                      ? 'crystal-piano-gold text-[#0B0D12] led-glow-cyan'
                       : 'crystal-piano-blue text-white'
                   }`}
                 >
@@ -279,11 +279,11 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                   key={bk.note}
                   onClick={() => handleToggleNote(bk.note)}
                   style={{ left: `${(bk.boundary / 7) * 100}%`, width: '9.5%' }}
-                  className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-md border-[1.5px] flex flex-col justify-end pb-2 items-center z-10 active-press ${
+                  className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-md flex flex-col justify-end pb-2 items-center z-10 active-press ${
                     !isPro
                       ? 'crystal-piano-obsidian text-neutral-400'
                       : isTuned
-                      ? 'crystal-piano-gold text-[#0B0D12] border-[#BAE6FD] led-glow-cyan'
+                      ? 'crystal-piano-gold text-[#0B0D12] led-glow-cyan'
                       : 'crystal-piano-obsidian hover:brightness-125 text-white'
                   }`}
                 >
@@ -303,8 +303,8 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
       </div>
 
       {/* Maqamat Presets Grid */}
-      <div className="oled-metal-panel border-[1.5px] border-white/15 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between border-b border-white/15 pb-3">
+      <div className="oled-metal-panel rounded-2xl p-4 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3">
           <h3 className="text-base font-bold text-white flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#38BDF8]" />
             <span>{isAr ? 'مكتبة المقامات الشرقية الجاهزة' : 'Oriental Maqamat Presets'}</span>
@@ -328,25 +328,25 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                   }
                   handleSelectMaqam(maqam);
                 }}
-                className={`relative text-start p-3.5 rounded-xl border-[1.5px] transition-all active:scale-[0.98] space-y-1.5 ${
+                className={`relative text-start p-3.5 rounded-xl transition-all active:scale-[0.98] space-y-1.5 ${
                   isLocked
-                    ? 'bg-[#050507]/75 border-white/10 opacity-75 hover:border-[#38BDF8]/40'
+                    ? 'bg-[#09090D]/80 opacity-75 shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_4px_12px_rgba(0,0,0,0.7)]'
                     : isSelected
-                    ? 'bg-[#38BDF8]/14 border-[#38BDF8] ring-1 ring-[#BAE6FD]/40 shadow-[0_0_16px_rgba(56,189,248,0.22)]'
-                    : 'bg-[#050507]/90 border-white/12 hover:border-white/25'
+                    ? 'bg-[#38BDF8]/14 ring-1 ring-[#38BDF8]/70 shadow-[0_0_20px_rgba(56,189,248,0.22)]'
+                    : 'bg-[#0C0D12] hover:bg-[#141620] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_6px_16px_rgba(0,0,0,0.75)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-sm text-white flex items-center gap-1.5">
                     <span>{isAr ? maqam.nameAr : maqam.nameEn}</span>
                     {isLocked && (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/40 text-[#BAE6FD] text-[9px] font-black">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#38BDF8]/15 text-[#BAE6FD] text-[9px] font-black">
                         <Lock className="w-2.5 h-2.5" />
                         PRO
                       </span>
                     )}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-[#0B0B0E] border border-white/12 text-[10px] font-mono text-[#7DD3FC] shrink-0">
+                  <span className="px-2 py-0.5 rounded bg-[#050507] text-[10px] font-mono text-[#7DD3FC] shrink-0 shadow-sm">
                     {maqam.quarterNotes.length > 0 ? maqam.quarterNotes.join(' + ') : '0¢'}
                   </span>
                 </div>

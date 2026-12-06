@@ -132,12 +132,12 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#000000]/88 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-gradient-to-b from-[#0B0B0E] to-[#050507] border border-[#38BDF8]/40 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div className="bg-gradient-to-b from-[#09090D] to-[#050507] rounded-2xl max-w-md w-full shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_24px_60px_rgba(0,0,0,0.96)] overflow-hidden">
         
         {/* Header */}
-        <div className="px-5 py-4 bg-gradient-to-r from-[#38BDF8]/14 via-[#38BDF8]/6 to-transparent border-b border-[#38BDF8]/20 flex items-center justify-between">
+        <div className="px-5 py-4 bg-gradient-to-r from-[#38BDF8]/14 via-[#38BDF8]/6 to-transparent flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/45 flex items-center justify-center text-[#BAE6FD] shadow-inner">
+            <div className="w-9 h-9 rounded-xl bg-[#38BDF8]/15 flex items-center justify-center text-[#BAE6FD] shadow-[inset_0_1px_0_rgba(56,189,248,0.28)]">
               <Crown className="w-5 h-5" />
             </div>
             <div>
@@ -162,7 +162,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
         {/* Body */}
         <div className="p-5 space-y-4 text-xs">
           {lockedFeatureLabel && (
-            <div className="px-3 py-2 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/30 text-[#BAE6FD] flex items-center gap-2">
+            <div className="px-3 py-2 rounded-xl bg-[#38BDF8]/10 shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] flex items-center gap-2">
               <Lock className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
               <span>
                 {isAr
@@ -173,7 +173,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
           )}
 
           {/* Pro Benefits */}
-          <div className="bg-[#050507] border border-white/10 rounded-xl p-3 space-y-1.5 text-[11px] text-neutral-300">
+          <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] rounded-xl p-3 space-y-1.5 text-[11px] text-neutral-300">
             <div className="font-bold text-[#BAE6FD] flex items-center gap-1.5 mb-1">
               <Sparkles className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>{isAr ? 'مزايا النسخة الكاملة (PRO):' : 'Included in PRO:'}</span>
@@ -185,7 +185,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
           </div>
 
           {/* Device ID Display */}
-          <div className="bg-[#050507] border border-white/10 rounded-xl p-3.5 space-y-2">
+          <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] rounded-xl p-3.5 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold text-neutral-400">
                 {isAr ? 'معرف الجهاز الخاص بك (Device ID):' : 'Your Device ID:'}
@@ -195,14 +195,14 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-2 bg-[#0B0B0E] border border-[#38BDF8]/30 rounded-lg px-3 py-2">
+            <div className="flex items-center justify-between gap-2 bg-[#0D0E14] shadow-[inset_0_1px_0_rgba(56,189,248,0.14)] rounded-lg px-3 py-2">
               <code dir="ltr" className="text-lg font-mono font-black tracking-[0.25em] text-[#BAE6FD] select-all">
                 {deviceId}
               </code>
               <button
                 type="button"
                 onClick={handleCopyDeviceId}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#141418] hover:bg-[#1E1E24] text-neutral-100 text-[11px] font-bold transition-colors shrink-0"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#151722] hover:bg-[#1E2130] text-neutral-100 text-[11px] font-bold transition-colors shrink-0"
               >
                 {copiedId ? (
                   <>
@@ -225,14 +225,14 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleWhatsAppClick}
-            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all active:scale-[0.98] cursor-pointer"
+            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition-all active:scale-[0.98] cursor-pointer"
           >
             <MessageCircle className="w-4 h-4" />
             <span>{isAr ? 'تواصل عبر واتساب لشراء كود التفعيل' : 'Contact via WhatsApp to Buy Code'}</span>
           </a>
 
           {/* Activation Code Form */}
-          <form onSubmit={handleActivate} className="space-y-2.5 pt-1 border-t border-white/10">
+          <form onSubmit={handleActivate} className="space-y-2.5 pt-1">
             <label className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
               <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>{isAr ? 'أدخل كود التفعيل (Activation Code):' : 'Enter Activation Code:'}</span>
@@ -248,7 +248,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder="XXXX-XXXX"
-                className="flex-1 bg-[#050507] text-[#BAE6FD] font-mono font-bold text-sm tracking-widest text-center border border-white/15 rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#38BDF8] uppercase"
+                className="flex-1 bg-[#050507] text-[#BAE6FD] font-mono font-bold text-sm tracking-widest text-center shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#38BDF8] uppercase"
               />
               <button
                 type="submit"
@@ -260,13 +260,13 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
             </div>
 
             {errorMsg && (
-              <div className="text-[11px] font-bold text-rose-400 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
+              <div className="text-[11px] font-bold text-rose-400 bg-rose-950/40 rounded-lg px-3 py-2">
                 {errorMsg}
               </div>
             )}
 
             {successDone && (
-              <div className="text-xs font-bold text-emerald-300 bg-emerald-950/50 border border-emerald-500/40 rounded-lg px-3 py-2 flex items-center gap-2">
+              <div className="text-xs font-bold text-emerald-300 bg-emerald-950/50 rounded-lg px-3 py-2 flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-400" />
                 <span>{isAr ? 'تم تفعيل النسخة الكاملة بنجاح' : 'PRO Version Activated'}</span>
               </div>
