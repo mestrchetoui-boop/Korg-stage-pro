@@ -35,6 +35,7 @@ import {
   Gauge,
   Lock,
   Unlock,
+  Eraser,
 } from 'lucide-react';
 import { useScrollSafePress } from '../utils/useScrollSafePress';
 import { midiEngine } from '../services/midiEngine';
@@ -1237,11 +1238,11 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                 <span>
                   {isNewSoloModal
                     ? isAr
-                      ? 'إضافة سولو MIDI جديد'
-                      : 'Add Custom MIDI Solo'
+                      ? 'سولو جديد'
+                      : 'New Solo'
                     : isAr
                     ? 'تعديل السولو'
-                    : 'Edit MIDI Solo'}
+                    : 'Edit Solo'}
                 </span>
               </h3>
               <button
@@ -1256,7 +1257,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             <div className="space-y-3 text-xs">
               <div>
                 <label className="text-neutral-300 font-bold block mb-1">
-                  {isAr ? 'الاسم المعروض على الزر:' : 'Button Name:'}
+                  {isAr ? 'الاسم' : 'Name'}
                 </label>
                 <input
                   type="text"
@@ -1269,7 +1270,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="text-neutral-300 font-bold block mb-1">
-                    {isAr ? 'القناة (Ch):' : 'Channel (1–16):'}
+                    Ch
                   </label>
                   <select
                     value={String(
@@ -1282,7 +1283,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   >
                     {Array.from({ length: 16 }, (_, i) => i + 1).map((ch) => (
                       <option key={ch} value={String(ch)} className="bg-[#0B0B0E] text-white">
-                        Ch {ch} {ch === 1 ? '(Upper 1)' : ch === 16 ? '(Arranger)' : ''}
+                        Ch {ch}
                       </option>
                     ))}
                   </select>
@@ -1290,7 +1291,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
                 <div>
                   <label className="text-neutral-300 font-bold block mb-1">
-                    {isAr ? 'السرعة (BPM):' : 'BPM:'}
+                    BPM
                   </label>
                   <input
                     type="number"
@@ -1309,7 +1310,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
                 <div>
                   <label className="text-neutral-300 font-bold block mb-1">
-                    {isAr ? 'طول الدورة (Beats):' : 'Beats:'}
+                    Beats
                   </label>
                   <input
                     type="number"
@@ -1329,19 +1330,19 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-neutral-300 font-bold">
-                    {isAr ? 'النوتات والمدد (مثل D4:0.5 Eb4:0.5 F#4:1):' : 'Notes & Durations (e.g. D4:0.5 Eb4:0.5 F#4:1):'}
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-neutral-200 font-bold text-xs">
+                    {isAr ? 'الدرجات (Notes)' : 'Notes'}
                   </label>
-                  <span className="text-[10px] font-mono text-[#38BDF8]">
-                    {editingSolo.events.some(
-                      (e) => e.type === 'pitch_bend' || e.type === 'cc' || e.type === 'program_change'
-                    )
-                      ? isAr
-                        ? '+ Sound/FX/PB محفوظ'
-                        : '+ Sound/FX/PB preserved'
-                      : ''}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditNotesText('')}
+                    title={isAr ? 'تفريغ خانة الدرجات' : 'Clear Notes'}
+                    className="px-2.5 py-1 rounded-lg bg-[#1A0D10] hover:bg-rose-950/90 border border-rose-500/30 text-rose-300 font-bold text-xs flex items-center gap-1 active:scale-95 transition-all cursor-pointer pointer-events-auto"
+                  >
+                    <Eraser className="w-3.5 h-3.5" />
+                    <span>Clear</span>
+                  </button>
                 </div>
 
                 <textarea
@@ -1349,8 +1350,14 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   rows={3}
                   value={editNotesText}
                   onChange={(e) => setEditNotesText(e.target.value)}
-                  placeholder="D4:0.5 E4:0.5 F4:0.5 G4:0.5 A4:1"
-                  className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-3 py-2 text-[#BAE6FD] font-mono text-xs focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                  placeholder="C4 D4 E4 F4 G4"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  data-no-drag="true"
+                  data-no-taptic="true"
+                  className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-3 py-2 text-[#BAE6FD] font-mono text-xs focus:outline-none focus:ring-1 focus:ring-[#38BDF8] select-text resize-y"
                 />
 
                 <div dir="ltr" className="flex flex-wrap gap-1 mt-1.5">
@@ -1529,10 +1536,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const parsed =
-                      editNotesText.trim() !== originalNotesText.trim()
-                        ? parseNoteSequenceText(editNotesText)
-                        : { events: editingSolo.events, lengthBeats: editingSolo.lengthBeats };
+                    const parsed = parseNoteSequenceText(editNotesText);
                     if (parsed.events.length > 0) {
                       const testCh =
                         editingSolo.channel === 'all' ? selectedSoloChannel : editingSolo.channel;
@@ -1546,12 +1550,14 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                         undefined,
                         testCh
                       );
+                    } else {
+                      notifyUser(isAr ? 'أدخل نوتات موسيقية للتشغيل' : 'Enter notes to play');
                     }
                   }}
-                  className="px-3 py-2 rounded-xl bg-[#050507] hover:bg-[#121218] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] font-bold text-xs flex items-center gap-1"
+                  className="px-3 py-2 rounded-xl bg-[#050507] hover:bg-[#121218] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] font-bold text-xs flex items-center gap-1 active:scale-95 transition-all"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>{isAr ? 'تجربة على الأورج' : 'Test on Keyboard'}</span>
+                  <span>Play</span>
                 </button>
 
                 <button

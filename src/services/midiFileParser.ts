@@ -38,11 +38,11 @@ export function parseNoteTokenToMidi(token: string): number | null {
     const n = parseInt(trimmed, 10);
     return n >= 0 && n <= 127 ? n : null;
   }
-  const m = trimmed.match(/^([A-G][#B]?)(-?\d)$/);
+  const m = trimmed.match(/^([A-G][#B]?)(-?\d)?$/);
   if (!m) return null;
   const base = NOTE_BASE_MAP[m[1]];
   if (base === undefined) return null;
-  const octave = parseInt(m[2], 10);
+  const octave = m[2] !== undefined ? parseInt(m[2], 10) : 4;
   const midi = (octave + 1) * 12 + base;
   return midi >= 0 && midi <= 127 ? midi : null;
 }
