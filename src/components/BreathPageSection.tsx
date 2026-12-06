@@ -1,6 +1,10 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Wind, Mic, MicOff, RotateCcw, AlertCircle, SlidersHorizontal } from 'lucide-react';
 import { sendBreathControllerCh1 } from '../services/korgExtraMidi';
+import {
+  ensureNativeAudioPermission,
+  createAndUnlockAudioContext,
+} from '../utils/microphonePermission';
 
 interface BreathPageSectionProps {
   lang: 'ar' | 'en';
@@ -165,12 +169,32 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
       return;
     }
 
+    const ctx = createAndUnlockAudioContext();
+    if (!ctx) {
+      setMicError(
+        isAr
+          ? 'محرك الصوت WebAudio غير متاح في هذا المتصفح.'
+          : 'Web AudioContext is unavailable in this browser.'
+      );
+      return;
+    }
+    audioCtxRef.current = ctx;
+
     try {
+      const nativeGranted = await ensureNativeAudioPermission();
+      if (!nativeGranted) {
+        stopMicSensor(false);
+        setMicError(
+          isAr
+            ? 'يرجى السماح بصلاحية الميكروفون لاستخدام حساس النفخ.'
+            : 'Please allow Microphone permission to use the Breath sensor.'
+        );
+        return;
+      }
+
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
       if (ctx.state === 'suspended') {
-        await ctx.resume();
+        await ctx.resume().catch(() => {});
       }
 
       const source = ctx.createMediaStreamSource(stream);
@@ -180,7 +204,6 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
       source.connect(analyser);
 
       mediaStreamRef.current = stream;
-      audioCtxRef.current = ctx;
       analyserRef.current = analyser;
       smoothedMicValRef.current = currentValueRef.current;
       setIsMicActive(true);

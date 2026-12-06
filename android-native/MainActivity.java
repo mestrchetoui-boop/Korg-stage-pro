@@ -38,6 +38,7 @@ import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.annotation.NonNull;
@@ -45,6 +46,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -68,6 +70,8 @@ public class MainActivity extends BridgeActivity {
     private static final UUID CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private static final int REQ_BLE_PERMS = 4401;
     private static final int REQ_ENABLE_BT = 4402;
+    private static final int REQ_AUDIO_PERMS = 4403;
+    private volatile PermissionRequest pendingAudioPermissionRequest;
 
     private MidiManager midiManager;
     private Handler mainHandler;
@@ -155,6 +159,31 @@ public class MainActivity extends BridgeActivity {
                     webSettings.setMediaPlaybackRequiresUserGesture(false);
                     webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
                 }
+                webView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+                    @Override
+                    public void onPermissionRequest(final PermissionRequest request) {
+                        if (request == null) {
+                            return;
+                        }
+                        final String[] resources = request.getResources();
+                        boolean asksAudio = false;
+                        boolean asksVideo = false;
+                        if (resources != null) {
+                            for (String res : resources) {
+                                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                    asksAudio = true;
+                                } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                                    asksVideo = true;
+                                }
+                            }
+                        }
+                        if (asksAudio && !asksVideo) {
+                            runOnUiThread(() -> handleAudioCapturePermissionRequest(request));
+                            return;
+                        }
+                        super.onPermissionRequest(request);
+                    }
+                });
             }
         } catch (Exception ignored) {
         }
@@ -320,6 +349,49 @@ public class MainActivity extends BridgeActivity {
         ActivityCompat.requestPermissions(this, perms.toArray(new String[0]), REQ_BLE_PERMS);
     }
 
+    private boolean hasAudioPermissionInternal() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestAudioPermissionInternal() {
+        if (hasAudioPermissionInternal()) {
+            evalJs("if(window.__onNativeAudioPermissionResult){window.__onNativeAudioPermissionResult(true);}");
+            return;
+        }
+        ActivityCompat.requestPermissions(
+                this,
+                new String[]{Manifest.permission.RECORD_AUDIO},
+                REQ_AUDIO_PERMS
+        );
+    }
+
+    private void handleAudioCapturePermissionRequest(final PermissionRequest request) {
+        if (request == null) {
+            return;
+        }
+        if (hasAudioPermissionInternal()) {
+            try {
+                request.grant(request.getResources());
+            } catch (Exception ignored) {
+            }
+            return;
+        }
+        PermissionRequest prev = pendingAudioPermissionRequest;
+        if (prev != null && prev != request) {
+            try {
+                prev.deny();
+            } catch (Exception ignored) {
+            }
+        }
+        pendingAudioPermissionRequest = request;
+        ActivityCompat.requestPermissions(
+                this,
+                new String[]{Manifest.permission.RECORD_AUDIO},
+                REQ_AUDIO_PERMS
+        );
+    }
+
     @Override
     public void onRequestPermissionsResult(
             int requestCode,
@@ -332,6 +404,23 @@ public class MainActivity extends BridgeActivity {
             String status = granted ? "granted" : "denied";
             evalJs("if(window.__onNativeBlePermissionsResult){window.__onNativeBlePermissionsResult("
                     + granted + ",'" + status + "');}");
+        } else if (requestCode == REQ_AUDIO_PERMS) {
+            boolean granted = hasAudioPermissionInternal();
+            PermissionRequest pending = pendingAudioPermissionRequest;
+            pendingAudioPermissionRequest = null;
+            if (pending != null) {
+                runOnUiThread(() -> {
+                    try {
+                        if (granted) {
+                            pending.grant(pending.getResources());
+                        } else {
+                            pending.deny();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+            evalJs("if(window.__onNativeAudioPermissionResult){window.__onNativeAudioPermissionResult(" + granted + ");}");
         }
     }
 
@@ -1098,6 +1187,16 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void requestBlePermissions() {
             mainHandler.post(() -> requestBlePermissionsInternal());
+        }
+
+        @JavascriptInterface
+        public boolean hasAudioPermission() {
+            return hasAudioPermissionInternal();
+        }
+
+        @JavascriptInterface
+        public void requestAudioPermission() {
+            mainHandler.post(() -> requestAudioPermissionInternal());
         }
 
         @JavascriptInterface

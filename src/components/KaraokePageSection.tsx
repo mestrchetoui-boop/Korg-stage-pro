@@ -40,6 +40,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import type { KaraokePipActions, KaraokePipStatus } from './FloatingPipWindow';
+import { ensureNativeAudioPermission } from '../utils/microphonePermission';
 
 interface KorgAndroidAudioInterface {
   isAvailable?: () => boolean;
@@ -913,13 +914,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
     }
 
     try {
-      const micStream = await acquireMicOrLineStream();
-      micStreamRef.current = micStream;
-
       const graph = await ensureAudioGraph();
       if (!graph) {
-        micStream.getTracks().forEach((t) => t.stop());
-        micStreamRef.current = null;
         showNotice(
           isAr
             ? 'تعذر تهيئة مسار دمج الصوت'
@@ -927,6 +923,21 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
         );
         return;
       }
+
+      await graph.ctx.resume().catch(() => {});
+
+      const nativeGranted = await ensureNativeAudioPermission();
+      if (!nativeGranted) {
+        showNotice(
+          isAr
+            ? 'يرجى السماح بصلاحية الميكروفون من إعدادات التطبيق لتسجيل الكاريوكي'
+            : 'Please grant Microphone permission in app settings to record Karaoke'
+        );
+        return;
+      }
+
+      const micStream = await acquireMicOrLineStream();
+      micStreamRef.current = micStream;
 
       await graph.ctx.resume().catch(() => {});
 

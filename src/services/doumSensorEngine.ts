@@ -1,4 +1,8 @@
 import { autoBassEngine } from './autoBassEngine';
+import {
+  ensureNativeAudioPermission,
+  createAndUnlockAudioContext,
+} from '../utils/microphonePermission';
 
 export type DoumSensorStatus = 'idle' | 'listening' | 'locked' | 'error';
 
@@ -187,17 +191,15 @@ class DoumSensorEngine {
       return false;
     }
 
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-
-    if (!AudioCtx) {
+    const ctx = createAndUnlockAudioContext();
+    if (!ctx) {
       this.status = 'error';
       this.errorMessage = 'Web AudioContext unavailable';
       this.notify();
       return false;
     }
 
+    this.audioCtx = ctx;
     this.status = 'listening';
     this.detectedBeats = 0;
     this.lockedBpm = null;
@@ -210,6 +212,17 @@ class DoumSensorEngine {
     this.notify();
 
     try {
+      const nativeGranted = await ensureNativeAudioPermission();
+      if (!nativeGranted || this.status !== 'listening') {
+        this.cleanupHardware();
+        if (this.status === 'listening') {
+          this.status = 'error';
+          this.errorMessage = 'Microphone permission denied';
+          this.notify();
+        }
+        return false;
+      }
+
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -226,12 +239,12 @@ class DoumSensorEngine {
       // Guard if user pressed Stop while permission prompt was open
       if (this.status !== 'listening') {
         stream.getTracks().forEach((track) => track.stop());
+        this.cleanupHardware();
         return false;
       }
 
-      const ctx = new AudioCtx();
       if (ctx.state === 'suspended') {
-        await ctx.resume();
+        await ctx.resume().catch(() => {});
       }
 
       const source = ctx.createMediaStreamSource(stream);
