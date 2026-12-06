@@ -1,6 +1,6 @@
 /* KORG & Yamaha Pro — 100% Offline-First & In-App OTA Service Worker */
 const CACHE_NAME = 'korg-pro-offline-v1';
-let SW_BUILD_TAG = '2026-12-06T140310737Z';
+let SW_BUILD_TAG = '2026-12-06T141256173Z';
 const DEFAULT_OTA_BASE_URL = 'https://mestrchetoui-boop.github.io/Korg-stage-pro';
 
 // Core app shell & assets (automatically enriched with all built dist/* chunks during vite build)
