@@ -237,8 +237,25 @@ export default function App() {
   const [isTabWinMinimized, setIsTabWinMinimized] = useState<boolean>(false);
   const [isTabWinMaximized, setIsTabWinMaximized] = useState<boolean>(false);
   const tabWinRef = React.useRef<HTMLDivElement | null>(null);
-  const tabWinDragRef = React.useRef<{ offsetX: number; offsetY: number } | null>(null);
+  const tabWinBodyRef = React.useRef<HTMLDivElement | null>(null);
+  const tabWinScaleRef = React.useRef<HTMLDivElement | null>(null);
+  const tabWinPosRef = React.useRef(tabWinPos);
+  tabWinPosRef.current = tabWinPos;
+  const tabWinSizeRef = React.useRef(tabWinSize);
+  tabWinSizeRef.current = tabWinSize;
+  const tabWinDragRef = React.useRef<{
+    pointerId: number;
+    startPosX: number;
+    startPosY: number;
+    startClientX: number;
+    startClientY: number;
+    active: boolean;
+    lastX: number;
+    lastY: number;
+  } | null>(null);
+  const tabWinSuppressClickRef = React.useRef<boolean>(false);
   const tabWinResizeRef = React.useRef<{
+    pointerId: number;
     edge: string;
     startX: number;
     startY: number;
@@ -246,6 +263,10 @@ export default function App() {
     startH: number;
     startPosX: number;
     startPosY: number;
+    lastW: number;
+    lastH: number;
+    lastPosX: number;
+    lastPosY: number;
   } | null>(null);
 
   // Always start in Equal Temperament (0 cents) on open without sending any SysEx automatically
@@ -335,12 +356,12 @@ export default function App() {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       setTabWinSize((prev) => ({
-        width: Math.max(280, Math.min(prev.width, vw - 12)),
-        height: Math.max(220, Math.min(prev.height, vh - 16)),
+        width: Math.max(150, Math.min(prev.width, vw - 12)),
+        height: Math.max(110, Math.min(prev.height, vh - 16)),
       }));
       setTabWinPos((prev) => ({
-        x: Math.max(4, Math.min(prev.x, Math.max(4, vw - 140))),
-        y: Math.max(4, Math.min(prev.y, Math.max(4, vh - 64))),
+        x: Math.max(-80, Math.min(prev.x, Math.max(4, vw - 80))),
+        y: Math.max(4, Math.min(prev.y, Math.max(4, vh - 48))),
       }));
     };
     window.addEventListener('resize', clampToViewport);
@@ -779,58 +800,128 @@ export default function App() {
     });
   };
 
+  const computeTabWinScale = (w: number, h: number, maximized: boolean, minimized: boolean) => {
+    if (maximized || minimized) return 1;
+    const scaleW = w / 360;
+    const scaleH = h < 190 ? Math.max(40, h - 34) / 210 : 1;
+    return Math.max(0.36, Math.min(1, scaleW, scaleH));
+  };
+
+  const applyTabWinScaleToDom = (w: number, h: number) => {
+    if (!tabWinScaleRef.current) return;
+    const s = computeTabWinScale(w, h, isTabWinMaximized, isTabWinMinimized);
+    if (s < 0.999) {
+      tabWinScaleRef.current.style.transform = `scale(${s})`;
+      tabWinScaleRef.current.style.transformOrigin = 'top left';
+      tabWinScaleRef.current.style.width = `${(100 / s).toFixed(3)}%`;
+    } else {
+      tabWinScaleRef.current.style.transform = '';
+      tabWinScaleRef.current.style.transformOrigin = '';
+      tabWinScaleRef.current.style.width = '100%';
+    }
+  };
+
   const handleTabWinDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || isTabWinMaximized) return;
+    if ((e.button !== 0 && e.pointerType === 'mouse') || isTabWinMaximized || tabWinResizeRef.current) return;
     const target = e.target as HTMLElement;
-    if (target.closest('button, input, select, a')) return;
+
+    // Interactive Elements Bypass: buttons, inputs, sliders, selects, links, clickable roles
+    if (target.closest('button, input, select, textarea, a, [role="button"], [data-no-drag="true"], [data-resize-handle="true"]')) {
+      return;
+    }
+
     tabWinDragRef.current = {
-      offsetX: e.clientX - tabWinPos.x,
-      offsetY: e.clientY - tabWinPos.y,
+      pointerId: e.pointerId,
+      startPosX: tabWinPosRef.current.x,
+      startPosY: tabWinPosRef.current.y,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      active: false,
+      lastX: tabWinPosRef.current.x,
+      lastY: tabWinPosRef.current.y,
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handleTabWinDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = tabWinDragRef.current;
-    if (!drag) return;
-    const nextX = e.clientX - drag.offsetX;
-    const nextY = e.clientY - drag.offsetY;
-    const maxX = Math.max(8, window.innerWidth - 120);
-    const maxY = Math.max(8, window.innerHeight - 56);
-    setTabWinPos({
-      x: Math.max(-Math.round(tabWinSize.width * 0.4), Math.min(maxX, nextX)),
-      y: Math.max(4, Math.min(maxY, nextY)),
-    });
+    if (!drag || drag.pointerId !== e.pointerId || !tabWinRef.current) return;
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+
+    if (!drag.active) {
+      if (Math.hypot(dx, dy) <= 4) return;
+      drag.active = true;
+      tabWinSuppressClickRef.current = true;
+      try {
+        tabWinRef.current.setPointerCapture(e.pointerId);
+      } catch {}
+    }
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const nextX = Math.max(-Math.round(tabWinSizeRef.current.width * 0.6), Math.min(vw - 48, drag.startPosX + dx));
+    const nextY = Math.max(0, Math.min(vh - 48, drag.startPosY + dy));
+
+    drag.lastX = nextX;
+    drag.lastY = nextY;
+    tabWinRef.current.style.transform = `translate3d(${nextX}px, ${nextY}px, 0)`;
   };
 
   const handleTabWinDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (tabWinDragRef.current) {
-      tabWinDragRef.current = null;
+    const drag = tabWinDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    tabWinDragRef.current = null;
+
+    if (drag.active) {
       try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
+        if (tabWinRef.current?.hasPointerCapture(e.pointerId)) {
+          tabWinRef.current.releasePointerCapture(e.pointerId);
+        }
       } catch {}
+      setTabWinPos({ x: Math.round(drag.lastX), y: Math.round(drag.lastY) });
+      window.setTimeout(() => {
+        tabWinSuppressClickRef.current = false;
+      }, 60);
+    }
+  };
+
+  const handleTabWinClickCapture = (e: React.MouseEvent) => {
+    if (tabWinSuppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      tabWinSuppressClickRef.current = false;
     }
   };
 
   const handleTabWinResizeStart = (edge: string, e: React.PointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || isTabWinMaximized || isTabWinMinimized) return;
+    if ((e.button !== 0 && e.pointerType === 'mouse') || isTabWinMaximized || isTabWinMinimized) return;
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    tabWinDragRef.current = null;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
     const rect = tabWinRef.current?.getBoundingClientRect();
+    const startW = rect?.width || tabWinSizeRef.current.width;
+    const startH = rect?.height || tabWinSizeRef.current.height;
     tabWinResizeRef.current = {
+      pointerId: e.pointerId,
       edge,
       startX: e.clientX,
       startY: e.clientY,
-      startW: rect?.width || tabWinSize.width,
-      startH: rect?.height || tabWinSize.height,
-      startPosX: tabWinPos.x,
-      startPosY: tabWinPos.y,
+      startW,
+      startH,
+      startPosX: tabWinPosRef.current.x,
+      startPosY: tabWinPosRef.current.y,
+      lastW: startW,
+      lastH: startH,
+      lastPosX: tabWinPosRef.current.x,
+      lastPosY: tabWinPosRef.current.y,
     };
   };
 
   const handleTabWinResizeMove = (e: React.PointerEvent<HTMLElement>) => {
     const r = tabWinResizeRef.current;
-    if (!r) return;
+    if (!r || r.pointerId !== e.pointerId || !tabWinRef.current) return;
     e.stopPropagation();
     const dx = e.clientX - r.startX;
     const dy = e.clientY - r.startY;
@@ -843,39 +934,46 @@ export default function App() {
     let nextY = r.startPosY;
 
     if (r.edge.includes('right')) {
-      nextW = Math.max(280, Math.min(vw - r.startPosX - 4, r.startW + dx));
+      nextW = Math.max(150, Math.min(vw - r.startPosX - 4, r.startW + dx));
     }
     if (r.edge.includes('left')) {
       const candidateW = r.startW - dx;
-      if (candidateW >= 280 && r.startPosX + dx >= 4) {
-        nextW = candidateW;
-        nextX = r.startPosX + dx;
-      }
+      const clampedW = Math.max(150, Math.min(r.startPosX + r.startW - 4, candidateW));
+      nextX = r.startPosX + (r.startW - clampedW);
+      nextW = clampedW;
     }
     if (r.edge.includes('bottom')) {
-      nextH = Math.max(220, Math.min(vh - r.startPosY - 4, r.startH + dy));
+      nextH = Math.max(110, Math.min(vh - r.startPosY - 4, r.startH + dy));
     }
     if (r.edge.includes('top')) {
       const candidateH = r.startH - dy;
-      if (candidateH >= 220 && r.startPosY + dy >= 4) {
-        nextH = candidateH;
-        nextY = r.startPosY + dy;
-      }
+      const clampedH = Math.max(110, Math.min(r.startPosY + r.startH - 4, candidateH));
+      nextY = r.startPosY + (r.startH - clampedH);
+      nextH = clampedH;
     }
 
-    setTabWinSize({ width: Math.round(nextW), height: Math.round(nextH) });
-    if (nextX !== tabWinPos.x || nextY !== tabWinPos.y) {
-      setTabWinPos({ x: Math.round(nextX), y: Math.round(nextY) });
-    }
+    r.lastW = nextW;
+    r.lastH = nextH;
+    r.lastPosX = nextX;
+    r.lastPosY = nextY;
+
+    tabWinRef.current.style.width = `${nextW}px`;
+    tabWinRef.current.style.height = `${nextH}px`;
+    tabWinRef.current.style.transform = `translate3d(${nextX}px, ${nextY}px, 0)`;
+    applyTabWinScaleToDom(nextW, nextH);
   };
 
   const handleTabWinResizeEnd = (e: React.PointerEvent<HTMLElement>) => {
-    if (tabWinResizeRef.current) {
-      tabWinResizeRef.current = null;
-      try {
+    const r = tabWinResizeRef.current;
+    if (!r || r.pointerId !== e.pointerId) return;
+    tabWinResizeRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {}
-    }
+      }
+    } catch {}
+    setTabWinSize({ width: Math.round(r.lastW), height: Math.round(r.lastH) });
+    setTabWinPos({ x: Math.round(r.lastPosX), y: Math.round(r.lastPosY) });
   };
 
   const handleTabWinZoom = (factor: number) => {
@@ -884,8 +982,8 @@ export default function App() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     setTabWinSize((prev) => {
-      const nextW = Math.max(280, Math.min(vw - 12, Math.round(prev.width * factor)));
-      const nextH = Math.max(220, Math.min(vh - 16, Math.round(prev.height * factor)));
+      const nextW = Math.max(150, Math.min(vw - 12, Math.round(prev.width * factor)));
+      const nextH = Math.max(110, Math.min(vh - 16, Math.round(prev.height * factor)));
       setTabWinPos((p) => ({
         x: Math.max(6, Math.min(p.x, Math.max(6, vw - nextW - 6))),
         y: Math.max(6, Math.min(p.y, Math.max(6, vh - nextH - 6))),
@@ -1209,257 +1307,335 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      {/* Unified Floating Draggable & Resizable Window (When manual Float is ON) */}
+      {/* Unified Floating Draggable & Resizable Platinum Window (When manual Float is ON) */}
       {(() => {
         const isTabWindowVisible = activeTab !== 'stage' && isTabFloating;
+        const tabScale = computeTabWinScale(tabWinSize.width, tabWinSize.height, isTabWinMaximized, isTabWinMinimized);
+        const isNarrowTabWin = !isTabWinMaximized && tabWinSize.width < 230;
         return (isTabWindowVisible || karaokeMounted) && (
           <div
             ref={tabWinRef}
             dir="ltr"
+            onPointerDown={isTabWindowVisible ? handleTabWinDragStart : undefined}
+            onPointerMove={isTabWindowVisible ? handleTabWinDragMove : undefined}
+            onPointerUp={isTabWindowVisible ? handleTabWinDragEnd : undefined}
+            onPointerCancel={isTabWindowVisible ? handleTabWinDragEnd : undefined}
+            onClickCapture={isTabWindowVisible ? handleTabWinClickCapture : undefined}
             style={
               isTabWindowVisible
                 ? isTabWinMaximized
                   ? {
                       position: 'fixed',
-                      left: '8px',
-                      top: '8px',
+                      left: 0,
+                      top: 0,
+                      transform: 'translate3d(8px, 8px, 0)',
                       width: 'calc(100vw - 16px)',
                       height: isTabWinMinimized ? 'auto' : 'calc(100vh - 16px)',
                       zIndex: 45,
+                      willChange: 'transform',
                     }
                   : {
                       position: 'fixed',
-                      left: `${tabWinPos.x}px`,
-                      top: `${tabWinPos.y}px`,
+                      left: 0,
+                      top: 0,
+                      transform: `translate3d(${tabWinPos.x}px, ${tabWinPos.y}px, 0)`,
                       width: `${tabWinSize.width}px`,
                       height: isTabWinMinimized ? 'auto' : `${tabWinSize.height}px`,
                       zIndex: 45,
+                      willChange: 'transform',
+                      userSelect: 'none',
                     }
                 : undefined
             }
             className={
               isTabWindowVisible
-                ? 'flex flex-col rounded-2xl bg-[#09090D]/96 backdrop-blur-xl shadow-[0_24px_64px_rgba(0,0,0,0.96),0_0_28px_rgba(245,208,97,0.16),inset_0_1px_0_rgba(245,208,97,0.22)] overflow-hidden'
+                ? 'relative'
                 : 'hidden'
             }
           >
-            {/* Draggable Royal-Gold Floating Title Bar */}
-            {isTabWindowVisible && activeTabMeta && (
-              <div
-                onPointerDown={handleTabWinDragStart}
-                onPointerMove={handleTabWinDragMove}
-                onPointerUp={handleTabWinDragEnd}
-                onPointerCancel={handleTabWinDragEnd}
-                style={{ touchAction: 'none', userSelect: 'none' }}
-                className={`flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-r from-[#120E05] via-[#0B0B0E] to-[#050507] shadow-[0_4px_14px_rgba(0,0,0,0.75)] shrink-0 ${
-                  isTabWinMaximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <GripHorizontal className="w-4 h-4 text-[#F5D061]/75 shrink-0" />
-                  <span className="shrink-0 flex items-center justify-center">
-                    {activeTabMeta.icon}
-                  </span>
-                  <span className="text-xs sm:text-sm font-black text-[#F5D061] truncate tracking-wide">
-                    {isAr ? activeTabMeta.titleAr : activeTabMeta.titleEn}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleTabWinZoom(0.88)}
-                    title={isAr ? 'تصغير الحجم (-)' : 'Shrink Window (-)'}
-                    aria-label={isAr ? 'تصغير الحجم' : 'Shrink Window'}
-                    className="w-7 h-7 rounded-lg bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(245,208,97,0.2)] text-[#F5D061] flex items-center justify-center active:scale-90 transition-all"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleTabWinZoom(1.14)}
-                    title={isAr ? 'تكبير الحجم (+)' : 'Expand Window (+)'}
-                    aria-label={isAr ? 'تكبير الحجم' : 'Expand Window'}
-                    className="w-7 h-7 rounded-lg bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(245,208,97,0.2)] text-[#F5D061] flex items-center justify-center active:scale-90 transition-all"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsTabWinMinimized((m) => !m)}
-                    title={isTabWinMinimized ? (isAr ? 'فتح النافذة' : 'Expand Bar') : (isAr ? 'طيّ النافذة للشريط' : 'Minimize to Bar')}
-                    aria-label={isTabWinMinimized ? (isAr ? 'فتح النافذة' : 'Expand Bar') : (isAr ? 'طيّ النافذة' : 'Minimize Window')}
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center active:scale-90 transition-all ${
-                      isTabWinMinimized
-                        ? 'bg-[#12131A] shadow-[0_0_10px_rgba(245,208,97,0.28)] text-[#F5D061]'
-                        : 'bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] text-white'
-                    }`}
-                  >
-                    <Minimize2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsTabWinMinimized(false);
-                      setIsTabWinMaximized((m) => !m);
-                    }}
-                    title={isTabWinMaximized ? (isAr ? 'استعادة الحجم' : 'Restore Size') : (isAr ? 'ملء الشاشة' : 'Maximize Window')}
-                    aria-label={isTabWinMaximized ? (isAr ? 'استعادة الحجم' : 'Restore Size') : (isAr ? 'ملء الشاشة' : 'Maximize Window')}
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center active:scale-90 transition-all ${
-                      isTabWinMaximized
-                        ? 'bg-[#12131A] shadow-[0_0_10px_rgba(245,208,97,0.28)] text-[#F5D061]'
-                        : 'bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] text-white'
-                    }`}
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsTabFloating(false)}
-                    title={isAr ? 'إغلاق والعودة لملء الشاشة' : 'Close Floating Window'}
-                    aria-label={isAr ? 'إغلاق النافذة' : 'Close Window'}
-                    className="w-7 h-7 rounded-lg bg-rose-950/85 hover:bg-rose-900 shadow-[0_0_10px_rgba(244,63,94,0.3)] text-rose-200 flex items-center justify-center active:scale-90 transition-all"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Scrollable Floating Tab Content */}
-            <div
-              className={
-                isTabWindowVisible && !isTabWinMinimized
-                  ? 'flex-1 overflow-y-auto overscroll-contain p-2 sm:p-3.5 touch-pan-y'
-                  : 'hidden'
-              }
-            >
-              <ErrorBoundary lang={lang} sectionName={activeTab}>
-                {activeTab === 'tashreeq' && (
-                  <TashreeqSection
-                    tunings={tunings}
-                    setTunings={setTunings}
-                    isPro={isPro}
-                    onRequirePro={openProModal}
-                    lang={lang}
-                    activeBrand={activeBrand}
-                    yamahaModel={yamahaModel}
-                    smartModelId={smartModelId}
-                  />
-                )}
-
-                {activeTab === 'pitch' && (
-                  <PitchPageSection
-                    channel={channels.upper1}
-                    lang={lang}
-                  />
-                )}
-
-                {karaokeMounted && (
-                  <div className={activeTab === 'karaoke' ? 'block' : 'hidden'}>
-                    <KaraokePageSection
-                      lang={lang}
-                      pipEnabled={karaokePipEnabled}
-                      onTogglePip={handleToggleKaraokePip}
-                      onPipStateChange={setKaraokeStatus}
-                      pipActionsRef={karaokeActionsRef}
-                    />
-                  </div>
-                )}
-
-                {activeTab === 'bass' && (
-                  <AutoBassPageSection
-                    lang={lang}
-                    pipEnabled={bassPipEnabled}
-                    onTogglePip={handleToggleBassPip}
-                  />
-                )}
-
-                {activeTab === 'breath' && (
-                  <BreathPageSection
-                    lang={lang}
-                  />
-                )}
-
-                {activeTab === 'effects' && (
-                  <EffectsMixerSection lang={lang} />
-                )}
-
-                {activeTab === 'pa_manager' && (
-                  <PaManagerSection
-                    isPro={isPro}
-                    onRequirePro={openProModal}
-                    onPadsImported={() => setRestoreRevision(r => r + 1)}
-                    onGoToStage={() => setActiveTab('stage')}
-                    lang={lang}
-                    activeBrand={activeBrand}
-                    yamahaModel={yamahaModel}
-                  />
-                )}
-
-                {activeTab === 'settings' && (
-                  <MidiSettingsSection
-                    currentModel={currentModel}
-                    setCurrentModel={setCurrentModel}
-                    onBackupRestored={handleBackupRestored}
-                    isPro={isPro}
-                    onRequirePro={openProModal}
-                    lang={lang}
-                    uiSettings={uiSettings}
-                    onChangeUiSettings={setUiSettings}
-                    onOpenUiSettings={() => setIsUiDrawerOpen(true)}
-                    smartModelId={smartModelId}
-                    onResetToModelDefaults={() => {
-                      setChannels(midiEngine.getChannels());
-                      setCurrentModel(midiEngine.getModel());
-                    }}
-                  />
-                )}
-              </ErrorBoundary>
-            </div>
-
-            {/* Edge & Bottom-Right Corner Resize Handles */}
+            {/* 8-Direction Invisible 16px Edge & Corner Touch Resize Handles */}
             {isTabWindowVisible && !isTabWinMinimized && !isTabWinMaximized && (
               <>
                 <div
-                  onPointerDown={(e) => handleTabWinResizeStart('right', e)}
+                  data-resize-handle="true"
+                  onPointerDown={(e) => handleTabWinResizeStart('top', e)}
                   onPointerMove={handleTabWinResizeMove}
                   onPointerUp={handleTabWinResizeEnd}
                   onPointerCancel={handleTabWinResizeEnd}
                   style={{ touchAction: 'none' }}
-                  className="absolute top-10 bottom-6 right-0 w-2 cursor-ew-resize z-20"
+                  className="absolute -top-2 left-4 right-4 h-4 cursor-ns-resize z-30"
                 />
                 <div
-                  onPointerDown={(e) => handleTabWinResizeStart('left', e)}
-                  onPointerMove={handleTabWinResizeMove}
-                  onPointerUp={handleTabWinResizeEnd}
-                  onPointerCancel={handleTabWinResizeEnd}
-                  style={{ touchAction: 'none' }}
-                  className="absolute top-10 bottom-6 left-0 w-2 cursor-ew-resize z-20"
-                />
-                <div
+                  data-resize-handle="true"
                   onPointerDown={(e) => handleTabWinResizeStart('bottom', e)}
                   onPointerMove={handleTabWinResizeMove}
                   onPointerUp={handleTabWinResizeEnd}
                   onPointerCancel={handleTabWinResizeEnd}
                   style={{ touchAction: 'none' }}
-                  className="absolute bottom-0 left-6 right-6 h-2 cursor-ns-resize z-20"
+                  className="absolute -bottom-2 left-4 right-4 h-4 cursor-ns-resize z-30"
                 />
                 <div
+                  data-resize-handle="true"
+                  onPointerDown={(e) => handleTabWinResizeStart('left', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  className="absolute -left-2 top-4 bottom-4 w-4 cursor-ew-resize z-30"
+                />
+                <div
+                  data-resize-handle="true"
+                  onPointerDown={(e) => handleTabWinResizeStart('right', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  className="absolute -right-2 top-4 bottom-4 w-4 cursor-ew-resize z-30"
+                />
+                <div
+                  data-resize-handle="true"
+                  onPointerDown={(e) => handleTabWinResizeStart('top-left', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  className="absolute -top-2 -left-2 w-7 h-7 cursor-nwse-resize z-40"
+                />
+                <div
+                  data-resize-handle="true"
+                  onPointerDown={(e) => handleTabWinResizeStart('top-right', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  className="absolute -top-2 -right-2 w-7 h-7 cursor-nesw-resize z-40"
+                />
+                <div
+                  data-resize-handle="true"
+                  onPointerDown={(e) => handleTabWinResizeStart('bottom-left', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  className="absolute -bottom-2 -left-2 w-7 h-7 cursor-nesw-resize z-40"
+                />
+                <div
+                  data-resize-handle="true"
                   onPointerDown={(e) => handleTabWinResizeStart('bottom-right', e)}
                   onPointerMove={handleTabWinResizeMove}
                   onPointerUp={handleTabWinResizeEnd}
                   onPointerCancel={handleTabWinResizeEnd}
                   style={{ touchAction: 'none' }}
-                  title={isAr ? 'اسحب لتغيير الحجم' : 'Drag to resize'}
-                  className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize z-30 flex items-end justify-end p-1 text-[#F5D061]/80 hover:text-[#F5D061]"
+                  className="absolute -bottom-2 -right-2 w-7 h-7 cursor-nwse-resize z-40 flex items-end justify-end p-2 text-[#E2E8F0]"
                 >
-                  <svg viewBox="0 0 12 12" className="w-3.5 h-3.5">
+                  <svg viewBox="0 0 12 12" className="w-3.5 h-3.5 text-[#CBD5E1]/90">
                     <path d="M10 2L2 10M10 6L6 10M10 9.5L9.5 10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                   </svg>
                 </div>
               </>
             )}
+
+            {/* Luxury Brushed Platinum Inner Shell */}
+            <div
+              className={
+                isTabWindowVisible
+                  ? 'w-full h-full flex flex-col rounded-2xl bg-[#0A0C10]/96 backdrop-blur-xl border border-[#E2E8F0]/55 ring-1 ring-inset ring-[#94A3B8]/35 shadow-[0_24px_64px_rgba(0,0,0,0.96),0_0_28px_rgba(226,232,240,0.14)] overflow-hidden'
+                  : 'hidden'
+              }
+            >
+              {/* Draggable Brushed Platinum Floating Title Bar */}
+              {isTabWindowVisible && activeTabMeta && (
+                <div
+                  style={{ touchAction: 'none', userSelect: 'none' }}
+                  className={`flex items-center justify-between gap-1 ${
+                    isNarrowTabWin ? 'px-1.5 py-1.5' : 'px-3 py-2'
+                  } bg-gradient-to-r from-[#131720] via-[#0A0C10] to-[#0E1117] border-b border-[#E2E8F0]/15 shrink-0 ${
+                    isTabWinMaximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <GripHorizontal className="w-3.5 h-3.5 text-[#CBD5E1]/75 shrink-0" />
+                    <span className="shrink-0 flex items-center justify-center">
+                      {activeTabMeta.icon}
+                    </span>
+                    <span className="text-xs sm:text-sm font-black text-[#F1F5F9] truncate tracking-wide">
+                      {isAr ? activeTabMeta.titleAr : activeTabMeta.titleEn}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleTabWinZoom(0.88)}
+                      aria-label={isAr ? 'تصغير الحجم' : 'Shrink Window'}
+                      className={`${
+                        isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
+                      } rounded-lg bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-[#E2E8F0] flex items-center justify-center active:scale-90 transition-all`}
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTabWinZoom(1.14)}
+                      aria-label={isAr ? 'تكبير الحجم' : 'Expand Window'}
+                      className={`${
+                        isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
+                      } rounded-lg bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-[#E2E8F0] flex items-center justify-center active:scale-90 transition-all`}
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsTabWinMinimized((m) => !m)}
+                      aria-label={isTabWinMinimized ? (isAr ? 'فتح النافذة' : 'Expand Bar') : (isAr ? 'طيّ النافذة' : 'Minimize Window')}
+                      className={`${
+                        isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
+                      } rounded-lg flex items-center justify-center active:scale-90 transition-all ${
+                        isTabWinMinimized
+                          ? 'bg-[#1E2430] border border-[#E2E8F0]/45 text-[#F8FAFC]'
+                          : 'bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-white'
+                      }`}
+                    >
+                      <Minimize2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTabWinMinimized(false);
+                        setIsTabWinMaximized((m) => !m);
+                      }}
+                      aria-label={isTabWinMaximized ? (isAr ? 'استعادة الحجم' : 'Restore Size') : (isAr ? 'ملء الشاشة' : 'Maximize Window')}
+                      className={`${
+                        isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
+                      } rounded-lg flex items-center justify-center active:scale-90 transition-all ${
+                        isTabWinMaximized
+                          ? 'bg-[#1E2430] border border-[#E2E8F0]/45 text-[#F8FAFC]'
+                          : 'bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-white'
+                      }`}
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsTabFloating(false)}
+                      aria-label={isAr ? 'إغلاق النافذة' : 'Close Window'}
+                      className={`${
+                        isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
+                      } rounded-lg bg-rose-950/85 hover:bg-rose-900 border border-rose-400/25 text-rose-200 flex items-center justify-center active:scale-90 transition-all`}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Scrollable & Auto-Scaled Floating Tab Content */}
+              <div
+                ref={tabWinBodyRef}
+                className={
+                  isTabWindowVisible && !isTabWinMinimized
+                    ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y'
+                    : 'hidden'
+                }
+              >
+                <div
+                  ref={tabWinScaleRef}
+                  style={
+                    tabScale < 0.999
+                      ? {
+                          transform: `scale(${tabScale})`,
+                          transformOrigin: 'top left',
+                          width: `${(100 / tabScale).toFixed(3)}%`,
+                        }
+                      : { width: '100%' }
+                  }
+                  className="p-2 sm:p-3.5"
+                >
+                  <ErrorBoundary lang={lang} sectionName={activeTab}>
+                    {activeTab === 'tashreeq' && (
+                      <TashreeqSection
+                        tunings={tunings}
+                        setTunings={setTunings}
+                        isPro={isPro}
+                        onRequirePro={openProModal}
+                        lang={lang}
+                        activeBrand={activeBrand}
+                        yamahaModel={yamahaModel}
+                        smartModelId={smartModelId}
+                      />
+                    )}
+
+                    {activeTab === 'pitch' && (
+                      <PitchPageSection
+                        channel={channels.upper1}
+                        lang={lang}
+                      />
+                    )}
+
+                    {karaokeMounted && (
+                      <div className={activeTab === 'karaoke' ? 'block' : 'hidden'}>
+                        <KaraokePageSection
+                          lang={lang}
+                          pipEnabled={karaokePipEnabled}
+                          onTogglePip={handleToggleKaraokePip}
+                          onPipStateChange={setKaraokeStatus}
+                          pipActionsRef={karaokeActionsRef}
+                        />
+                      </div>
+                    )}
+
+                    {activeTab === 'bass' && (
+                      <AutoBassPageSection
+                        lang={lang}
+                        pipEnabled={bassPipEnabled}
+                        onTogglePip={handleToggleBassPip}
+                      />
+                    )}
+
+                    {activeTab === 'breath' && (
+                      <BreathPageSection
+                        lang={lang}
+                      />
+                    )}
+
+                    {activeTab === 'effects' && (
+                      <EffectsMixerSection lang={lang} />
+                    )}
+
+                    {activeTab === 'pa_manager' && (
+                      <PaManagerSection
+                        isPro={isPro}
+                        onRequirePro={openProModal}
+                        onPadsImported={() => setRestoreRevision(r => r + 1)}
+                        onGoToStage={() => setActiveTab('stage')}
+                        lang={lang}
+                        activeBrand={activeBrand}
+                        yamahaModel={yamahaModel}
+                      />
+                    )}
+
+                    {activeTab === 'settings' && (
+                      <MidiSettingsSection
+                        currentModel={currentModel}
+                        setCurrentModel={setCurrentModel}
+                        onBackupRestored={handleBackupRestored}
+                        isPro={isPro}
+                        onRequirePro={openProModal}
+                        lang={lang}
+                        uiSettings={uiSettings}
+                        onChangeUiSettings={setUiSettings}
+                        onOpenUiSettings={() => setIsUiDrawerOpen(true)}
+                        smartModelId={smartModelId}
+                        onResetToModelDefaults={() => {
+                          setChannels(midiEngine.getChannels());
+                          setCurrentModel(midiEngine.getModel());
+                        }}
+                      />
+                    )}
+                  </ErrorBoundary>
+                </div>
+              </div>
+            </div>
           </div>
         );
       })()}
