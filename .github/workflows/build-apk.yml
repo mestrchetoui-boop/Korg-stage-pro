@@ -47,64 +47,52 @@ jobs:
           fi
           npx cap sync android
           mkdir -p android/app/src/main/java/com/waelchetoui/clavier/oriental
-          cp -f android-native/MainActivity.java android/app/src/main/java/com/waelchetoui/clavier/oriental/MainActivity.java
+          if [ -f "android-native/MainActivity.java" ]; then
+            cp -f android-native/MainActivity.java android/app/src/main/java/com/waelchetoui/clavier/oriental/MainActivity.java
+          fi
 
-      - name: Set App Name, Version 1.0.22 & Royal Icon
+      - name: Set App Name, Version & Purple Music Note Icon
         run: |
           sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">Maqam Stage Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
           sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">Maqam Stage Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
-          sed -i 's/versionCode [0-9]*/versionCode 122/g' android/app/build.gradle || true
-          sed -i 's/versionName ".*"/versionName "1.0.22"/g' android/app/build.gradle || true
+          sed -i 's/versionCode [0-9]*/versionCode 126/g' android/app/build.gradle || true
+          sed -i 's/versionName ".*"/versionName "1.0.26"/g' android/app/build.gradle || true
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          find android/app/src/main/res/mipmap-* -name "ic_launcher*.webp" -delete || true
           python3 -c '
-          import os, glob
+          import os
           from PIL import Image
 
-          priority = [
-              "public/icon-512.png",
-              "public/icon-192.png",
-              "public/apple-touch-icon.png",
-              "public/logo.png",
-              "public/icon.png"
+          candidates = [
+              "public/Icon.png",
+              "public/icon.png",
+              "Icon.png",
+              "icon.png"
           ]
           src_icon = None
-          for p in priority:
+          for p in candidates:
               if os.path.exists(p):
                   src_icon = p
                   break
 
-          if not src_icon:
-              best_size = 0
-              for c in glob.glob("public/*.png") + glob.glob("public/*.jpg") + glob.glob("public/*.jpeg") + glob.glob("src/**/*.png", recursive=True):
-                  if "node_modules" in c:
-                      continue
-                  try:
-                      with Image.open(c) as im:
-                          w, h = im.size
-                          if w >= 64 and w > best_size:
-                              best_size = w
-                              src_icon = c
-                  except Exception:
-                      pass
-
-          print("Selected Royal Icon:", src_icon)
-          if src_icon:
-              img = Image.open(src_icon).convert("RGBA")
-              sizes = {
-                  "mipmap-mdpi": 48,
-                  "mipmap-hdpi": 72,
-                  "mipmap-xhdpi": 96,
-                  "mipmap-xxhdpi": 144,
-                  "mipmap-xxxhdpi": 192
-              }
-              res_dir = "android/app/src/main/res"
-              for folder, size in sizes.items():
-                  target_dir = os.path.join(res_dir, folder)
-                  os.makedirs(target_dir, exist_ok=True)
-                  resized = img.resize((size, size), Image.Resampling.LANCZOS)
-                  resized.save(os.path.join(target_dir, "ic_launcher.png"))
-                  resized.save(os.path.join(target_dir, "ic_launcher_round.png"))
-                  resized.save(os.path.join(target_dir, "ic_launcher_foreground.png"))
+          assert src_icon is not None, "ERROR: Purple Icon.png not found!"
+          print("Selected Purple Note Icon:", src_icon)
+          img = Image.open(src_icon).convert("RGBA")
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192
+          }
+          res_dir = "android/app/src/main/res"
+          for folder, size in sizes.items():
+              target_dir = os.path.join(res_dir, folder)
+              os.makedirs(target_dir, exist_ok=True)
+              resized = img.resize((size, size), Image.Resampling.LANCZOS)
+              resized.save(os.path.join(target_dir, "ic_launcher.png"))
+              resized.save(os.path.join(target_dir, "ic_launcher_round.png"))
+              resized.save(os.path.join(target_dir, "ic_launcher_foreground.png"))
           '
 
       - name: Inject Native Audio, Microphone, Bluetooth, Storage & USB MIDI Permissions
@@ -148,63 +136,25 @@ jobs:
           '
 
       - name: Build Signed APK
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ ! -f "android-native/wael-persistent.keystore" ]; then
+            mkdir -p android-native
+            keytool -genkey -v -keystore android-native/wael-persistent.keystore -alias maqamstagekey -keyalg RSA -keysize 2048 -validity 10000 -storepass maqamstage123 -keypass maqamstage123 -dname "CN=Wael Chetoui, OU=Music, O=MaqamStagePro, L=Douz, C=TN"
+          fi
           cd android
           chmod +x gradlew
-          
-          # Ensure release signingConfig is wired in build.gradle to use persistent keystore
-          BUILD_GRADLE="app/build.gradle"
-          if grep -q "signingConfigs" "$BUILD_GRADLE"; then
-            echo "signingConfigs already present in build.gradle"
-          else
-            python3 -c '
-            with open("app/build.gradle", "r") as f:
-                content = f.read()
-            
-            signing_config_block = """
-            signingConfigs {
-                release {
-                    storeFile file("../../../android-native/wael-persistent.keystore")
-                    storePassword "maqamstage123"
-                    keyAlias "maqamstagekey"
-                    keyPassword "maqamstage123"
-                }
-            }
-            """
-            
-            if " buildTypes {" in content:
-                content = content.replace(" buildTypes {", signing_config_block + "\n buildTypes {", 1)
-                content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release", 1)
-            
-            with open("app/build.gradle", "w") as f:
-                f.write(content)
-            print("Wired persistent release signingConfigs into app/build.gradle")
-            '
-          fi
-
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > app/release-key.jks
-            ./gradlew assembleRelease \
-              -Pandroid.injected.signing.store.file=$(pwd)/app/release-key.jks \
-              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
-          else
-            ./gradlew assembleRelease
-          fi
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=$(pwd)/../android-native/wael-persistent.keystore \
+            -Pandroid.injected.signing.store.password=maqamstage123 \
+            -Pandroid.injected.signing.key.alias=maqamstagekey \
+            -Pandroid.injected.signing.key.password=maqamstage123
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Korg-Yamaha-Pro-APK
+          name: Maqam-Stage-Pro-APK
           path: |
-            android/app/build/outputs/apk/release/*.apk
-            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/app-release.apk
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
