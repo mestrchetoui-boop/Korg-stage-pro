@@ -27,9 +27,9 @@ export const AutoUpdateModal: React.FC<AutoUpdateModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="auto-update-title"
-      className="fixed inset-0 z-[100] bg-[#0B0D12]/88 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] bg-[#000000]/90 backdrop-blur-md flex items-center justify-center p-4"
     >
-      <div className="relative w-full max-w-lg rounded-3xl bg-gradient-to-b from-[#1A1D26] via-[#14161D] to-[#0E1016] border border-[#38BDF8]/55 shadow-[0_12px_48px_rgba(0,0,0,0.75)] p-6 sm:p-7 text-center space-y-5 overflow-hidden">
+      <div className="relative w-full max-w-lg rounded-3xl bg-gradient-to-b from-[#0B0B0E] via-[#070709] to-[#050507] border border-[#38BDF8]/55 shadow-[0_12px_48px_rgba(0,0,0,0.75)] p-6 sm:p-7 text-center space-y-5 overflow-hidden">
         {/* Subtle Ice Cyan Ambient Glow */}
         <div className="pointer-events-none absolute -top-24 inset-x-10 h-40 rounded-full bg-[#38BDF8]/12 blur-3xl" />
 
@@ -61,7 +61,7 @@ export const AutoUpdateModal: React.FC<AutoUpdateModalProps> = ({
         </div>
 
         {/* Version Info & Notes Card */}
-        <div className="bg-[#0E1016] border border-[#38BDF8]/30 rounded-2xl p-3.5 text-start space-y-1.5 shadow-inner">
+        <div className="bg-[#050507] border border-[#38BDF8]/30 rounded-2xl p-3.5 text-start space-y-1.5 shadow-inner">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-black text-[#7DD3FC]">
               {isAr ? `الإصدار: v${latestInfo.version}` : `Version: v${latestInfo.version}`}
@@ -90,7 +90,7 @@ export const AutoUpdateModal: React.FC<AutoUpdateModalProps> = ({
                 {progress}%
               </span>
             </div>
-            <div className="w-full h-5 rounded-full bg-[#0E1016] border border-[#38BDF8]/50 p-0.5 overflow-hidden">
+            <div className="w-full h-5 rounded-full bg-[#050507] border border-[#38BDF8]/50 p-0.5 overflow-hidden">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#BAE6FD] transition-all duration-150"
                 style={{ width: `${Math.max(8, progress)}%` }}

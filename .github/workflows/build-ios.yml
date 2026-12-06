@@ -142,6 +142,40 @@ jobs:
             fi
           fi
 
+      - name: Fix IONFilesystemLib Swift import conflicts (if present)
+        run: |
+          python3 -c '
+          import glob, os
+
+          target_dirs = [
+              "node_modules/@capacitor/filesystem/ios",
+              "ios/App/Pods",
+          ]
+          for base in target_dirs:
+              if not os.path.isdir(base):
+                  continue
+              for swift_file in glob.glob(os.path.join(base, "**", "*.swift"), recursive=True):
+                  try:
+                      with open(swift_file, "r", encoding="utf-8") as f:
+                          lines = f.readlines()
+                      seen_ion = False
+                      new_lines = []
+                      changed = False
+                      for line in lines:
+                          if line.strip() == "import IONFilesystemLib":
+                              if seen_ion:
+                                  changed = True
+                                  continue
+                              seen_ion = True
+                          new_lines.append(line)
+                      if changed:
+                          with open(swift_file, "w", encoding="utf-8") as f:
+                              f.writelines(new_lines)
+                          print("Removed duplicate import IONFilesystemLib from:", swift_file)
+                  except Exception as e:
+                      print("Skipped", swift_file, e)
+          '
+
       - name: Build Unsigned iOS App & Package IPA
         run: |
           cd ios/App
@@ -150,10 +184,10 @@ jobs:
           fi
           if [ -d "App.xcworkspace" ]; then
             echo "Compiling iOS App via App.xcworkspace..."
-            xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
+            xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SWIFT_STRICT_CONCURRENCY=minimal OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
           else
             echo "Compiling iOS App via App.xcodeproj..."
-            xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
+            xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SWIFT_STRICT_CONCURRENCY=minimal OTHER_LDFLAGS='$(inherited) -framework CoreMIDI -framework CoreBluetooth -framework CoreAudioKit' build SYMROOT=build
           fi
           mkdir -p Payload
           APP_PATH=$(find build -name "App.app" -type d | head -n 1)

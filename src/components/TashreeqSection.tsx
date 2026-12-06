@@ -189,7 +189,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
         </div>
 
         {/* Active Scale Summary */}
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0E1016] border-[1.5px] border-white/12 rounded-xl px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#050507] border-[1.5px] border-white/12 rounded-xl px-3.5 py-2.5 text-xs">
           <div className="flex items-center gap-2">
             <Volume2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
             <span className="text-neutral-400">{isAr ? 'النغمات المشرّقة حالياً:' : 'Active Quarter-Tones:'}</span>
@@ -236,7 +236,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
             <button
               type="button"
               onClick={() => onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Tuning')}
-              className="absolute top-3 end-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0E1016]/95 border-[1.5px] border-[#38BDF8]/55 text-[#BAE6FD] text-[10px] font-black shadow-lg"
+              className="absolute top-3 end-3 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#050507]/95 border-[1.5px] border-[#38BDF8]/55 text-[#BAE6FD] text-[10px] font-black shadow-lg"
             >
               <Lock className="w-3 h-3" />
               <span>PRO</span>
@@ -260,7 +260,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                   {!isPro ? (
                     <Lock className="w-3 h-3 text-[#7DD3FC] mb-1" />
                   ) : isTuned ? (
-                    <span className="px-1.5 py-0.5 rounded bg-[#0E1016] text-[#BAE6FD] text-[10px] font-mono font-black mb-1 shadow">
+                    <span className="px-1.5 py-0.5 rounded bg-[#050507] text-[#BAE6FD] text-[10px] font-mono font-black mb-1 shadow">
                       -50¢
                     </span>
                   ) : null}
@@ -290,7 +290,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                   {!isPro ? (
                     <Lock className="w-2.5 h-2.5 text-[#7DD3FC] mb-0.5" />
                   ) : isTuned ? (
-                    <span className="px-1 rounded bg-[#0E1016] text-[#BAE6FD] text-[9px] font-mono font-black mb-0.5">
+                    <span className="px-1 rounded bg-[#050507] text-[#BAE6FD] text-[9px] font-mono font-black mb-0.5">
                       -50
                     </span>
                   ) : null}
@@ -330,10 +330,10 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                 }}
                 className={`relative text-start p-3.5 rounded-xl border-[1.5px] transition-all active:scale-[0.98] space-y-1.5 ${
                   isLocked
-                    ? 'bg-[#0E1016]/75 border-white/10 opacity-75 hover:border-[#38BDF8]/40'
+                    ? 'bg-[#050507]/75 border-white/10 opacity-75 hover:border-[#38BDF8]/40'
                     : isSelected
                     ? 'bg-[#38BDF8]/14 border-[#38BDF8] ring-1 ring-[#BAE6FD]/40 shadow-[0_0_16px_rgba(56,189,248,0.22)]'
-                    : 'bg-[#0E1016]/90 border-white/12 hover:border-white/25'
+                    : 'bg-[#050507]/90 border-white/12 hover:border-white/25'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -346,7 +346,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                       </span>
                     )}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-[#14161D] border border-white/12 text-[10px] font-mono text-[#7DD3FC] shrink-0">
+                  <span className="px-2 py-0.5 rounded bg-[#0B0B0E] border border-white/12 text-[10px] font-mono text-[#7DD3FC] shrink-0">
                     {maqam.quarterNotes.length > 0 ? maqam.quarterNotes.join(' + ') : '0¢'}
                   </span>
                 </div>

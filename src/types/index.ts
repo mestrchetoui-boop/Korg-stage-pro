@@ -189,6 +189,20 @@ export interface SoloMidiEvent {
   rawBytes?: number[];      // Exact captured MIDI bytes
 }
 
+export interface LockedSoloSound {
+  enabled: boolean;
+  channel: number;
+  msb: number;
+  lsb: number;
+  pc: number;
+  soundId?: string;
+  soundName?: string;
+  bankNumber?: number;
+  performanceNumber?: number;
+  routingMode?: 'korg_perf' | 'korg_kb_set' | 'yamaha' | 'synth' | 'direct_channel';
+  octaveShift?: number;
+}
+
 export interface AutoSoloPreset {
   id: string;
   name: string;
@@ -198,6 +212,7 @@ export interface AutoSoloPreset {
   lengthBeats: number;         // Total duration in beats before loop wrap / end
   color?: PadIndividualColorId;
   events: SoloMidiEvent[];
+  lockedSound?: LockedSoloSound;
 }
 
 export type BassDegreeRole =

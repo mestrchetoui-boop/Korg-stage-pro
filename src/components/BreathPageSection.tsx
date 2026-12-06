@@ -260,7 +260,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
         </div>
 
         <div dir="ltr" className="flex items-center gap-2 font-mono text-xs shrink-0">
-          <span className="px-2.5 py-1 rounded-xl bg-[#0E1016] border-[1.5px] border-[#38BDF8]/40 text-[#7DD3FC] font-black">
+          <span className="px-2.5 py-1 rounded-xl bg-[#050507] border-[1.5px] border-[#38BDF8]/40 text-[#7DD3FC] font-black">
             CC 2 &amp; CC 11: {breathValue} / 127
           </span>
         </div>
@@ -274,7 +274,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
             {/* Auto-Zero vs Hold Mode Toggle */}
             <div
               dir="ltr"
-              className="inline-flex rounded-xl overflow-hidden border-[1.5px] border-white/15 bg-[#0E1016] p-0.5 text-xs font-mono font-black"
+              className="inline-flex rounded-xl overflow-hidden border-[1.5px] border-white/15 bg-[#050507] p-0.5 text-xs font-mono font-black"
             >
               <button
                 type="button"
@@ -309,7 +309,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
             <button
               type="button"
               onClick={handleResetZero}
-              className="px-3 py-1.5 rounded-xl bg-[#0E1016] hover:bg-[#1B1E28] border-[1.5px] border-[#38BDF8]/55 text-[#7DD3FC] font-mono font-black text-xs flex items-center gap-1.5 active:scale-95 transition-all"
+              className="px-3 py-1.5 rounded-xl bg-[#050507] hover:bg-[#141418] border-[1.5px] border-[#38BDF8]/55 text-[#7DD3FC] font-mono font-black text-xs flex items-center gap-1.5 active:scale-95 transition-all"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset 0</span>
@@ -392,7 +392,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
                     className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-between py-1"
                   >
                     <div className="w-px h-2.5 bg-slate-600/80" />
-                    <span className="px-1.5 py-0.5 rounded bg-[#0E1016]/90 text-[10px] font-mono font-bold text-slate-400">
+                    <span className="px-1.5 py-0.5 rounded bg-[#050507]/90 text-[10px] font-mono font-bold text-slate-400">
                       {tick}
                     </span>
                   </div>
@@ -417,7 +417,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
         </div>
 
         {/* Mic Breath Sensitivity Control & 16-Segment Live Airflow VU Meter */}
-        <div className="bg-[#0E1016] border-[1.5px] border-white/12 rounded-xl p-2.5 sm:p-3 space-y-2">
+        <div className="bg-[#050507] border-[1.5px] border-white/12 rounded-xl p-2.5 sm:p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 font-bold text-slate-200">
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
@@ -452,7 +452,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
                 {activeAirflowPct}%
               </span>
             </div>
-            <div dir="ltr" className="grid grid-cols-16 gap-1 h-4 p-1 rounded-lg bg-[#14161D] border border-white/10">
+            <div dir="ltr" className="grid grid-cols-16 gap-1 h-4 p-1 rounded-lg bg-[#0B0B0E] border border-white/10">
               {Array.from({ length: 16 }, (_, idx) => {
                 const threshold = ((idx + 1) / 16) * 100;
                 const lit = activeAirflowPct > 0 && activeAirflowPct >= threshold - 3;

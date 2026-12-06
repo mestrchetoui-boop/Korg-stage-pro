@@ -47,7 +47,28 @@ import {
   getSmartModelSpec,
   loadSavedSmartModelId,
 } from './services/protocolRouter';
-import { ShieldAlert, Cpu, X, HelpCircle, Usb, Bluetooth, Pin } from 'lucide-react';
+import {
+  ShieldAlert,
+  Cpu,
+  X,
+  HelpCircle,
+  Usb,
+  Bluetooth,
+  Pin,
+  Minus,
+  Plus,
+  Maximize2,
+  Minimize2,
+  GripHorizontal,
+  Sliders,
+  MoveHorizontal,
+  Mic,
+  Activity,
+  Wind,
+  Sparkles,
+  FolderCog,
+  Settings,
+} from 'lucide-react';
 import {
   FloatingPipWindow,
   KaraokePipActions,
@@ -55,6 +76,17 @@ import {
 } from './components/FloatingPipWindow';
 import { autoBassEngine, AutoBassState } from './services/autoBassEngine';
 import { tapticSoundEngine } from './services/tapticSoundEngine';
+
+type AppTabId =
+  | 'stage'
+  | 'tashreeq'
+  | 'pitch'
+  | 'karaoke'
+  | 'bass'
+  | 'breath'
+  | 'effects'
+  | 'pa_manager'
+  | 'settings';
 
 export default function App() {
   const [lang, setLang] = useState<'ar' | 'en'>(() => {
@@ -181,6 +213,41 @@ export default function App() {
   const [midiPulseDir, setMidiPulseDir] = useState<'tx' | 'rx'>('tx');
   const midiPulseTimerRef = React.useRef<number | null>(null);
 
+  // Manual Float Toggle State for non-stage tabs (Default is fullscreen view)
+  const [isTabFloating, setIsTabFloating] = useState<boolean>(false);
+  const [tabWinSize, setTabWinSize] = useState<{ width: number; height: number }>(() => {
+    if (typeof window === 'undefined') return { width: 760, height: 540 };
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = vw >= 768 ? Math.min(860, vw - 48) : Math.max(300, vw - 16);
+    const height = Math.min(Math.max(320, Math.round(vh * 0.74)), Math.max(260, vh - 126));
+    return { width, height };
+  });
+  const [tabWinPos, setTabWinPos] = useState<{ x: number; y: number }>(() => {
+    if (typeof window === 'undefined') return { x: 24, y: 112 };
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = vw >= 768 ? Math.min(860, vw - 48) : Math.max(300, vw - 16);
+    const height = Math.min(Math.max(320, Math.round(vh * 0.74)), Math.max(260, vh - 126));
+    return {
+      x: Math.max(8, Math.round((vw - width) / 2)),
+      y: Math.max(8, Math.min(114, vh - height - 12)),
+    };
+  });
+  const [isTabWinMinimized, setIsTabWinMinimized] = useState<boolean>(false);
+  const [isTabWinMaximized, setIsTabWinMaximized] = useState<boolean>(false);
+  const tabWinRef = React.useRef<HTMLDivElement | null>(null);
+  const tabWinDragRef = React.useRef<{ offsetX: number; offsetY: number } | null>(null);
+  const tabWinResizeRef = React.useRef<{
+    edge: string;
+    startX: number;
+    startY: number;
+    startW: number;
+    startH: number;
+    startPosX: number;
+    startPosY: number;
+  } | null>(null);
+
   // Always start in Equal Temperament (0 cents) on open without sending any SysEx automatically
   const [tunings, setTunings] = useState<Record<NoteName, NoteTuning>>(() => {
     const initial: Record<NoteName, NoteTuning> = {} as Record<NoteName, NoteTuning>;
@@ -257,7 +324,28 @@ export default function App() {
     if (activeTab === 'karaoke') {
       setKaraokeMounted(true);
     }
+    if (activeTab !== 'stage') {
+      setIsTabWinMinimized(false);
+    }
   }, [activeTab]);
+
+  // Keep floating tab window within viewport bounds on orientation/window resize
+  useEffect(() => {
+    const clampToViewport = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      setTabWinSize((prev) => ({
+        width: Math.max(280, Math.min(prev.width, vw - 12)),
+        height: Math.max(220, Math.min(prev.height, vh - 16)),
+      }));
+      setTabWinPos((prev) => ({
+        x: Math.max(4, Math.min(prev.x, Math.max(4, vw - 140))),
+        y: Math.max(4, Math.min(prev.y, Math.max(4, vh - 64))),
+      }));
+    };
+    window.addEventListener('resize', clampToViewport);
+    return () => window.removeEventListener('resize', clampToViewport);
+  }, []);
 
   useEffect(() => {
     return autoBassEngine.subscribe(setBassState);
@@ -691,6 +779,167 @@ export default function App() {
     });
   };
 
+  const handleTabWinDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || isTabWinMaximized) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button, input, select, a')) return;
+    tabWinDragRef.current = {
+      offsetX: e.clientX - tabWinPos.x,
+      offsetY: e.clientY - tabWinPos.y,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleTabWinDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = tabWinDragRef.current;
+    if (!drag) return;
+    const nextX = e.clientX - drag.offsetX;
+    const nextY = e.clientY - drag.offsetY;
+    const maxX = Math.max(8, window.innerWidth - 120);
+    const maxY = Math.max(8, window.innerHeight - 56);
+    setTabWinPos({
+      x: Math.max(-Math.round(tabWinSize.width * 0.4), Math.min(maxX, nextX)),
+      y: Math.max(4, Math.min(maxY, nextY)),
+    });
+  };
+
+  const handleTabWinDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (tabWinDragRef.current) {
+      tabWinDragRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
+  };
+
+  const handleTabWinResizeStart = (edge: string, e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || isTabWinMaximized || isTabWinMinimized) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = tabWinRef.current?.getBoundingClientRect();
+    tabWinResizeRef.current = {
+      edge,
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: rect?.width || tabWinSize.width,
+      startH: rect?.height || tabWinSize.height,
+      startPosX: tabWinPos.x,
+      startPosY: tabWinPos.y,
+    };
+  };
+
+  const handleTabWinResizeMove = (e: React.PointerEvent<HTMLElement>) => {
+    const r = tabWinResizeRef.current;
+    if (!r) return;
+    e.stopPropagation();
+    const dx = e.clientX - r.startX;
+    const dy = e.clientY - r.startY;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    let nextW = r.startW;
+    let nextH = r.startH;
+    let nextX = r.startPosX;
+    let nextY = r.startPosY;
+
+    if (r.edge.includes('right')) {
+      nextW = Math.max(280, Math.min(vw - r.startPosX - 4, r.startW + dx));
+    }
+    if (r.edge.includes('left')) {
+      const candidateW = r.startW - dx;
+      if (candidateW >= 280 && r.startPosX + dx >= 4) {
+        nextW = candidateW;
+        nextX = r.startPosX + dx;
+      }
+    }
+    if (r.edge.includes('bottom')) {
+      nextH = Math.max(220, Math.min(vh - r.startPosY - 4, r.startH + dy));
+    }
+    if (r.edge.includes('top')) {
+      const candidateH = r.startH - dy;
+      if (candidateH >= 220 && r.startPosY + dy >= 4) {
+        nextH = candidateH;
+        nextY = r.startPosY + dy;
+      }
+    }
+
+    setTabWinSize({ width: Math.round(nextW), height: Math.round(nextH) });
+    if (nextX !== tabWinPos.x || nextY !== tabWinPos.y) {
+      setTabWinPos({ x: Math.round(nextX), y: Math.round(nextY) });
+    }
+  };
+
+  const handleTabWinResizeEnd = (e: React.PointerEvent<HTMLElement>) => {
+    if (tabWinResizeRef.current) {
+      tabWinResizeRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
+  };
+
+  const handleTabWinZoom = (factor: number) => {
+    if (isTabWinMaximized) setIsTabWinMaximized(false);
+    if (isTabWinMinimized) setIsTabWinMinimized(false);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    setTabWinSize((prev) => {
+      const nextW = Math.max(280, Math.min(vw - 12, Math.round(prev.width * factor)));
+      const nextH = Math.max(220, Math.min(vh - 16, Math.round(prev.height * factor)));
+      setTabWinPos((p) => ({
+        x: Math.max(6, Math.min(p.x, Math.max(6, vw - nextW - 6))),
+        y: Math.max(6, Math.min(p.y, Math.max(6, vh - nextH - 6))),
+      }));
+      return { width: nextW, height: nextH };
+    });
+  };
+
+  const TAB_WINDOW_META: Record<Exclude<AppTabId, 'stage'>, { titleAr: string; titleEn: string; icon: React.ReactNode }> = {
+    tashreeq: {
+      titleAr: 'تشريق المقامات (Scale Tuning)',
+      titleEn: 'Scale Tuning (Tashreeq)',
+      icon: <Sliders className="w-4 h-4 text-[#F5D061]" />,
+    },
+    pitch: {
+      titleAr: 'بيتش ومودوليشن (Pitch & Mod)',
+      titleEn: 'Pitch & Modulation',
+      icon: <MoveHorizontal className="w-4 h-4 text-[#7DD3FC]" />,
+    },
+    karaoke: {
+      titleAr: 'استوديو الكاريوكي (Karaoke)',
+      titleEn: 'Karaoke Studio',
+      icon: <Mic className="w-4 h-4 text-[#F5D061]" />,
+    },
+    bass: {
+      titleAr: 'عازف الباز التلقائي (Auto-Bass)',
+      titleEn: 'Auto-Bass Engine',
+      icon: <Activity className="w-4 h-4 text-[#38BDF8]" />,
+    },
+    breath: {
+      titleAr: 'النفخ بالميكروفون (Breath Controller)',
+      titleEn: 'Breath Controller',
+      icon: <Wind className="w-4 h-4 text-[#38BDF8]" />,
+    },
+    effects: {
+      titleAr: 'الماسترينغ والمؤثرات (MAXX EQ)',
+      titleEn: 'MAXX EQ & Audio Mixer',
+      icon: <Sparkles className="w-4 h-4 text-[#BAE6FD]" />,
+    },
+    pa_manager: {
+      titleAr: 'إدارة السيتات والبادات (Set Manager)',
+      titleEn: 'Set & Pad Manager',
+      icon: <FolderCog className="w-4 h-4 text-[#F5D061]" />,
+    },
+    settings: {
+      titleAr: 'إعدادات MIDI والأجهزة',
+      titleEn: 'MIDI Setup & Preferences',
+      icon: <Settings className="w-4 h-4 text-[#BAE6FD]" />,
+    },
+  };
+
+  const isFloatingTabOpen = activeTab !== 'stage';
+  const activeTabMeta = activeTab !== 'stage' ? TAB_WINDOW_META[activeTab] : null;
+
   return (
     <div
       dir="ltr"
@@ -700,9 +949,9 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#07090E] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
+      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#000000] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
-      <div dir="ltr" className="flex-1 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#07090E]">
+      <div dir="ltr" className="flex-1 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#000000]">
       
       {/* Top Header */}
       <Header
@@ -758,7 +1007,7 @@ export default function App() {
       />
 
       {/* Slim Pro Studio Hardware Status Strip */}
-      <section dir="ltr" className="bg-[#0D111A]/90 border-b border-[rgba(148,163,184,0.25)] px-3 sm:px-5 py-1">
+      <section dir="ltr" className="bg-[#050507] border-b border-white/12 px-3 sm:px-5 py-1">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
           
           {/* Active Model & Scale */}
@@ -793,12 +1042,28 @@ export default function App() {
             </span>
 
             <div className="inline-flex items-center gap-1.5">
+              {activeTab !== 'stage' && (
+                <button
+                  type="button"
+                  onClick={() => setIsTabFloating((f) => !f)}
+                  title={isAr ? 'تشغيل أو إيقاف النافذة العائمة للصفحة الحالية' : 'Toggle floating window for current page'}
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-mono font-bold text-[10px] transition-all active:scale-95 ${
+                    isTabFloating
+                      ? 'hardware-keycap-gold text-[#0B0D12] border-[#F5D061] shadow-[0_0_8px_rgba(245,208,97,0.4)]'
+                      : 'bg-[#0B0B0E] border-[#F5D061]/35 text-[#BAE6FD] hover:border-[#F5D061]'
+                  }`}
+                >
+                  <Pin className="w-3 h-3 text-[#F5D061]" />
+                  <span>{isTabFloating ? (isAr ? 'Float: تشغيل' : 'Float: ON') : (isAr ? 'Float: إيقاف' : 'Float: OFF')}</span>
+                </button>
+              )}
+
               {(canRestoreBassPip || canRestoreKaraokePip) && (
                 <button
                   type="button"
                   onClick={handleRestoreFloatingPip}
                   title={isAr ? 'استعادة النافذة العائمة' : 'Restore Floating PiP'}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#14161D] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/50 text-[#BAE6FD] font-bold text-[10px] active:scale-95"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0B0B0E] hover:bg-[#141418] border-[0.5px] border-[#F5D061]/45 text-[#BAE6FD] font-bold text-[10px] active:scale-95"
                 >
                   <Pin className="w-3 h-3 text-[#38BDF8]" />
                   <span>{isAr ? 'استعادة النافذة' : 'Restore PiP'}</span>
@@ -809,7 +1074,7 @@ export default function App() {
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border-[0.5px] font-bold text-[10px] ${
                   isMidiConnected
                     ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300'
-                    : 'bg-[#14161D] border-[#38BDF8]/30 text-neutral-300'
+                    : 'bg-[#0B0B0E] border-white/15 text-neutral-300'
                 }`}
               >
                 <span
@@ -831,7 +1096,7 @@ export default function App() {
                 onClick={() => setIsConnectionGuideOpen(true)}
                 aria-label={isAr ? 'دليل التوصيل السريع' : 'Quick Connection Guide'}
                 title={isAr ? 'دليل التوصيل السريع (USB / BLE)' : 'Quick Connection Guide (USB / BLE)'}
-                className="w-5 h-5 rounded-full bg-[#14161D] hover:bg-[#1E222D] border-[0.5px] border-[#38BDF8]/55 text-[#BAE6FD] font-black text-[11px] inline-flex items-center justify-center active:scale-95"
+                className="w-5 h-5 rounded-full bg-[#0B0B0E] hover:bg-[#141418] border-[0.5px] border-[#F5D061]/50 text-[#F5D061] font-black text-[11px] inline-flex items-center justify-center active:scale-95"
               >
                 ?
               </button>
@@ -841,108 +1106,363 @@ export default function App() {
         </div>
       </section>
 
-      {/* Main Workspace Stage */}
-      <main dir="ltr" key={restoreRevision} className="flex-1 w-full max-w-[1440px] mx-auto px-2 sm:px-3.5 py-1.5">
+      {/* Permanent Background Stage Workspace (Always Active & Ready) */}
+      <main dir="ltr" key={restoreRevision} className="flex-1 w-full max-w-[1440px] mx-auto px-2 sm:px-3.5 py-1.5 flex flex-col min-h-0">
         <ErrorBoundary lang={lang} sectionName={activeTab}>
-        {activeTab === 'stage' && (
-          <KorgStageView
-            tunings={tunings}
-            setTunings={setTunings}
-            isPro={isPro}
-            onRequirePro={openProModal}
-            lang={lang}
-            uiSettings={uiSettings}
-            keyboardMode={keyboardMode}
-            activeBrand={activeBrand}
-            yamahaModel={yamahaModel}
-            smartModelId={smartModelId}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={toggleFullscreen}
-          />
-        )}
-
-        {activeTab === 'tashreeq' && (
-          <TashreeqSection
-            tunings={tunings}
-            setTunings={setTunings}
-            isPro={isPro}
-            onRequirePro={openProModal}
-            lang={lang}
-            activeBrand={activeBrand}
-            yamahaModel={yamahaModel}
-            smartModelId={smartModelId}
-          />
-        )}
-
-        {activeTab === 'pitch' && (
-          <PitchPageSection
-            channel={channels.upper1}
-            lang={lang}
-          />
-        )}
-
-        {karaokeMounted && (
-          <div className={activeTab === 'karaoke' ? 'block' : 'hidden'}>
-            <KaraokePageSection
+          <div className={activeTab === 'stage' || isTabFloating ? 'block flex-1 min-h-0' : 'hidden'}>
+            <KorgStageView
+              tunings={tunings}
+              setTunings={setTunings}
+              isPro={isPro}
+              onRequirePro={openProModal}
               lang={lang}
-              pipEnabled={karaokePipEnabled}
-              onTogglePip={handleToggleKaraokePip}
-              onPipStateChange={setKaraokeStatus}
-              pipActionsRef={karaokeActionsRef}
+              uiSettings={uiSettings}
+              keyboardMode={keyboardMode}
+              activeBrand={activeBrand}
+              yamahaModel={yamahaModel}
+              smartModelId={smartModelId}
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={toggleFullscreen}
             />
           </div>
-        )}
 
-        {activeTab === 'bass' && (
-          <AutoBassPageSection
-            lang={lang}
-            pipEnabled={bassPipEnabled}
-            onTogglePip={handleToggleBassPip}
-          />
-        )}
+          {!isTabFloating && activeTab === 'tashreeq' && (
+            <TashreeqSection
+              tunings={tunings}
+              setTunings={setTunings}
+              isPro={isPro}
+              onRequirePro={openProModal}
+              lang={lang}
+              activeBrand={activeBrand}
+              yamahaModel={yamahaModel}
+              smartModelId={smartModelId}
+            />
+          )}
 
-        {activeTab === 'breath' && (
-          <BreathPageSection
-            lang={lang}
-          />
-        )}
+          {!isTabFloating && activeTab === 'pitch' && (
+            <PitchPageSection
+              channel={channels.upper1}
+              lang={lang}
+            />
+          )}
 
-        {activeTab === 'effects' && (
-          <EffectsMixerSection lang={lang} />
-        )}
+          {!isTabFloating && karaokeMounted && (
+            <div className={activeTab === 'karaoke' ? 'block' : 'hidden'}>
+              <KaraokePageSection
+                lang={lang}
+                pipEnabled={karaokePipEnabled}
+                onTogglePip={handleToggleKaraokePip}
+                onPipStateChange={setKaraokeStatus}
+                pipActionsRef={karaokeActionsRef}
+              />
+            </div>
+          )}
 
-        {activeTab === 'pa_manager' && (
-          <PaManagerSection
-            isPro={isPro}
-            onRequirePro={openProModal}
-            onPadsImported={() => setRestoreRevision(r => r + 1)}
-            onGoToStage={() => setActiveTab('stage')}
-            lang={lang}
-            activeBrand={activeBrand}
-            yamahaModel={yamahaModel}
-          />
-        )}
+          {!isTabFloating && activeTab === 'bass' && (
+            <AutoBassPageSection
+              lang={lang}
+              pipEnabled={bassPipEnabled}
+              onTogglePip={handleToggleBassPip}
+            />
+          )}
 
-        {activeTab === 'settings' && (
-          <MidiSettingsSection
-            currentModel={currentModel}
-            setCurrentModel={setCurrentModel}
-            onBackupRestored={handleBackupRestored}
-            isPro={isPro}
-            onRequirePro={openProModal}
-            lang={lang}
-            uiSettings={uiSettings}
-            onChangeUiSettings={setUiSettings}
-            onOpenUiSettings={() => setIsUiDrawerOpen(true)}
-            smartModelId={smartModelId}
-            onResetToModelDefaults={() => {
-              setChannels(midiEngine.getChannels());
-              setCurrentModel(midiEngine.getModel());
-            }}
-          />
-        )}
+          {!isTabFloating && activeTab === 'breath' && (
+            <BreathPageSection
+              lang={lang}
+            />
+          )}
+
+          {!isTabFloating && activeTab === 'effects' && (
+            <EffectsMixerSection lang={lang} />
+          )}
+
+          {!isTabFloating && activeTab === 'pa_manager' && (
+            <PaManagerSection
+              isPro={isPro}
+              onRequirePro={openProModal}
+              onPadsImported={() => setRestoreRevision(r => r + 1)}
+              onGoToStage={() => setActiveTab('stage')}
+              lang={lang}
+              activeBrand={activeBrand}
+              yamahaModel={yamahaModel}
+            />
+          )}
+
+          {!isTabFloating && activeTab === 'settings' && (
+            <MidiSettingsSection
+              currentModel={currentModel}
+              setCurrentModel={setCurrentModel}
+              onBackupRestored={handleBackupRestored}
+              isPro={isPro}
+              onRequirePro={openProModal}
+              lang={lang}
+              uiSettings={uiSettings}
+              onChangeUiSettings={setUiSettings}
+              onOpenUiSettings={() => setIsUiDrawerOpen(true)}
+              smartModelId={smartModelId}
+              onResetToModelDefaults={() => {
+                setChannels(midiEngine.getChannels());
+                setCurrentModel(midiEngine.getModel());
+              }}
+            />
+          )}
         </ErrorBoundary>
       </main>
+
+      {/* Unified Floating Draggable & Resizable Window (When manual Float is ON) */}
+      {(() => {
+        const isTabWindowVisible = activeTab !== 'stage' && isTabFloating;
+        return (isTabWindowVisible || karaokeMounted) && (
+          <div
+            ref={tabWinRef}
+            dir="ltr"
+            style={
+              isTabWindowVisible
+                ? isTabWinMaximized
+                  ? {
+                      position: 'fixed',
+                      left: '8px',
+                      top: '8px',
+                      width: 'calc(100vw - 16px)',
+                      height: isTabWinMinimized ? 'auto' : 'calc(100vh - 16px)',
+                      zIndex: 45,
+                    }
+                  : {
+                      position: 'fixed',
+                      left: `${tabWinPos.x}px`,
+                      top: `${tabWinPos.y}px`,
+                      width: `${tabWinSize.width}px`,
+                      height: isTabWinMinimized ? 'auto' : `${tabWinSize.height}px`,
+                      zIndex: 45,
+                    }
+                : undefined
+            }
+            className={
+              isTabWindowVisible
+                ? 'flex flex-col rounded-2xl bg-[#0B0B0E]/96 backdrop-blur-xl border-[1.5px] border-[#F5D061]/75 shadow-[0_20px_60px_rgba(0,0,0,0.95),0_0_26px_rgba(245,208,97,0.18)] overflow-hidden'
+                : 'hidden'
+            }
+          >
+            {/* Draggable Royal-Gold Floating Title Bar */}
+            {isTabWindowVisible && activeTabMeta && (
+              <div
+                onPointerDown={handleTabWinDragStart}
+                onPointerMove={handleTabWinDragMove}
+                onPointerUp={handleTabWinDragEnd}
+                onPointerCancel={handleTabWinDragEnd}
+                style={{ touchAction: 'none', userSelect: 'none' }}
+                className={`flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-r from-[#120E05] via-[#0B0B0E] to-[#050507] border-b border-[#F5D061]/40 shrink-0 ${
+                  isTabWinMaximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <GripHorizontal className="w-4 h-4 text-[#F5D061]/75 shrink-0" />
+                  <span className="shrink-0 flex items-center justify-center">
+                    {activeTabMeta.icon}
+                  </span>
+                  <span className="text-xs sm:text-sm font-black text-[#F5D061] truncate tracking-wide">
+                    {isAr ? activeTabMeta.titleAr : activeTabMeta.titleEn}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleTabWinZoom(0.88)}
+                    title={isAr ? 'تصغير الحجم (-)' : 'Shrink Window (-)'}
+                    aria-label={isAr ? 'تصغير الحجم' : 'Shrink Window'}
+                    className="w-7 h-7 rounded-lg bg-[#050507] hover:bg-[#141418] border border-[rgba(245,208,97,0.35)] text-[#F5D061] flex items-center justify-center active:scale-90 transition-all"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTabWinZoom(1.14)}
+                    title={isAr ? 'تكبير الحجم (+)' : 'Expand Window (+)'}
+                    aria-label={isAr ? 'تكبير الحجم' : 'Expand Window'}
+                    className="w-7 h-7 rounded-lg bg-[#050507] hover:bg-[#141418] border border-[rgba(245,208,97,0.35)] text-[#F5D061] flex items-center justify-center active:scale-90 transition-all"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsTabWinMinimized((m) => !m)}
+                    title={isTabWinMinimized ? (isAr ? 'فتح النافذة' : 'Expand Bar') : (isAr ? 'طيّ النافذة للشريط' : 'Minimize to Bar')}
+                    aria-label={isTabWinMinimized ? (isAr ? 'فتح النافذة' : 'Expand Bar') : (isAr ? 'طيّ النافذة' : 'Minimize Window')}
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center active:scale-90 transition-all ${
+                      isTabWinMinimized
+                        ? 'bg-[#0B0B0E] border-[#F5D061] text-[#F5D061]'
+                        : 'bg-[#050507] hover:bg-[#141418] border-white/20 text-white'
+                    }`}
+                  >
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsTabWinMinimized(false);
+                      setIsTabWinMaximized((m) => !m);
+                    }}
+                    title={isTabWinMaximized ? (isAr ? 'استعادة الحجم' : 'Restore Size') : (isAr ? 'ملء الشاشة' : 'Maximize Window')}
+                    aria-label={isTabWinMaximized ? (isAr ? 'استعادة الحجم' : 'Restore Size') : (isAr ? 'ملء الشاشة' : 'Maximize Window')}
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center active:scale-90 transition-all ${
+                      isTabWinMaximized
+                        ? 'bg-[#0B0B0E] border-[#F5D061] text-[#F5D061]'
+                        : 'bg-[#050507] hover:bg-[#141418] border-white/20 text-white'
+                    }`}
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsTabFloating(false)}
+                    title={isAr ? 'إغلاق والعودة لملء الشاشة' : 'Close Floating Window'}
+                    aria-label={isAr ? 'إغلاق النافذة' : 'Close Window'}
+                    className="w-7 h-7 rounded-lg bg-rose-950/85 hover:bg-rose-900 border border-rose-500/60 text-rose-200 flex items-center justify-center active:scale-90 transition-all"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Scrollable Floating Tab Content */}
+            <div
+              className={
+                isTabWindowVisible && !isTabWinMinimized
+                  ? 'flex-1 overflow-y-auto overscroll-contain p-2 sm:p-3.5 touch-pan-y'
+                  : 'hidden'
+              }
+            >
+              <ErrorBoundary lang={lang} sectionName={activeTab}>
+                {activeTab === 'tashreeq' && (
+                  <TashreeqSection
+                    tunings={tunings}
+                    setTunings={setTunings}
+                    isPro={isPro}
+                    onRequirePro={openProModal}
+                    lang={lang}
+                    activeBrand={activeBrand}
+                    yamahaModel={yamahaModel}
+                    smartModelId={smartModelId}
+                  />
+                )}
+
+                {activeTab === 'pitch' && (
+                  <PitchPageSection
+                    channel={channels.upper1}
+                    lang={lang}
+                  />
+                )}
+
+                {karaokeMounted && (
+                  <div className={activeTab === 'karaoke' ? 'block' : 'hidden'}>
+                    <KaraokePageSection
+                      lang={lang}
+                      pipEnabled={karaokePipEnabled}
+                      onTogglePip={handleToggleKaraokePip}
+                      onPipStateChange={setKaraokeStatus}
+                      pipActionsRef={karaokeActionsRef}
+                    />
+                  </div>
+                )}
+
+                {activeTab === 'bass' && (
+                  <AutoBassPageSection
+                    lang={lang}
+                    pipEnabled={bassPipEnabled}
+                    onTogglePip={handleToggleBassPip}
+                  />
+                )}
+
+                {activeTab === 'breath' && (
+                  <BreathPageSection
+                    lang={lang}
+                  />
+                )}
+
+                {activeTab === 'effects' && (
+                  <EffectsMixerSection lang={lang} />
+                )}
+
+                {activeTab === 'pa_manager' && (
+                  <PaManagerSection
+                    isPro={isPro}
+                    onRequirePro={openProModal}
+                    onPadsImported={() => setRestoreRevision(r => r + 1)}
+                    onGoToStage={() => setActiveTab('stage')}
+                    lang={lang}
+                    activeBrand={activeBrand}
+                    yamahaModel={yamahaModel}
+                  />
+                )}
+
+                {activeTab === 'settings' && (
+                  <MidiSettingsSection
+                    currentModel={currentModel}
+                    setCurrentModel={setCurrentModel}
+                    onBackupRestored={handleBackupRestored}
+                    isPro={isPro}
+                    onRequirePro={openProModal}
+                    lang={lang}
+                    uiSettings={uiSettings}
+                    onChangeUiSettings={setUiSettings}
+                    onOpenUiSettings={() => setIsUiDrawerOpen(true)}
+                    smartModelId={smartModelId}
+                    onResetToModelDefaults={() => {
+                      setChannels(midiEngine.getChannels());
+                      setCurrentModel(midiEngine.getModel());
+                    }}
+                  />
+                )}
+              </ErrorBoundary>
+            </div>
+
+            {/* Edge & Bottom-Right Corner Resize Handles */}
+            {isTabWindowVisible && !isTabWinMinimized && !isTabWinMaximized && (
+              <>
+                <div
+                  onPointerDown={(e) => handleTabWinResizeStart('right', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  className="absolute top-10 bottom-6 right-0 w-2 cursor-ew-resize z-20"
+                />
+                <div
+                  onPointerDown={(e) => handleTabWinResizeStart('left', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  className="absolute top-10 bottom-6 left-0 w-2 cursor-ew-resize z-20"
+                />
+                <div
+                  onPointerDown={(e) => handleTabWinResizeStart('bottom', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  className="absolute bottom-0 left-6 right-6 h-2 cursor-ns-resize z-20"
+                />
+                <div
+                  onPointerDown={(e) => handleTabWinResizeStart('bottom-right', e)}
+                  onPointerMove={handleTabWinResizeMove}
+                  onPointerUp={handleTabWinResizeEnd}
+                  onPointerCancel={handleTabWinResizeEnd}
+                  style={{ touchAction: 'none' }}
+                  title={isAr ? 'اسحب لتغيير الحجم' : 'Drag to resize'}
+                  className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize z-30 flex items-end justify-end p-1 text-[#F5D061]/80 hover:text-[#F5D061]"
+                >
+                  <svg viewBox="0 0 12 12" className="w-3.5 h-3.5">
+                    <path d="M10 2L2 10M10 6L6 10M10 9.5L9.5 10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Panic Feedback Toast */}
       {panicToast && (
@@ -958,7 +1478,7 @@ export default function App() {
 
       {/* Subtle Hardware Footer (hidden in fullscreen Stage mode for clean screen lock) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer dir="ltr" className="border-t border-[rgba(148,163,184,0.25)] bg-[#0D111A]/90 py-4 px-4 sm:px-6 mt-auto">
+        <footer dir="ltr" className="border-t border-white/12 bg-[#050507] py-4 px-4 sm:px-6 mt-auto">
           <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
             <div>
               <span className="font-extrabold text-[#F5D061]">Korg &amp; Yamaha Pro</span>
@@ -1009,7 +1529,7 @@ export default function App() {
 
       {/* Auto-Protocol Switch Toast */}
       {protocolNotice && (
-        <div className="fixed bottom-6 end-6 z-50 bg-[#14161D] border-[0.5px] border-[#38BDF8]/55 text-[#BAE6FD] px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl max-w-md">
+        <div className="fixed bottom-6 end-6 z-50 bg-[#0B0B0E] border-[0.5px] border-[#F5D061]/55 text-[#F5D061] px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl max-w-md">
           {protocolNotice}
         </div>
       )}
@@ -1023,11 +1543,11 @@ export default function App() {
           <Bluetooth key="ble" className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />,
         ];
         return (
-          <div className="fixed inset-0 z-50 bg-[#0B0D12]/85 flex items-center justify-center p-3">
-            <div className="bg-[#14161D] border-[0.5px] border-[#38BDF8]/45 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-2xl">
-              <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#38BDF8]/25">
-                <h3 className="font-black text-[#BAE6FD] text-sm sm:text-base flex items-center gap-2">
-                  <HelpCircle className="w-4 h-4 text-[#38BDF8] shrink-0" />
+          <div className="fixed inset-0 z-50 bg-black/88 flex items-center justify-center p-3">
+            <div className="bg-[#0B0B0E] border-[0.5px] border-[#F5D061]/45 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-2xl">
+              <div className="flex items-center justify-between pb-2 border-b-[0.5px] border-[#F5D061]/25">
+                <h3 className="font-black text-[#F5D061] text-sm sm:text-base flex items-center gap-2">
+                  <HelpCircle className="w-4 h-4 text-[#F5D061] shrink-0" />
                   <span>{setupGuide.title}</span>
                 </h3>
                 <button
@@ -1043,12 +1563,12 @@ export default function App() {
                 {setupGuide.lines.map((line, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#0E1016] border-[0.5px] border-[#38BDF8]/25 rounded-xl p-3 flex items-start gap-2.5"
+                    className="bg-[#050507] border-[0.5px] border-white/15 rounded-xl p-3 flex items-start gap-2.5"
                   >
                     {lineIcons[idx]}
                     <div>
-                      <div className="font-black text-[#BAE6FD]">{line.title}</div>
-                      <p className="text-neutral-300 mt-0.5">{line.detail}</p>
+                      <div className="font-black text-[#F5D061]">{line.title}</div>
+                      <p className="text-neutral-200 mt-0.5">{line.detail}</p>
                     </div>
                   </div>
                 ))}
@@ -1103,7 +1623,7 @@ export default function App() {
           onClick={() => handleQuickScroll('up')}
           aria-label={isAr ? 'التمرير لأعلى الصفحة' : 'Scroll to top'}
           title={isAr ? 'للأعلى' : 'Scroll Up'}
-          className="w-9 h-9 rounded-full bg-[#0D111A]/90 hover:bg-[#161D2B] border border-[rgba(245,208,97,0.45)] text-[#F5D061] shadow-[0_4px_14px_rgba(0,0,0,0.75)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
+          className="w-9 h-9 rounded-full bg-[#0B0B0E]/92 hover:bg-[#141418] border border-[rgba(245,208,97,0.45)] text-[#F5D061] shadow-[0_4px_14px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
         >
           ▲
         </button>
@@ -1112,7 +1632,7 @@ export default function App() {
           onClick={() => handleQuickScroll('down')}
           aria-label={isAr ? 'التمرير لأسفل الصفحة' : 'Scroll to bottom'}
           title={isAr ? 'للأسفل' : 'Scroll Down'}
-          className="w-9 h-9 rounded-full bg-[#0D111A]/90 hover:bg-[#161D2B] border border-[rgba(245,208,97,0.45)] text-[#F5D061] shadow-[0_4px_14px_rgba(0,0,0,0.75)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
+          className="w-9 h-9 rounded-full bg-[#0B0B0E]/92 hover:bg-[#141418] border border-[rgba(245,208,97,0.45)] text-[#F5D061] shadow-[0_4px_14px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
         >
           ▼
         </button>

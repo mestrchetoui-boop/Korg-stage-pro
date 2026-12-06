@@ -540,7 +540,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
             </div>
 
             {/* Hardware Sub-Tabs: MAXX EQ / MAXX AUDIO */}
-            <div className="flex items-center p-1 rounded-xl bg-[#0E1016] border border-white/10 shadow-inner">
+            <div className="flex items-center p-1 rounded-xl bg-[#050507] border border-white/10 shadow-inner">
               <button
                 type="button"
                 {...getPressProps('tab_maxx_eq', () => setSubTab('maxx_eq'))}
@@ -571,7 +571,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
           {/* Right: Preset Selector + Default Preset + Master Power + Send */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Preset Selector */}
-            <div className="flex items-center gap-1.5 bg-[#0E1016] border border-[#38BDF8]/35 rounded-xl px-2.5 py-1.5">
+            <div className="flex items-center gap-1.5 bg-[#050507] border border-[#38BDF8]/35 rounded-xl px-2.5 py-1.5">
               <span className="text-[10px] font-black text-[#7DD3FC] uppercase tracking-wider">
                 {isAr ? 'البريسيت:' : 'PRESET:'}
               </span>
@@ -585,21 +585,21 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer max-w-[170px] sm:max-w-[220px]"
               >
                 {activePresetId === 'custom_unsaved' && (
-                  <option value="custom_unsaved" className="bg-[#14161D] text-[#7DD3FC]">
+                  <option value="custom_unsaved" className="bg-[#0B0B0E] text-[#7DD3FC]">
                     {isAr ? '★ تعديل مخصص (غير محفوظ)' : '★ Custom (Unsaved)'}
                   </option>
                 )}
-                <optgroup label={isAr ? 'بريسيتات المصنع' : 'Factory Presets'} className="bg-[#14161D] text-neutral-300">
+                <optgroup label={isAr ? 'بريسيتات المصنع' : 'Factory Presets'} className="bg-[#0B0B0E] text-neutral-300">
                   {FACTORY_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id} className="bg-[#14161D] text-white">
+                    <option key={p.id} value={p.id} className="bg-[#0B0B0E] text-white">
                       {isAr ? p.nameAr : p.nameEn}
                     </option>
                   ))}
                 </optgroup>
                 {customPresets.length > 0 && (
-                  <optgroup label={isAr ? 'بريسيتاتي المحفوظة' : 'Saved User Presets'} className="bg-[#14161D] text-[#BAE6FD]">
+                  <optgroup label={isAr ? 'بريسيتاتي المحفوظة' : 'Saved User Presets'} className="bg-[#0B0B0E] text-[#BAE6FD]">
                     {customPresets.map((p) => (
-                      <option key={p.id} value={p.id} className="bg-[#14161D] text-white">
+                      <option key={p.id} value={p.id} className="bg-[#0B0B0E] text-white">
                         {p.nameEn}
                       </option>
                     ))}
@@ -632,7 +632,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 <span>{isAr ? 'حفظ' : 'Save'}</span>
               </button>
             ) : (
-              <div className="flex items-center gap-1 bg-[#0E1016] border border-[#38BDF8]/50 rounded-xl p-1">
+              <div className="flex items-center gap-1 bg-[#050507] border border-[#38BDF8]/50 rounded-xl p-1">
                 <input
                   type="text"
                   value={newPresetName}
@@ -753,7 +753,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 </span>
               </div>
               {selectedBand && (
-                <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0E1016] border border-white/10 text-[11px] font-mono">
+                <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#050507] border border-white/10 text-[11px] font-mono">
                   <span
                     className="w-2.5 h-2.5 rounded-full"
                     style={{ backgroundColor: BAND_COLORS[selectedBandIdx] }}
@@ -780,7 +780,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
             </div>
 
             {/* Interactive SVG Curve */}
-            <div className="relative rounded-xl overflow-hidden bg-[#0B0D12] border border-white/10 shadow-inner">
+            <div className="relative rounded-xl overflow-hidden bg-[#000000] border border-white/10 shadow-inner">
               <svg
                 ref={svgRef}
                 viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -1006,7 +1006,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   </div>
 
                   {/* GAIN Readout & Quick Reset to 0dB */}
-                  <div className="flex items-center justify-center sm:justify-between bg-[#0E1016] border border-white/10 rounded-lg px-1 sm:px-2 py-0.5 sm:py-1">
+                  <div className="flex items-center justify-center sm:justify-between bg-[#050507] border border-white/10 rounded-lg px-1 sm:px-2 py-0.5 sm:py-1">
                     <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">GAIN</span>
                     <button
                       type="button"
@@ -1039,7 +1039,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
 
                     <div
                       data-no-taptic="true"
-                      className="relative w-full max-w-[34px] sm:w-10 h-28 sm:h-32 rounded-xl bg-[#0E1016] border border-white/15 shadow-inner touch-none cursor-ns-resize flex items-center justify-center"
+                      className="relative w-full max-w-[34px] sm:w-10 h-28 sm:h-32 rounded-xl bg-[#050507] border border-white/15 shadow-inner touch-none cursor-ns-resize flex items-center justify-center"
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         const el = e.currentTarget;
@@ -1125,7 +1125,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                       {...getPressProps(`gain_zero_${band.id}`, () =>
                         updateBand(idx, { gainDb: 0 }, true)
                       )}
-                      className="h-6 rounded-md bg-[#0E1016] border border-white/10 text-[9px] font-mono font-bold text-[#7DD3FC] hover:border-[#38BDF8]/50 flex items-center justify-center"
+                      className="h-6 rounded-md bg-[#050507] border border-white/10 text-[9px] font-mono font-bold text-[#7DD3FC] hover:border-[#38BDF8]/50 flex items-center justify-center"
                     >
                       0
                     </button>
@@ -1146,7 +1146,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   </div>
 
                   {/* FREQ Control */}
-                  <div className="bg-[#0E1016] border border-white/10 rounded-lg sm:rounded-xl p-1 sm:p-1.5 space-y-0.5 sm:space-y-1">
+                  <div className="bg-[#050507] border border-white/10 rounded-lg sm:rounded-xl p-1 sm:p-1.5 space-y-0.5 sm:space-y-1">
                     <div className="flex items-center justify-center sm:justify-between">
                       <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">FREQ</span>
                       <button
@@ -1197,7 +1197,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   </div>
 
                   {/* Q Factor Control (0.4 .. 10.0) */}
-                  <div className="bg-[#0E1016] border border-white/10 rounded-lg sm:rounded-xl p-1 sm:p-1.5 space-y-0.5 sm:space-y-1">
+                  <div className="bg-[#050507] border border-white/10 rounded-lg sm:rounded-xl p-1 sm:p-1.5 space-y-0.5 sm:space-y-1">
                     <div className="flex items-center justify-center sm:justify-between">
                       <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">Q</span>
                       <span className="text-[9px] sm:text-[11px] font-mono font-black text-[#BAE6FD]">
@@ -1343,7 +1343,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         </div>
                       </div>
                       <span
-                        className="text-base font-mono font-black px-2 py-0.5 rounded-lg bg-[#0E1016] border border-white/10"
+                        className="text-base font-mono font-black px-2 py-0.5 rounded-lg bg-[#050507] border border-white/10"
                         style={{ color: mod.accent }}
                       >
                         {value}%

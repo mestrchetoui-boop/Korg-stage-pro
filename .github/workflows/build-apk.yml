@@ -31,8 +31,8 @@ jobs:
 
       - name: Install dependencies & Native Bluetooth MIDI
         run: |
-          npm install --legacy-peer-deps
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/bluetooth-le --legacy-peer-deps
+          rm -f package-lock.json
+          npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Build web assets
         run: npm run build

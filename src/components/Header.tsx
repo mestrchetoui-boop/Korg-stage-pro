@@ -250,7 +250,7 @@ export const Header: React.FC<HeaderProps> = ({
       isActive: activeTab === 'pa_manager',
       onClick: () => setActiveTab('pa_manager'),
       badge: !isPro ? (
-        <span className="absolute -top-1 -end-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[#0E1016] border-[1.5px] border-[#38BDF8]/65 text-[#BAE6FD] text-[8px] font-black leading-none shadow">
+        <span className="absolute -top-1 -end-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-full bg-[#050507] border-[1.5px] border-[#38BDF8]/65 text-[#BAE6FD] text-[8px] font-black leading-none shadow">
           <Lock className="w-2 h-2" />
           PRO
         </span>
@@ -290,7 +290,7 @@ export const Header: React.FC<HeaderProps> = ({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onContextMenu={(e) => e.preventDefault()}
-      className={`w-full border-b ${theme.headerBorder} bg-gradient-to-b from-[#0D111A] to-[#07090E] relative z-40 select-none touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]`}
+      className={`w-full border-b ${theme.headerBorder} bg-gradient-to-b from-[#0B0B0E] to-[#000000] relative z-40 select-none touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]`}
     >
       {/* Row 1: Model Selector + Mode Switcher -> Centered Gold Brand & PRO -> Action Controls */}
       <div dir="ltr" className="w-full max-w-[1440px] mx-auto px-2.5 sm:px-5 py-1.5 flex flex-col items-center gap-1.5">
@@ -305,25 +305,25 @@ export const Header: React.FC<HeaderProps> = ({
                 onChangeSmartModel(nextId);
               }}
               aria-label={isAr ? 'اختيار موديل الأورج (المبدل الذكي)' : 'Keyboard Model Auto-Protocol Switcher'}
-              className="px-2.5 py-1 rounded-xl border border-[rgba(148,163,184,0.3)] bg-[#0E1016] text-[#BAE6FD] text-[11px] font-mono font-bold outline-none transition-all cursor-pointer max-w-[155px] sm:max-w-[210px]"
+              className="px-2.5 py-1 rounded-xl border border-white/20 bg-[#0B0B0E] text-white text-[11px] font-mono font-bold outline-none transition-all cursor-pointer max-w-[155px] sm:max-w-[210px]"
             >
-              <optgroup label="── KORG PA Series ──" className="bg-[#0E1016] text-[#7DD3FC]">
+              <optgroup label="── KORG PA Series ──" className="bg-[#0B0B0E] text-[#F5D061]">
                 {SMART_MODELS.filter((m) => m.category === 'korg_pa').map((m) => (
-                  <option key={m.id} value={m.id} className="bg-[#0E1016] text-white">
+                  <option key={m.id} value={m.id} className="bg-[#0B0B0E] text-white">
                     {m.label}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="── Yamaha Oriental & Arranger ──" className="bg-[#0E1016] text-[#38BDF8]">
+              <optgroup label="── Yamaha Oriental & Arranger ──" className="bg-[#0B0B0E] text-[#38BDF8]">
                 {SMART_MODELS.filter((m) => m.category === 'yamaha').map((m) => (
-                  <option key={m.id} value={m.id} className="bg-[#0E1016] text-white">
+                  <option key={m.id} value={m.id} className="bg-[#0B0B0E] text-white">
                     {m.label}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="── Synthesizers (MTS + PB) ──" className="bg-[#0E1016] text-emerald-400">
+              <optgroup label="── Synthesizers (MTS + PB) ──" className="bg-[#0B0B0E] text-emerald-400">
                 {SMART_MODELS.filter((m) => m.category === 'synth').map((m) => (
-                  <option key={m.id} value={m.id} className="bg-[#0E1016] text-white">
+                  <option key={m.id} value={m.id} className="bg-[#0B0B0E] text-white">
                     {m.label}
                   </option>
                 ))}
@@ -336,7 +336,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onOpenSetupGuide}
                 aria-label={isAr ? 'دليل الربط السريع' : 'Setup Guide'}
                 title={isAr ? 'دليل الربط السريع حسب الموديل (? Setup Guide)' : 'Quick Setup Guide (?)'}
-                className="w-6 h-6 rounded-full bg-[#14161D] hover:bg-[#1E222D] border border-[#38BDF8]/50 text-[#BAE6FD] font-black text-[11px] inline-flex items-center justify-center transition-all active:scale-95 shrink-0"
+                className="w-6 h-6 rounded-full bg-[#0B0B0E] hover:bg-[#141418] border border-[#F5D061]/45 text-[#F5D061] font-black text-[11px] inline-flex items-center justify-center transition-all active:scale-95 shrink-0"
               >
                 ?
               </button>
@@ -345,7 +345,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           <div
             dir="ltr"
-            className="inline-flex items-center rounded-xl border border-[rgba(148,163,184,0.28)] bg-[#0E1016] p-0.5 shrink-0"
+            className="inline-flex items-center rounded-xl border border-white/20 bg-[#0B0B0E] p-0.5 shrink-0"
           >
             <button
               type="button"
@@ -555,7 +555,7 @@ export const Header: React.FC<HeaderProps> = ({
               className={`flex items-center justify-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all active:scale-95 whitespace-nowrap ${
                 tapticEnabled
                   ? 'crystal-cyan-jewel text-white hover:brightness-110'
-                  : 'bg-[#14161D] border-[rgba(148,163,184,0.3)] text-slate-400 hover:text-slate-200'
+                  : 'bg-[#0B0B0E] border-[rgba(148,163,184,0.3)] text-slate-400 hover:text-slate-200'
               }`}
             >
               {tapticEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -574,7 +574,7 @@ export const Header: React.FC<HeaderProps> = ({
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border transition-all duration-75 ${
               midiPulseActive
                 ? 'bg-[#082F49]/90 border-[#38BDF8] shadow-[0_0_10px_rgba(56,189,248,0.6)]'
-                : 'bg-[#0E1016] border-[rgba(148,163,184,0.25)]'
+                : 'bg-[#0B0B0E] border-white/15'
             }`}
           >
             <span
@@ -601,9 +601,9 @@ export const Header: React.FC<HeaderProps> = ({
       <div
         dir="ltr"
         aria-hidden={!isNavExpanded}
-        className={`w-full bg-[#07090E]/95 transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
+        className={`w-full bg-[#050507] transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
           isNavExpanded
-            ? 'max-h-[84px] opacity-100 translate-y-0 border-t border-[rgba(148,163,184,0.22)] overflow-visible'
+            ? 'max-h-[84px] opacity-100 translate-y-0 border-t border-white/12 overflow-visible'
             : 'max-h-0 opacity-0 -translate-y-3 border-t-0 pointer-events-none overflow-hidden'
         }`}
       >
@@ -613,12 +613,12 @@ export const Header: React.FC<HeaderProps> = ({
           className="relative w-full"
         >
           {canScrollLeft && (
-            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#07090E] via-[#07090E]/75 to-transparent flex items-center justify-start pl-1">
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#050507] via-[#050507]/80 to-transparent flex items-center justify-start pl-1">
               <button
                 type="button"
                 onClick={() => scrollTabsBy(-180)}
                 aria-label="Scroll tabs left"
-                className="pointer-events-auto w-6 h-6 rounded-full bg-[#111726]/95 border border-[#38BDF8]/45 text-[#BAE6FD] flex items-center justify-center shadow-lg active:scale-90"
+                className="pointer-events-auto w-6 h-6 rounded-full bg-[#0B0B0E]/95 border border-[#F5D061]/45 text-[#F5D061] flex items-center justify-center shadow-lg active:scale-90"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -641,7 +641,7 @@ export const Header: React.FC<HeaderProps> = ({
                 className={`px-3 py-1.5 rounded-lg border whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 focus:outline-none relative ${
                   item.isActive
                     ? 'crystal-sapphire-jewel-active text-white font-extrabold'
-                    : 'bg-[#111726] border-[#38BDF8]/30 text-slate-200 hover:text-white hover:border-[#38BDF8]/65'
+                    : 'bg-[#0B0B0E] border-white/15 text-slate-200 hover:text-white hover:border-[#F5D061]/50'
                 }`}
               >
                 <span className="w-4 h-4 shrink-0 flex items-center justify-center">
@@ -656,12 +656,12 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {canScrollRight && (
-            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-11 bg-gradient-to-l from-[#07090E] via-[#07090E]/80 to-transparent flex items-center justify-end pr-1">
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-11 bg-gradient-to-l from-[#050507] via-[#050507]/80 to-transparent flex items-center justify-end pr-1">
               <button
                 type="button"
                 onClick={() => scrollTabsBy(180)}
                 aria-label="Scroll tabs right"
-                className="pointer-events-auto w-6 h-6 rounded-full bg-[#111726]/95 border border-[#38BDF8]/55 text-[#BAE6FD] flex items-center justify-center shadow-[0_0_10px_rgba(56,189,248,0.35)] active:scale-90"
+                className="pointer-events-auto w-6 h-6 rounded-full bg-[#0B0B0E]/95 border border-[#F5D061]/55 text-[#F5D061] flex items-center justify-center shadow-[0_0_10px_rgba(245,208,97,0.28)] active:scale-90"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -671,7 +671,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Centered Sleek Pull-Tab Handle (Tap or Swipe Up/Down) */}
-      <div className="w-full flex items-center justify-center bg-[#07090E]/95 border-t border-[rgba(148,163,184,0.2)]">
+      <div className="w-full flex items-center justify-center bg-[#050507] border-t border-white/10">
         <button
           type="button"
           onClick={() => setIsNavExpanded((prev) => !prev)}
@@ -696,7 +696,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'اضغط أو اسحب للأسفل لإظهار القائمة'
                 : 'Tap or swipe down to show menu'
           }
-          className="touch-pan-y group flex items-center justify-center gap-1.5 px-6 py-0.5 my-[2px] rounded-full bg-[#14161D] hover:bg-[#1E222D] border-[0.5px] border-[#38BDF8]/35 transition-all active:scale-95 cursor-pointer select-none"
+          className="touch-pan-y group flex items-center justify-center gap-1.5 px-6 py-0.5 my-[2px] rounded-full bg-[#0B0B0E] hover:bg-[#141418] border-[0.5px] border-[#F5D061]/35 transition-all active:scale-95 cursor-pointer select-none"
         >
           <span className="w-7 h-1 rounded-full bg-slate-500/70 group-hover:bg-slate-300 transition-colors" />
           {isNavExpanded ? (

@@ -19,7 +19,7 @@
     padding: 0;
     border: none !important;
     border-radius: 0 !important;
-    background-color: #07090E;
+    background-color: #000000;
     color: #F8FAFC;
     font-family: var(--font-stage-sans);
     -webkit-tap-highlight-color: transparent;
@@ -83,7 +83,7 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
-  background-color: #07090E;
+  background-color: #000000;
 }
 
 /* Global stage brightness adjustment without breaking modals/fixed backdrops */
@@ -154,42 +154,42 @@ html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(.text-neu
   line-height: 1.25;
 }
 
-/* Luxury Korg Kronos / Pa5X Deep Obsidian Framed Surfaces */
+/* Luxury Royal Pure Black & Charcoal Framed Surfaces */
 .oled-metal-panel {
-  background-color: #0D111A;
-  background-image: linear-gradient(180deg, #0D111A 0%, #07090E 100%);
-  border: 1px solid rgba(148, 163, 184, 0.25);
+  background-color: #0B0B0E;
+  background-image: linear-gradient(180deg, #0B0B0E 0%, #050507 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 10px 28px rgba(0, 0, 0, 0.72);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 28px rgba(0, 0, 0, 0.85);
 }
 
 .retina-gold-card {
-  background-color: #0D111A;
-  background-image: linear-gradient(180deg, #0D111A 0%, #07090E 100%);
+  background-color: #0B0B0E;
+  background-image: linear-gradient(180deg, #0B0B0E 0%, #050507 100%);
   border-radius: 14px;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(251, 191, 36, 0.42);
+  border: 1px solid rgba(245, 208, 97, 0.42);
   box-shadow:
-    0 0 18px rgba(251, 191, 36, 0.14),
-    inset 0 1px 0 rgba(253, 230, 138, 0.22),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.75),
-    0 8px 24px rgba(0, 0, 0, 0.75);
+    0 0 18px rgba(245, 208, 97, 0.14),
+    inset 0 1px 0 rgba(253, 230, 138, 0.18),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.85),
+    0 8px 24px rgba(0, 0, 0, 0.88);
 }
 
 .oled-subpanel {
-  background-color: #090C14;
-  background-image: linear-gradient(180deg, #0D111A 0%, #07090E 100%);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  background-color: #050507;
+  background-image: linear-gradient(180deg, #0B0B0E 0%, #050507 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    inset 0 1px 2px rgba(0, 0, 0, 0.78);
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .crystal-glass-bevel {

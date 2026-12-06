@@ -1,8 +1,11 @@
 import {
   AutoSoloPreset,
+  LockedSoloSound,
   SoloMidiEvent,
 } from '../types';
 import { midiEngine } from './midiEngine';
+
+const SOLO_LOCK_SOUND_STORAGE_KEY = 'korg_auto_solo_lock_sound_v1';
 
 export interface AutoSoloPlaybackState {
   isPlaying: boolean;
@@ -12,6 +15,8 @@ export interface AutoSoloPlaybackState {
   bpm: number;
   octaveShift: number; // -2 | -1 | 0 | +1 | +2 (-24..+24 semitones)
   isLooping: boolean;
+  lockRecordedSound: boolean;
+  activeLockedSoundName: string;
   progressBeat: number;
   lengthBeats: number;
   isRecording: boolean;
@@ -59,6 +64,13 @@ class AutoSoloEngine {
   private bpm = 112;
   private octaveShift = 0; // -2..+2
   private isLooping = true;
+  private lockRecordedSound: boolean = (() => {
+    try {
+      return localStorage.getItem(SOLO_LOCK_SOUND_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  })();
   private currentBeat = 0;
   private lengthBeats = 4;
   private lastTickTimeMs = 0;
@@ -80,11 +92,18 @@ class AutoSoloEngine {
   private recordedNoteCount = 0;
   private recordedBendCount = 0;
   private recordedFxCount = 0;
+  private recordedSoundSnapshot: Omit<LockedSoloSound, 'enabled'> | null = null;
   private unsubRawMidiIn: (() => void) | null = null;
 
   private listeners = new Set<StateListener>();
 
   public getState(): AutoSoloPlaybackState {
+    const activeLockedSoundName =
+      this.activePreset?.lockedSound?.enabled
+        ? this.activePreset.lockedSound.soundName ||
+          this.activePreset.lockedSound.soundId ||
+          `PC #${this.activePreset.lockedSound.pc}`
+        : '';
     return {
       isPlaying: this.isPlaying,
       activePresetId: this.activePreset?.id ?? null,
@@ -93,6 +112,8 @@ class AutoSoloEngine {
       bpm: this.bpm,
       octaveShift: this.octaveShift,
       isLooping: this.isLooping,
+      lockRecordedSound: this.lockRecordedSound,
+      activeLockedSoundName,
       progressBeat: Number(this.currentBeat.toFixed(2)),
       lengthBeats: this.lengthBeats,
       isRecording: this.isRecording,
@@ -194,6 +215,14 @@ class AutoSoloEngine {
     this.notify();
   }
 
+  public setLockRecordedSound(locked: boolean) {
+    this.lockRecordedSound = Boolean(locked);
+    try {
+      localStorage.setItem(SOLO_LOCK_SOUND_STORAGE_KEY, String(this.lockRecordedSound));
+    } catch {}
+    this.notify();
+  }
+
   /**
    * Instant Octave Shift (-2 / -1 / 0 / +1 / +2):
    * Shifts solo note pitches by ±12 or ±24 semitones without touching Pitch Bend or Tashreeq.
@@ -226,14 +255,27 @@ class AutoSoloEngine {
       overrideChannel ?? preset.channel,
       DEFAULT_PURE_SOLO_CHANNEL
     );
+    const shouldLockSound = Boolean(preset.lockedSound?.enabled);
     this.activePlayChannel = ch;
     this.activePreset = { ...preset, channel: ch };
+
+    // Send locked sound selection BEFORE playing solo notes when Lock Recorded Sound is enabled
+    if (shouldLockSound && preset.lockedSound) {
+      midiEngine.recallLockedSoloSound(preset.lockedSound, ch);
+    }
 
     const indexed = preset.events
       .filter((ev) => {
         if (!ev || !SUPPORTED_SOLO_PLAYBACK_TYPES.has(ev.type)) return false;
+        // When Lock Recorded Sound is OFF, skip embedded Program/Bank overrides so keyboard sound remains active
+        if (!shouldLockSound && ev.type === 'program_change') {
+          return false;
+        }
         if (ev.type === 'cc') {
           const ctrl = this.clamp7(ev.controller ?? 1);
+          if (!shouldLockSound && (ctrl === 0 || ctrl === 32)) {
+            return false;
+          }
           return ALLOWED_SOLO_CCS.has(ctrl);
         }
         return true;
@@ -503,6 +545,16 @@ class AutoSoloEngine {
     } else if (isAllowedCC) {
       if (d1 === 64) {
         this.recordedSustained = d2 >= 64;
+      } else if (d1 === 0) {
+        this.recordedSoundSnapshot = {
+          ...(this.recordedSoundSnapshot ?? { channel: ch, msb: 0, lsb: 0, pc: 0, routingMode: 'direct_channel' }),
+          msb: d2,
+        };
+      } else if (d1 === 32) {
+        this.recordedSoundSnapshot = {
+          ...(this.recordedSoundSnapshot ?? { channel: ch, msb: 0, lsb: 0, pc: 0, routingMode: 'direct_channel' }),
+          lsb: d2,
+        };
       }
       this.recordedFxCount++;
       this.recordedEvents.push({
@@ -513,6 +565,13 @@ class AutoSoloEngine {
         value: d2,
       });
     } else if (isProgramChange) {
+      this.recordedSoundSnapshot = {
+        ...(this.recordedSoundSnapshot ?? { channel: ch, msb: 0, lsb: 0, pc: d1 }),
+        channel: ch,
+        pc: d1,
+        soundName: `Program #${d1 + 1}`,
+        routingMode: 'direct_channel',
+      };
       this.recordedFxCount++;
       this.recordedEvents.push({
         beatOffset,
@@ -552,6 +611,7 @@ class AutoSoloEngine {
     this.recordedNoteCount = 0;
     this.recordedBendCount = 0;
     this.recordedFxCount = 0;
+    this.recordedSoundSnapshot = midiEngine.getActiveSoundSnapshot(this.recordChannel);
 
     midiEngine.refreshNativeMidiIn();
     if (!midiEngine.getInputs().length && midiEngine.checkMidiSupport()) {
@@ -574,6 +634,7 @@ class AutoSoloEngine {
     if (this.recordedEvents.length === 0) {
       this.recordedHeldNotes.clear();
       this.recordedSustained = false;
+      this.recordedSoundSnapshot = null;
       this.notify();
       return null;
     }
@@ -618,6 +679,21 @@ class AutoSoloEngine {
     const maxBeat = Math.max(1, lastEventBeat);
     const roundedLength = Math.max(1, Math.ceil(maxBeat * 4) / 4);
 
+    const latestSnapshot =
+      this.recordedSoundSnapshot ??
+      midiEngine.getActiveSoundSnapshot(this.recordChannel) ?? {
+        channel: this.recordChannel,
+        msb: 0,
+        lsb: 0,
+        pc: 0,
+        routingMode: 'direct_channel' as const,
+      };
+
+    const lockedSound: LockedSoloSound = {
+      ...latestSnapshot,
+      enabled: this.lockRecordedSound,
+    };
+
     const preset: AutoSoloPreset = {
       id: `solo_rec_${Date.now()}`,
       name: customName || 'سولو مسجل',
@@ -627,6 +703,7 @@ class AutoSoloEngine {
       lengthBeats: roundedLength,
       color: 'crimson',
       events: capturedEvents,
+      lockedSound,
     };
 
     this.recordedEvents = [];
@@ -634,6 +711,7 @@ class AutoSoloEngine {
     this.recordedBendCount = 0;
     this.recordedFxCount = 0;
     this.recordStartMs = null;
+    this.recordedSoundSnapshot = null;
     this.notify();
     return preset;
   }

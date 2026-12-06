@@ -5,6 +5,7 @@ import {
   NoteTuning,
   KorgModelProfile,
   MidiChannelSettings,
+  LockedSoloSound,
 } from '../types';
 import { NOTE_NAMES, KORG_MODELS } from '../data/korgPresets';
 import { bleMidiService } from './bleMidiService';
@@ -116,6 +117,10 @@ class MidiEngine {
     arranger: 16,
   };
   private lastTunings: Record<NoteName, NoteTuning> | null = null;
+  private lastStageSoundSnapshot: Omit<LockedSoloSound, 'enabled'> | null = null;
+  private channelSoundSnapshots: Map<number, Omit<LockedSoloSound, 'enabled'>> = new Map();
+  private pendingChannelBankMsb: Map<number, number> = new Map();
+  private pendingChannelBankLsb: Map<number, number> = new Map();
   private sysexTimers: number[] = [];
   private soundTimers: number[] = [];
   private styleTimers: number[] = [];
@@ -1136,8 +1141,23 @@ class MidiEngine {
       this.log('note_off', 'in', `[${sourceLabel} · Ch ${channel}] Note Off: Key ${data1}`, hex, channel);
       this.notifyNoteCallbacks(data1, 0, false, channel);
     } else if (command === 0xB0) {
+      if (data1 === 0) {
+        this.pendingChannelBankMsb.set(channel, data2);
+      } else if (data1 === 32) {
+        this.pendingChannelBankLsb.set(channel, data2);
+      }
       this.log('cc', 'in', `[${sourceLabel} · Ch ${channel}] CC #${data1} = ${data2}`, hex, channel);
     } else if (command === 0xC0) {
+      const msb = this.pendingChannelBankMsb.get(channel) ?? 0;
+      const lsb = this.pendingChannelBankLsb.get(channel) ?? 0;
+      this.channelSoundSnapshots.set(channel, {
+        channel,
+        msb,
+        lsb,
+        pc: data1,
+        soundName: `Program #${data1 + 1}`,
+        routingMode: 'direct_channel',
+      });
       this.log('pc', 'in', `[${sourceLabel} · Ch ${channel}] Program Change: ${data1}`, hex, channel);
     }
   }
@@ -1692,6 +1712,7 @@ class MidiEngine {
     modelLabel: string;
     bankNumber: number;
     performanceNumber: number;
+    soundId?: string;
     soundName?: string;
     octaveShift?: number;
   }) {
@@ -1704,7 +1725,28 @@ class MidiEngine {
     const modelLabel = options.modelLabel || 'Keyboard';
     const octaveShift = options.octaveShift;
 
+    let activeSoundId = options.soundId;
+    if (!activeSoundId) {
+      try {
+        activeSoundId = localStorage.getItem('korg_stage_active_sound_id') || undefined;
+      } catch {}
+    }
+
     if (options.mode === 'synth') {
+      this.lastStageSoundSnapshot = {
+        channel: 1,
+        msb: 0,
+        lsb: safeBank,
+        pc: safePc,
+        soundId: activeSoundId,
+        soundName,
+        bankNumber: safeBank,
+        performanceNumber: safePerf,
+        routingMode: 'synth',
+        octaveShift,
+      };
+      this.channelSoundSnapshots.set(1, { ...this.lastStageSoundSnapshot });
+
       // Synth Mode (Kronos / M3 / Triton): direct on Ch 1 Global ONLY (NEVER Ch 16 Control)
       this.sendRaw(
         [0xB0, 0x00, 0x00],
@@ -1730,6 +1772,20 @@ class MidiEngine {
       }
       return;
     }
+
+    this.lastStageSoundSnapshot = {
+      channel: 16,
+      msb: 1,
+      lsb: safeBank,
+      pc: safePc,
+      soundId: activeSoundId,
+      soundName,
+      bankNumber: safeBank,
+      performanceNumber: safePerf,
+      routingMode: options.mode,
+      octaveShift,
+    };
+    this.channelSoundSnapshots.set(this.channels.upper1 || 1, { ...this.lastStageSoundSnapshot });
 
     // All Korg PA Arrangers & Yamaha Arrangers: fast synchronous Pa3X-style burst on Ch 16 Control
     // MSB = 1 strictly guarantees Styles (MSB = 0) are never modified.
@@ -1779,6 +1835,15 @@ class MidiEngine {
       ? (this.channels.upper1 || 1)
       : this.clampChannel(channel, this.channels.upper1 || 1);
 
+    this.channelSoundSnapshots.set(targetCh, {
+      channel: targetCh,
+      msb: Math.max(0, Math.min(127, Math.round(Number(msb) || 0))),
+      lsb: Math.max(0, Math.min(127, Math.round(Number(lsb) || 0))),
+      pc: Math.max(0, Math.min(127, Math.round(Number(pc) || 0))),
+      soundName,
+      routingMode: 'direct_channel',
+    });
+
     this.sendBankAndProgramOrdered(
       targetCh,
       msb,
@@ -1793,6 +1858,65 @@ class MidiEngine {
 
   public sendProgramChange(channel: number | string, msb: number, lsb: number, pc: number, soundName: string = 'Sound') {
     this.sendSound(channel, msb, lsb, pc, soundName);
+  }
+
+  public getActiveSoundSnapshot(channel?: number): Omit<LockedSoloSound, 'enabled'> | null {
+    const safeCh = this.clampChannel(channel ?? this.channels.upper1 ?? 1, 1);
+    const chSnap = this.channelSoundSnapshots.get(safeCh);
+    if (chSnap) {
+      return { ...chSnap };
+    }
+    if (this.lastStageSoundSnapshot) {
+      return { ...this.lastStageSoundSnapshot };
+    }
+    try {
+      const savedSoundId = localStorage.getItem('korg_stage_active_sound_id') || undefined;
+      if (savedSoundId) {
+        return {
+          channel: safeCh,
+          msb: 0,
+          lsb: 0,
+          pc: 0,
+          soundId: savedSoundId,
+          soundName: savedSoundId,
+          routingMode: 'direct_channel',
+        };
+      }
+    } catch {}
+    return null;
+  }
+
+  public recallLockedSoloSound(lockedSound: LockedSoloSound, targetChannel: number) {
+    const safeCh = this.clampChannel(targetChannel, this.channels.upper1 || 1);
+    const upper1Ch = this.channels.upper1 || 1;
+    const chIdx = safeCh - 1;
+    const safeMsb = Math.max(0, Math.min(127, Math.round(Number(lockedSound.msb) || 0)));
+    const safeLsb = Math.max(0, Math.min(127, Math.round(Number(lockedSound.lsb) || 0)));
+    const safePc = Math.max(0, Math.min(127, Math.round(Number(lockedSound.pc) || 0)));
+    const label = lockedSound.soundName || lockedSound.soundId || `PC #${safePc}`;
+
+    // If recorded from a Stage Arranger sound pad on the main Upper 1 track, recall Stage Performance/KB Set;
+    // If Solo plays on an independent track (safeCh !== upper1Ch) or recorded via direct MIDI PC/Bank, send strictly on safeCh so Upper 1 remains free for live playing.
+    const isStagePadOnUpper1 =
+      (lockedSound.routingMode === 'korg_perf' ||
+        lockedSound.routingMode === 'korg_kb_set' ||
+        lockedSound.routingMode === 'yamaha') &&
+      safeCh === upper1Ch &&
+      lockedSound.performanceNumber !== undefined;
+
+    if (isStagePadOnUpper1) {
+      const safeBank = Math.max(0, Math.min(15, Math.round(Number(lockedSound.bankNumber ?? safeLsb) || 0)));
+      const safePerf = Math.max(1, Math.min(32, Math.round(Number(lockedSound.performanceNumber) || safePc + 1)));
+      const perfPc = safePerf - 1;
+      this.sendRaw([0xBF, 0x00, 0x01], `[Locked Solo Stage] Bank MSB = 1 (${label})`, 'cc', 16);
+      this.sendRaw([0xBF, 0x20, safeBank], `[Locked Solo Stage] Bank LSB = ${safeBank} (${label})`, 'cc', 16);
+      this.sendRaw([0xCF, perfPc], `[Locked Solo Stage] ${label} (PC ${perfPc})`, 'pc', 16);
+      return;
+    }
+
+    this.sendRaw([0xB0 | chIdx, 0x00, safeMsb], `[Locked Solo Ch ${safeCh}] Bank MSB = ${safeMsb}`, 'cc', safeCh);
+    this.sendRaw([0xB0 | chIdx, 0x20, safeLsb], `[Locked Solo Ch ${safeCh}] Bank LSB = ${safeLsb}`, 'cc', safeCh);
+    this.sendRaw([0xC0 | chIdx, safePc], `[Locked Solo Ch ${safeCh}] ${label} (PC ${safePc})`, 'pc', safeCh);
   }
 
   public sendSTS(stsNumber: 1 | 2 | 3 | 4, forceCh16: boolean = false) {

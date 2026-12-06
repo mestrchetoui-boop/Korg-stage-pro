@@ -5,11 +5,13 @@ const config: CapacitorConfig = {
   appName: 'Korg Oriental Commander',
   webDir: 'dist',
   server: {
+    url: 'https://mestrchetoui-boop.github.io/Korg-stage-pro/',
+    cleartext: true,
     androidScheme: 'https',
-    hostname: 'localhost',
+    allowNavigation: ['mestrchetoui-boop.github.io', '*.github.io'],
   },
   android: {
-    backgroundColor: '#07090E',
+    backgroundColor: '#000000',
     allowMixedContent: true,
     webContentsDebuggingEnabled: false,
   },

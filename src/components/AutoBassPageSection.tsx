@@ -6,6 +6,10 @@ import {
   SAFE_BASS_CHANNELS,
 } from '../services/autoBassEngine';
 import {
+  doumSensorEngine,
+  DoumSensorState,
+} from '../services/doumSensorEngine';
+import {
   Activity,
   Square,
   Circle,
@@ -16,6 +20,9 @@ import {
   RotateCcw,
   Trash2,
   Compass,
+  Mic,
+  MicOff,
+  CheckCircle2,
 } from 'lucide-react';
 import { AutoSoloPanel } from './AutoSoloPanel';
 import { useScrollSafePress } from '../utils/useScrollSafePress';
@@ -40,6 +47,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
   const [midiInFlash, setMidiInFlash] = useState<boolean>(false);
   const [lastMidiInInfo, setLastMidiInInfo] = useState<string>('');
   const [rxBytesCount, setRxBytesCount] = useState<number>(() => midiEngine.getRxStats().rxBytes);
+  const [doumState, setDoumState] = useState<DoumSensorState>(() => doumSensorEngine.getState());
 
   const { getPressProps } = useScrollSafePress();
   const toastTimerRef = useRef<number | null>(null);
@@ -48,6 +56,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
   useEffect(() => {
     midiEngine.refreshNativeMidiIn();
     const unsub = autoBassEngine.subscribe((next) => setBassState(next));
+    const unsubDoum = doumSensorEngine.subscribe((next) => setDoumState(next));
     const triggerMidiInFlash = () => {
       setMidiInFlash(true);
       if (midiInFlashTimerRef.current !== null) {
@@ -71,8 +80,10 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
     });
     return () => {
       unsub();
+      unsubDoum();
       unsubRx();
       unsubNotes();
+      doumSensorEngine.stop();
       if (midiInFlashTimerRef.current !== null) {
         clearTimeout(midiInFlashTimerRef.current);
       }
@@ -159,7 +170,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
   return (
     <div className="space-y-3 select-none antialiased tabular-nums touch-pan-y">
       {/* 1. Top Header */}
-      <div className="bg-gradient-to-b from-[#14161D]/95 to-[#0E1016] backdrop-blur-md border-[0.5px] border-[#38BDF8]/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-gradient-to-b from-[#0B0B0E]/95 to-[#050507] backdrop-blur-md border-[0.5px] border-[#38BDF8]/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl hardware-keycap-gold flex items-center justify-center shrink-0">
             <Activity className="w-5 h-5 text-[#0B0D12]" />
@@ -188,7 +199,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
           {/* Recording Length Mode Selector */}
           <div
             dir="ltr"
-            className="flex items-center gap-1 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-xl p-1"
+            className="flex items-center gap-1 bg-[#050507] border-[0.5px] border-[#38BDF8]/30 rounded-xl p-1"
           >
             <span className="text-[10px] font-mono font-bold text-[#38BDF8] px-1">LEN</span>
             {(['free', 1, 2, 4] as const).map((mode) => (
@@ -199,7 +210,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                 className={`px-2 py-1 rounded-lg font-bold text-[10px] transition-all ${
                   bassState.recordingLengthMode === mode
                     ? 'hardware-keycap-gold text-[#0B0D12]'
-                    : 'bg-[#14161D] text-neutral-400 hover:text-white'
+                    : 'bg-[#0B0B0E] text-neutral-400 hover:text-white'
                 }`}
               >
                 {mode === 'free' ? (isAr ? 'حر' : 'Free') : `${mode} Bar`}
@@ -214,7 +225,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 border-[0.5px] transition-all ${
               bassState.liveOverrideActive
                 ? 'bg-amber-500/20 border-amber-500/60 text-amber-300 ring-1 ring-amber-400/50'
-                : 'bg-[#14161D] hover:bg-[#1B1E28] border-white/10 text-neutral-300'
+                : 'bg-[#0B0B0E] hover:bg-[#141418] border-white/10 text-neutral-300'
             }`}
             title={isAr ? 'عزف حي: كتم اللوب مؤقتاً والعزف بحرية دون مسحه' : 'Live Override: Mute loop temporarily and play freely'}
           >
@@ -226,7 +237,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 border-[0.5px] transition-all duration-75 ${
               midiInFlash
                 ? 'bg-emerald-950/90 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.75)]'
-                : 'bg-[#0E1016] border-white/10'
+                : 'bg-[#050507] border-white/10'
             }`}
           >
             <span
@@ -261,7 +272,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
 
           <div
             dir="ltr"
-            className="flex items-center gap-1 bg-gradient-to-b from-[#14161D]/95 to-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-xl px-2.5 py-1.5"
+            className="flex items-center gap-1 bg-gradient-to-b from-[#0B0B0E]/95 to-[#050507] border-[0.5px] border-[#38BDF8]/30 rounded-xl px-2.5 py-1.5"
           >
             {[1, 2, 3, 4].map((beat) => {
               const lit = bassState.isPlaying && bassState.beatNumber === beat;
@@ -273,7 +284,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                       ? beat === 1
                         ? 'bg-[#38BDF8] text-[#0B0D12] border-[#BAE6FD]'
                         : 'bg-emerald-400 text-[#0B0D12] border-emerald-200'
-                      : 'bg-[#0E1016] text-neutral-500 border-white/10'
+                      : 'bg-[#050507] text-neutral-500 border-white/10'
                   }`}
                 >
                   {beat}
@@ -285,13 +296,13 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
           {/* Independent Bass MIDI Channel Selector */}
           <div
             dir="ltr"
-            className="flex items-center gap-1.5 bg-gradient-to-b from-[#14161D]/95 to-[#0E1016] border-[0.5px] border-[#38BDF8]/35 rounded-xl px-2 py-1"
+            className="flex items-center gap-1.5 bg-gradient-to-b from-[#0B0B0E]/95 to-[#050507] border-[0.5px] border-[#38BDF8]/35 rounded-xl px-2 py-1"
           >
             <span className="text-[10px] font-mono font-bold text-[#38BDF8]">BASS CH</span>
             <select
               value={bassState.channel}
               onChange={(e) => handleGlobalChannelChange(Number(e.target.value))}
-              className="bg-[#0E1016] text-[#BAE6FD] font-mono font-black text-xs px-1.5 py-1 rounded border-[0.5px] border-[#38BDF8]/35 focus:outline-none"
+              className="bg-[#050507] text-[#BAE6FD] font-mono font-black text-xs px-1.5 py-1 rounded border-[0.5px] border-[#38BDF8]/35 focus:outline-none"
             >
               {SAFE_BASS_CHANNELS.map((ch) => (
                 <option key={ch} value={ch}>
@@ -320,7 +331,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
               className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 border-[0.5px] active-press touch-pan-y transition-colors ${
                 pipEnabled
                   ? 'hardware-keycap-gold-active text-[#0B0D12] border-[#BAE6FD]'
-                  : 'bg-[#14161D] hover:bg-[#1B1E28] border-[#38BDF8]/40 text-[#BAE6FD]'
+                  : 'bg-[#0B0B0E] hover:bg-[#141418] border-[#38BDF8]/40 text-[#BAE6FD]'
               }`}
             >
               <span>{isAr ? (pipEnabled ? '📌 نافذة عائمة ✓' : '📌 نافذة عائمة') : (pipEnabled ? '📌 Floating PiP ✓' : '📌 Floating PiP')}</span>
@@ -330,7 +341,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
       </div>
 
       {/* 2. ONE-TAP LIVE LOOP RECORDER + FOLLOW-ME DECK */}
-      <div className="bg-gradient-to-b from-[#14161D]/95 to-[#0E1016] backdrop-blur-md border-[0.5px] border-[#38BDF8]/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-2xl p-3 sm:p-4 space-y-3 touch-pan-y">
+      <div className="bg-gradient-to-b from-[#0B0B0E]/95 to-[#050507] backdrop-blur-md border-[0.5px] border-[#38BDF8]/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-2xl p-3 sm:p-4 space-y-3 touch-pan-y">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch touch-pan-y">
           {/* Primary One-Tap Button */}
           <button
@@ -427,7 +438,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
 
         {/* Loop Progress Bar */}
         {bassState.isPlaying && (
-          <div className="w-full h-1.5 rounded-full bg-[#14161D] overflow-hidden border-[0.5px] border-[#38BDF8]/25">
+          <div className="w-full h-1.5 rounded-full bg-[#0B0B0E] overflow-hidden border-[0.5px] border-[#38BDF8]/25">
             <div
               className="h-full bg-gradient-to-r from-[#38BDF8] to-emerald-400 transition-all duration-75"
               style={{ width: `${bassState.progressPct}%` }}
@@ -438,7 +449,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
         {/* Secondary Row */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-stretch pt-1 border-t-[0.5px] border-[#38BDF8]/25 touch-pan-y">
           {/* FOLLOW-ME DECK WITH CAPTURING / LOCKED VISUAL INDICATORS */}
-          <div className="md:col-span-6 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="md:col-span-6 bg-[#050507] border-[0.5px] border-[#38BDF8]/30 rounded-2xl p-2.5 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               {...getPressProps('follow_me', () =>
@@ -451,7 +462,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                   ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200 shadow-[0_0_10px_#10B981]'
                   : bassState.followMeEnabled
                   ? 'hardware-keycap-gold-active text-[#0B0D12]'
-                  : 'bg-[#14161D] text-neutral-300 border-[#38BDF8]/35'
+                  : 'bg-[#0B0B0E] text-neutral-300 border-[#38BDF8]/35'
               }`}
             >
               <Compass className="w-4 h-4" />
@@ -474,7 +485,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                     bassState.followRange === 'left_hand' ? 'all_keys' : 'left_hand'
                   )
                 )}
-                className="px-2.5 py-1.5 rounded-lg bg-[#14161D] border-[0.5px] border-[#38BDF8]/35 text-[#BAE6FD] font-bold text-[10px] touch-pan-y"
+                className="px-2.5 py-1.5 rounded-lg bg-[#0B0B0E] border-[0.5px] border-[#38BDF8]/35 text-[#BAE6FD] font-bold text-[10px] touch-pan-y"
               >
                 {bassState.followRange === 'left_hand'
                   ? isAr
@@ -489,7 +500,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                 <button
                   type="button"
                   {...getPressProps('reset_trp', () => autoBassEngine.resetTranspose())}
-                  className="px-2 py-1.5 rounded-lg bg-[#14161D] border-[0.5px] border-[#38BDF8]/50 text-[#38BDF8] font-mono font-black text-[10px] flex items-center gap-1 touch-pan-y"
+                  className="px-2 py-1.5 rounded-lg bg-[#0B0B0E] border-[0.5px] border-[#38BDF8]/50 text-[#38BDF8] font-mono font-black text-[10px] flex items-center gap-1 touch-pan-y"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>0</span>
@@ -517,13 +528,13 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
           {/* BPM Speed Control */}
           <div
             dir="ltr"
-            className="md:col-span-4 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-2xl px-3 py-2 flex flex-col justify-center gap-2"
+            className="md:col-span-4 bg-[#050507] border-[0.5px] border-[#38BDF8]/30 rounded-2xl px-3 py-2 flex flex-col justify-center gap-2"
           >
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 {...getPressProps('bpm_dn', () => autoBassEngine.setBpm(bassState.bpm - 1))}
-                className="w-10 h-9 rounded-xl bg-[#14161D] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/45 text-[#BAE6FD] font-black text-sm flex items-center justify-center gap-0.5 active-press touch-pan-y"
+                className="w-10 h-9 rounded-xl bg-[#0B0B0E] hover:bg-[#141418] border-[0.5px] border-[#38BDF8]/45 text-[#BAE6FD] font-black text-sm flex items-center justify-center gap-0.5 active-press touch-pan-y"
               >
                 <Minus className="w-3.5 h-3.5" />
                 <span>1</span>
@@ -541,7 +552,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
               <button
                 type="button"
                 {...getPressProps('bpm_up', () => autoBassEngine.setBpm(bassState.bpm + 1))}
-                className="w-10 h-9 rounded-xl bg-[#14161D] hover:bg-[#1B1E28] border-[0.5px] border-[#38BDF8]/45 text-[#BAE6FD] font-black text-sm flex items-center justify-center gap-0.5 active-press touch-pan-y"
+                className="w-10 h-9 rounded-xl bg-[#0B0B0E] hover:bg-[#141418] border-[0.5px] border-[#38BDF8]/45 text-[#BAE6FD] font-black text-sm flex items-center justify-center gap-0.5 active-press touch-pan-y"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>1</span>
@@ -558,7 +569,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
           </div>
 
           {/* Replay / Clear Loop */}
-          <div className="md:col-span-2 bg-[#0E1016] border-[0.5px] border-[#38BDF8]/30 rounded-2xl p-2 flex flex-col justify-center gap-1.5">
+          <div className="md:col-span-2 bg-[#050507] border-[0.5px] border-[#38BDF8]/30 rounded-2xl p-2 flex flex-col justify-center gap-1.5">
             <button
               type="button"
               disabled={!bassState.hasLoop || bassState.isPlaying || bassState.isRecording}
@@ -581,11 +592,149 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                 },
                 { disabled: !bassState.hasLoop && !bassState.isRecording }
               )}
-              className="w-full py-1.5 rounded-xl bg-[#14161D] hover:bg-rose-950/60 border-[0.5px] border-rose-500/40 text-rose-300 font-bold text-[11px] flex items-center justify-center gap-1 active-press touch-pan-y disabled:opacity-35"
+              className="w-full py-1.5 rounded-xl bg-[#0B0B0E] hover:bg-rose-950/60 border-[0.5px] border-rose-500/40 text-rose-300 font-bold text-[11px] flex items-center justify-center gap-1 active-press touch-pan-y disabled:opacity-35"
             >
               <Trash2 className="w-3 h-3" />
               <span>{isAr ? 'مسح اللوب' : 'Clear'}</span>
             </button>
+          </div>
+        </div>
+
+        {/* 3. Smart Auto-Stop Doum Sensor (كابتر الدوم الذكي مع الإيقاف التلقائي للرام) */}
+        <div className="bg-[#050507] border-[0.5px] border-[#F5D061]/35 rounded-2xl p-2.5 sm:p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              {...getPressProps('doum_auto_sync', () => {
+                if (doumState.status === 'listening') {
+                  doumSensorEngine.stop();
+                  showToast(
+                    isAr
+                      ? 'تم إيقاف كابتر الدوم يدوياً وتحرير الميكروفون'
+                      : 'Doum sensor stopped manually (mic released)'
+                  );
+                } else {
+                  void doumSensorEngine.start().then((ok) => {
+                    if (ok) {
+                      showToast(
+                        isAr
+                          ? 'جاري التقاط الدوم عبر فلتر 110Hz — اعزف 4 ضربات متتالية'
+                          : 'Listening via 110Hz lowpass — play 4 steady doum beats'
+                      );
+                    }
+                  });
+                }
+              })}
+              className={`px-3.5 py-2.5 rounded-xl font-black text-xs sm:text-sm flex items-center gap-2 border transition-all active-press touch-pan-y shadow-lg ${
+                doumState.status === 'listening'
+                  ? 'bg-gradient-to-b from-[#141418] to-[#000000] border-[#F5D061] text-[#F5D061] ring-1 ring-[#F5D061]/60'
+                  : 'bg-gradient-to-b from-[#141418] to-[#000000] hover:border-[#F5D061] border-[#F5D061]/65 text-[#F5D061]'
+              }`}
+            >
+              {doumState.status === 'listening' ? (
+                <MicOff className="w-4 h-4 text-[#F5D061] shrink-0" />
+              ) : (
+                <Mic className="w-4 h-4 text-[#F5D061] shrink-0" />
+              )}
+              <span>
+                {isAr ? 'كابتر الدوم (Auto-Sync)' : 'Doum Sensor (Auto-Sync)'}
+              </span>
+            </button>
+
+            {/* Clear Status Indicator */}
+            <div
+              className={`px-3 py-2 rounded-xl border-[0.5px] text-xs font-black flex items-center gap-2 transition-all ${
+                doumState.status === 'listening'
+                  ? 'bg-[#0B0B0E] border-[#F5D061]/70 text-[#F5D061] animate-pulse'
+                  : doumState.status === 'locked'
+                  ? 'bg-emerald-950/60 border-emerald-400 text-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.28)]'
+                  : doumState.status === 'error'
+                  ? 'bg-rose-950/60 border-rose-500/60 text-rose-200'
+                  : 'bg-[#0B0B0E] border-white/10 text-neutral-400'
+              }`}
+            >
+              {doumState.status === 'listening' ? (
+                <>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#F5D061] shadow-[0_0_8px_#F5D061] shrink-0" />
+                  <span>
+                    {isAr ? 'جاري التقاط الدوم...' : 'Capturing Doum...'}
+                  </span>
+                  <span dir="ltr" className="font-mono text-[10px] text-[#F5D061]/90">
+                    ({doumState.detectedBeats}/{doumState.targetBeats})
+                  </span>
+                </>
+              ) : doumState.status === 'locked' ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>
+                    {isAr
+                      ? 'تم قفل الدورة ✓ (الكابتر مغلق)'
+                      : 'Cycle Locked ✓ (Sensor Closed)'}
+                  </span>
+                  {doumState.lockedBpm !== null && (
+                    <span dir="ltr" className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-black/50 border border-emerald-400/40 text-emerald-200">
+                      {doumState.lockedBpm} BPM
+                    </span>
+                  )}
+                </>
+              ) : doumState.status === 'error' ? (
+                <span>
+                  {isAr
+                    ? 'تعذر فتح الميكروفون — تحقق من الصلاحية'
+                    : doumState.errorMessage || 'Microphone access error'}
+                </span>
+              ) : (
+                <span>
+                  {isAr
+                    ? 'الكابتر متوقف (الميكروفون مغلق)'
+                    : 'Sensor Off (Mic Closed)'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Compact Sensitivity Slider + Lowpass Signal Bar */}
+          <div
+            dir="ltr"
+            className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 bg-[#0B0B0E] border-[0.5px] border-[#F5D061]/25 rounded-xl px-3 py-1.5"
+          >
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[10px] font-bold text-[#F5D061]">
+                {isAr ? 'حساسية 110Hz' : '110Hz Sens'}
+              </span>
+              <span className="text-[10px] font-mono font-black text-white w-7 text-end">
+                {doumState.sensitivity}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              value={doumState.sensitivity}
+              onChange={(e) => doumSensorEngine.setSensitivity(Number(e.target.value))}
+              aria-label={isAr ? 'حساسية كابتر الدوم' : 'Doum Sensor Sensitivity'}
+              className="w-28 sm:w-32 accent-[#F5D061] h-1.5 cursor-pointer"
+            />
+            <div className="w-16 h-2 rounded-full bg-[#000000] border border-white/10 overflow-hidden shrink-0">
+              <div
+                className={`h-full transition-all duration-75 ${
+                  doumState.status === 'listening'
+                    ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061]'
+                    : doumState.status === 'locked'
+                    ? 'bg-emerald-400'
+                    : 'bg-neutral-700'
+                }`}
+                style={{
+                  width: `${
+                    doumState.status === 'listening'
+                      ? doumState.liveLevel
+                      : doumState.status === 'locked'
+                      ? 100
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -593,7 +742,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
       <AutoSoloPanel lang={lang} defaultPlayChannel={6} onToast={showToast} />
 
       {toast && (
-        <div className="fixed bottom-16 start-1/2 -translate-x-1/2 z-50 bg-[#14161D] border-[0.5px] border-[#38BDF8]/60 text-[#BAE6FD] px-4 py-2 rounded-xl text-xs font-black shadow-2xl text-center max-w-md">
+        <div className="fixed bottom-16 start-1/2 -translate-x-1/2 z-50 bg-[#0B0B0E] border-[0.5px] border-[#38BDF8]/60 text-[#BAE6FD] px-4 py-2 rounded-xl text-xs font-black shadow-2xl text-center max-w-md">
           {toast}
         </div>
       )}

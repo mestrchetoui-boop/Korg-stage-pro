@@ -59,9 +59,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     return (
       <div
         dir={isAr ? 'rtl' : 'ltr'}
-        className="min-h-[260px] w-full flex items-center justify-center p-4 bg-[#07090E] text-[#F8FAFC]"
+        className="min-h-[260px] w-full flex items-center justify-center p-4 bg-[#000000] text-[#F8FAFC]"
       >
-        <div className="max-w-md w-full rounded-[14px] bg-gradient-to-b from-[#0D111A] to-[#07090E] border border-[rgba(148,163,184,0.25)] p-5 shadow-2xl space-y-4 text-center">
+        <div className="max-w-md w-full rounded-[14px] bg-gradient-to-b from-[#0B0B0E] to-[#050507] border border-[rgba(148,163,184,0.25)] p-5 shadow-2xl space-y-4 text-center">
           <div className="w-12 h-12 mx-auto rounded-xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-amber-400">
             <AlertTriangle className="w-6 h-6" />
           </div>
@@ -76,7 +76,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 : 'A temporary display error was safely contained. All your sounds, styles, colors, and MIDI settings remain 100% preserved.'}
             </p>
             {this.state.errorMessage && (
-              <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#07090E] border border-[rgba(148,163,184,0.25)] text-[10px] font-mono text-neutral-400 break-words">
+              <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#050507] border border-[rgba(148,163,184,0.25)] text-[10px] font-mono text-neutral-400 break-words">
                 {this.state.errorMessage}
               </div>
             )}
@@ -94,7 +94,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleSafeReload}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#1E293B] hover:bg-[#334155] text-[#F8FAFC] border border-[rgba(148,163,184,0.25)] text-xs font-black active:scale-95"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#141418] hover:bg-[#1E1E24] text-[#F8FAFC] border border-[rgba(148,163,184,0.25)] text-xs font-black active:scale-95"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{isAr ? 'إعادة تحميل آمنة' : 'Safe Reload'}</span>
