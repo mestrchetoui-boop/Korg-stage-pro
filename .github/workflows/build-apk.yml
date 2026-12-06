@@ -55,8 +55,8 @@ jobs:
         run: |
           sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">Maqam Stage Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
           sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">Maqam Stage Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
-          sed -i 's/versionCode [0-9]*/versionCode 126/g' android/app/build.gradle || true
-          sed -i 's/versionName ".*"/versionName "1.0.26"/g' android/app/build.gradle || true
+          sed -i 's/versionCode [0-9]*/versionCode 127/g' android/app/build.gradle || true
+          sed -i 's/versionName ".*"/versionName "1.0.27"/g' android/app/build.gradle || true
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           find android/app/src/main/res/mipmap-* -name "ic_launcher*.webp" -delete || true
           python3 -c '
@@ -137,14 +137,13 @@ jobs:
 
       - name: Build Signed APK
         run: |
-          if [ ! -f "android-native/wael-persistent.keystore" ]; then
-            mkdir -p android-native
-            keytool -genkey -v -keystore android-native/wael-persistent.keystore -alias maqamstagekey -keyalg RSA -keysize 2048 -validity 10000 -storepass maqamstage123 -keypass maqamstage123 -dname "CN=Wael Chetoui, OU=Music, O=MaqamStagePro, L=Douz, C=TN"
-          fi
+          mkdir -p android-native
+          rm -f android-native/maqam-release.keystore
+          keytool -genkey -v -keystore android-native/maqam-release.keystore -alias maqamstagekey -keyalg RSA -keysize 2048 -validity 10000 -storepass maqamstage123 -keypass maqamstage123 -dname "CN=Wael Chetoui, OU=Music, O=MaqamStagePro, L=Douz, C=TN"
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease \
-            -Pandroid.injected.signing.store.file=$(pwd)/../android-native/wael-persistent.keystore \
+            -Pandroid.injected.signing.store.file=$(pwd)/../android-native/maqam-release.keystore \
             -Pandroid.injected.signing.store.password=maqamstage123 \
             -Pandroid.injected.signing.key.alias=maqamstagekey \
             -Pandroid.injected.signing.key.password=maqamstage123
