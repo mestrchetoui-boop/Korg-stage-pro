@@ -6,6 +6,7 @@ import {
   PITCH_BEND_RANGE_STORAGE_KEY,
   sendPitchBendSensitivityRpn,
 } from '../services/korgExtraMidi';
+import { PITCH_MOD_RESET_EVENT } from '../services/midiControlSuite';
 import { Waves, MoveHorizontal, RotateCcw } from 'lucide-react';
 
 interface PitchRibbonProps {
@@ -111,7 +112,20 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   }, []);
 
   useEffect(() => {
+    const onExternalReset = () => {
+      cancelReturnAnim();
+      activePitchPointerIdRef.current = null;
+      setIsPitchDragging(false);
+      setIsModDragging(false);
+      currentPitchRef.current = 0;
+      setPitchBend(0);
+      lastPitchStepRef.current = 8192;
+      setModulation(0);
+      lastModStepRef.current = 0;
+    };
+    window.addEventListener(PITCH_MOD_RESET_EVENT, onExternalReset);
     return () => {
+      window.removeEventListener(PITCH_MOD_RESET_EVENT, onExternalReset);
       cancelReturnAnim();
       if (wheelModeRef.current === 'pitch' && currentPitchRef.current !== 0) {
         currentPitchRef.current = 0;

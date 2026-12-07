@@ -60,6 +60,101 @@ export function createDefaultMasteringState(): MasteringState {
   };
 }
 
+export interface MasteringPreset {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  isFactory: boolean;
+  state: MasteringState;
+}
+
+export const MASTERING_STORAGE_KEYS = {
+  STATE: 'korg_global_mastering_state_v1',
+  CUSTOM_PRESETS: 'korg_global_mastering_presets_v1',
+  ACTIVE_PRESET: 'korg_global_mastering_active_preset_v1',
+} as const;
+
+function makeFactoryPresetState(
+  gains: [number, number, number, number, number, number, number],
+  maxxOverrides?: Partial<MaxxAudioState>,
+  qOverrides?: Partial<Record<number, number>>
+): MasteringState {
+  const base = createDefaultMasteringState();
+  return {
+    masterEqEnabled: true,
+    bands: base.bands.map((b, idx) => ({
+      ...b,
+      gainDb: gains[idx],
+      q: qOverrides?.[idx] ?? b.q,
+      enabled: true,
+    })),
+    maxxAudio: {
+      ...base.maxxAudio,
+      ...maxxOverrides,
+    },
+  };
+}
+
+export const FACTORY_MASTERING_PRESETS: MasteringPreset[] = [
+  {
+    id: 'default_preset',
+    nameAr: 'Default Preset (الضبط المصنعي KORG)',
+    nameEn: 'Default Preset (KORG Flat)',
+    isFactory: true,
+    state: createDefaultMasteringState(),
+  },
+  {
+    id: 'pa4x_live_stage',
+    nameAr: 'Pa3X / Pa4X Live Stage (حفلات لايف)',
+    nameEn: 'Pa3X / Pa4X Live Stage',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [2.5, 3.0, -1.5, -1.0, 2.5, 3.5, 2.0],
+      { enabled: true, maxxBass: 52, maxxTreble: 44, maxxStereo: 55, maxxReverb: 45, maxxVolume: 50, limiterEnabled: true }
+    ),
+  },
+  {
+    id: 'oriental_taqasim',
+    nameAr: 'تقاسيم وعود شرقي (Oriental Warmth)',
+    nameEn: 'Oriental Taqasim & Oud',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [1.0, 1.5, 2.5, 0.5, 3.0, 2.0, 1.5],
+      { enabled: true, maxxBass: 38, maxxTreble: 35, maxxStereo: 62, maxxReverb: 58, maxxVolume: 36, limiterEnabled: true }
+    ),
+  },
+  {
+    id: 'rai_club_bass',
+    nameAr: 'راي وباص قوي (Deep Club & Rai)',
+    nameEn: 'Deep Club & Rai Punch',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [4.5, 5.0, -2.0, -1.5, 2.0, 4.0, 3.0],
+      { enabled: true, maxxBass: 74, maxxTreble: 52, maxxStereo: 48, maxxReverb: 32, maxxVolume: 68, limiterEnabled: true }
+    ),
+  },
+  {
+    id: 'vocal_clarity',
+    nameAr: 'وضوح الصولو والغناء (Studio Clarity)',
+    nameEn: 'Studio Vocal & Solo Clarity',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [-1.0, 0.0, -1.5, 1.5, 3.5, 3.0, 2.5],
+      { enabled: true, maxxBass: 28, maxxTreble: 48, maxxStereo: 50, maxxReverb: 38, maxxVolume: 42, limiterEnabled: true }
+    ),
+  },
+  {
+    id: 'hall_compensate',
+    nameAr: 'توازن القاعات الكبيرة (PA Hall)',
+    nameEn: 'Large PA Hall Balance',
+    isFactory: true,
+    state: makeFactoryPresetState(
+      [1.5, 1.0, -3.0, -2.0, 2.0, 3.5, 4.0],
+      { enabled: true, maxxBass: 45, maxxTreble: 56, maxxStereo: 40, maxxReverb: 24, maxxVolume: 54, limiterEnabled: true }
+    ),
+  },
+];
+
 const clamp7 = (v: number): number => Math.max(0, Math.min(127, Math.round(v)));
 
 /**

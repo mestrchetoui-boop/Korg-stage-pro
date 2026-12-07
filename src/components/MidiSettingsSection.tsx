@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { MidiDeviceOption, MidiLogMessage, KorgModelProfile, MidiChannelSettings } from '../types';
 import { KORG_MODELS } from '../data/korgPresets';
-import { midiEngine, TuningProtocol } from '../services/midiEngine';
+import { midiEngine, TuningProtocol, NativeMidi } from '../services/midiEngine';
 import { bleMidiService, BleDiscoveredDevice } from '../services/bleMidiService';
 import { downloadBackupFile, importBackupJson } from '../services/backupService';
 import { canUseProFeature } from '../services/licenseService';
@@ -51,6 +52,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
   const [capturedSysEx, setCapturedSysEx] = useState<string[]>(() => midiEngine.getCapturedSysEx());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusIsError, setStatusIsError] = useState<boolean>(false);
+  const isIosPlatform = typeof Capacitor !== 'undefined' && Capacitor.getPlatform() === 'ios';
   const isNativeBleApp = bleMidiService.isNativeEnvironment();
   const [bleConnected, setBleConnected] = useState<boolean>(() => bleMidiService.isConnected());
   const [bleConnecting, setBleConnecting] = useState<boolean>(() => bleMidiService.isConnecting());
@@ -90,15 +92,73 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
     setLogs(midiEngine.getRecentLogs());
   };
 
-  const refreshDevices = () => {
-    midiEngine.initialize().then(() => {
+  const refreshDevices = async () => {
+    if (isIosPlatform) {
+      try {
+        if (NativeMidi && typeof NativeMidi.getDevices === 'function') {
+          await NativeMidi.getDevices();
+        }
+      } catch {
+        // Fallback handled inside midiEngine.refreshIosCoreMidiDevices()
+      }
+      const res = await midiEngine.refreshIosCoreMidiDevices();
       syncFromEngine();
-    });
+      const totalPorts = res.outputs.length + res.inputs.length;
+      showStatus(
+        totalPorts > 0
+          ? (isAr
+              ? `تم اكتشاف منافذ CoreMIDI: ${res.outputs.length} مخرج و ${res.inputs.length} مدخل`
+              : `CoreMIDI ports detected: ${res.outputs.length} output(s), ${res.inputs.length} input(s)`)
+          : (isAr
+              ? 'تم تحديث منافذ CoreMIDI (تأكد من توصيل كابل USB-C أو ربط بلوتوث MIDI iOS)'
+              : 'CoreMIDI ports scanned (connect USB-C cable or pair Bluetooth MIDI iOS)'),
+        false
+      );
+      return;
+    }
+
+    await midiEngine.initialize();
+    syncFromEngine();
+    showStatus(isAr ? 'تم تحديث منافذ MIDI' : 'MIDI ports rescanned');
+  };
+
+  const handleOpenIosBluetoothMidi = async () => {
+    setBleAlertIsError(false);
+    try {
+      let opened = false;
+      if (NativeMidi && typeof NativeMidi.openBluetoothMidiDialog === 'function') {
+        await NativeMidi.openBluetoothMidiDialog();
+        opened = true;
+      } else {
+        opened = await midiEngine.openIosBluetoothMidiDialog();
+      }
+      if (!opened) {
+        throw new Error('CoreAudioKit Bluetooth MIDI dialog unavailable');
+      }
+      setBleAlertNotice(
+        isAr
+          ? 'تم فتح نافذة بلوتوث Apple CoreMIDI — اختر جهاز الأورج ثم اضغط Done وحدّث المنافذ.'
+          : 'Apple Bluetooth MIDI dialog opened — select your keyboard, tap Done, then Rescan Ports.'
+      );
+      await refreshDevices();
+    } catch {
+      setBleAlertIsError(true);
+      setBleAlertNotice(
+        isAr
+          ? 'تعذر فتح نافذة بلوتوث MIDI (iOS) على هذا الجهاز.'
+          : 'Unable to open Bluetooth MIDI (iOS) dialog on this device.'
+      );
+    }
   };
 
   useEffect(() => {
     syncFromEngine();
     syncBleState();
+    if (isIosPlatform) {
+      void midiEngine.refreshIosCoreMidiDevices().then(() => {
+        syncFromEngine();
+      });
+    }
     const unsubLog = midiEngine.subscribeLog((msg) => {
       setLogs(prev => [msg, ...prev.slice(0, 79)]);
     });
@@ -416,6 +476,17 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isIosPlatform && (
+              <button
+                type="button"
+                onClick={() => void handleOpenIosBluetoothMidi()}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0EA5E9]/20 hover:bg-[#0EA5E9]/30 border border-[#38BDF8]/40 text-[#BAE6FD] font-bold text-xs shadow-md transition-all active:scale-95"
+              >
+                <Bluetooth className="w-3.5 h-3.5 text-[#38BDF8]" />
+                <span>{isAr ? 'بلوتوث MIDI (iOS)' : 'Bluetooth MIDI (iOS)'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               disabled={bleConnecting}
@@ -612,7 +683,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             </button>
             <button
               type="button"
-              onClick={refreshDevices}
+              onClick={() => void refreshDevices()}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-200 bg-[#141418] hover:bg-[#1E1E24] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-lg transition-all"
             >
               <RefreshCw className="w-3.5 h-3.5" />

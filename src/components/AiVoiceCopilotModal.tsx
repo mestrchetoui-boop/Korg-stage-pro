@@ -59,9 +59,10 @@ interface CopilotToolCall {
 interface SpeechRecognitionInstance {
   lang: string;
   interimResults: boolean;
+  continuous?: boolean;
   maxAlternatives: number;
   onstart: (() => void) | null;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null;
   onerror: (() => void) | null;
   onend: (() => void) | null;
   start: () => void;
@@ -222,6 +223,9 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const autoListenTriggeredRef = useRef<boolean>(false);
+  const silenceTimerRef = useRef<number | null>(null);
+  const lastTranscriptRef = useRef<string>('');
+  const committedVoiceRef = useRef<boolean>(false);
 
   const clampPanelPosition = (
     rawX: number,
@@ -346,6 +350,10 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   }, [isDragging]);
 
   const stopSpeechAndListening = () => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
     try {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -398,11 +406,28 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
 
   const handleStartListening = (silentUnsupported = false) => {
     if (typeof window === 'undefined') return;
+    // Immediately silence any active TTS playback on mic press
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
+
     if (isListening && recognitionRef.current) {
+      if (silenceTimerRef.current !== null) {
+        window.clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = null;
+      }
+      const pending = lastTranscriptRef.current.trim();
+      committedVoiceRef.current = true;
       try {
         recognitionRef.current.stop();
       } catch {}
+      recognitionRef.current = null;
       setIsListening(false);
+      if (pending) {
+        void handleSendMessage(pending);
+      }
       return;
     }
 
@@ -422,11 +447,32 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       return;
     }
 
+    const commitVoiceTranscript = () => {
+      if (silenceTimerRef.current !== null) {
+        window.clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = null;
+      }
+      if (committedVoiceRef.current) return;
+      const finalTxt = lastTranscriptRef.current.trim();
+      committedVoiceRef.current = true;
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+      recognitionRef.current = null;
+      setIsListening(false);
+      if (finalTxt) {
+        void handleSendMessage(finalTxt);
+      }
+    };
+
     try {
       setVoiceStatusNote(null);
+      lastTranscriptRef.current = '';
+      committedVoiceRef.current = false;
       const recognition = new SpeechRec();
       recognition.lang = voiceLang === 'en' ? 'en-US' : 'ar-SA';
-      recognition.interimResults = false;
+      recognition.interimResults = true;
+      recognition.continuous = true;
       recognition.maxAlternatives = 1;
       recognitionRef.current = recognition;
 
@@ -435,17 +481,32 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       };
 
       recognition.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-        if (transcript) {
-          setInputText(transcript);
-          void handleSendMessage(transcript);
+        const parts: string[] = [];
+        for (let i = 0; i < event.results.length; i++) {
+          const t = event.results[i]?.[0]?.transcript;
+          if (t) parts.push(t);
+        }
+        const combined = parts.join(' ').trim();
+        if (combined) {
+          lastTranscriptRef.current = combined;
+          setInputText(combined);
+          if (silenceTimerRef.current !== null) {
+            window.clearTimeout(silenceTimerRef.current);
+          }
+          silenceTimerRef.current = window.setTimeout(() => {
+            commitVoiceTranscript();
+          }, 800);
         }
       };
 
       recognition.onerror = () => {
+        if (silenceTimerRef.current !== null) {
+          window.clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
         setIsListening(false);
         recognitionRef.current = null;
-        if (!silentUnsupported) {
+        if (!silentUnsupported && !committedVoiceRef.current) {
           setVoiceStatusNote(
             isAr
               ? 'تعذر التقاط الصوت — تأكد من إذن الميكروفون أو اكتب الطلب مباشرة.'
@@ -455,6 +516,14 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       };
 
       recognition.onend = () => {
+        if (silenceTimerRef.current !== null) {
+          window.clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
+        if (!committedVoiceRef.current && lastTranscriptRef.current.trim()) {
+          commitVoiceTranscript();
+          return;
+        }
         setIsListening(false);
         recognitionRef.current = null;
       };
@@ -975,31 +1044,38 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => void handleSendMessage('سيرة الحب')}
+            onClick={() => void handleSendMessage('شغل إيقاع صعيدي')}
             className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-[#F5D061] border border-[#F5D061]/35 whitespace-nowrap active:scale-95 transition-all"
           >
-            أغنية سيرة الحب
+            إيقاع صعيدي
           </button>
           <button
             type="button"
-            onClick={() => void handleSendMessage('شرح دمج طبقات Upper 1 2 3')}
-            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-purple-300 border border-purple-500/30 whitespace-nowrap active:scale-95 transition-all"
-          >
-            دمج Upper 1..3
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSendMessage('مقارنة موديلات Korg Pa و Yamaha')}
-            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-amber-200 border border-amber-500/30 whitespace-nowrap active:scale-95 transition-all"
-          >
-            Korg و Yamaha
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSendMessage('فحص SysEx وكابل OTG')}
+            onClick={() => void handleSendMessage('ارفع صوت Upper 2 إلى 80%')}
             className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-emerald-300 border border-emerald-500/30 whitespace-nowrap active:scale-95 transition-all"
           >
-            صيانة SysEx / OTG
+            الميكسر Upper 2
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSendMessage('فعّل ماسترينغ حفلات')}
+            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-purple-300 border border-purple-500/30 whitespace-nowrap active:scale-95 transition-all"
+          >
+            ماسترينغ حفلات
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSendMessage('صفر البتش')}
+            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-sky-300 border border-sky-500/30 whitespace-nowrap active:scale-95 transition-all"
+          >
+            صفر البتش
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSendMessage('نظف الميدي')}
+            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-amber-200 border border-amber-500/30 whitespace-nowrap active:scale-95 transition-all"
+          >
+            نظف الميدي
           </button>
           <button
             type="button"

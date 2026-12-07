@@ -19,7 +19,7 @@ import {
   getButtonSizeClasses,
   getButtonFontClasses,
 } from '../data/uiThemes';
-import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Maximize2, Minimize2, Palette, ArrowLeftRight, Mic } from 'lucide-react';
+import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Maximize2, Minimize2, Palette, ArrowLeftRight, Mic, MicOff, MessageSquare } from 'lucide-react';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
@@ -36,6 +36,11 @@ import {
   SmartModelId,
 } from '../services/protocolRouter';
 import { useScrollSafePress } from '../utils/useScrollSafePress';
+import {
+  runBuiltInSmartCopilot,
+  queryFreePublicGeneralAi,
+  detectMessageLanguage,
+} from '../services/localCopilotEngine';
 
 interface KorgStageViewProps {
   tunings: Record<NoteName, NoteTuning>;
@@ -1159,6 +1164,61 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         : (isAr ? `تغيير الإيقاع: ${normalizedStyle.name}` : `Style: ${normalizedStyle.name}`)
     );
   };
+
+  const aiStageSyncRef = useRef({
+    stylesPads,
+    sendStylePadToKorg,
+    jumpToSoundBank,
+    jumpToStyleBank,
+  });
+  aiStageSyncRef.current = {
+    stylesPads,
+    sendStylePadToKorg,
+    jumpToSoundBank,
+    jumpToStyleBank,
+  };
+
+  useEffect(() => {
+    const onSelectStylePad = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ padId?: string; page?: number; autoStart?: boolean }>).detail;
+      if (!detail?.padId) return;
+      const targetPad = aiStageSyncRef.current.stylesPads.find((p) => p.id === detail.padId);
+      if (!targetPad) return;
+      const page = typeof detail.page === 'number' ? detail.page : targetPad.page ?? 1;
+      setActiveStyleId(targetPad.id);
+      aiStageSyncRef.current.jumpToStyleBank(page);
+      aiStageSyncRef.current.sendStylePadToKorg(targetPad, detail.autoStart !== false);
+    };
+
+    const onSelectBank = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ target?: 'sounds' | 'styles'; bank?: number }>).detail;
+      if (typeof detail?.bank !== 'number') return;
+      if (detail.target === 'styles') {
+        aiStageSyncRef.current.jumpToStyleBank(detail.bank);
+      } else {
+        aiStageSyncRef.current.jumpToSoundBank(detail.bank);
+      }
+    };
+
+    const onRhythmState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ isPlaying?: boolean; variation?: 1 | 2 | 3 | 4 }>).detail;
+      if (typeof detail?.isPlaying === 'boolean') {
+        setIsPlayingRhythm(detail.isPlaying);
+      }
+      if (detail?.variation && detail.variation >= 1 && detail.variation <= 4) {
+        setActiveVariation(detail.variation);
+      }
+    };
+
+    window.addEventListener('korg-stage-select-style-pad', onSelectStylePad as EventListener);
+    window.addEventListener('korg-stage-select-bank', onSelectBank as EventListener);
+    window.addEventListener('korg-stage-rhythm-state', onRhythmState as EventListener);
+    return () => {
+      window.removeEventListener('korg-stage-select-style-pad', onSelectStylePad as EventListener);
+      window.removeEventListener('korg-stage-select-bank', onSelectBank as EventListener);
+      window.removeEventListener('korg-stage-rhythm-state', onRhythmState as EventListener);
+    };
+  }, []);
 
   const handlePadClick = (pad: CustomPadButton) => {
     if (isEditMode) {
@@ -4124,6 +4184,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         <DraggableFloatingAiMicButton
           isAr={isAr}
           isOnline={isOnline}
+          activeBrand={activeBrand}
+          keyboardMode={keyboardMode}
+          activeQuarterNotes={NOTE_NAMES.filter((n) => tunings[n]?.isQuarterTone)}
+          onApplyMaqam={(notes, label) => applyCombo(notes, label)}
+          onResetTashreeq={() => resetTashreeq()}
+          onPanic={() => midiEngine.sendPanic()}
           onOpenVoiceCopilot={onOpenVoiceCopilot}
         />
       )}
@@ -4135,6 +4201,19 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 const MIC_BTN_POS_KEY = 'korg_ai_mic_btn_pos';
 const MIC_BTN_SIZE = 44;
 const MIC_BTN_MARGIN = 8;
+
+interface StageSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  continuous?: boolean;
+  maxAlternatives: number;
+  onstart: (() => void) | null;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
 
 function clampMicBtnPos(x: number, y: number): { x: number; y: number } {
   if (typeof window === 'undefined') return { x, y };
@@ -4163,10 +4242,30 @@ function loadInitialMicBtnPos(): { x: number; y: number } {
 const DraggableFloatingAiMicButton: React.FC<{
   isAr: boolean;
   isOnline: boolean;
+  activeBrand: 'korg' | 'yamaha';
+  keyboardMode: KeyboardEngineMode;
+  activeQuarterNotes: NoteName[];
+  onApplyMaqam: (quarterNotes: NoteName[], maqamName: string) => void;
+  onResetTashreeq: () => void;
+  onPanic: () => void;
   onOpenVoiceCopilot: () => void;
-}> = ({ isAr, isOnline, onOpenVoiceCopilot }) => {
+}> = ({
+  isAr,
+  isOnline,
+  activeBrand,
+  keyboardMode,
+  activeQuarterNotes,
+  onApplyMaqam,
+  onResetTashreeq,
+  onPanic,
+  onOpenVoiceCopilot,
+}) => {
   const [pos, setPos] = useState<{ x: number; y: number }>(() => loadInitialMicBtnPos());
   const [isDragging, setIsDragging] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [interimText, setInterimText] = useState<string>('');
+  const [stageToast, setStageToast] = useState<string | null>(null);
+
   const posRef = useRef(pos);
   const dragRef = useRef<{
     pointerId: number;
@@ -4177,6 +4276,30 @@ const DraggableFloatingAiMicButton: React.FC<{
     moved: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
+  const recognitionRef = useRef<StageSpeechRecognition | null>(null);
+  const silenceTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const lastTranscriptRef = useRef<string>('');
+  const committedRef = useRef<boolean>(false);
+
+  const actionsRef = useRef({
+    activeBrand,
+    keyboardMode,
+    activeQuarterNotes,
+    onApplyMaqam,
+    onResetTashreeq,
+    onPanic,
+    onOpenVoiceCopilot,
+  });
+  actionsRef.current = {
+    activeBrand,
+    keyboardMode,
+    activeQuarterNotes,
+    onApplyMaqam,
+    onResetTashreeq,
+    onPanic,
+    onOpenVoiceCopilot,
+  };
 
   useEffect(() => {
     posRef.current = pos;
@@ -4192,8 +4315,185 @@ const DraggableFloatingAiMicButton: React.FC<{
       });
     };
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (silenceTimerRef.current !== null) window.clearTimeout(silenceTimerRef.current);
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+    };
   }, []);
+
+  const showQuickToast = (msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setStageToast(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setStageToast(null);
+    }, 2000);
+  };
+
+  const executeSpokenCommand = async (spoken: string) => {
+    const trimmed = spoken.trim();
+    if (!trimmed) return;
+    const msgLang = detectMessageLanguage(trimmed);
+    const currentlyOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+    const ctx = actionsRef.current;
+
+    const result = runBuiltInSmartCopilot(trimmed, {
+      lang: msgLang,
+      activeBrand: ctx.activeBrand,
+      keyboardMode: ctx.keyboardMode,
+      activeQuarterNotes: ctx.activeQuarterNotes,
+      skipEncyclopediaWhenOnline: currentlyOnline,
+      onApplyMaqam: ctx.onApplyMaqam,
+      onResetTashreeq: ctx.onResetTashreeq,
+      onPanic: ctx.onPanic,
+    });
+
+    if (result.handled) {
+      const compact =
+        result.shortStatusText ||
+        (result.replyText ? result.replyText.split('\n')[0].slice(0, 95) : (msgLang === 'ar' ? 'تم التنفيذ ✓' : 'Done ✓'));
+      showQuickToast(compact);
+      return;
+    }
+
+    if (currentlyOnline) {
+      showQuickToast(msgLang === 'ar' ? `جاري معالجة: "${trimmed}"...` : `Processing "${trimmed}"...`);
+      const aiReply = await queryFreePublicGeneralAi(trimmed, msgLang, []);
+      if (aiReply) {
+        const shortReply = aiReply.replace(/\s+/g, ' ').trim();
+        showQuickToast(shortReply.length > 105 ? `${shortReply.slice(0, 102)}...` : shortReply);
+        return;
+      }
+    }
+
+    showQuickToast(
+      msgLang === 'ar'
+        ? `لم أفهم الأمر "${trimmed}" — اضغط أيقونة المحادثة`
+        : `Unrecognized "${trimmed}" — tap chat icon`
+    );
+  };
+
+  const commitVoiceCapture = () => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    if (committedRef.current) return;
+    const captured = lastTranscriptRef.current.trim();
+    committedRef.current = true;
+    try {
+      recognitionRef.current?.stop();
+    } catch {}
+    recognitionRef.current = null;
+    setIsListening(false);
+    setInterimText('');
+    if (captured) {
+      void executeSpokenCommand(captured);
+    }
+  };
+
+  const startDirectStageVoice = () => {
+    if (typeof window === 'undefined') return;
+
+    // Immediately mute any active speechSynthesis playback
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
+
+    // If already listening, stop and immediately execute what was captured
+    if (isListening && recognitionRef.current) {
+      commitVoiceCapture();
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => StageSpeechRecognition;
+      webkitSpeechRecognition?: new () => StageSpeechRecognition;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showQuickToast(isAr ? 'الاستماع الفوري غير مدعوم — فتح المحادثة' : 'Voice unsupported — opening chat');
+      actionsRef.current.onOpenVoiceCopilot();
+      return;
+    }
+
+    try {
+      lastTranscriptRef.current = '';
+      committedRef.current = false;
+      setInterimText('');
+
+      const recognition = new SpeechRec();
+      recognition.lang = isAr ? 'ar-SA' : 'en-US';
+      recognition.interimResults = true;
+      recognition.continuous = true;
+      recognition.maxAlternatives = 1;
+      recognitionRef.current = recognition;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+      };
+
+      recognition.onresult = (event) => {
+        const parts: string[] = [];
+        for (let i = 0; i < event.results.length; i++) {
+          const txt = event.results[i]?.[0]?.transcript;
+          if (txt) parts.push(txt);
+        }
+        const combined = parts.join(' ').trim();
+        if (combined) {
+          lastTranscriptRef.current = combined;
+          setInterimText(combined);
+          if (silenceTimerRef.current !== null) {
+            window.clearTimeout(silenceTimerRef.current);
+          }
+          silenceTimerRef.current = window.setTimeout(() => {
+            commitVoiceCapture();
+          }, 800);
+        }
+      };
+
+      recognition.onerror = () => {
+        if (silenceTimerRef.current !== null) {
+          window.clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
+        setIsListening(false);
+        setInterimText('');
+        recognitionRef.current = null;
+        if (!committedRef.current) {
+          showQuickToast(isAr ? 'تعذر التقاط الصوت — تأكد من إذن الميكروفون' : 'Mic capture failed — check permission');
+        }
+      };
+
+      recognition.onend = () => {
+        if (silenceTimerRef.current !== null) {
+          window.clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
+        if (!committedRef.current && lastTranscriptRef.current.trim()) {
+          commitVoiceCapture();
+          return;
+        }
+        setIsListening(false);
+        setInterimText('');
+        recognitionRef.current = null;
+      };
+
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      recognitionRef.current = null;
+    }
+  };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     try {
@@ -4255,48 +4555,92 @@ const DraggableFloatingAiMicButton: React.FC<{
       suppressClickRef.current = false;
       return;
     }
-    onOpenVoiceCopilot();
+    startDirectStageVoice();
   };
 
   return (
-    <div
-      dir="ltr"
-      style={{
-        left: `${pos.x}px`,
-        top: `${pos.y}px`,
-        touchAction: 'none',
-      }}
-      className="fixed z-40"
-    >
-      <button
-        type="button"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={finishPointer}
-        onPointerCancel={finishPointer}
-        onClick={handleClick}
-        style={{ touchAction: 'none' }}
-        aria-label={isAr ? 'المساعد الذكي الشامل' : 'Dual AI Copilot'}
-        title={
-          isAr
-            ? isOnline
-              ? 'المساعد الذكي الشامل (اضغط للفتح أو اسحب لتغيير المكان)'
-              : 'المساعد الذكي Offline (اضغط للفتح أو اسحب لتغيير المكان)'
-            : isOnline
-            ? 'Dual AI Copilot (Tap to open or drag to move)'
-            : 'Music Encyclopedia Copilot (Tap to open or drag to move)'
-        }
-        className={`relative w-11 h-11 rounded-full bg-[#090A0F]/95 hover:bg-[#14120A] border border-[#F5D061]/75 text-[#F5D061] shadow-[0_6px_22px_rgba(0,0,0,0.92),0_0_14px_rgba(245,208,97,0.3)] flex items-center justify-center backdrop-blur-md select-none ${
-          isDragging
-            ? 'scale-110 ring-2 ring-[#F5D061] cursor-grabbing'
-            : 'transition-transform active:scale-95 cursor-grab'
-        }`}
+    <>
+      {/* Compact 2-Second Stage Feedback Toast & Live Interim Indicator */}
+      {(stageToast || isListening) && (
+        <div
+          dir="auto"
+          style={{ unicodeBidi: 'plaintext' }}
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[10040] px-3.5 py-2 rounded-full bg-[#090A0F]/95 border border-[#F5D061]/75 text-[#F5D061] text-xs font-bold shadow-[0_8px_28px_rgba(0,0,0,0.92),0_0_16px_rgba(245,208,97,0.32)] backdrop-blur-md flex items-center gap-2 max-w-[90vw] pointer-events-none"
+        >
+          {isListening ? (
+            <>
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0" />
+              <span className="truncate text-white">
+                {interimText || (isAr ? 'تكلّم الآن... (تنفيذ فوري)' : 'Speak command now...')}
+              </span>
+            </>
+          ) : (
+            <>
+              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">{stageToast}</span>
+            </>
+          )}
+        </div>
+      )}
+
+      <div
+        dir="ltr"
+        style={{
+          left: `${pos.x}px`,
+          top: `${pos.y}px`,
+          touchAction: 'none',
+        }}
+        className="fixed z-40"
       >
-        <Mic className="w-5 h-5 text-[#F5D061] pointer-events-none" />
-        {isOnline && (
-          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#090A0F] shadow-[0_0_6px_#34D399] pointer-events-none" />
-        )}
-      </button>
-    </div>
+        <button
+          type="button"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishPointer}
+          onPointerCancel={finishPointer}
+          onClick={handleClick}
+          style={{ touchAction: 'none' }}
+          aria-label={isAr ? 'التحكم الصوتي السريع (أو اسحب للتحريك)' : 'Instant Voice MIDI Control (Tap or Drag)'}
+          title={
+            isAr
+              ? 'اضغط للتنفيذ الصوتي الفوري · اسحب لتحريك الزر'
+              : 'Tap for instant voice MIDI command · Drag to move'
+          }
+          className={`relative w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md select-none ${
+            isListening
+              ? 'bg-rose-600/95 border-2 border-rose-300 text-white animate-pulse shadow-[0_0_22px_rgba(244,63,94,0.85)]'
+              : 'bg-[#090A0F]/95 hover:bg-[#14120A] border border-[#F5D061]/75 text-[#F5D061] shadow-[0_6px_22px_rgba(0,0,0,0.92),0_0_14px_rgba(245,208,97,0.3)]'
+          } ${
+            isDragging
+              ? 'scale-110 ring-2 ring-[#F5D061] cursor-grabbing'
+              : 'transition-transform active:scale-95 cursor-grab'
+          }`}
+        >
+          {isListening ? (
+            <MicOff className="w-5 h-5 text-white pointer-events-none" />
+          ) : (
+            <Mic className="w-5 h-5 text-[#F5D061] pointer-events-none" />
+          )}
+          {isOnline && !isListening && (
+            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#090A0F] shadow-[0_0_6px_#34D399] pointer-events-none" />
+          )}
+        </button>
+
+        {/* Subtle corner mini-badge to open full chat/text AI Copilot modal on demand */}
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenVoiceCopilot();
+          }}
+          aria-label={isAr ? 'فتح نافذة المحادثة والكتابة' : 'Open AI Chat & Text Input'}
+          title={isAr ? 'فتح نافذة الكتابة والموسوعة' : 'Open Chat & Text Input'}
+          className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#0B0D14] hover:bg-[#1A1608] border border-[#F5D061]/70 text-[#F5D061] flex items-center justify-center shadow-md active:scale-90 transition-transform"
+        >
+          <MessageSquare className="w-2.5 h-2.5" />
+        </button>
+      </div>
+    </>
   );
 };

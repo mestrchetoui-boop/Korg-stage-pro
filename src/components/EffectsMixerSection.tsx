@@ -13,12 +13,17 @@ import {
   Activity,
   Volume2,
   X,
+  VolumeX,
+  Disc3,
 } from 'lucide-react';
 import { midiEngine } from '../services/midiEngine';
 import {
   EqBandState,
   MaxxAudioState,
   MasteringState,
+  MasteringPreset,
+  MASTERING_STORAGE_KEYS,
+  FACTORY_MASTERING_PRESETS,
   createDefaultMasteringState,
   sendMasterEqBandMidi,
   sendFullMasterEqMidi,
@@ -27,23 +32,32 @@ import {
   computeTotalEqDbAtFreq,
   computeSingleBandDbAtFreq,
 } from '../services/masteringMidi';
+import {
+  MixerTrackId,
+  MidiControlSuiteState,
+  MASTERING_SYNC_EVENT,
+  getMidiControlSuiteState,
+  subscribeMidiControlSuite,
+  setMixerTrackVolume,
+  setMixerTrackMute,
+  setMixerTrackPan,
+  resetAllMixerTracks,
+  getTrackMidiChannel,
+  setFilterCutoffAndResonance,
+  setGlobalTransposeValue,
+  setGlobalOctaveValue,
+  setTempoBpmValue,
+} from '../services/midiControlSuite';
 import { useScrollSafePress } from '../utils/useScrollSafePress';
 
 interface EffectsMixerSectionProps {
   lang: 'ar' | 'en';
 }
 
-interface MasteringPreset {
-  id: string;
-  nameAr: string;
-  nameEn: string;
-  isFactory: boolean;
-  state: MasteringState;
-}
-
-const STORAGE_STATE_KEY = 'korg_global_mastering_state_v1';
-const STORAGE_CUSTOM_PRESETS_KEY = 'korg_global_mastering_presets_v1';
-const STORAGE_ACTIVE_PRESET_KEY = 'korg_global_mastering_active_preset_v1';
+const STORAGE_STATE_KEY = MASTERING_STORAGE_KEYS.STATE;
+const STORAGE_CUSTOM_PRESETS_KEY = MASTERING_STORAGE_KEYS.CUSTOM_PRESETS;
+const STORAGE_ACTIVE_PRESET_KEY = MASTERING_STORAGE_KEYS.ACTIVE_PRESET;
+const FACTORY_PRESETS = FACTORY_MASTERING_PRESETS;
 
 const BAND_COLORS = [
   '#38BDF8', // 43Hz Low Shelf (Ice Cyan)
@@ -53,87 +67,6 @@ const BAND_COLORS = [
   '#FB923C', // 2734Hz Presence (Copper)
   '#F472B6', // 6502Hz Brilliance (Rose)
   '#A78BFA', // 15464Hz Air Shelf (Violet)
-];
-
-function makeFactoryPresetState(
-  gains: [number, number, number, number, number, number, number],
-  maxxOverrides?: Partial<MaxxAudioState>,
-  qOverrides?: Partial<Record<number, number>>
-): MasteringState {
-  const base = createDefaultMasteringState();
-  return {
-    masterEqEnabled: true,
-    bands: base.bands.map((b, idx) => ({
-      ...b,
-      gainDb: gains[idx],
-      q: qOverrides?.[idx] ?? b.q,
-      enabled: true,
-    })),
-    maxxAudio: {
-      ...base.maxxAudio,
-      ...maxxOverrides,
-    },
-  };
-}
-
-const FACTORY_PRESETS: MasteringPreset[] = [
-  {
-    id: 'default_preset',
-    nameAr: 'Default Preset (الضبط المصنعي KORG)',
-    nameEn: 'Default Preset (KORG Flat)',
-    isFactory: true,
-    state: createDefaultMasteringState(),
-  },
-  {
-    id: 'pa4x_live_stage',
-    nameAr: 'Pa3X / Pa4X Live Stage (حفلات لايف)',
-    nameEn: 'Pa3X / Pa4X Live Stage',
-    isFactory: true,
-    state: makeFactoryPresetState(
-      [2.5, 3.0, -1.5, -1.0, 2.5, 3.5, 2.0],
-      { enabled: true, maxxBass: 52, maxxTreble: 44, maxxStereo: 55, maxxReverb: 45, maxxVolume: 50, limiterEnabled: true }
-    ),
-  },
-  {
-    id: 'oriental_taqasim',
-    nameAr: 'تقاسيم وعود شرقي (Oriental Warmth)',
-    nameEn: 'Oriental Taqasim & Oud',
-    isFactory: true,
-    state: makeFactoryPresetState(
-      [1.0, 1.5, 2.5, 0.5, 3.0, 2.0, 1.5],
-      { enabled: true, maxxBass: 38, maxxTreble: 35, maxxStereo: 62, maxxReverb: 58, maxxVolume: 36, limiterEnabled: true }
-    ),
-  },
-  {
-    id: 'rai_club_bass',
-    nameAr: 'راي وباص قوي (Deep Club & Rai)',
-    nameEn: 'Deep Club & Rai Punch',
-    isFactory: true,
-    state: makeFactoryPresetState(
-      [4.5, 5.0, -2.0, -1.5, 2.0, 4.0, 3.0],
-      { enabled: true, maxxBass: 74, maxxTreble: 52, maxxStereo: 48, maxxReverb: 32, maxxVolume: 68, limiterEnabled: true }
-    ),
-  },
-  {
-    id: 'vocal_clarity',
-    nameAr: 'وضوح الصولو والغناء (Studio Clarity)',
-    nameEn: 'Studio Vocal & Solo Clarity',
-    isFactory: true,
-    state: makeFactoryPresetState(
-      [-1.0, 0.0, -1.5, 1.5, 3.5, 3.0, 2.5],
-      { enabled: true, maxxBass: 28, maxxTreble: 48, maxxStereo: 50, maxxReverb: 38, maxxVolume: 42, limiterEnabled: true }
-    ),
-  },
-  {
-    id: 'hall_compensate',
-    nameAr: 'توازن القاعات الكبيرة (PA Hall)',
-    nameEn: 'Large PA Hall Balance',
-    isFactory: true,
-    state: makeFactoryPresetState(
-      [1.5, 1.0, -3.0, -2.0, 2.0, 3.5, 4.0],
-      { enabled: true, maxxBass: 45, maxxTreble: 56, maxxStereo: 40, maxxReverb: 24, maxxVolume: 54, limiterEnabled: true }
-    ),
-  },
 ];
 
 const SVG_W = 840;
@@ -181,8 +114,9 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
   const isAr = lang === 'ar';
   const { getPressProps } = useScrollSafePress();
 
-  const [subTab, setSubTab] = useState<'maxx_eq' | 'maxx_audio'>('maxx_eq');
+  const [subTab, setSubTab] = useState<'maxx_eq' | 'maxx_audio' | 'midi_mixer'>('maxx_eq');
   const [selectedBandIdx, setSelectedBandIdx] = useState<number>(0);
+  const [suiteState, setSuiteState] = useState<MidiControlSuiteState>(() => getMidiControlSuiteState());
 
   const [state, setState] = useState<MasteringState>(() => {
     try {
@@ -238,6 +172,46 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
     () => allPresets.find((p) => p.id === activePresetId),
     [allPresets, activePresetId]
   );
+
+  // Sync with Voice/Text AI Copilot Suite changes
+  useEffect(() => {
+    const unsub = subscribeMidiControlSuite(() => {
+      setSuiteState(getMidiControlSuiteState());
+    });
+    const onMasteringSync = () => {
+      try {
+        const saved = localStorage.getItem(STORAGE_STATE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<MasteringState>;
+          const defaults = createDefaultMasteringState();
+          if (Array.isArray(parsed.bands) && parsed.bands.length === 7 && parsed.maxxAudio) {
+            setState({
+              masterEqEnabled: parsed.masterEqEnabled ?? true,
+              bands: parsed.bands.map((b, i) => ({
+                ...defaults.bands[i],
+                ...b,
+                defaultFreqHz: defaults.bands[i].defaultFreqHz,
+              })),
+              maxxAudio: { ...defaults.maxxAudio, ...parsed.maxxAudio },
+            });
+          }
+        }
+        const pId = localStorage.getItem(STORAGE_ACTIVE_PRESET_KEY);
+        if (pId) setActivePresetId(pId);
+      } catch {}
+    };
+    const onOpenSubTab = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ subTab?: 'maxx_eq' | 'maxx_audio' | 'midi_mixer' }>).detail;
+      if (detail?.subTab) setSubTab(detail.subTab);
+    };
+    window.addEventListener(MASTERING_SYNC_EVENT, onMasteringSync);
+    window.addEventListener('korg-open-mixer-subtab', onOpenSubTab as EventListener);
+    return () => {
+      unsub();
+      window.removeEventListener(MASTERING_SYNC_EVENT, onMasteringSync);
+      window.removeEventListener('korg-open-mixer-subtab', onOpenSubTab as EventListener);
+    };
+  }, []);
 
   // Persist mastering state
   useEffect(() => {
@@ -539,12 +513,12 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               </div>
             </div>
 
-            {/* Hardware Sub-Tabs: MAXX EQ / MAXX AUDIO */}
-            <div className="flex items-center p-1 rounded-xl bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.88)]">
+            {/* Hardware Sub-Tabs: MAXX EQ / MAXX AUDIO / MIDI MIXER */}
+            <div className="flex flex-wrap items-center p-1 rounded-xl bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.88)] gap-1">
               <button
                 type="button"
                 {...getPressProps('tab_maxx_eq', () => setSubTab('maxx_eq'))}
-                className={`px-3.5 sm:px-5 py-2 rounded-lg text-xs font-black tracking-wide transition-all flex items-center gap-1.5 ${
+                className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-black tracking-wide transition-all flex items-center gap-1.5 ${
                   subTab === 'maxx_eq'
                     ? 'hardware-keycap-gold-active text-[#0B0D12] shadow-lg'
                     : 'text-neutral-300 hover:text-white'
@@ -556,7 +530,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               <button
                 type="button"
                 {...getPressProps('tab_maxx_audio', () => setSubTab('maxx_audio'))}
-                className={`px-3.5 sm:px-5 py-2 rounded-lg text-xs font-black tracking-wide transition-all flex items-center gap-1.5 ${
+                className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-black tracking-wide transition-all flex items-center gap-1.5 ${
                   subTab === 'maxx_audio'
                     ? 'crystal-sapphire-jewel-active text-white shadow-lg'
                     : 'text-neutral-300 hover:text-white'
@@ -564,6 +538,18 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>MAXX AUDIO</span>
+              </button>
+              <button
+                type="button"
+                {...getPressProps('tab_midi_mixer', () => setSubTab('midi_mixer'))}
+                className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-black tracking-wide transition-all flex items-center gap-1.5 ${
+                  subTab === 'midi_mixer'
+                    ? 'crystal-emerald-jewel-active text-[#0B0D12] shadow-lg'
+                    : 'text-neutral-300 hover:text-white'
+                }`}
+              >
+                <Disc3 className="w-3.5 h-3.5" />
+                <span>{isAr ? 'ميكسر MIDI' : 'MIDI MIXER'}</span>
               </button>
             </div>
           </div>
@@ -1461,6 +1447,281 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   onPointerUp={() => scheduleMaxxAudioMidi(latestMaxxRef.current, true)}
                   className="w-full accent-[#38BDF8] cursor-pointer h-2"
                 />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 3: MIDI MIXER (6-Part CC#7 Volume, CC#10 Pan & Filter) ==================== */}
+      {subTab === 'midi_mixer' && (
+        <div className="space-y-3">
+          <div className="retina-gold-card rounded-2xl p-4 space-y-4">
+            {/* Header & Reset */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 shadow-[inset_0_1px_0_rgba(16,185,129,0.28)] flex items-center justify-center">
+                  <Disc3 className="w-5 h-5 text-emerald-300" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black tracking-wide text-white uppercase">
+                    {isAr ? 'ميكسر طبقات الأورج الفوري (CC#7 / CC#10)' : 'Live Multi-Part MIDI Mixer (CC#7 / CC#10)'}
+                  </h3>
+                  <p className="text-[11px] text-neutral-400">
+                    {isAr
+                      ? 'متزامن لحظياً مع الأوامر الصوتية والنصية للمساعد الذكي'
+                      : 'Synchronized live with AI Voice & Text Copilot commands'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                {...getPressProps('reset_midi_mixer_tracks', () => {
+                  resetAllMixerTracks();
+                  showToast(isAr ? 'تمت إعادة ضبط جميع مستويات الميكسر والبان' : 'All mixer tracks & pan reset');
+                })}
+                className="px-3 py-1.5 rounded-xl hardware-keycap-dark text-xs font-black text-emerald-300 hover:text-white flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isAr ? 'إعادة ضبط الميكسر' : 'Reset Mixer'}</span>
+              </button>
+            </div>
+
+            {/* 6 Mixer Track Strips */}
+            <div dir="ltr" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {(['upper1', 'upper2', 'upper3', 'lower', 'bass', 'rhythm'] as MixerTrackId[]).map((trackId) => {
+                const tr = suiteState.tracks[trackId];
+                const ch = getTrackMidiChannel(trackId);
+                const volPct = Math.round((tr.volume / 127) * 100);
+                const panDelta = tr.pan - 64;
+                const panDisplay =
+                  Math.abs(panDelta) <= 2
+                    ? 'C'
+                    : panDelta < 0
+                      ? `L${Math.abs(panDelta)}`
+                      : `R${panDelta}`;
+                return (
+                  <div
+                    key={trackId}
+                    className={`oled-subpanel rounded-2xl p-3 flex flex-col justify-between gap-2.5 ${
+                      tr.muted ? 'opacity-70 ring-1 ring-rose-500/40' : 'ring-1 ring-white/5'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-1">
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-white truncate">
+                          {isAr ? tr.labelAr : tr.labelEn}
+                        </div>
+                        <div className="text-[10px] font-mono text-[#7DD3FC]">CH {ch}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMixerTrackMute(trackId, !tr.muted)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 transition-all ${
+                          tr.muted
+                            ? 'bg-rose-500/25 text-rose-300 ring-1 ring-rose-400/50'
+                            : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                        }`}
+                      >
+                        {tr.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                        <span>{tr.muted ? 'MUTE' : 'ON'}</span>
+                      </button>
+                    </div>
+
+                    {/* Volume Slider (CC#7) */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className="text-neutral-400">VOL CC#7</span>
+                        <span className="font-black text-amber-300">
+                          {tr.volume} ({volPct}%)
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={127}
+                        step={1}
+                        value={tr.volume}
+                        aria-label={`${tr.labelEn} Volume`}
+                        onChange={(e) => setMixerTrackVolume(trackId, Number(e.target.value))}
+                        className="w-full accent-amber-400 cursor-pointer h-2"
+                      />
+                    </div>
+
+                    {/* Pan Slider (CC#10) */}
+                    <div className="space-y-1 pt-1 border-t border-white/5">
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className="text-neutral-400">PAN CC#10</span>
+                        <span className="font-black text-sky-300">{panDisplay}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={127}
+                        step={1}
+                        value={tr.pan}
+                        aria-label={`${tr.labelEn} Pan`}
+                        onChange={(e) => setMixerTrackPan(trackId, Number(e.target.value))}
+                        className="w-full accent-sky-400 cursor-pointer h-1.5"
+                      />
+                      <div className="grid grid-cols-3 gap-1 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setMixerTrackPan(trackId, 16)}
+                          className="py-0.5 rounded bg-white/5 hover:bg-white/10 text-[9px] font-mono font-bold text-neutral-300"
+                        >
+                          L
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMixerTrackPan(trackId, 64)}
+                          className="py-0.5 rounded bg-white/5 hover:bg-white/10 text-[9px] font-mono font-bold text-sky-300"
+                        >
+                          C
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMixerTrackPan(trackId, 111)}
+                          className="py-0.5 rounded bg-white/5 hover:bg-white/10 text-[9px] font-mono font-bold text-neutral-300"
+                        >
+                          R
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Global Filter (CC#74 / CC#71) & Performance Parameters */}
+            <div dir="ltr" className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              <div className="oled-subpanel rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-white uppercase">
+                    {isAr ? 'فلتر السطوع (Cutoff CC#74 & Resonance CC#71)' : 'Timbre Filter (CC#74 / CC#71)'}
+                  </span>
+                  <span className="text-[11px] font-mono font-black text-sky-300">
+                    CUT {suiteState.cutoff} · RES {suiteState.resonance}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="flex justify-between text-[10px] font-mono text-neutral-400 mb-1">
+                      <span>Cutoff CC#74</span>
+                      <span className="text-amber-300">{suiteState.cutoff}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={127}
+                      value={suiteState.cutoff}
+                      aria-label="Filter Cutoff"
+                      onChange={(e) => setFilterCutoffAndResonance({ cutoff: Number(e.target.value) })}
+                      className="w-full accent-amber-400 cursor-pointer h-1.5"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[10px] font-mono text-neutral-400 mb-1">
+                      <span>Resonance CC#71</span>
+                      <span className="text-sky-300">{suiteState.resonance}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={127}
+                      value={suiteState.resonance}
+                      aria-label="Filter Resonance"
+                      onChange={(e) => setFilterCutoffAndResonance({ resonance: Number(e.target.value) })}
+                      className="w-full accent-sky-400 cursor-pointer h-1.5"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="oled-subpanel rounded-2xl p-3.5 grid grid-cols-3 gap-2 items-center">
+                <div className="bg-[#050507] rounded-xl p-2 text-center space-y-1">
+                  <div className="text-[10px] font-bold text-neutral-400 uppercase">TRANSPOSE</div>
+                  <div className="text-sm font-mono font-black text-amber-300">
+                    {suiteState.transpose > 0 ? `+${suiteState.transpose}` : suiteState.transpose}
+                  </div>
+                  <div className="flex justify-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setGlobalTransposeValue(suiteState.transpose - 1)}
+                      className="px-2 py-0.5 rounded bg-white/10 text-xs font-bold text-white"
+                    >
+                      -
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGlobalTransposeValue(0)}
+                      className="px-2 py-0.5 rounded bg-white/5 text-[10px] font-bold text-sky-300"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGlobalTransposeValue(suiteState.transpose + 1)}
+                      className="px-2 py-0.5 rounded bg-white/10 text-xs font-bold text-white"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-[#050507] rounded-xl p-2 text-center space-y-1">
+                  <div className="text-[10px] font-bold text-neutral-400 uppercase">OCTAVE</div>
+                  <div className="text-sm font-mono font-black text-sky-300">
+                    {suiteState.octave > 0 ? `+${suiteState.octave}` : suiteState.octave}
+                  </div>
+                  <div className="flex justify-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setGlobalOctaveValue(suiteState.octave - 1)}
+                      className="px-2 py-0.5 rounded bg-white/10 text-xs font-bold text-white"
+                    >
+                      -
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGlobalOctaveValue(0)}
+                      className="px-2 py-0.5 rounded bg-white/5 text-[10px] font-bold text-sky-300"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGlobalOctaveValue(suiteState.octave + 1)}
+                      className="px-2 py-0.5 rounded bg-white/10 text-xs font-bold text-white"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-[#050507] rounded-xl p-2 text-center space-y-1">
+                  <div className="text-[10px] font-bold text-neutral-400 uppercase">TEMPO</div>
+                  <div className="text-sm font-mono font-black text-emerald-300">
+                    {suiteState.tempoBpm} BPM
+                  </div>
+                  <div className="flex justify-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setTempoBpmValue(suiteState.tempoBpm - 5)}
+                      className="px-2 py-0.5 rounded bg-white/10 text-xs font-bold text-white"
+                    >
+                      -5
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTempoBpmValue(suiteState.tempoBpm + 5)}
+                      className="px-2 py-0.5 rounded bg-white/10 text-xs font-bold text-white"
+                    >
+                      +5
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

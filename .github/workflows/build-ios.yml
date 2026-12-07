@@ -76,8 +76,10 @@ jobs:
           cp -f ios-native/NativeMidiPlugin.m ios/App/App/NativeMidiPlugin.m
           cp -f ios-native/CoreMidiPlugin.swift ios/App/App/CoreMidiPlugin.swift
           python3 -c '
+          import json, os, re
+
           proj_path = "ios/App/App.xcodeproj/project.pbxproj"
-          with open(proj_path, "r") as f:
+          with open(proj_path, "r", encoding="utf-8") as f:
               content = f.read()
 
           files_to_inject = [
@@ -86,21 +88,78 @@ jobs:
               ("NativeMidiPlugin.m", "sourcecode.c.objc", "A1B2C3D4E5F6000100000005", "A1B2C3D4E5F6000100000006"),
           ]
 
+          is_synced_group = "PBXFileSystemSynchronizedRootGroup" in content
+
           for filename, filetype, ref_id, build_id in files_to_inject:
-              if filename in content:
-                  continue
-              build_file = f"\t\t{build_id} /* {filename} in Sources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* {filename} */; }};\n"
-              content = content.replace("/* Begin PBXBuildFile section */\n", "/* Begin PBXBuildFile section */\n" + build_file, 1)
+              if f"{filename} in Sources" not in content and not is_synced_group:
+                  if f"/* {filename} */ = {{isa = PBXFileReference" not in content:
+                      file_ref = f"\t\t{ref_id} /* {filename} */ = {{isa = PBXFileReference; lastKnownFileType = {filetype}; path = {filename}; sourceTree = \"<group>\"; }};\n"
+                      content, n_ref = re.subn(
+                          r"(/\* Begin PBXFileReference section \*/\r?\n)",
+                          r"\1" + file_ref,
+                          content,
+                          count=1,
+                      )
+                      assert n_ref == 1, f"Failed to insert PBXFileReference for {filename}"
 
-              file_ref = f"\t\t{ref_id} /* {filename} */ = {{isa = PBXFileReference; lastKnownFileType = {filetype}; path = {filename}; sourceTree = \"<group>\"; }};\n"
-              content = content.replace("/* Begin PBXFileReference section */\n", "/* Begin PBXFileReference section */\n" + file_ref, 1)
+                  if f"{build_id} /* {filename} in Sources */" not in content:
+                      build_file = f"\t\t{build_id} /* {filename} in Sources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* {filename} */; }};\n"
+                      content, n_bf = re.subn(
+                          r"(/\* Begin PBXBuildFile section \*/\r?\n)",
+                          r"\1" + build_file,
+                          content,
+                          count=1,
+                      )
+                      assert n_bf == 1, f"Failed to insert PBXBuildFile for {filename}"
 
-              content = content.replace("/* AppDelegate.swift */,\n", f"/* AppDelegate.swift */,\n\t\t\t\t{ref_id} /* {filename} */,\n", 1)
-              content = content.replace("/* AppDelegate.swift in Sources */,\n", f"/* AppDelegate.swift in Sources */,\n\t\t\t\t{build_id} /* {filename} in Sources */,\n", 1)
+                  if f"{ref_id} /* {filename} */" not in content.split("/* End PBXGroup section */")[0]:
+                      content, n_grp = re.subn(
+                          r"([ \t]*[A-F0-9a-f]+\s*/\*\s*AppDelegate\.swift\s*\*/\s*,?)",
+                          lambda m: (m.group(1) if m.group(1).endswith(",") else m.group(1) + ",") + f"\n\t\t\t\t{ref_id} /* {filename} */,",
+                          content,
+                          count=1,
+                      )
+                      assert n_grp == 1, f"Failed to add {filename} to App PBXGroup"
 
-          with open(proj_path, "w") as f:
+                  content, n_src = re.subn(
+                      r"([ \t]*[A-F0-9a-f]+\s*/\*\s*AppDelegate\.swift in Sources\s*\*/\s*,?)",
+                      lambda m: (m.group(1) if m.group(1).endswith(",") else m.group(1) + ",") + f"\n\t\t\t\t{build_id} /* {filename} in Sources */,",
+                      content,
+                      count=1,
+                  )
+                  assert n_src == 1, f"Failed to add {filename} to PBXSourcesBuildPhase"
+
+          # Ensure CoreMIDI and CoreAudioKit frameworks are linked cleanly
+          if "-framework CoreMIDI" not in content and "\"CoreMIDI\"" not in content and "OTHER_LDFLAGS" not in content:
+              content = re.sub(
+                  r"(PRODUCT_NAME\s*=\s*\"?\$\(TARGET_NAME\)\"?;)",
+                  r"\1\n\t\t\t\tOTHER_LDFLAGS = (\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreMIDI\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreAudioKit\",\n\t\t\t\t);",
+                  content,
+              )
+
+          with open(proj_path, "w", encoding="utf-8") as f:
               f.write(content)
-          print("Native MIDI plugins successfully injected into project.pbxproj")
+
+          if not is_synced_group:
+              assert "NativeMidiPlugin.swift in Sources" in content, "NativeMidiPlugin.swift missing from PBXSourcesBuildPhase"
+              assert "NativeMidiPlugin.m in Sources" in content, "NativeMidiPlugin.m missing from PBXSourcesBuildPhase"
+
+          # Register plugin class names explicitly in Capacitor runtime config (packageClassList)
+          cap_cfg_path = "ios/App/App/capacitor.config.json"
+          if os.path.exists(cap_cfg_path):
+              with open(cap_cfg_path, "r", encoding="utf-8") as f:
+                  cap_cfg = json.load(f)
+              pkg_list = cap_cfg.get("packageClassList", [])
+              if not isinstance(pkg_list, list):
+                  pkg_list = []
+              if "NativeMidiPlugin" not in pkg_list:
+                  pkg_list.append("NativeMidiPlugin")
+              cap_cfg["packageClassList"] = pkg_list
+              with open(cap_cfg_path, "w", encoding="utf-8") as f:
+                  json.dump(cap_cfg, f, indent=2)
+              print("Updated capacitor.config.json packageClassList:", pkg_list)
+
+          print("Native MIDI plugins verified in project.pbxproj & Capacitor runtime config")
           '
 
       - name: Inject CoreMIDI Framework & Bluetooth Permissions into Info.plist

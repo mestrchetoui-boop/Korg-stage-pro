@@ -355,6 +355,28 @@ export default function App() {
     }
   }, [activeTab]);
 
+  useEffect(() => {
+    const validTabs = new Set<AppTabId>([
+      'stage',
+      'tashreeq',
+      'pitch',
+      'karaoke',
+      'bass',
+      'breath',
+      'effects',
+      'pa_manager',
+      'settings',
+    ]);
+    const handleNavigateTab = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tab?: AppTabId }>).detail;
+      if (detail?.tab && validTabs.has(detail.tab)) {
+        setActiveTab(detail.tab);
+      }
+    };
+    window.addEventListener('korg-app-navigate-tab', handleNavigateTab as EventListener);
+    return () => window.removeEventListener('korg-app-navigate-tab', handleNavigateTab as EventListener);
+  }, []);
+
   // Keep floating tab window within viewport bounds on orientation/window resize
   useEffect(() => {
     const clampToViewport = () => {

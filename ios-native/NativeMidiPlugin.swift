@@ -10,21 +10,13 @@ import CoreAudioKit
 /**
  * NativeMidiPlugin
  * Native CoreMIDI & BLE MIDI Bridge for iOS (.ipa).
+ * Registered via NativeMidiPlugin.m as Capacitor plugin "NativeMidi".
  * Supports automatic discovery of USB-C / Lightning MIDI cables,
  * official CABTMIDICentralViewController BLE MIDI pairing,
  * and sendRaw(bytes) dispatching across all 16 MIDI channels.
  */
 @objc(NativeMidiPlugin)
-public class NativeMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandler {
-    public let identifier = "NativeMidiPlugin"
-    public let jsName = "NativeMidiPlugin"
-    public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "listDevices", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "sendRaw", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "sendCommand", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "sendMidi", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openBluetoothMidiDialog", returnType: CAPPluginReturnPromise)
-    ]
+public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
 
     private var midiClient: MIDIClientRef = 0
     private var inputPort: MIDIPortRef = 0
@@ -76,28 +68,33 @@ public class NativeMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandl
         if status != noErr {
             print("[NativeMIDI] Failed to create InputPort: \(status)")
         } else {
-            connectAllSources()
+            connectAllSources(shouldNotify: true)
         }
 
         isMidiSetup = true
     }
 
-    private func connectAllSources() {
-        guard inputPort != 0 else { return }
-        let sourceCount = MIDIGetNumberOfSources()
-        for i in 0..<sourceCount {
-            let src = MIDIGetSource(i)
-            MIDIPortConnectSource(inputPort, src, nil)
+    private func connectAllSources(shouldNotify: Bool = true) {
+        if inputPort != 0 {
+            let sourceCount = MIDIGetNumberOfSources()
+            for i in 0..<sourceCount {
+                let src = MIDIGetSource(i)
+                if !isEndpointOffline(src) {
+                    MIDIPortConnectSource(inputPort, src, nil)
+                }
+            }
         }
-        notifyDeviceList()
+        if shouldNotify {
+            notifyDeviceList()
+        }
     }
 
     private func handleMidiNotification(_ notifyRef: UnsafePointer<MIDINotification>) {
         let msgId = notifyRef.pointee.messageID
         switch msgId {
-        case .msgSetupChanged, .msgObjectAdded, .msgObjectRemoved:
+        case .msgSetupChanged, .msgObjectAdded, .msgObjectRemoved, .msgPropertyChanged:
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                self?.connectAllSources()
+                self?.connectAllSources(shouldNotify: true)
             }
         default:
             break
@@ -161,48 +158,104 @@ public class NativeMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandl
         }
     }
 
-    private func getConnectedDeviceNames() -> [String] {
-        var names: [String] = []
-        let srcCount = MIDIGetNumberOfSources()
-        for i in 0..<srcCount {
-            let endpoint = MIDIGetSource(i)
-            if let name = getEndpointName(endpoint) {
-                names.append(name)
-            }
+    private func isEndpointOffline(_ endpoint: MIDIEndpointRef) -> Bool {
+        var offline: Int32 = 0
+        let status = MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyOffline, &offline)
+        if status == noErr {
+            return offline != 0
         }
-        let dstCount = MIDIGetNumberOfDestinations()
-        for i in 0..<dstCount {
-            let endpoint = MIDIGetDestination(i)
-            if let name = getEndpointName(endpoint) {
-                if !names.contains(name) {
-                    names.append(name)
-                }
-            }
-        }
-        return names
+        return false
     }
 
-    private func getEndpointName(_ endpoint: MIDIEndpointRef) -> String? {
-        var unmanagedName: Unmanaged<CFString>?
-        let status = MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &unmanagedName)
-        if status == noErr, let cfStr = unmanagedName?.takeRetainedValue() {
-            return cfStr as String
-        }
-        var unmanagedFallback: Unmanaged<CFString>?
-        let status2 = MIDIObjectGetStringProperty(endpoint, kMIDIPropertyName, &unmanagedFallback)
-        if status2 == noErr, let cfStr2 = unmanagedFallback?.takeRetainedValue() {
-            return cfStr2 as String
+    private func getEndpointStringProperty(_ endpoint: MIDIEndpointRef, key: CFString) -> String? {
+        var unmanagedVal: Unmanaged<CFString>?
+        let status = MIDIObjectGetStringProperty(endpoint, key, &unmanagedVal)
+        if status == noErr, let cfStr = unmanagedVal?.takeRetainedValue() {
+            let trimmed = (cfStr as String).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return trimmed
+            }
         }
         return nil
     }
 
+    private func getEndpointName(_ endpoint: MIDIEndpointRef) -> String? {
+        return getEndpointStringProperty(endpoint, key: kMIDIPropertyDisplayName)
+            ?? getEndpointStringProperty(endpoint, key: kMIDIPropertyName)
+    }
+
+    private func getEndpointManufacturer(_ endpoint: MIDIEndpointRef) -> String {
+        return getEndpointStringProperty(endpoint, key: kMIDIPropertyManufacturer) ?? "CoreMIDI"
+    }
+
+    private func getEndpointUniqueId(_ endpoint: MIDIEndpointRef, fallbackIndex: Int) -> Int32 {
+        var uniqueId: Int32 = 0
+        let status = MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &uniqueId)
+        if status == noErr && uniqueId != 0 {
+            return uniqueId
+        }
+        return Int32(fallbackIndex + 1)
+    }
+
+    private func buildDevicePayload() -> [String: Any] {
+        var names: [String] = []
+        var inputs: [[String: Any]] = []
+        var outputs: [[String: Any]] = []
+
+        let srcCount = MIDIGetNumberOfSources()
+        for i in 0..<srcCount {
+            let endpoint = MIDIGetSource(i)
+            if isEndpointOffline(endpoint) { continue }
+            let name = getEndpointName(endpoint) ?? "CoreMIDI Input \(i + 1)"
+            let mfg = getEndpointManufacturer(endpoint)
+            let uid = getEndpointUniqueId(endpoint, fallbackIndex: i)
+            inputs.append([
+                "id": "ios_in_\(uid)_\(i)",
+                "name": name,
+                "manufacturer": mfg,
+                "state": "connected"
+            ])
+            if !names.contains(name) {
+                names.append(name)
+            }
+        }
+
+        let dstCount = MIDIGetNumberOfDestinations()
+        for i in 0..<dstCount {
+            let endpoint = MIDIGetDestination(i)
+            if isEndpointOffline(endpoint) { continue }
+            let name = getEndpointName(endpoint) ?? "CoreMIDI Output \(i + 1)"
+            let mfg = getEndpointManufacturer(endpoint)
+            let uid = getEndpointUniqueId(endpoint, fallbackIndex: i)
+            outputs.append([
+                "id": "ios_out_\(uid)_\(i)",
+                "name": name,
+                "manufacturer": mfg,
+                "state": "connected"
+            ])
+            if !names.contains(name) {
+                names.append(name)
+            }
+        }
+
+        return [
+            "devices": names,
+            "inputs": inputs,
+            "outputs": outputs
+        ]
+    }
+
     private func notifyDeviceList() {
-        let devs = getConnectedDeviceNames()
-        notifyListeners("deviceChange", data: ["devices": devs])
+        let payload = buildDevicePayload()
+        DispatchQueue.main.async { [weak self] in
+            self?.notifyListeners("deviceChange", data: payload)
+        }
     }
 
     public func sendMidiBytes(_ bytes: [UInt8]) {
-        guard !bytes.isEmpty, outputPort != 0 else { return }
+        guard !bytes.isEmpty else { return }
+        setupCoreMidi()
+        guard outputPort != 0 else { return }
         let destCount = MIDIGetNumberOfDestinations()
         guard destCount > 0 else { return }
 
@@ -216,15 +269,22 @@ public class NativeMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandl
 
         for i in 0..<destCount {
             let dest = MIDIGetDestination(i)
-            MIDISend(outputPort, dest, packetList)
+            if !isEndpointOffline(dest) {
+                MIDISend(outputPort, dest, packetList)
+            }
         }
     }
 
     // MARK: - Capacitor Plugin Methods
 
+    @objc public func getDevices(_ call: CAPPluginCall) {
+        setupCoreMidi()
+        connectAllSources(shouldNotify: false)
+        call.resolve(buildDevicePayload())
+    }
+
     @objc public func listDevices(_ call: CAPPluginCall) {
-        let devs = getConnectedDeviceNames()
-        call.resolve(["devices": devs])
+        getDevices(call)
     }
 
     @objc public func sendRaw(_ call: CAPPluginCall) {
@@ -246,6 +306,7 @@ public class NativeMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandl
     }
 
     @objc public func openBluetoothMidiDialog(_ call: CAPPluginCall) {
+        setupCoreMidi()
         #if canImport(CoreAudioKit)
         DispatchQueue.main.async { [weak self] in
             guard let self = self else {
@@ -259,6 +320,7 @@ public class NativeMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandl
 
             let btVc = CABTMIDICentralViewController()
             let nav = UINavigationController(rootViewController: btVc)
+            nav.modalPresentationStyle = .formSheet
             let doneBtn = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.dismissBtDialog(_:)))
             btVc.navigationItem.rightBarButtonItem = doneBtn
             btVc.title = "Bluetooth MIDI"
@@ -275,7 +337,7 @@ public class NativeMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandl
     #if canImport(CoreAudioKit)
     @objc private func dismissBtDialog(_ sender: Any) {
         bridge?.viewController?.dismiss(animated: true) { [weak self] in
-            self?.connectAllSources()
+            self?.connectAllSources(shouldNotify: true)
         }
     }
     #endif

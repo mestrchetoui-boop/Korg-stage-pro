@@ -224,23 +224,23 @@ class BleMidiService {
 
   private getCoreMidiPlugin(): NativePluginGeneric | null {
     const win = this.getWin();
-    if (win?.NativeMidiPlugin) return win.NativeMidiPlugin;
     if (win?.NativeMidi) return win.NativeMidi;
+    if (win?.NativeMidiPlugin) return win.NativeMidiPlugin;
     if (win?.CoreMIDI) return win.CoreMIDI;
     if (win?.CoreMidi) return win.CoreMidi;
     const capPlugins = (Capacitor as unknown as { Plugins?: Record<string, NativePluginGeneric> })?.Plugins;
-    if (capPlugins?.NativeMidiPlugin) return capPlugins.NativeMidiPlugin;
     if (capPlugins?.NativeMidi) return capPlugins.NativeMidi;
+    if (capPlugins?.NativeMidiPlugin) return capPlugins.NativeMidiPlugin;
     if (capPlugins?.CoreMIDI) return capPlugins.CoreMIDI;
     if (capPlugins?.CoreMidi) return capPlugins.CoreMidi;
     try {
       if (typeof Capacitor !== 'undefined') {
-        if (Capacitor.isPluginAvailable('NativeMidiPlugin')) {
-          if (!cachedCoreMidiProxy) cachedCoreMidiProxy = registerPlugin<NativePluginGeneric>('NativeMidiPlugin');
-          return cachedCoreMidiProxy;
-        }
         if (Capacitor.isPluginAvailable('NativeMidi')) {
           if (!cachedCoreMidiProxy) cachedCoreMidiProxy = registerPlugin<NativePluginGeneric>('NativeMidi');
+          return cachedCoreMidiProxy;
+        }
+        if (Capacitor.isPluginAvailable('NativeMidiPlugin')) {
+          if (!cachedCoreMidiProxy) cachedCoreMidiProxy = registerPlugin<NativePluginGeneric>('NativeMidiPlugin');
           return cachedCoreMidiProxy;
         }
         if (Capacitor.isPluginAvailable('CoreMIDI')) {
@@ -914,9 +914,19 @@ class BleMidiService {
         }
         if (typeof coreMidi.openBluetoothMidiDialog === 'function') {
           await coreMidi.openBluetoothMidiDialog();
+          const listPayload =
+            (typeof coreMidi.getDevices === 'function' && (await coreMidi.getDevices().catch(() => null))) ||
+            (typeof coreMidi.listDevices === 'function' && (await coreMidi.listDevices().catch(() => null)));
+          if (listPayload) {
+            const found = this.normalizeDeviceList(listPayload, 'core_midi');
+            this.mergeDiscoveredDevices(found);
+          }
           this.scanning = false;
           this.notifyState();
-          return { success: true, deviceName: 'Bluetooth MIDI' };
+          return {
+            success: true,
+            deviceName: this.discoveredDevices[0]?.name || 'Bluetooth MIDI',
+          };
         }
         if (typeof coreMidi.showBluetoothPicker === 'function') {
           const pickerRes = await coreMidi.showBluetoothPicker();
@@ -932,9 +942,9 @@ class BleMidiService {
           await coreMidi.openBluetoothCentral();
         }
         const listPayload =
+          (typeof coreMidi.getDevices === 'function' && (await coreMidi.getDevices())) ||
           (typeof coreMidi.scanDevices === 'function' && (await coreMidi.scanDevices())) ||
-          (typeof coreMidi.listDevices === 'function' && (await coreMidi.listDevices())) ||
-          (typeof coreMidi.getDevices === 'function' && (await coreMidi.getDevices()));
+          (typeof coreMidi.listDevices === 'function' && (await coreMidi.listDevices()));
         const found = this.normalizeDeviceList(listPayload, 'core_midi');
         this.mergeDiscoveredDevices(found);
         return {

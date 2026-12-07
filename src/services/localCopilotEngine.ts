@@ -7,10 +7,31 @@ import {
   getSmartModelSpec,
 } from './protocolRouter';
 import { KeyboardEngineMode } from './korgExtraMidi';
+import { sendYamahaStyleControl, sendYamahaStyleStartStop } from './yamahaMidi';
+import {
+  MixerTrackId,
+  setMixerTrackVolume,
+  adjustMixerTrackVolume,
+  setMixerTrackMute,
+  setMixerTrackPan,
+  resetAllMixerTracks,
+  setFilterCutoffAndResonance,
+  setEffectsReverbAndChorus,
+  applyMasteringPresetById,
+  setGlobalTransposeValue,
+  adjustGlobalTransposeValue,
+  setGlobalOctaveValue,
+  adjustGlobalOctaveValue,
+  setTempoBpmValue,
+  adjustTempoBpmValue,
+  resetPitchBendAndModulation,
+  runSmartMidiDiagnosticsAndClean,
+} from './midiControlSuite';
 
 export interface LocalCopilotResult {
   handled: boolean;
   replyText?: string;
+  shortStatusText?: string;
 }
 
 export interface CopilotHistoryItem {
@@ -32,13 +53,17 @@ export interface LocalCopilotActions {
 function normalizeAr(text: string): string {
   return text
     .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
     .replace(/ؤ/g, 'و')
     .replace(/ئ/g, 'ي')
     .trim();
+}
+
+function normalizeLooseAr(text: string): string {
+  return normalizeAr(text).replace(/[^a-z0-9\u0600-\u06FF]/g, '');
 }
 
 const NOTE_SEMITONE_INDEX: Record<NoteName, number> = {
@@ -93,14 +118,16 @@ function extractNoteTokens(normalizedText: string): NoteName[] {
     }
   }
 
+  // Strip common Arabic/Tunisian preposition prefixes ("على الدو", "عاللا", "عالري", "عالمي", "بالري")
+  const prepPrefix = '(?:(?:على|علي|عال|ع|بال|ب|في|ف|ال|و)?\\s*)?';
   const singleRules: Array<{ regex: RegExp; note: NoteName }> = [
-    { regex: /(?:^|[\s,،.+])(?:ال?دو|c)(?=$|[\s,،.+])/i, note: 'C' },
-    { regex: /(?:^|[\s,،.+])(?:ال?ري|دوكاه|d)(?=$|[\s,،.+])/i, note: 'D' },
-    { regex: /(?:^|[\s,،.+])(?:ال?مي|e)(?=$|[\s,،.+])/i, note: 'E' },
-    { regex: /(?:^|[\s,،.+])(?:ال?فا|جهاركاه|f)(?=$|[\s,،.+])/i, note: 'F' },
-    { regex: /(?:^|[\s,،.+])(?:ال?صول|ال?سول|نوي|g)(?=$|[\s,،.+])/i, note: 'G' },
-    { regex: /(?:^|[\s,،.+])(?:ال?لا|حسيني|a)(?=$|[\s,،.+])/i, note: 'A' },
-    { regex: /(?:^|[\s,،.+])(?:ال?سي|عراق|b)(?=$|[\s,،.+])/i, note: 'B' },
+    { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:دو|راست|c)(?=$|[\\s,،.+])`, 'i'), note: 'C' },
+    { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:ري|دوكاه|d)(?=$|[\\s,،.+])`, 'i'), note: 'D' },
+    { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:مي|سيكاه|e)(?=$|[\\s,،.+])`, 'i'), note: 'E' },
+    { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:فا|جهاركاه|f)(?=$|[\\s,،.+])`, 'i'), note: 'F' },
+    { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:صول|سول|نوي|نوى|g)(?=$|[\\s,،.+])`, 'i'), note: 'G' },
+    { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:لا|حسيني|a)(?=$|[\\s,،.+])`, 'i'), note: 'A' },
+    { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:سي|عراق|b)(?=$|[\\s,،.+])`, 'i'), note: 'B' },
   ];
 
   for (const rule of singleRules) {
@@ -469,23 +496,65 @@ const ARABIC_SONGS_ENCYCLOPEDIA: ArabicSongEntry[] = [
 const SOUND_KEYWORD_MAP: Array<{ regex: RegExp; tokens: string[] }> = [
   { regex: /(?:عود|العود|oud)/i, tokens: ['oud'] },
   { regex: /(?:ناي|الناي|nay)/i, tokens: ['nay', 'kawala'] },
-  { regex: /(?:كوالا|الكوالا|kawala)/i, tokens: ['kawala', 'nay'] },
+  { regex: /(?:كوالا|الكوالا|kawala|kamala)/i, tokens: ['kawala', 'kamala', 'nay'] },
   { regex: /(?:قانون|القانون|kanun|qanun)/i, tokens: ['kanun', 'qanun'] },
-  { regex: /(?:سترينغ|سترينج|وتريات|كمان|كمنجه|string|violin)/i, tokens: ['string', 'violin'] },
+  { regex: /(?:سترينغ|سترينج|وتريات|كمان|كمنجه|فيولين|string|violin)/i, tokens: ['string', 'violin'] },
   { regex: /(?:اكورديون|الاكورديون|accord)/i, tokens: ['accord'] },
   { regex: /(?:بزق|البزق|bouzouk)/i, tokens: ['bouzouk'] },
-  { regex: /(?:مزمار|مجوز|زورنه|mizmar|mijwiz|mejwez|zourna)/i, tokens: ['zourna', 'mejwez', 'mizmar'] },
+  { regex: /(?:مزمار|مجوز|زورنه|زورنا|mizmar|mijwiz|mejwez|zourna)/i, tokens: ['zourna', 'mejwez', 'mizmar'] },
   { regex: /(?:بيانو|البيانو|piano)/i, tokens: ['piano'] },
   { regex: /(?:ساكس|sax)/i, tokens: ['sax'] },
   { regex: /(?:ترامبت|نحاس|trumpet|brass)/i, tokens: ['trumpet', 'brass'] },
   { regex: /(?:جيتار|غيتار|guitar)/i, tokens: ['guitar'] },
-  { regex: /(?:ليد|lead|triton)/i, tokens: ['lead', 'triton'] },
+  { regex: /(?:ليد|ترايتون|تريتون|lead|triton)/i, tokens: ['lead', 'triton'] },
   { regex: /(?:اورجان|organ)/i, tokens: ['organ'] },
+];
+
+const STYLE_ALIAS_MAP: Array<{ regex: RegExp; tokens: string[] }> = [
+  { regex: /(?:صعيدي|saidi)/i, tokens: ['saidi'] },
+  { regex: /(?:وحده|وحدة|wehda)/i, tokens: ['wehda'] },
+  { regex: /(?:رومبا|rumba)/i, tokens: ['rumba'] },
+  { regex: /(?:بلدي|baladi)/i, tokens: ['baladi'] },
+  { regex: /(?:لف|laff)/i, tokens: ['laff'] },
+  { regex: /(?:دبكه|دبكة|dabke)/i, tokens: ['dabke'] },
+  { regex: /(?:هجع|هجعه|hajaa)/i, tokens: ['hajaa'] },
+  { regex: /(?:سطايفي|staifi)/i, tokens: ['staifi'] },
+  { regex: /(?:مزود|mezoued)/i, tokens: ['mezoued'] },
+  { regex: /(?:فزاني|fezzani)/i, tokens: ['fezzani'] },
+  { regex: /(?:علاوي|allaouy|allawi)/i, tokens: ['allaouy', 'allawi'] },
+  { regex: /(?:ركاده|رقاده|reggada)/i, tokens: ['reggada'] },
+  { regex: /(?:مقسوم|maqsoum|maqsoom)/i, tokens: ['maqsoum', 'baladi', 'saidi'] },
+  { regex: /(?:شاوي|chaoui|chawii)/i, tokens: ['chaoui', 'chawii'] },
+  { regex: /(?:مغربي|مغاربي|maghreb)/i, tokens: ['maghreb'] },
+  { regex: /(?:سماعي|samai)/i, tokens: ['samai'] },
+  { regex: /(?:كناوه|قناوه|gnawa)/i, tokens: ['gnawa'] },
+  { regex: /(?:شعبي|chaabi)/i, tokens: ['chaabi'] },
+  { regex: /(?:زندالي|zendali)/i, tokens: ['zendali'] },
+  { regex: /(?:طرب|tarab)/i, tokens: ['tarab'] },
+  { regex: /(?:فالس|waltz)/i, tokens: ['waltz'] },
+  { regex: /(?:سيرتو|sirto)/i, tokens: ['sirto'] },
+  { regex: /(?:خليجي|khaliji)/i, tokens: ['khaliji'] },
+  { regex: /(?:مالوف|ملوف|malouf)/i, tokens: ['malouf'] },
+  { regex: /(?:راي|rai|ray)/i, tokens: ['ray', 'rai'] },
+  { regex: /(?:شرقي|oriental|عربي)/i, tokens: ['saidi', 'maqsoum', 'baladi', 'wehda'] },
 ];
 
 export function loadSavedStageSoundPads(): CustomPadButton[] {
   try {
     const raw = localStorage.getItem('korg_arabscale_sounds');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((p): p is CustomPadButton => Boolean(p && typeof p === 'object' && p.name));
+      }
+    }
+  } catch {}
+  return [];
+}
+
+export function loadSavedStageStylePads(): CustomPadButton[] {
+  try {
+    const raw = localStorage.getItem('korg_arabscale_styles');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -527,6 +596,18 @@ function triggerSavedPad(
   } catch {}
 
   return { bankNumber, performanceNumber, modelLabel: routing.modelLabel };
+}
+
+function triggerSavedStylePad(pad: CustomPadButton, autoStart: boolean = true): void {
+  try {
+    localStorage.setItem('korg_stage_active_style_id', pad.id);
+    localStorage.setItem('korg_stage_active_style_bank', String(pad.page ?? 1));
+    window.dispatchEvent(
+      new CustomEvent('korg-stage-select-style-pad', {
+        detail: { padId: pad.id, page: pad.page ?? 1, autoStart },
+      })
+    );
+  } catch {}
 }
 
 function matchEncyclopediaKnowledge(norm: string, isAr: boolean): string | null {
@@ -651,6 +732,28 @@ export function isQuestionOrLongInquiry(rawInput: string, normInput?: string): b
   return meaningfulWords.length > 5;
 }
 
+function detectMixerTrack(norm: string): MixerTrackId | null {
+  if (/(?:upper\s*1|ابر\s*1|ابير\s*1|السولو|الصولو|الرئيسي|القناه\s*1|ch\s*1\b)/i.test(norm)) return 'upper1';
+  if (/(?:upper\s*2|ابر\s*2|ابير\s*2|المصاحب|الطبقه\s*الثانيه|القناه\s*2|ch\s*2\b)/i.test(norm)) return 'upper2';
+  if (/(?:upper\s*3|ابر\s*3|ابير\s*3|الطبقه\s*الثالثه|القناه\s*3|ch\s*3\b)/i.test(norm)) return 'upper3';
+  if (/(?:lower|لور|لاور|اليد\s*اليسري|اليسار|الكوردات|القناه\s*4|ch\s*4\b)/i.test(norm)) return 'lower';
+  if (/(?:bass|الباص|باص|البيز|بيز|القناه\s*5|ch\s*5\b)/i.test(norm)) return 'bass';
+  if (/(?:الايقاع|ايقاع|الدرمز|درمز|الطبله|طبله|rhythm|drums|القناه\s*10|ch\s*10\b)/i.test(norm)) return 'rhythm';
+  return null;
+}
+
+function getTrackDisplayName(id: MixerTrackId, isAr: boolean): string {
+  const names: Record<MixerTrackId, { ar: string; en: string }> = {
+    upper1: { ar: 'Upper 1', en: 'Upper 1' },
+    upper2: { ar: 'Upper 2', en: 'Upper 2' },
+    upper3: { ar: 'Upper 3', en: 'Upper 3' },
+    lower: { ar: 'Lower', en: 'Lower' },
+    bass: { ar: 'الباص (Bass)', en: 'Bass' },
+    rhythm: { ar: 'الإيقاع (Rhythm)', en: 'Rhythm' },
+  };
+  return isAr ? names[id].ar : names[id].en;
+}
+
 export function runBuiltInSmartCopilot(
   rawInput: string,
   actions: LocalCopilotActions
@@ -658,6 +761,7 @@ export function runBuiltInSmartCopilot(
   const effectiveLang = detectMessageLanguage(rawInput);
   const isAr = effectiveLang === 'ar';
   const norm = normalizeAr(rawInput);
+  const looseNorm = normalizeLooseAr(rawInput);
 
   if (!norm) return { handled: false };
 
@@ -668,33 +772,469 @@ export function runBuiltInSmartCopilot(
     return { handled: false };
   }
 
-  // 1. MIDI PANIC
-  if (!questionOrLong && /(?:panic|بانيك|كتم|اسكت|ايقاف\s*الصوت|نوته\s*معلقه|صوت\s*معلق|توقف\s*كل)/i.test(norm)) {
-    actions.onPanic();
-    return {
-      handled: true,
-      replyText: isAr
-        ? 'تم إرسال أمر MIDI Panic (All Notes Off) على جميع القنوات (Ch 1..16) وكتم جميع النوتات العالقة فوراً.'
-        : 'MIDI Panic (All Notes Off) sent across all channels (Ch 1..16). All stuck notes silenced.',
-    };
+  // ==================== FULL MIDI CONTROL SUITE (Short Direct Commands Only) ====================
+  if (!questionOrLong) {
+    // 1. Smart MIDI Diagnostics & Deep Cleaner (Ch 1..16 CC 123 + Filters/Effects Reset WITHOUT changing Tashreeq + SysEx Inquiry)
+    if (
+      /(?:نظف\s*(?:ال?ميدي|الصوت|الاشاره|الاورج)|تنظيف\s*(?:ال?ميدي|شامل)|افحص\s*(?:الاورج|ال?ميدي|الاتصال)|فحص\s*(?:الاورج|ال?ميدي)|clean\s*midi|deep\s*clean|diagnos|check\s*midi)/i.test(
+        norm
+      )
+    ) {
+      const report = runSmartMidiDiagnosticsAndClean();
+      const portsSummaryAr = report.hasOutput
+        ? `مخرج متصل (${report.outputNames.join(', ')})`
+        : 'لا يوجد كابل/منفذ مخرج متصل حالياً';
+      const sysexAr = report.sysexEnabled ? 'مفعّل' : 'غير مفعّل';
+      const shortTxt = isAr
+        ? 'تم تنظيف الميدي وفحص الأورج (Ch 1..16) دون تغيير التشريق ✓'
+        : 'MIDI Cleaned & Audited (Ch 1..16) — Tashreeq preserved ✓';
+      return {
+        handled: true,
+        shortStatusText: shortTxt,
+        replyText: isAr
+          ? `تم تنفيذ التنظيف العميق وفحص الأورج بنجاح:\n• إرسال All Notes Off (CC#123=0) وتصفير الفلاتر والمؤثرات العالقة على جميع القنوات (Ch 1..16) مع الحفاظ على التشريق.\n• إرسال Universal MIDI Device Inquiry SysEx (F0 7E 7F 06 01 F7).\n• حالة المخرجات: ${portsSummaryAr} · SysEx: ${sysexAr}.`
+          : `MIDI Deep Clean & Audit complete across Ch 1..16 (Tashreeq untouched) + Universal Device Inquiry SysEx sent. Output: ${report.hasOutput ? report.outputNames.join(', ') : 'None'}.`,
+      };
+    }
+
+    // 2. MIDI PANIC
+    if (/(?:panic|بانيك|كتم\s*الكل|اسكت|ايقاف\s*الصوت|نوته\s*معلقه|صوت\s*معلق|توقف\s*كل)/i.test(norm)) {
+      actions.onPanic();
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'MIDI Panic: تم كتم كل النوتات ✓' : 'MIDI Panic: All Notes Off ✓',
+        replyText: isAr
+          ? 'تم إرسال أمر MIDI Panic (All Notes Off) على جميع القنوات (Ch 1..16) وكتم جميع النوتات العالقة فوراً.'
+          : 'MIDI Panic (All Notes Off) sent across all channels (Ch 1..16). All stuck notes silenced.',
+      };
+    }
+
+    // 3. Reset Tashreeq to Natural (0¢)
+    if (
+      /(?:طبيعي|صفر\s*(?:التشريق|المقام)|الغاء\s*التشريق|الغي\s*التشريق|ارجع\s*طبيعي|بدون\s*تشريق|reset\s*scale|natural\s*tuning|equal\s*temperament)/i.test(
+        norm
+      )
+    ) {
+      actions.onResetTashreeq();
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تم تصفير التشريق (طبيعي 0¢) ✓' : 'Scale Reset to Natural (0¢) ✓',
+        replyText: isAr
+          ? 'تمت إعادة جميع العلامات إلى الوضع الطبيعي (0¢ Equal Temperament) وإرسال التحديث للأورج.'
+          : 'Scale tuning has been reset to Natural (0¢ Equal Temperament) and sent to the keyboard.',
+      };
+    }
+
+    // 4. Reset Pitch Bend & Modulation (8192 / CC#1 = 0)
+    if (
+      /(?:صفر\s*(?:ال?بتش|ال?بيتش|ال?موديليشن|ال?موديوليشن|الاهتزاز)|نحي\s*الاهتزاز|الغي\s*الاهتزاز|reset\s*(?:pitch|mod)|zero\s*(?:pitch|mod))/i.test(
+        norm
+      )
+    ) {
+      resetPitchBendAndModulation();
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تم تصفير Pitch Bend و Modulation ✓' : 'Pitch & Modulation Reset to 0 ✓',
+        replyText: isAr
+          ? 'تم تصفير عجلة البتش بند (Pitch Bend = 8192) والموديليشن (CC#1 = 0) ومزامنة واجهة المسرح فوراً.'
+          : 'Pitch Bend centered (8192) and Modulation reset to 0 (CC#1 = 0) across UI and hardware.',
+      };
+    }
+
+    // 5. Mastering Presets & Filters / EQ / Effects (Cutoff CC#74, Resonance CC#71, Reverb CC#91, Chorus/Delay CC#93)
+    const wantsMastering = /(?:ماستر|ماسترينغ|بريسيت|preset|maxx|ايكوالايزر|eq)/i.test(norm);
+    if (
+      wantsMastering ||
+      /(?:حفلات|لايف|تقاسيم|قاعات|وضوح\s*الصولو|كلاريتي|ستوديو|live\s*stage)/i.test(norm)
+    ) {
+      let targetPresetId: string | null = null;
+      if (/(?:حفلات|لايف|live)/i.test(norm)) targetPresetId = 'pa4x_live_stage';
+      else if (/(?:تقاسيم|عود\s*شرقي|warm)/i.test(norm)) targetPresetId = 'oriental_taqasim';
+      else if (/(?:راي|باص\s*قوي|club|rai)/i.test(norm)) targetPresetId = 'rai_club_bass';
+      else if (/(?:ستوديو|كلاريتي|وضوح|clarity|vocal)/i.test(norm)) targetPresetId = 'vocal_clarity';
+      else if (/(?:قاعات|قاعه|hall)/i.test(norm)) targetPresetId = 'hall_compensate';
+      else if (/(?:افتراضي|مصنعي|عادي|رجع|صفر|default|flat|reset)/i.test(norm)) targetPresetId = 'default_preset';
+
+      if (targetPresetId) {
+        const applied = applyMasteringPresetById(targetPresetId);
+        return {
+          handled: true,
+          shortStatusText: isAr ? `ماسترينغ: ${applied.nameAr} ✓` : `Mastering: ${applied.nameEn} ✓`,
+          replyText: isAr
+            ? `تم تفعيل بريسيت الماسترينغ "${applied.nameAr}" وإرسال إعدادات MAXX EQ و MAXX AUDIO كاملة للأورج.`
+            : `Activated Mastering preset "${applied.nameEn}" and transmitted full MAXX EQ & MAXX AUDIO MIDI.`,
+        };
+      }
+    }
+
+    // Reverb / Delay Clear ("صفّي الصوت" / "نحي الصدى")
+    if (/(?:صفي\s*الصوت|نحي\s*الصدي|نحي\s*الصدى|شيل\s*الصدي|شيل\s*الصدى|بدون\s*صدي|بدون\s*صدى|الغاء\s*الصدي|الغي\s*الصدي|dry\s*sound|no\s*reverb|clear\s*effects)/i.test(norm)) {
+      setEffectsReverbAndChorus({ dry: true });
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'صوت صافي (Reverb=0, Delay=0) ✓' : 'Dry Sound Applied (CC#91=0, CC#93=0) ✓',
+        replyText: isAr
+          ? 'تم تصفية الصوت وإلغاء الصدى والديلاي (Reverb CC#91 = 0 · Delay/Chorus CC#93 = 0) على قنوات العزف.'
+          : 'Cleared Reverb (CC#91=0) and Delay/Chorus (CC#93=0) across active channels.',
+      };
+    }
+
+    // Reverb or Delay / Chorus level adjustment
+    if (/(?:صدي|صدى|ريفيرب|reverb|ديلاي|كورس|تكرار|delay|chorus)/i.test(norm)) {
+      const isReverb = /(?:صدي|صدى|ريفيرب|reverb)/i.test(norm);
+      const isChorus = /(?:ديلاي|كورس|تكرار|delay|chorus)/i.test(norm);
+      const numMatch = norm.match(/\b(\d{1,3})\b/);
+      const isPct = /%|بالميه|في\s*الميه/i.test(norm);
+      const isUp = /(?:زيد|زود|ارفع|كثر|علي|اكثر|افتح|شغل|up|more|add|increase)/i.test(norm);
+      const isDown = /(?:نقص|اخفض|قلل|خفف|وطي|نزل|down|less|decrease)/i.test(norm);
+
+      let res: { reverbCc: number; chorusCc: number };
+      if (numMatch) {
+        const rawNum = Number(numMatch[1]);
+        const ccVal = isPct || rawNum <= 100 ? Math.round((Math.min(100, rawNum) / 100) * 127) : Math.min(127, rawNum);
+        res = setEffectsReverbAndChorus({
+          reverb: isReverb ? ccVal : undefined,
+          chorus: isChorus && !isReverb ? ccVal : undefined,
+        });
+      } else {
+        const delta = isDown ? -22 : isUp ? 22 : 20;
+        res = setEffectsReverbAndChorus({
+          deltaReverb: isReverb ? delta : undefined,
+          deltaChorus: isChorus ? delta : undefined,
+        });
+      }
+      const effectName = isReverb && isChorus ? 'Reverb & Delay' : isReverb ? 'Reverb (CC#91)' : 'Delay/Chorus (CC#93)';
+      const valDisplay = isReverb ? res.reverbCc : res.chorusCc;
+      return {
+        handled: true,
+        shortStatusText: isAr ? `${effectName}: ${valDisplay}/127 ✓` : `${effectName}: ${valDisplay}/127 ✓`,
+        replyText: isAr
+          ? `تم ضبط ${effectName} على القيمة ${valDisplay}/127 ومزامنته مع واجهة MAXX AUDIO والأورج.`
+          : `Updated ${effectName} to ${valDisplay}/127 and synced with MAXX AUDIO & keyboard.`,
+      };
+    }
+
+    // Filter Brightness (Cutoff CC#74 & Resonance CC#71)
+    if (
+      /(?:فلتر|كات\s*اوف|ريزونانس|رنين|سطوع|تربل|بريق|مشرق|مفتوح|دافئ|ناعم|كتمه|cutoff|resonance|bright|warmth|mellow)/i.test(
+        norm
+      )
+    ) {
+      const isResonance = /(?:ريزونانس|رنين|resonance)/i.test(norm);
+      const numMatch = norm.match(/\b(\d{1,3})\b/);
+      const isClose = /(?:سكر|اغلق|اقفل|نقص|خفف|دافئ|ناعم|warm|close|soft|mellow|darker)/i.test(norm);
+      const isOpen = /(?:افتح|زيد|ارفع|مشرق|مفتوح|بريق|سطوع|open|bright)/i.test(norm);
+
+      const filterRes = numMatch
+        ? setFilterCutoffAndResonance({
+            cutoff: isResonance ? undefined : Math.min(127, Number(numMatch[1])),
+            resonance: isResonance ? Math.min(127, Number(numMatch[1])) : undefined,
+          })
+        : setFilterCutoffAndResonance({
+            deltaCutoff: isResonance ? 0 : isClose ? -18 : isOpen ? 18 : 16,
+            deltaResonance: isResonance ? (isClose ? -16 : 16) : 0,
+          });
+
+      return {
+        handled: true,
+        shortStatusText: isAr
+          ? `الفلتر Cutoff=${filterRes.cutoff} · Res=${filterRes.resonance} ✓`
+          : `Filter Cutoff=${filterRes.cutoff} · Res=${filterRes.resonance} ✓`,
+        replyText: isAr
+          ? `تم ضبط الفلتر فوراً: Cutoff (CC#74) = ${filterRes.cutoff} · Resonance (CC#71) = ${filterRes.resonance} على قنوات العزف.`
+          : `Filter updated: Cutoff (CC#74) = ${filterRes.cutoff}, Resonance (CC#71) = ${filterRes.resonance}.`,
+      };
+    }
+
+    // 6. Full MIDI Mixer (Volume CC#7, Mute/Unmute, Pan CC#10 across Upper 1..3, Lower, Bass, Rhythm)
+    const detectedTrack = detectMixerTrack(norm);
+    const hasVolumeVerb =
+      /(?:ارفع|علي|علّي|زيد|زود|نقص|وطي|اخفض|نزل|خلي|اجعل|اضبط|اكتم|كتم|ميوت|فك\s*كتم|افتح\s*صوت|reset\s*mixer|تصفير\s*الميكسر|صوت\s*ال|مستوي|بان|يمين|يسار|وسط|volume|mute|unmute|pan|louder|softer|quieter)/i.test(
+        norm
+      );
+    const hasPercentOrNumberForTrack = Boolean(detectedTrack && /(\d{1,3})\s*%?/.test(norm));
+
+    if (
+      /(?:reset\s*mixer|اعاده\s*ضبط\s*الميكسر|صفر\s*الميكسر)/i.test(norm)
+    ) {
+      resetAllMixerTracks();
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تمت إعادة ضبط الميكسر والبان ✓' : 'All Mixer Tracks & Pan Reset ✓',
+        replyText: isAr
+          ? 'تمت إعادة ضبط مستويات الصوت (CC#7) والبان (CC#10 = Center) لجميع طبقات الميكسر ومزامنة الواجهة.'
+          : 'Reset all MIDI Mixer track volumes (CC#7) and Pan (CC#10 = Center).',
+      };
+    }
+
+    if (hasVolumeVerb && (detectedTrack || !/(?:ايقاع|سرعه|تمبو|اوكتاف|ترانسبوز|ماستر|صدي|فلتر|تشريق|مقام)/i.test(norm))) {
+      const targetTrack: MixerTrackId = detectedTrack || 'upper1';
+      const trackLabel = getTrackDisplayName(targetTrack, isAr);
+
+      // Pan L/C/R
+      if (/(?:بان|pan|يمين|يسار|وسط|سنتر|center)/i.test(norm)) {
+        const panVal = /(?:يسار|left)/i.test(norm) ? 18 : /(?:يمين|right)/i.test(norm) ? 110 : 64;
+        setMixerTrackPan(targetTrack, panVal);
+        const dirText = panVal < 64 ? (isAr ? 'يسار (L)' : 'Left') : panVal > 64 ? (isAr ? 'يمين (R)' : 'Right') : (isAr ? 'وسط (C)' : 'Center');
+        return {
+          handled: true,
+          shortStatusText: `${trackLabel} Pan: ${dirText} ✓`,
+          replyText: isAr
+            ? `تم ضبط توزيع الستيريو (Pan CC#10) لمسار ${trackLabel} إلى ${dirText} (${panVal}) مع تحديث الميكسر.`
+            : `Set ${trackLabel} Pan (CC#10) to ${dirText} (${panVal}).`,
+        };
+      }
+
+      // Mute / Unmute
+      if (/(?:اكتم|كتم|ميوت|mute)/i.test(norm) && !/(?:فك|الغي|الغ|افتح|unmute)/i.test(norm)) {
+        setMixerTrackMute(targetTrack, true);
+        return {
+          handled: true,
+          shortStatusText: isAr ? `تم كتم ${trackLabel} ✓` : `Muted ${trackLabel} ✓`,
+          replyText: isAr
+            ? `تم كتم مسار ${trackLabel} (CC#7 Volume = 0) وتحديث شريط الميكسر.`
+            : `Muted ${trackLabel} (CC#7 = 0) and updated Mixer UI.`,
+        };
+      }
+      if (/(?:فك\s*كتم|الغي\s*كتم|افتح\s*صوت|unmute)/i.test(norm)) {
+        const restored = setMixerTrackMute(targetTrack, false);
+        return {
+          handled: true,
+          shortStatusText: isAr ? `تم تشغيل ${trackLabel} (${restored.volume}) ✓` : `Unmuted ${trackLabel} (${restored.volume}) ✓`,
+          replyText: isAr
+            ? `تم فك كتم ${trackLabel} واستعادة مستواه (${restored.volume}/127).`
+            : `Unmuted ${trackLabel} and restored volume (${restored.volume}/127).`,
+        };
+      }
+
+      // Volume explicit number / percentage or relative delta
+      const volMatch = norm.match(/\b(\d{1,3})\s*(%|بالميه|في\s*الميه)?/i);
+      const isRelativeUp = /(?:ارفع|علي|علّي|زيد|زود|اقوي|louder|up|more|increase|higher)/i.test(norm);
+      const isRelativeDown = /(?:نقص|وطي|اخفض|نزل|اقل|softer|quieter|down|less|decrease|lower)/i.test(norm);
+
+      if (hasPercentOrNumberForTrack || volMatch || isRelativeUp || isRelativeDown) {
+        let updated;
+        if (volMatch && !/(?:upper\s*[123]|ch\s*\d+|القناه\s*\d+)/i.test(volMatch[0])) {
+          const n = Number(volMatch[1]);
+          const isPct = Boolean(volMatch[2]) || /%|بالميه|في\s*الميه/i.test(norm) || n <= 100;
+          const targetVol = isPct ? Math.round((Math.min(100, n) / 100) * 127) : Math.min(127, n);
+          updated = setMixerTrackVolume(targetTrack, targetVol);
+        } else {
+          // If user wrote "ارفع upper 2" ensure we don't confuse "2" with volume
+          updated = adjustMixerTrackVolume(targetTrack, isRelativeDown ? -16 : 16);
+        }
+        const pct = Math.round((updated.volume / 127) * 100);
+        return {
+          handled: true,
+          shortStatusText: `${trackLabel}: ${pct}% (CC#7=${updated.volume}) ✓`,
+          replyText: isAr
+            ? `تم ضبط مستوى صوت ${trackLabel} إلى ${pct}% (CC#7 = ${updated.volume}) مع تحريك الميكسر فوراً.`
+            : `Set ${trackLabel} volume to ${pct}% (CC#7 = ${updated.volume}) synced to Mixer UI.`,
+        };
+      }
+    }
+
+    // 7. Transpose, Octave & Tempo / BPM
+    if (/(?:ترانسبوز|نقل\s*الطبقه|transpose)/i.test(norm)) {
+      const signedMatch = norm.match(/([+-]?\s*\d{1,2})/);
+      const isZero = /(?:صفر|رجع|عادي|الغ|reset|zero|0)/i.test(norm);
+      const isDown = /(?:نزل|ناقص|اخفض|وطي|تحت|down|-)/i.test(norm);
+      const nextVal = isZero
+        ? setGlobalTransposeValue(0)
+        : signedMatch
+          ? setGlobalTransposeValue(Number(signedMatch[1].replace(/\s+/g, '')) * (isDown && !signedMatch[1].includes('-') ? -1 : 1))
+          : adjustGlobalTransposeValue(isDown ? -1 : 1);
+      const formatted = nextVal > 0 ? `+${nextVal}` : String(nextVal);
+      return {
+        handled: true,
+        shortStatusText: `Transpose: ${formatted} ✓`,
+        replyText: isAr
+          ? `تم ضبط الترانسبوز العام (Master Transpose) إلى ${formatted} نصف تون وإرساله للأورج.`
+          : `Master Transpose set to ${formatted} semitone(s) and sent to the keyboard.`,
+      };
+    }
+
+    if (/(?:اوكتاف|اكتاف|octave)/i.test(norm)) {
+      const signedMatch = norm.match(/([+-]?\s*\d{1})/);
+      const isZero = /(?:صفر|رجع|عادي|reset|zero|0)/i.test(norm);
+      const isDown = /(?:نزل|ناقص|تحت|اغلظ|down|-)/i.test(norm);
+      const nextOct = isZero
+        ? setGlobalOctaveValue(0)
+        : signedMatch
+          ? setGlobalOctaveValue(Number(signedMatch[1].replace(/\s+/g, '')) * (isDown && !signedMatch[1].includes('-') ? -1 : 1))
+          : adjustGlobalOctaveValue(isDown ? -1 : 1);
+      const formatted = nextOct > 0 ? `+${nextOct}` : String(nextOct);
+      return {
+        handled: true,
+        shortStatusText: `Octave: ${formatted} ✓`,
+        replyText: isAr
+          ? `تم ضبط الأوكتاف إلى ${formatted} عبر MIDI RPN وإرساله للأورج.`
+          : `Octave shifted to ${formatted} via MIDI RPN.`,
+      };
+    }
+
+    if (/(?:السرعه|سرعه|تمبو|tempo|bpm|سرع\s*الايقاع|بطئ\s*الايقاع|اسرع|ابطا)/i.test(norm)) {
+      const bpmMatch = norm.match(/\b(\d{2,3})\b/);
+      const isSlower = /(?:بطئ|بطا|ابطا|نقص|اخفض|قلل|slower|down)/i.test(norm);
+      const nextBpm = bpmMatch
+        ? setTempoBpmValue(Number(bpmMatch[1]), actions.activeBrand)
+        : adjustTempoBpmValue(isSlower ? -6 : 6, actions.activeBrand);
+      return {
+        handled: true,
+        shortStatusText: `Tempo: ${nextBpm} BPM ✓`,
+        replyText: isAr
+          ? `تم ضبط سرعة الإيقاع إلى ${nextBpm} BPM ومزامنتها مع الأورج.`
+          : `Tempo set to ${nextBpm} BPM and synced with hardware.`,
+      };
+    }
+
+    // 8. Arranger Transport & Style Elements (Start/Stop/Break/Fill/Variation 1-4/Intro/Ending)
+    if (/(?:بريك|كسره|سكته|break)/i.test(norm)) {
+      if (actions.activeBrand === 'yamaha') sendYamahaStyleControl('break', 1);
+      else midiEngine.sendStyleElement('break', 1);
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تم إرسال كسرة Break ✓' : 'Sent Style Break ✓',
+        replyText: isAr ? 'تم إرسال أمر Break للأورج فوراً.' : 'Sent Style Break command to keyboard.',
+      };
+    }
+
+    if (/(?:فيل\s*ان|فيل|قفله|fill)/i.test(norm)) {
+      const numMatch = norm.match(/[1-4]/);
+      const idx = numMatch ? Number(numMatch[0]) : 1;
+      if (actions.activeBrand === 'yamaha') sendYamahaStyleControl('fill', idx);
+      else midiEngine.sendStyleElement('fill', idx);
+      return {
+        handled: true,
+        shortStatusText: `Fill-In ${idx} ✓`,
+        replyText: isAr ? `تم إرسال قفلة إيقاعية Fill-In ${idx} للأورج.` : `Sent Fill-In ${idx} to keyboard.`,
+      };
+    }
+
+    if (/(?:فاريشن|تنوع|تنويع|variation|main\s*[a-d1-4])/i.test(norm)) {
+      let varIdx: 1 | 2 | 3 | 4 = 1;
+      if (/(?:4|رابعه|رابع|d\b)/i.test(norm)) varIdx = 4;
+      else if (/(?:3|ثالثه|ثالث|c\b)/i.test(norm)) varIdx = 3;
+      else if (/(?:2|ثانيه|ثاني|b\b)/i.test(norm)) varIdx = 2;
+      if (actions.activeBrand === 'yamaha') sendYamahaStyleControl('variation', varIdx);
+      else midiEngine.sendStyleElement('variation', varIdx);
+      try {
+        window.dispatchEvent(new CustomEvent('korg-stage-rhythm-state', { detail: { variation: varIdx } }));
+      } catch {}
+      return {
+        handled: true,
+        shortStatusText: `Variation ${varIdx} ✓`,
+        replyText: isAr ? `تم التحويل إلى Variation ${varIdx} وإرساله للأورج.` : `Switched to Variation ${varIdx}.`,
+      };
+    }
+
+    if (/(?:انترو|مقدمه\s*الايقاع|intro)/i.test(norm)) {
+      const numMatch = norm.match(/[1-3]/);
+      const idx = numMatch ? Number(numMatch[0]) : 1;
+      if (actions.activeBrand === 'yamaha') sendYamahaStyleControl('intro', idx);
+      else midiEngine.sendStyleElement('intro', idx);
+      return {
+        handled: true,
+        shortStatusText: `Intro ${idx} ✓`,
+        replyText: isAr ? `تم تفعيل مقدمة الإيقاع Intro ${idx}.` : `Triggered Intro ${idx}.`,
+      };
+    }
+
+    if (/(?:اندينغ|نهايه\s*الايقاع|خاتمه|ending)/i.test(norm)) {
+      const numMatch = norm.match(/[1-3]/);
+      const idx = numMatch ? Number(numMatch[0]) : 1;
+      if (actions.activeBrand === 'yamaha') sendYamahaStyleControl('ending', idx);
+      else midiEngine.sendStyleElement('ending', idx);
+      return {
+        handled: true,
+        shortStatusText: `Ending ${idx} ✓`,
+        replyText: isAr ? `تم تفعيل خاتمة الإيقاع Ending ${idx}.` : `Triggered Ending ${idx}.`,
+      };
+    }
+
+    if (/(?:وقف\s*(?:ال?ايقاع|ال?رتم)|ايقاف\s*(?:ال?ايقاع|ال?رتم)|اوقف\s*(?:ال?ايقاع|ال?رتم)|اطفي\s*(?:ال?ايقاع|ال?رتم)|stop\s*(?:style|rhythm))/i.test(norm)) {
+      if (actions.activeBrand === 'yamaha') sendYamahaStyleStartStop('stop');
+      else midiEngine.sendArrangerCommand('stop');
+      try {
+        window.dispatchEvent(new CustomEvent('korg-stage-rhythm-state', { detail: { isPlaying: false } }));
+      } catch {}
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تم إيقاف الإيقاع (Stop) ✓' : 'Rhythm Stopped ✓',
+        replyText: isAr ? 'تم إيقاف الإيقاع (Arranger Stop).' : 'Arranger Rhythm Stopped.',
+      };
+    }
+
+    if (/^(?:شغل|ابدا|ابدأ|play|start)\s*(?:ال?ايقاع|ال?رتم|style|rhythm)$/i.test(norm)) {
+      if (actions.activeBrand === 'yamaha') sendYamahaStyleStartStop('start');
+      else midiEngine.sendArrangerCommand('start');
+      try {
+        window.dispatchEvent(new CustomEvent('korg-stage-rhythm-state', { detail: { isPlaying: true } }));
+      } catch {}
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تم تشغيل الإيقاع (Start) ✓' : 'Rhythm Started ✓',
+        replyText: isAr ? 'تم تشغيل الإيقاع الحالي (Arranger Start).' : 'Arranger Rhythm Started.',
+      };
+    }
+
+    // 9. App Pages / Stage Banks Switching
+    const pageNumMatch = norm.match(/(?:صفحه|بنك|بانك|page|bank)\s*([1-8])/i);
+    if (pageNumMatch && /(?:ال?اصوات|ال?ايقاعات|صفحه|بنك|sounds|styles)/i.test(norm) && !/(?:يوزر|برفورمانس|رقم|slot|user|perf)/i.test(norm)) {
+      const bankNum = Math.max(1, Math.min(8, Number(pageNumMatch[1])));
+      const target: 'sounds' | 'styles' = /(?:ايقاع|ايقاعات|style|styles)/i.test(norm) ? 'styles' : 'sounds';
+      try {
+        window.dispatchEvent(new CustomEvent('korg-app-navigate-tab', { detail: { tab: 'stage' } }));
+        window.dispatchEvent(new CustomEvent('korg-stage-select-bank', { detail: { target, bank: bankNum } }));
+      } catch {}
+      return {
+        handled: true,
+        shortStatusText: isAr
+          ? `صفحة ${target === 'styles' ? 'الإيقاعات' : 'الأصوات'} ${bankNum} ✓`
+          : `${target === 'styles' ? 'Styles' : 'Sounds'} Bank ${bankNum} ✓`,
+        replyText: isAr
+          ? `تم الانتقال إلى صفحة ${target === 'styles' ? 'الإيقاعات' : 'الأصوات'} رقم ${bankNum}.`
+          : `Switched to ${target === 'styles' ? 'Styles' : 'Sounds'} Page ${bankNum}.`,
+      };
+    }
+
+    if (/(?:افتح|اذهب|انتقل|وريني|شغل)\s*(?:الميكسر|الماسترينغ|الماستر|التشريق|المقامات|الاعدادات|البيتش|المسرح|الصفحه\s*الرئيسيه)|ارجع\s*للمسرح/i.test(norm)) {
+      let targetTab: string | null = null;
+      let mixerSubTab: 'maxx_eq' | 'maxx_audio' | 'midi_mixer' | null = null;
+      if (/(?:ميكسر|mixer)/i.test(norm)) {
+        targetTab = 'effects';
+        mixerSubTab = 'midi_mixer';
+      } else if (/(?:ماستر|ماسترينغ|eq|mastering)/i.test(norm)) {
+        targetTab = 'effects';
+        mixerSubTab = 'maxx_eq';
+      } else if (/(?:تشريق|المقامات)/i.test(norm)) {
+        targetTab = 'tashreeq';
+      } else if (/(?:اعدادات|الميدي|midi)/i.test(norm)) {
+        targetTab = 'settings';
+      } else if (/(?:بيتش|pitch)/i.test(norm)) {
+        targetTab = 'pitch';
+      } else if (/(?:مسرح|رئيسيه|stage)/i.test(norm)) {
+        targetTab = 'stage';
+      }
+      if (targetTab) {
+        try {
+          window.dispatchEvent(new CustomEvent('korg-app-navigate-tab', { detail: { tab: targetTab } }));
+          if (mixerSubTab) {
+            window.setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('korg-open-mixer-subtab', { detail: { subTab: mixerSubTab } }));
+            }, 60);
+          }
+        } catch {}
+        return {
+          handled: true,
+          shortStatusText: isAr ? `تم فتح ${targetTab === 'effects' ? (mixerSubTab === 'midi_mixer' ? 'الميكسر' : 'الماسترينغ') : targetTab} ✓` : `Opened ${targetTab} ✓`,
+          replyText: isAr ? 'تم الانتقال إلى الصفحة المطلوبة بنجاح.' : `Navigated to requested view (${targetTab}).`,
+        };
+      }
+    }
   }
 
-  // 2. Reset Tashreeq to Natural (0¢)
-  if (
-    /(?:طبيعي|صفر\s*(?:التشريق|المقام)|الغاء\s*التشريق|الغي\s*التشريق|ارجع\s*طبيعي|بدون\s*تشريق|reset\s*scale|natural\s*tuning|equal\s*temperament)/i.test(
-      norm
-    )
-  ) {
-    actions.onResetTashreeq();
-    return {
-      handled: true,
-      replyText: isAr
-        ? 'تمت إعادة جميع العلامات إلى الوضع الطبيعي (0¢ Equal Temperament) وإرسال التحديث للأورج.'
-        : 'Scale tuning has been reset to Natural (0¢ Equal Temperament) and sent to the keyboard.',
-    };
-  }
-
-  // 3. Arabic Songs -> Auto-apply Maqam + Full Playing Guide
+  // 10. Arabic Songs -> Auto-apply Maqam + Full Playing Guide
   for (const song of ARABIC_SONGS_ENCYCLOPEDIA) {
     if (song.regex.test(norm)) {
       if (song.quarterNotes.length > 0) {
@@ -708,6 +1248,7 @@ export function runBuiltInSmartCopilot(
           : 'بدون ربع تون (الوضع الطبيعي 0¢)';
       return {
         handled: true,
+        shortStatusText: isAr ? `تشريق ${song.titleAr} (${song.maqamAr}) ✓` : `${song.titleAr} Scale ✓`,
         replyText: isAr
           ? `أغنية "${song.titleAr}" — ${song.artistAr}:\n• المقام: ${song.maqamAr} (الارتكاز على ${NOTE_ARABIC_NAMES[song.rootNote]?.ar || song.rootNote} ${song.rootNote})\n• التشريق المُطبّق الآن: ${scaleDescAr}\n• الإيقاع المناسب: ${song.rhythmAr}\n• الصوت المقترح: ${song.soundAr}\n• طريقة العزف: ${song.howToPlayAr}`
           : `"${song.titleAr}" (${song.artistAr}): Maqam ${song.maqamAr} on ${song.rootNote}. Rhythm: ${song.rhythmAr}. Recommended sound: ${song.soundAr}.`,
@@ -715,7 +1256,7 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 4. Explicit Maqam Request (e.g., "بياتي لا", "راست فا", "صبا صول")
+  // 11. Explicit Maqam Request (e.g., "بياتي لا", "بياتي عاللا", "راست فا", "صبا صول")
   for (const maqam of MAQAM_DEFS) {
     if (maqam.keywords.test(norm)) {
       const stripped = norm.replace(maqam.keywords, ' ');
@@ -728,6 +1269,7 @@ export function runBuiltInSmartCopilot(
         actions.onResetTashreeq();
         return {
           handled: true,
+          shortStatusText: isAr ? `مقام ${maqam.nameAr} ${NOTE_ARABIC_NAMES[tonic]?.ar || tonic} (0¢) ✓` : `${maqam.nameEn} ${tonic} (0¢) ✓`,
           replyText: isAr
             ? `تم ضبط مقام ${maqam.nameAr} على درجة ${tonicLabelAr}.\n• ${maqam.describeNoQuarterAr || ''}\n• معلومة العزف: ${maqam.theoryTipsAr}`
             : `Activated ${maqam.nameEn} on ${tonic}. ${maqam.describeNoQuarterEn || ''}`,
@@ -737,6 +1279,9 @@ export function runBuiltInSmartCopilot(
       actions.onApplyMaqam(quarterNotes, `${maqam.nameAr} ${NOTE_ARABIC_NAMES[tonic]?.ar || tonic}`);
       return {
         handled: true,
+        shortStatusText: isAr
+          ? `${maqam.nameAr} ${NOTE_ARABIC_NAMES[tonic]?.ar || tonic} (-50¢: ${quarterNotes.join('+')}) ✓`
+          : `${maqam.nameEn} ${tonic} (-50¢: ${quarterNotes.join('+')}) ✓`,
         replyText: isAr
           ? `تم تفعيل مقام ${maqam.nameAr} على درجة ${tonicLabelAr} وإرسال أوامر التشريق للأورج:\n• النوتات المشرّقة (-50¢): ${formatNotesAr(quarterNotes)}\n• معلومة العزف: ${maqam.theoryTipsAr}\nتفضل بالعزف!`
           : `Applied ${maqam.nameEn} (${tonic}) tuning to the keyboard:\n• Quarter-toned (-50¢): ${formatNotesEn(quarterNotes)}. Enjoy playing!`,
@@ -744,7 +1289,7 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 5. Individual Quarter-Tone Tuning Request ("شرق المي والسي", "ربع تون على اللا")
+  // 12. Individual Quarter-Tone Tuning Request ("شرق المي والسي", "ربع تون عاللا")
   if (/(?:شرق|تشريق|ربع\s*تون|نصف\s*بيمول|quarter\s*tone|-50)/i.test(norm)) {
     const requestedNotes = extractNoteTokens(norm);
     if (requestedNotes.length > 0) {
@@ -764,6 +1309,7 @@ export function runBuiltInSmartCopilot(
         actions.onResetTashreeq();
         return {
           handled: true,
+          shortStatusText: isAr ? 'تم إلغاء التشريق (0¢) ✓' : 'Removed Quarter-Tones (0¢) ✓',
           replyText: isAr
             ? 'تم إلغاء التشريق وإعادة الميزان للوضع الطبيعي (0¢).'
             : 'Removed quarter-tone tuning; keyboard reset to Natural (0¢).',
@@ -773,6 +1319,7 @@ export function runBuiltInSmartCopilot(
       actions.onApplyMaqam(nextNotes, nextNotes.join(' + '));
       return {
         handled: true,
+        shortStatusText: isAr ? `تشريق ${nextNotes.join(' + ')} (-50¢) ✓` : `Tuned ${nextNotes.join('+')} (-50¢) ✓`,
         replyText: isAr
           ? `تم ضبط التشريق الفوري وإرساله للأورج:\n• النوتات المشرّقة (-50¢): ${formatNotesAr(nextNotes)}\nتفضل بالعزف!`
           : `Applied quarter-tone (-50¢) to: ${formatNotesEn(nextNotes)}.`,
@@ -780,7 +1327,54 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 6. Sound / Bank / User Selection ("افتح صوت ناي", "بنك 1 يوزر 3", "STRING 1")
+  // 13. Flexible Style Pad Matching ("إيقاع شرقي", "شغل صعيدي", "رومبا", "مقسوم", "مزود", "دبكة")
+  if (!questionOrLong) {
+    const savedStyles = loadSavedStageStylePads();
+    const hasStyleHint = /(?:ايقاع|رتم|شغل|افتح|حط|هات|style|rhythm)/i.test(norm);
+    let matchedStylePad: CustomPadButton | undefined;
+
+    // First try direct loose match on pad names
+    const cleanedStyleTokens = norm
+      .replace(/(?:شغل|افتح|هات|حط|بدل|غير|ايقاع|رتم|من|فضلك|لو|سمحت|style|rhythm|play|open|load|please)/gi, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((t) => t.length >= 2);
+
+    if (cleanedStyleTokens.length > 0 && (hasStyleHint || cleanedStyleTokens.length <= 3)) {
+      matchedStylePad = savedStyles.find((p) => {
+        const pLoose = normalizeLooseAr(p.name);
+        return cleanedStyleTokens.some((tok) => {
+          const tokLoose = normalizeLooseAr(tok);
+          return tokLoose.length >= 3 && pLoose.includes(tokLoose);
+        });
+      });
+    }
+
+    if (!matchedStylePad) {
+      for (const alias of STYLE_ALIAS_MAP) {
+        if (alias.regex.test(norm)) {
+          for (const token of alias.tokens) {
+            matchedStylePad = savedStyles.find((p) => normalizeLooseAr(p.name).includes(token));
+            if (matchedStylePad) break;
+          }
+          if (matchedStylePad) break;
+        }
+      }
+    }
+
+    if (matchedStylePad && (hasStyleHint || looseNorm.length <= 14)) {
+      triggerSavedStylePad(matchedStylePad, true);
+      return {
+        handled: true,
+        shortStatusText: isAr ? `إيقاع: ${matchedStylePad.name} ✓` : `Style: ${matchedStylePad.name} ✓`,
+        replyText: isAr
+          ? `تم تشغيل إيقاع "${matchedStylePad.name}" (صفحة ${matchedStylePad.page ?? 1}) وإرساله للأورج فوراً!`
+          : `Selected and started Style "${matchedStylePad.name}" (Page ${matchedStylePad.page ?? 1}).`,
+      };
+    }
+  }
+
+  // 14. Single Best-Matching Sound / Bank / User Selection ("افتح ناي", "صوت قانون", "سترينغ", "بنك 1 يوزر 3")
   // Strictly short direct commands only — NEVER trigger on questions (?, علاش، كيفاش، شنوة، كيف، لماذا) or long sentences
   const hasSoundVerb =
     !questionOrLong &&
@@ -805,6 +1399,7 @@ export function runBuiltInSmartCopilot(
       const info = triggerSavedPad(matchedPad, actions.activeBrand, actions.keyboardMode);
       return {
         handled: true,
+        shortStatusText: isAr ? `صوت: ${matchedPad.name} ✓` : `Sound: ${matchedPad.name} ✓`,
         replyText: isAr
           ? `تم فتح صوت "${matchedPad.name}" (بنك ${info.bankNumber} · رقم ${info.performanceNumber}) وإرساله إلى ${info.modelLabel} عبر قنواته المعتمدة. تفضل بالعزف!`
           : `Loaded "${matchedPad.name}" (Bank ${info.bankNumber} · #${info.performanceNumber}) on ${info.modelLabel}. Ready to play!`,
@@ -818,15 +1413,29 @@ export function runBuiltInSmartCopilot(
     .trim()
     .split(/\s+/)
     .filter((t) => t.length >= 2);
+  const isBareShortCommand = !questionOrLong && rawTokens.length >= 1 && rawTokens.length <= 3;
 
-  if (rawTokens.length > 0 && hasSoundVerb) {
-    matchedByKeyword = savedPads.find((p) => {
+  if (rawTokens.length > 0 && (hasSoundVerb || isBareShortCommand)) {
+    // Score pads so only the single best-matching sound pad triggers
+    let bestScore = 0;
+    for (const p of savedPads) {
       const pName = normalizeAr(p.name);
-      return rawTokens.some((tok) => pName.includes(tok));
-    });
+      const pLoose = normalizeLooseAr(p.name);
+      let score = 0;
+      if (looseNorm && pLoose === looseNorm) score += 10;
+      for (const tok of rawTokens) {
+        const tokLoose = normalizeLooseAr(tok);
+        if (tokLoose.length >= 2 && pLoose.includes(tokLoose)) score += 3;
+        if (pName.includes(tok)) score += 2;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        matchedByKeyword = p;
+      }
+    }
   }
 
-  if (!matchedByKeyword && hasSoundVerb) {
+  if (!matchedByKeyword && (hasSoundVerb || isBareShortCommand)) {
     for (const entry of SOUND_KEYWORD_MAP) {
       if (entry.regex.test(norm)) {
         matchedByKeyword = savedPads.find((p) => {
@@ -842,13 +1451,14 @@ export function runBuiltInSmartCopilot(
     const info = triggerSavedPad(matchedByKeyword, actions.activeBrand, actions.keyboardMode);
     return {
       handled: true,
+      shortStatusText: isAr ? `صوت: ${matchedByKeyword.name} ✓` : `Sound: ${matchedByKeyword.name} ✓`,
       replyText: isAr
         ? `تم فتح صوت "${matchedByKeyword.name}" (بنك ${info.bankNumber} · رقم ${info.performanceNumber}) وإرسال أمر التحويل إلى ${info.modelLabel} فوراً. تفضل بالعزف!`
         : `Opened "${matchedByKeyword.name}" (Bank ${info.bankNumber} · #${info.performanceNumber}) and sent it to ${info.modelLabel}.`,
     };
   }
 
-  if (hasSoundVerb) {
+  if (hasSoundVerb || isBareShortCommand) {
     for (const entry of SOUND_KEYWORD_MAP) {
       if (entry.regex.test(norm)) {
         const libMatch = KORG_SOUND_LIBRARY.find((s) => {
@@ -873,6 +1483,7 @@ export function runBuiltInSmartCopilot(
           });
           return {
             handled: true,
+            shortStatusText: isAr ? `صوت: ${libMatch.nameAr} ✓` : `Sound: ${libMatch.nameEn} ✓`,
             replyText: isAr
               ? `تم إرسال صوت "${libMatch.nameAr}" (${libMatch.nameEn} · Bank ${safeBank} #${safePerf}) إلى الأورج بنجاح!`
               : `Sent "${libMatch.nameEn}" (Bank ${safeBank} #${safePerf}) to the keyboard!`,
@@ -882,7 +1493,7 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 7. Comprehensive Offline Music & Arranger Encyclopedia (Design, Models, Sets, Maintenance, Theory)
+  // 15. Comprehensive Offline Music & Arranger Encyclopedia (Design, Models, Sets, Maintenance, Theory)
   // If user is online and asking a complex analytical/coaching/dialect question, let Online Brain handle it first (and fall back to Encyclopedia on failure)
   const isAnalyticalQuery =
     /(?:حلل|تحليل|خطة\s*تدريب|برنامج\s*تدريب|جدول\s*تمارين|قارن\s*بالتفصيل|بالتفصيل|كيفاش|علاش|شنوة|شنو|نحب\s*نعرف|اشرح\s*لي\s*اكثر|ما\s*الفرق\s*العملي|why\s|analyze|training\s*plan|practice\s*routine|step\s*by\s*step\s*plan)/i.test(
@@ -892,7 +1503,11 @@ export function runBuiltInSmartCopilot(
   if (!(actions.skipEncyclopediaWhenOnline && isAnalyticalQuery)) {
     const encyclopediaAnswer = matchEncyclopediaKnowledge(norm, isAr);
     if (encyclopediaAnswer) {
-      return { handled: true, replyText: encyclopediaAnswer };
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تمت الإجابة في الموسوعة ✓' : 'Answered from Encyclopedia ✓',
+        replyText: encyclopediaAnswer,
+      };
     }
   }
 
