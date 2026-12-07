@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Crown, Lock, Copy, Check, MessageCircle, KeyRound, X, Sparkles } from 'lucide-react';
-import { getDeviceId, activateProWithCode } from '../services/licenseService';
+import { Crown, Lock, Copy, Check, MessageCircle, KeyRound, X, Sparkles, CreditCard } from 'lucide-react';
+import {
+  getDeviceId,
+  activateProWithCodeOrGumroad,
+  GUMROAD_PRODUCT_URL,
+  getGumroadCheckoutUrl,
+} from '../services/licenseService';
 
 export const DEVELOPER_WHATSAPP_PHONE = '21653291487';
+export { GUMROAD_PRODUCT_URL };
 
 interface ProActivationModalProps {
   isOpen: boolean;
@@ -25,6 +31,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
   const [copiedId, setCopiedId] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successDone, setSuccessDone] = useState<boolean>(false);
+  const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const waFallbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -35,7 +42,6 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
       }
     };
     const handleVisibilityOrPageShow = () => {
-      // Clear pending fallback timer whenever user leaves to WhatsApp or returns back
       clearWaTimer();
     };
     document.addEventListener('visibilitychange', handleVisibilityOrPageShow);
@@ -55,25 +61,45 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
     setTimeout(() => setCopiedId(false), 1800);
   };
 
-  const handleActivate = (e: React.FormEvent) => {
+  const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!codeInput.trim() || isVerifying) return;
     setErrorMsg(null);
-    const res = activateProWithCode(codeInput);
-    if (res.ok) {
-      setSuccessDone(true);
-      onActivated();
-      setTimeout(() => {
-        setSuccessDone(false);
-        setCodeInput('');
-        onClose();
-      }, 1200);
-    } else {
-      setErrorMsg(
-        isAr
-          ? 'كود التفعيل غير صحيح أو لا يطابق معرف هذا الجهاز.'
-          : 'Invalid activation code for this Device ID.'
-      );
+    setIsVerifying(true);
+
+    try {
+      const res = await activateProWithCodeOrGumroad(codeInput);
+      if (res.ok) {
+        setSuccessDone(true);
+        onActivated();
+        setTimeout(() => {
+          setSuccessDone(false);
+          setCodeInput('');
+          onClose();
+        }, 1200);
+      } else {
+        const errCode = res.error;
+        let msg = isAr ? 'كود التفعيل غير صحيح أو لا يطابق معرّف الجهاز.' : 'Invalid activation code.';
+        if (errCode === 'MAX_USES_EXCEEDED') {
+          msg = isAr ? 'تم استخدام هذا الكود على جهاز آخر مسبقاً.' : 'This license key has already been used on another device.';
+        } else if (errCode === 'NETWORK_ERROR') {
+          msg = isAr ? 'تعذر الاتصال بالإنترنت للتحقق من كود Gumroad. يرجى الاتصال بالإنترنت أو إدخال كود الجهاز.' : 'Network error verifying Gumroad key. Check internet connection.';
+        }
+        setErrorMsg(msg);
+      }
+    } catch {
+      setErrorMsg(isAr ? 'حدث خطأ أثناء التحقق من الكود.' : 'Error verifying activation code.');
+    } finally {
+      setIsVerifying(false);
     }
+  };
+
+  const gumroadUrl = getGumroadCheckoutUrl(deviceId);
+
+  const handleGumroadClick = () => {
+    navigator.clipboard?.writeText(deviceId).catch(() => {});
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 2500);
   };
 
   const whatsappMessage = isAr
@@ -219,17 +245,43 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
             </div>
           </div>
 
-          {/* WhatsApp Purchase CTA — Always enabled & clickable every time */}
-          <a
-            href={waMeHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handleWhatsAppClick}
-            className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition-all active:scale-[0.98] cursor-pointer"
-          >
-            <MessageCircle className="w-4 h-4" />
-            <span>{isAr ? 'تواصل عبر واتساب لشراء كود التفعيل' : 'Contact via WhatsApp to Buy Code'}</span>
-          </a>
+          {/* Purchase CTA Buttons (Gold Instant Card Payment & WhatsApp Manual) */}
+          <div className="space-y-2 pt-1">
+            {/* Instant Gold Card Payment Button (Gumroad Auto-Activation) */}
+            <a
+              href={gumroadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleGumroadClick}
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:from-amber-400 hover:via-yellow-300 hover:to-amber-400 text-neutral-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-[0_4px_20px_rgba(245,158,11,0.35)] active:scale-[0.98] transition-all cursor-pointer border border-amber-300/50"
+            >
+              <CreditCard className="w-4 h-4 text-neutral-950 shrink-0" />
+              <span className="truncate">
+                {isAr
+                  ? 'شراء وتفعيل فوري (Visa / Mastercard / Apple Pay)'
+                  : 'Instant Unlock (Visa / Mastercard / Apple Pay)'}
+              </span>
+            </a>
+
+            {/* WhatsApp Purchase CTA — Always enabled & clickable every time */}
+            <a
+              href={waMeHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleWhatsAppClick}
+              className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(16,185,129,0.28)] transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span>{isAr ? 'تواصل عبر واتساب لشراء كود التفعيل' : 'Contact via WhatsApp to Buy Code'}</span>
+            </a>
+
+            {/* Hint Notice */}
+            <p className="text-[10px] text-neutral-400 text-center">
+              {isAr
+                ? '⚡ عند الشراء بالبطاقة يتم نسخ معرّف جهازك تلقائياً ويصلك كود التفعيل فوراً.'
+                : '⚡ Your Device ID is copied automatically and your activation code is delivered instantly.'}
+            </p>
+          </div>
 
           {/* Activation Code Form */}
           <form onSubmit={handleActivate} className="space-y-2.5 pt-1">
@@ -252,10 +304,14 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
               />
               <button
                 type="submit"
-                disabled={!codeInput.trim() || successDone}
-                className="px-4 py-2.5 rounded-xl hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-black text-xs transition-all active:scale-95 shrink-0"
+                disabled={!codeInput.trim() || successDone || isVerifying}
+                className="px-4 py-2.5 rounded-xl hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-black text-xs transition-all active:scale-95 shrink-0 flex items-center justify-center min-w-[72px]"
               >
-                {isAr ? 'تفعيل' : 'Unlock'}
+                {isVerifying ? (
+                  <span className="w-4 h-4 border-2 border-[#0B0D12] border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  isAr ? 'تفعيل' : 'Unlock'
+                )}
               </button>
             </div>
 

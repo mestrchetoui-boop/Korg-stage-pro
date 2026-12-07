@@ -1,14 +1,25 @@
+/**
+ * رابط منتج Gumroad للشراء الفوري بالبطاقة (Visa / Mastercard / Apple Pay).
+ */
+export const GUMROAD_PRODUCT_URL = 'https://8801639558802.gumroad.com/l/tjdeh';
+
 const DEVICE_ID_KEY = 'korg_device_id';
 const LICENSE_KEY = 'korg_pro_license';
 
 // Safe alphanumeric alphabet avoiding visually ambiguous characters (0/O, 1/I)
-const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const SECRET_PEPPER = 'WC#KORG-PA3X-9482-PRO!@ORIENTAL';
+export const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const SECRET_PEPPER = 'WC#KORG-PA3X-9482-PRO!@ORIENTAL';
 
 interface StoredLicense {
   deviceId: string;
   code: string;
   activatedAt: string;
+}
+
+export function getGumroadCheckoutUrl(deviceId: string, baseUrl: string = GUMROAD_PRODUCT_URL): string {
+  const cleanId = normalizeDeviceId(deviceId);
+  const separator = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${separator}device_id=${encodeURIComponent(cleanId)}`;
 }
 
 export function normalizeDeviceId(input: string): string {
@@ -117,6 +128,45 @@ export function isProActivated(): boolean {
   }
 }
 
+export const GUMROAD_PRODUCT_ID = 'OiNmYCERXTVbCBO3tHcGmQ==';
+
+export async function verifyGumroadLicense(licenseKey: string): Promise<{ success: boolean; uses?: number; error?: string }> {
+  const cleanKey = normalizeActivationCode(licenseKey);
+  if (!cleanKey) return { success: false, error: 'EMPTY_KEY' };
+
+  try {
+    const response = await fetch('https://api.gumroad.com/v2/licenses/verify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': 'application/json',
+      },
+      body: new URLSearchParams({
+        product_id: GUMROAD_PRODUCT_ID,
+        license_key: cleanKey,
+      }),
+    });
+
+    if (!response.ok) {
+      return { success: false, error: `HTTP_${response.status}` };
+    }
+
+    const data = await response.json();
+    if (data && data.success === true) {
+      const uses = typeof data.uses === 'number' ? data.uses : (data.purchase?.uses ?? 1);
+      if (uses <= 1) {
+        return { success: true, uses };
+      } else {
+        return { success: false, error: 'MAX_USES_EXCEEDED' };
+      }
+    }
+    return { success: false, error: data?.message || 'INVALID_GUMROAD_LICENSE' };
+  } catch (err) {
+    // If offline or network error, return offline verify failure so user knows they need internet for first online verify
+    return { success: false, error: 'NETWORK_ERROR' };
+  }
+}
+
 export function activateProWithCode(rawCode: string): { ok: boolean; error?: string } {
   const deviceId = getDeviceId();
   if (!verifyActivationCode(deviceId, rawCode)) {
@@ -136,6 +186,36 @@ export function activateProWithCode(rawCode: string): { ok: boolean; error?: str
   } catch {
     return { ok: false, error: 'STORAGE_ERROR' };
   }
+}
+
+export async function activateProWithCodeOrGumroad(rawCode: string): Promise<{ ok: boolean; error?: string }> {
+  const cleanCode = rawCode.trim();
+  if (!cleanCode) return { ok: false, error: 'EMPTY_CODE' };
+
+  // 1. Try offline / local device key verification first
+  const localResult = activateProWithCode(cleanCode);
+  if (localResult.ok) {
+    return { ok: true };
+  }
+
+  // 2. If local check fails, verify online with Gumroad API
+  const gumroadRes = await verifyGumroadLicense(cleanCode);
+  if (gumroadRes.success) {
+    const deviceId = getDeviceId();
+    const record: StoredLicense = {
+      deviceId,
+      code: normalizeActivationCode(cleanCode),
+      activatedAt: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(LICENSE_KEY, JSON.stringify(record));
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'STORAGE_ERROR' };
+    }
+  }
+
+  return { ok: false, error: gumroadRes.error || 'INVALID_CODE' };
 }
 
 export function verifyDeveloperPin(pin: string): boolean {
