@@ -19,7 +19,7 @@ import {
   getButtonSizeClasses,
   getButtonFontClasses,
 } from '../data/uiThemes';
-import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Maximize2, Minimize2, Palette, ArrowLeftRight } from 'lucide-react';
+import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, Smartphone, RotateCcw, Send, Usb, Lock, Maximize2, Minimize2, Palette, ArrowLeftRight, Mic } from 'lucide-react';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
@@ -50,6 +50,8 @@ interface KorgStageViewProps {
   smartModelId?: SmartModelId;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  onOpenAiAssistant?: () => void;
+  onOpenVoiceCopilot?: () => void;
 }
 
 const DEFAULT_LEFT_STYLES: CustomPadButton[] = [
@@ -460,8 +462,21 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   smartModelId,
   isFullscreen = false,
   onToggleFullscreen,
+  onOpenVoiceCopilot,
 }) => {
   const isAr = lang === 'ar';
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : false
+  );
+  useEffect(() => {
+    const syncOnline = () => setIsOnline(navigator.onLine);
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
+  }, []);
   const theme = UI_THEME_PRESETS[uiSettings.theme] || UI_THEME_PRESETS.gold;
   const soundTheme = UI_THEME_PRESETS[uiSettings.soundColor] || theme;
   const styleTheme = UI_THEME_PRESETS[uiSettings.styleColor] || theme;
@@ -745,6 +760,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   useEffect(() => {
     try { localStorage.setItem('korg_stage_active_sound_id', activeSoundId); } catch {}
   }, [activeSoundId]);
+  useEffect(() => {
+    const handleAiPadSelect = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ padId?: string; page?: number }>).detail;
+      if (detail?.padId) setActiveSoundId(detail.padId);
+      if (typeof detail?.page === 'number' && detail.page >= 1 && detail.page <= TOTAL_STAGE_BANKS) {
+        setActiveSoundBank(detail.page);
+      }
+    };
+    window.addEventListener('korg-stage-select-pad', handleAiPadSelect);
+    return () => window.removeEventListener('korg-stage-select-pad', handleAiPadSelect);
+  }, []);
   useEffect(() => {
     try {
       if (activeStyleId) localStorage.setItem('korg_stage_active_style_id', activeStyleId);
@@ -4093,6 +4119,184 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         </div>
       )}
 
+      {/* Floating Dual AI Voice & Keyboard Copilot Shortcut (Draggable anywhere on screen) */}
+      {onOpenVoiceCopilot && (
+        <DraggableFloatingAiMicButton
+          isAr={isAr}
+          isOnline={isOnline}
+          onOpenVoiceCopilot={onOpenVoiceCopilot}
+        />
+      )}
+
+    </div>
+  );
+};
+
+const MIC_BTN_POS_KEY = 'korg_ai_mic_btn_pos';
+const MIC_BTN_SIZE = 44;
+const MIC_BTN_MARGIN = 8;
+
+function clampMicBtnPos(x: number, y: number): { x: number; y: number } {
+  if (typeof window === 'undefined') return { x, y };
+  const maxX = Math.max(MIC_BTN_MARGIN, window.innerWidth - MIC_BTN_SIZE - MIC_BTN_MARGIN);
+  const maxY = Math.max(MIC_BTN_MARGIN, window.innerHeight - MIC_BTN_SIZE - MIC_BTN_MARGIN);
+  return {
+    x: Math.min(maxX, Math.max(MIC_BTN_MARGIN, Math.round(x))),
+    y: Math.min(maxY, Math.max(MIC_BTN_MARGIN, Math.round(y))),
+  };
+}
+
+function loadInitialMicBtnPos(): { x: number; y: number } {
+  if (typeof window === 'undefined') return { x: 14, y: 500 };
+  try {
+    const raw = localStorage.getItem(MIC_BTN_POS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown };
+      if (typeof parsed.x === 'number' && Number.isFinite(parsed.x) && typeof parsed.y === 'number' && Number.isFinite(parsed.y)) {
+        return clampMicBtnPos(parsed.x, parsed.y);
+      }
+    }
+  } catch {}
+  return clampMicBtnPos(14, window.innerHeight - 62);
+}
+
+const DraggableFloatingAiMicButton: React.FC<{
+  isAr: boolean;
+  isOnline: boolean;
+  onOpenVoiceCopilot: () => void;
+}> = ({ isAr, isOnline, onOpenVoiceCopilot }) => {
+  const [pos, setPos] = useState<{ x: number; y: number }>(() => loadInitialMicBtnPos());
+  const [isDragging, setIsDragging] = useState(false);
+  const posRef = useRef(pos);
+  const dragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    posRef.current = pos;
+  }, [pos]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      setPos((prev) => {
+        const clamped = clampMicBtnPos(prev.x, prev.y);
+        posRef.current = clamped;
+        return clamped;
+      });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    suppressClickRef.current = false;
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: posRef.current.x,
+      startY: posRef.current.y,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const active = dragRef.current;
+    if (!active || active.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - active.startClientX;
+    const dy = e.clientY - active.startClientY;
+
+    if (!active.moved && Math.hypot(dx, dy) > 5) {
+      active.moved = true;
+      setIsDragging(true);
+    }
+
+    if (active.moved) {
+      const next = clampMicBtnPos(active.startX + dx, active.startY + dy);
+      posRef.current = next;
+      setPos(next);
+    }
+  };
+
+  const finishPointer = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const active = dragRef.current;
+    if (!active || active.pointerId !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+
+    const wasMoved = active.moved;
+    dragRef.current = null;
+    setIsDragging(false);
+
+    if (wasMoved) {
+      suppressClickRef.current = true;
+      try {
+        localStorage.setItem(MIC_BTN_POS_KEY, JSON.stringify(posRef.current));
+      } catch {}
+    }
+  };
+
+  const handleClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    onOpenVoiceCopilot();
+  };
+
+  return (
+    <div
+      dir="ltr"
+      style={{
+        left: `${pos.x}px`,
+        top: `${pos.y}px`,
+        touchAction: 'none',
+      }}
+      className="fixed z-40"
+    >
+      <button
+        type="button"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishPointer}
+        onPointerCancel={finishPointer}
+        onClick={handleClick}
+        style={{ touchAction: 'none' }}
+        aria-label={isAr ? 'المساعد الذكي الشامل' : 'Dual AI Copilot'}
+        title={
+          isAr
+            ? isOnline
+              ? 'المساعد الذكي الشامل (اضغط للفتح أو اسحب لتغيير المكان)'
+              : 'المساعد الذكي Offline (اضغط للفتح أو اسحب لتغيير المكان)'
+            : isOnline
+            ? 'Dual AI Copilot (Tap to open or drag to move)'
+            : 'Music Encyclopedia Copilot (Tap to open or drag to move)'
+        }
+        className={`relative w-11 h-11 rounded-full bg-[#090A0F]/95 hover:bg-[#14120A] border border-[#F5D061]/75 text-[#F5D061] shadow-[0_6px_22px_rgba(0,0,0,0.92),0_0_14px_rgba(245,208,97,0.3)] flex items-center justify-center backdrop-blur-md select-none ${
+          isDragging
+            ? 'scale-110 ring-2 ring-[#F5D061] cursor-grabbing'
+            : 'transition-transform active:scale-95 cursor-grab'
+        }`}
+      >
+        <Mic className="w-5 h-5 text-[#F5D061] pointer-events-none" />
+        {isOnline && (
+          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#090A0F] shadow-[0_0_6px_#34D399] pointer-events-none" />
+        )}
+      </button>
     </div>
   );
 };

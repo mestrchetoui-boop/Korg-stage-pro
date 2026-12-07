@@ -21,6 +21,7 @@ import {
   Activity,
   Volume2,
   VolumeX,
+  Bot,
 } from 'lucide-react';
 import { UiThemeId, UI_THEME_PRESETS } from '../data/uiThemes';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
@@ -68,6 +69,7 @@ interface HeaderProps {
   onToggleTaptic?: () => void;
   midiPulseActive?: boolean;
   midiPulseDir?: 'tx' | 'rx';
+  onOpenAiAssistant?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -100,6 +102,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTaptic,
   midiPulseActive = false,
   midiPulseDir = 'tx',
+  onOpenAiAssistant,
 }) => {
   const isAr = lang === 'ar';
   const theme = UI_THEME_PRESETS[themeId] || UI_THEME_PRESETS.gold;
@@ -536,30 +539,32 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Instant Taptic Click Sound Mute / Unmute Toggle */}
           {onToggleTaptic && (
             <button
               type="button"
-              data-no-taptic="true"
               onClick={onToggleTaptic}
-              aria-pressed={!tapticEnabled}
-              title={
-                tapticEnabled
-                  ? isAr
-                    ? 'كتم صوت نقرة اللمس'
-                    : 'Mute touch click sound'
-                  : isAr
-                  ? 'تفعيل صوت نقرة اللمس'
-                  : 'Enable touch click sound'
-              }
-              className={`flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 whitespace-nowrap ${
+              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all active:scale-95 whitespace-nowrap ${
                 tapticEnabled
                   ? 'crystal-cyan-jewel text-white hover:brightness-110'
-                  : 'bg-[#0D0E13] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_3px_8px_rgba(0,0,0,0.7)] text-slate-400 hover:text-slate-200'
+                  : 'bg-[#0D0E13] text-slate-400 hover:text-white'
               }`}
+              title={isAr ? 'تفعيل أو كتم صوت نقرات الواجهة' : 'Toggle UI click sound'}
             >
               {tapticEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
               <span>{isAr ? 'الصوت' : 'SFX'}</span>
+            </button>
+          )}
+
+          {/* AI Assistant Quick Modal Button */}
+          {onOpenAiAssistant && (
+            <button
+              type="button"
+              onClick={onOpenAiAssistant}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0E2A47] via-[#153E75] to-[#0E2A47] hover:brightness-110 border border-[#38BDF8]/40 text-[#BAE6FD] font-black text-[11px] shadow-[0_0_12px_rgba(56,189,248,0.3)] transition-all active:scale-95 whitespace-nowrap cursor-pointer"
+              title={isAr ? 'المساعد الذكي (حل المشاكل والشراء والتفعيل)' : 'AI Assistant (Troubleshooting & Activation)'}
+            >
+              <Bot className="w-3.5 h-3.5 text-[#38BDF8]" />
+              <span>{isAr ? 'مساعد AI' : 'AI Help'}</span>
             </button>
           )}
 

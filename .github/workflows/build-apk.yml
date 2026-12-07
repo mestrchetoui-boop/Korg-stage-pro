@@ -148,6 +148,52 @@ jobs:
           print("Successfully verified all Android permissions in:", "'$MANIFEST'")
           '
 
+      - name: Harden Android Release (R8 / ProGuard Obfuscation & Non-Debuggable)
+        run: |
+          python3 -c '
+          import re
+          gradle_path = "android/app/build.gradle"
+          with open(gradle_path, "r") as f:
+              gradle = f.read()
+
+          gradle = re.sub(r"minifyEnabled\s+false", "minifyEnabled true", gradle)
+          if "shrinkResources" not in gradle:
+              gradle = re.sub(
+                  r"(minifyEnabled\s+true)",
+                  r"\1\n            shrinkResources true\n            debuggable false",
+                  gradle,
+                  count=1,
+              )
+          else:
+              gradle = re.sub(r"shrinkResources\s+false", "shrinkResources true", gradle)
+
+          if "debuggable" not in gradle:
+              gradle = re.sub(
+                  r"(minifyEnabled\s+true)",
+                  r"\1\n            debuggable false",
+                  gradle,
+                  count=1,
+              )
+          else:
+              gradle = re.sub(r"debuggable\s+true", "debuggable false", gradle)
+
+          gradle = gradle.replace("proguard-android.txt", "proguard-android-optimize.txt")
+          with open(gradle_path, "w") as f:
+              f.write(gradle)
+          print("Hardened release buildTypes in", gradle_path)
+          '
+          cat <<'EOF' >> android/app/proguard-rules.pro
+
+          # Maqam Stage Pro R8 / ProGuard Hardening Rules
+          -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+          -keep class com.getcapacitor.** { *; }
+          -keepclassmembers class * {
+              @android.webkit.JavascriptInterface <methods>;
+          }
+          -keep class com.waelchetoui.clavier.oriental.** { *; }
+          -dontwarn com.google.errorprone.annotations.**
+          EOF
+
       - name: Build Signed Release Packages (AAB & APK)
         run: |
           mkdir -p android-native

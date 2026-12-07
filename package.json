@@ -4,7 +4,8 @@
   "version": "1.0.22",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
     "build": "vite build --mode standalone && vite build",
     "build:standalone": "vite build --mode standalone",
     "preview": "vite preview",
@@ -18,7 +19,7 @@
     "@capacitor/core": "^6.2.4",
     "@capacitor/filesystem": "^6.0.4",
     "@capacitor/share": "^6.0.4",
-    "@google/genai": "^2.4.0",
+    "@google/genai": "^2.32.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
@@ -40,6 +41,7 @@
     "esbuild": "^0.25.0",
     "sharp": "^0.35.5",
     "tailwindcss": "^4.3.3",
+    "terser": "^5.51.4",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "vite-plugin-singlefile": "^2.3.4"

@@ -3,6 +3,9 @@ import './index.css';
 import App from './App.tsx';
 import { registerPwaAutoUpdate } from './services/pwaUpdater.ts';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { initSecurityShield } from './utils/securityShield';
+
+initSecurityShield();
 
 if (import.meta.env.DEV) {
   try {

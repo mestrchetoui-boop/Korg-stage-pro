@@ -99,8 +99,21 @@ export default defineConfig(({ mode }) => {
       build: {
         outDir: 'standalone',
         emptyOutDir: true,
-        minify: true,
+        sourcemap: false,
+        minify: 'terser',
         cssMinify: true,
+        terserOptions: {
+          compress: {
+            drop_debugger: true,
+            pure_funcs: ['console.debug'],
+          },
+          mangle: {
+            safari10: true,
+          },
+          format: {
+            comments: false,
+          },
+        },
       },
     };
   }
@@ -121,8 +134,21 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
-      minify: true,
+      sourcemap: false,
+      minify: 'terser',
       cssMinify: true,
+      terserOptions: {
+        compress: {
+          drop_debugger: true,
+          pure_funcs: ['console.debug'],
+        },
+        mangle: {
+          safari10: true,
+        },
+        format: {
+          comments: false,
+        },
+      },
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

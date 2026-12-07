@@ -17,6 +17,8 @@ import { EffectsMixerSection } from './components/EffectsMixerSection';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProActivationModal } from './components/ProActivationModal';
 import { DeveloperKeygenModal } from './components/DeveloperKeygenModal';
+import { AiAssistantModal } from './components/AiAssistantModal';
+import { AiVoiceCopilotModal } from './components/AiVoiceCopilotModal';
 import { UiCustomizationDrawer } from './components/UiCustomizationDrawer';
 import { AutoUpdateModal } from './components/AutoUpdateModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -46,6 +48,7 @@ import {
   getSmartModelSetupGuide,
   getSmartModelSpec,
   loadSavedSmartModelId,
+  sendSmartScaleTuning,
 } from './services/protocolRouter';
 import {
   ShieldAlert,
@@ -170,6 +173,8 @@ export default function App() {
   });
   const [smartModelId, setSmartModelId] = useState<SmartModelId>(() => loadSavedSmartModelId());
   const [isConnectionGuideOpen, setIsConnectionGuideOpen] = useState<boolean>(false);
+  const [isAiAssistantOpen, setIsAiAssistantOpen] = useState<boolean>(false);
+  const [isVoiceCopilotOpen, setIsVoiceCopilotOpen] = useState<boolean>(false);
   const [protocolNotice, setProtocolNotice] = useState<string | null>(null);
 
   // Smart Floating PiP Window State (Opt-in, Dismiss on X, Minimize to small edge icon)
@@ -1081,6 +1086,7 @@ export default function App() {
         onToggleTaptic={() => tapticSoundEngine.toggle()}
         midiPulseActive={midiPulseActive}
         midiPulseDir={midiPulseDir}
+        onOpenAiAssistant={() => setIsAiAssistantOpen(true)}
         onOpenAppUpdate={() => {
           if (autoUpdateState.updateAvailable) {
             appAutoUpdater.openUpdateModal();
@@ -1221,6 +1227,8 @@ export default function App() {
               smartModelId={smartModelId}
               isFullscreen={isFullscreen}
               onToggleFullscreen={toggleFullscreen}
+              onOpenAiAssistant={() => setIsAiAssistantOpen(true)}
+              onOpenVoiceCopilot={() => setIsVoiceCopilotOpen(true)}
             />
           </div>
 
@@ -1684,6 +1692,102 @@ export default function App() {
         settings={uiSettings}
         onChange={setUiSettings}
         lang={lang}
+      />
+
+      {/* AI Assistant Modal (Troubleshooting & Activation) */}
+      <AiAssistantModal
+        isOpen={isAiAssistantOpen}
+        onClose={() => setIsAiAssistantOpen(false)}
+        lang={lang}
+        onApplyMaqam={(quarterNotes, maqamName) => {
+          const nextTunings = {} as Record<NoteName, NoteTuning>;
+          NOTE_NAMES.forEach((n) => {
+            const isTuned = quarterNotes.includes(n);
+            nextTunings[n] = {
+              note: n,
+              nameAr: NOTE_ARABIC_NAMES[n].ar,
+              nameEn: n,
+              isQuarterTone: isTuned,
+              cents: isTuned ? -50 : 0,
+            };
+          });
+          setTunings(nextTunings);
+          audioEngine.setTunings(nextTunings);
+          const resolvedSmartId = smartModelId || loadSavedSmartModelId();
+          sendSmartScaleTuning(nextTunings, resolvedSmartId);
+          setProtocolNotice(isAr ? `✓ تم تطبيق مقام ${maqamName}` : `✓ Applied scale ${maqamName}`);
+          window.setTimeout(() => setProtocolNotice(null), 2500);
+        }}
+        onResetTashreeq={() => {
+          const resetTunings = {} as Record<NoteName, NoteTuning>;
+          NOTE_NAMES.forEach((n) => {
+            resetTunings[n] = {
+              note: n,
+              nameAr: NOTE_ARABIC_NAMES[n].ar,
+              nameEn: n,
+              isQuarterTone: false,
+              cents: 0,
+            };
+          });
+          setTunings(resetTunings);
+          audioEngine.setTunings(resetTunings);
+          const resolvedSmartId = smartModelId || loadSavedSmartModelId();
+          sendSmartScaleTuning(resetTunings, resolvedSmartId);
+          setProtocolNotice(isAr ? '✓ تم ضبط المقام على الطبيعي (0¢)' : '✓ Reset scale to natural (0¢)');
+          window.setTimeout(() => setProtocolNotice(null), 2500);
+        }}
+        activeQuarterNotes={Object.values(tunings).filter((t) => t.isQuarterTone).map((t) => t.note)}
+        onOpenProActivation={() => openProModal()}
+        onPanic={handlePanic}
+      />
+
+      {/* Online-Only AI Voice & MIDI Copilot Modal */}
+      <AiVoiceCopilotModal
+        isOpen={isVoiceCopilotOpen}
+        onClose={() => setIsVoiceCopilotOpen(false)}
+        lang={lang}
+        activeBrand={activeBrand}
+        keyboardMode={keyboardMode}
+        activeQuarterNotes={activeQuarterNotes}
+        autoStartVoice={false}
+        onApplyMaqam={(quarterNotes, maqamName) => {
+          const nextTunings = {} as Record<NoteName, NoteTuning>;
+          NOTE_NAMES.forEach((n) => {
+            const isTuned = quarterNotes.includes(n);
+            nextTunings[n] = {
+              note: n,
+              nameAr: NOTE_ARABIC_NAMES[n].ar,
+              nameEn: n,
+              isQuarterTone: isTuned,
+              cents: isTuned ? -50 : 0,
+            };
+          });
+          setTunings(nextTunings);
+          audioEngine.setTunings(nextTunings);
+          const resolvedSmartId = smartModelId || loadSavedSmartModelId();
+          sendSmartScaleTuning(nextTunings, resolvedSmartId);
+          setProtocolNotice(isAr ? `✓ تم تطبيق مقام ${maqamName}` : `✓ Applied scale ${maqamName}`);
+          window.setTimeout(() => setProtocolNotice(null), 2500);
+        }}
+        onResetTashreeq={() => {
+          const resetTunings = {} as Record<NoteName, NoteTuning>;
+          NOTE_NAMES.forEach((n) => {
+            resetTunings[n] = {
+              note: n,
+              nameAr: NOTE_ARABIC_NAMES[n].ar,
+              nameEn: n,
+              isQuarterTone: false,
+              cents: 0,
+            };
+          });
+          setTunings(resetTunings);
+          audioEngine.setTunings(resetTunings);
+          const resolvedSmartId = smartModelId || loadSavedSmartModelId();
+          sendSmartScaleTuning(resetTunings, resolvedSmartId);
+          setProtocolNotice(isAr ? '✓ تم ضبط المقام على الطبيعي (0¢)' : '✓ Reset scale to natural (0¢)');
+          window.setTimeout(() => setProtocolNotice(null), 2500);
+        }}
+        onPanic={handlePanic}
       />
 
       {/* Offline Pro Version Activation Modal */}
