@@ -19,6 +19,7 @@ public class CoreMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandler
     public let jsName = "CoreMidiPlugin"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "listDevices", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sendRaw", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sendCommand", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sendMidi", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openBluetoothMidiDialog", returnType: CAPPluginReturnPromise)
@@ -218,6 +219,16 @@ public class CoreMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandler
     @objc public func listDevices(_ call: CAPPluginCall) {
         let devs = getConnectedDeviceNames()
         call.resolve(["devices": devs])
+    }
+
+    @objc public func sendRaw(_ call: CAPPluginCall) {
+        if let raw = call.getArray("bytes", Int.self) ?? call.getArray("data", Int.self) ?? call.getArray("command", Int.self) {
+            let bytes = raw.map { UInt8($0 & 0xFF) }
+            sendMidiBytes(bytes)
+            call.resolve(["status": "sent", "count": bytes.count])
+            return
+        }
+        call.reject("Missing bytes, data or command array")
     }
 
     @objc public func sendCommand(_ call: CAPPluginCall) {

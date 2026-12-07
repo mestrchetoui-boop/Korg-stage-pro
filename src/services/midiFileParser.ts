@@ -51,20 +51,33 @@ export function parseNoteTokenToMidi(token: string): number | null {
  * Parses a human-readable note sequence string such as:
  * "D4:0.5 Eb4:0.5 F#4:1 G4:0.5 A4:1 R:0.5"
  * into Note On + Note Off SoloMidiEvents (plus lengthBeats).
+ * Merges consecutive identical notes without rest to prevent robotic stutter (A4:0.25 A4:0.25)
+ * and sustains notes for full duration for true seamless Legato.
  */
 export function parseNoteSequenceText(
   text: string,
   defaultVelocity: number = 105
 ): { events: SoloMidiEvent[]; lengthBeats: number } {
-  const tokens = text
+  const rawTokens = text
     .split(/[\s,;|]+/)
     .map((t) => t.trim())
     .filter(Boolean);
 
-  const events: SoloMidiEvent[] = [];
-  let cursor = 0;
+  if (rawTokens.length === 0) {
+    return { events: [], lengthBeats: 1 };
+  }
 
-  for (const tok of tokens) {
+  interface ParsedToken {
+    pitchPart: string;
+    isRest: boolean;
+    duration: number;
+    velocity: number;
+    midi: number | null;
+  }
+
+  const parsedTokens: ParsedToken[] = [];
+
+  for (const tok of rawTokens) {
     const parts = tok.split(':');
     const notePart = parts[0].trim();
     const durPart = parts[1] !== undefined ? parseFloat(parts[1]) : 0.5;
@@ -82,75 +95,168 @@ export function parseNoteSequenceText(
     }
 
     const upper = pitchPart.toUpperCase();
-    if (upper === 'R' || upper === 'REST' || upper === '-') {
-      cursor += duration;
+    const isRest = upper === 'R' || upper === 'REST' || upper === '-';
+    const midi = isRest ? null : parseNoteTokenToMidi(pitchPart);
+
+    if (!isRest && midi === null) continue;
+
+    parsedTokens.push({
+      pitchPart,
+      isRest,
+      duration,
+      velocity: vel,
+      midi,
+    });
+  }
+
+  // Merge contiguous identical notes without rest (e.g. pasted A4:0.25 A4:0.25 -> single A4:0.5)
+  const mergedTokens: ParsedToken[] = [];
+  for (const tok of parsedTokens) {
+    if (mergedTokens.length === 0) {
+      mergedTokens.push({ ...tok });
+      continue;
+    }
+    const prev = mergedTokens[mergedTokens.length - 1];
+    if (!tok.isRest && !prev.isRest && tok.midi === prev.midi) {
+      prev.duration = Number((prev.duration + tok.duration).toFixed(3));
+      continue;
+    }
+    mergedTokens.push({ ...tok });
+  }
+
+  const events: SoloMidiEvent[] = [];
+  let cursor = 0;
+
+  for (const tok of mergedTokens) {
+    if (tok.isRest) {
+      cursor += tok.duration;
       continue;
     }
 
-    const midi = parseNoteTokenToMidi(pitchPart);
-    if (midi === null) continue;
+    if (tok.midi === null) continue;
 
     events.push({
       beatOffset: Number(cursor.toFixed(4)),
       type: 'note_on',
-      note: midi,
-      velocity: vel,
+      note: tok.midi,
+      velocity: tok.velocity,
     });
-    const gateEnd = cursor + Math.max(0.05, duration * 0.92);
+    // Seamless Legato: full duration sustain (no forced silence gap)
+    const gateEnd = cursor + tok.duration;
     events.push({
       beatOffset: Number(gateEnd.toFixed(4)),
       type: 'note_off',
-      note: midi,
+      note: tok.midi,
     });
-    cursor += duration;
+    cursor += tok.duration;
   }
 
-  events.sort((a, b) => a.beatOffset - b.beatOffset);
+  events.sort((a, b) => {
+    if (a.beatOffset !== b.beatOffset) {
+      return a.beatOffset - b.beatOffset;
+    }
+    // At identical beatOffset:
+    // If same pitch: Note Off before Note On (clean re-strike if needed)
+    if (a.note !== undefined && a.note === b.note) {
+      if (a.type === 'note_off' && b.type === 'note_on') return -1;
+      if (a.type === 'note_on' && b.type === 'note_off') return 1;
+    }
+    // If different pitches (Legato transition): Note On before Note Off so hardware triggers Legato glide
+    if (a.type === 'note_on' && b.type === 'note_off') return -1;
+    if (a.type === 'note_off' && b.type === 'note_on') return 1;
+
+    return 0;
+  });
+
   return {
     events,
-    lengthBeats: Math.max(1, Number(cursor.toFixed(3))),
+    lengthBeats: Math.max(0.5, Number(cursor.toFixed(3))),
   };
 }
 
 /**
  * Formats Note On/Off events back into compact editable notation:
  * "D4:0.5 Eb4:0.5 F#4:1"
+ * Consolidates legato overlaps and prevents duplicate adjacent notes (A4:0.25 A4:0.25)
+ * while preserving true human millisecond timings.
  */
 export function formatEventsToNoteText(events: SoloMidiEvent[]): string {
   const sorted = [...events].sort((a, b) => a.beatOffset - b.beatOffset);
   const noteOns = sorted.filter((e) => e.type === 'note_on' && typeof e.note === 'number');
   if (noteOns.length === 0) return '';
 
-  const chunks: string[] = [];
-  let cursor = 0;
+  interface NoteSpan {
+    note: number;
+    startBeat: number;
+    endBeat: number;
+  }
+
+  const rawSpans: NoteSpan[] = [];
 
   for (let i = 0; i < noteOns.length; i++) {
     const on = noteOns[i];
     const noteNum = on.note!;
     const start = on.beatOffset;
 
-    if (start - cursor > 0.12) {
-      const restDur = Number((start - cursor).toFixed(2));
-      chunks.push(`R:${restDur}`);
-    }
-
-    // Find matching Note Off
-    let offBeat = start + 0.45;
+    // Find matching Note Off for this specific note
+    let offBeat = start + 0.5;
     for (let j = 0; j < sorted.length; j++) {
       const ev = sorted[j];
-      if (ev.type === 'note_off' && ev.note === noteNum && ev.beatOffset > start) {
+      if (ev.type === 'note_off' && ev.note === noteNum && ev.beatOffset >= start) {
         offBeat = ev.beatOffset;
         break;
       }
     }
 
-    const nextOnBeat = i + 1 < noteOns.length ? noteOns[i + 1].beatOffset : offBeat;
-    const rawStep = Math.max(0.1, Math.min(8, Math.max(offBeat - start, Math.min(nextOnBeat - start, offBeat - start + 0.05))));
-    // Snap slightly to readable decimals
-    const step = Number((Math.round(rawStep * 4) / 4 || rawStep).toFixed(2));
-    const name = midiNoteToName(noteNum);
+    rawSpans.push({
+      note: noteNum,
+      startBeat: start,
+      endBeat: Math.max(start + 0.05, offBeat),
+    });
+  }
+
+  // Merge consecutive identical notes of the same pitch that are contiguous or overlapping (gap <= 0.08)
+  // This directly prevents duplicate "A4:0.25 A4:0.25" and preserves smooth continuous Legato
+  const mergedSpans: NoteSpan[] = [];
+  for (const span of rawSpans) {
+    if (mergedSpans.length === 0) {
+      mergedSpans.push({ ...span });
+      continue;
+    }
+    const prev = mergedSpans[mergedSpans.length - 1];
+    if (span.note === prev.note && span.startBeat <= prev.endBeat + 0.08) {
+      prev.endBeat = Math.max(prev.endBeat, span.endBeat);
+      continue;
+    }
+    mergedSpans.push({ ...span });
+  }
+
+  const chunks: string[] = [];
+  let cursor = 0;
+
+  for (let i = 0; i < mergedSpans.length; i++) {
+    const span = mergedSpans[i];
+    const start = span.startBeat;
+
+    if (start - cursor > 0.12) {
+      const restDur = Number((start - cursor).toFixed(2));
+      chunks.push(`R:${restDur}`);
+    }
+
+    const nextStart = i + 1 < mergedSpans.length ? mergedSpans[i + 1].startBeat : span.endBeat;
+    // Calculate actual duration: preserve true duration up to next note onset for seamless legato
+    const rawDur = Math.max(0.1, Math.min(16, Math.max(span.endBeat - start, Math.min(nextStart - start, span.endBeat - start))));
+    
+    // Snap to clean decimal if within 0.04 of standard intervals, otherwise keep 2 decimals
+    let step = Number(rawDur.toFixed(2));
+    if (Math.abs(step - 0.5) < 0.04) step = 0.5;
+    else if (Math.abs(step - 1.0) < 0.04) step = 1;
+    else if (Math.abs(step - 0.25) < 0.04) step = 0.25;
+    else if (Math.abs(step - 0.75) < 0.04) step = 0.75;
+
+    const name = midiNoteToName(span.note);
     chunks.push(step === 0.5 ? name : `${name}:${step}`);
-    cursor = Math.max(cursor, start + step);
+    cursor = start + rawDur;
   }
 
   return chunks.join(' ');

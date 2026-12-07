@@ -69,6 +69,9 @@ declare global {
         coreMidi?: {
           postMessage?: (data: unknown) => void;
         };
+        nativeMidi?: {
+          postMessage?: (data: unknown) => void;
+        };
       };
     };
   }
@@ -233,12 +236,30 @@ class MidiEngine {
     if (typeof window === 'undefined' || this.iosCoreMidiInitialized) return;
     this.iosCoreMidiInitialized = true;
 
+    window.__onNativeMidiIn = (bytes: number[]) => {
+      if (!Array.isArray(bytes) || bytes.length === 0) return;
+      this.lastNativeMidiInMs = Date.now();
+      this.iosCoreMidiConnected = true;
+      this.processIncomingStream(bytes, this.nativeStreamParser, 'NativeCoreMIDI (iOS)');
+    };
+
     window.__onCoreMidiIn = (bytes: number[]) => {
       if (!Array.isArray(bytes) || bytes.length === 0) return;
       this.lastNativeMidiInMs = Date.now();
       this.iosCoreMidiConnected = true;
       this.processIncomingStream(bytes, this.nativeStreamParser, 'CoreMIDI (iOS)');
     };
+
+    window.addEventListener('nativemidi-in', ((e: Event) => {
+      const custom = e as CustomEvent<unknown>;
+      const raw = custom?.detail;
+      if (!Array.isArray(raw) && !(raw instanceof Uint8Array)) return;
+      const bytes = Array.from(raw as ArrayLike<number>).map((b) => Number(b) & 0xFF);
+      if (bytes.length === 0) return;
+      this.lastNativeMidiInMs = Date.now();
+      this.iosCoreMidiConnected = true;
+      this.processIncomingStream(bytes, this.nativeStreamParser, 'NativeCoreMIDI (iOS)');
+    }) as EventListener);
 
     window.addEventListener('coremidi-in', ((e: Event) => {
       const custom = e as CustomEvent<unknown>;
@@ -251,7 +272,71 @@ class MidiEngine {
       this.processIncomingStream(bytes, this.nativeStreamParser, 'CoreMIDI (iOS)');
     }) as EventListener);
 
-    // Register Embedded Native CoreMidiPlugin (Zero npm dependencies)
+    // 1. Register Embedded NativeMidiPlugin for iOS (.ipa)
+    try {
+      const nativePlugin = registerPlugin<any>('NativeMidiPlugin');
+      if (nativePlugin) {
+        void nativePlugin
+          .addListener('deviceChange', (data: { devices?: any[] }) => {
+            const rawDevs = data?.devices || [];
+            const names = rawDevs
+              .map((d: any) =>
+                typeof d === 'string'
+                  ? d
+                  : d?.name || d?.displayName || d?.manufacturer || 'CoreMIDI Device'
+              )
+              .filter(Boolean);
+            if (names.length > 0) {
+              this.iosCoreMidiConnected = true;
+              this.iosCoreMidiDeviceName = names.join(', ');
+              this.log(
+                'system',
+                'in',
+                `[CoreMIDI · iOS] تم اكتشاف أجهزة MIDI: ${this.iosCoreMidiDeviceName}`,
+                `DEV:${names.length}`
+              );
+            } else {
+              this.iosCoreMidiConnected = false;
+              this.iosCoreMidiDeviceName = '';
+            }
+            this.notifyStateCallbacks();
+          })
+          .catch(() => {});
+
+        void nativePlugin
+          .addListener('midiReceive', (cmd: any) => {
+            this.handleIncomingCoreMidiCommand(cmd);
+          })
+          .catch(() => {});
+
+        void nativePlugin
+          .addListener('commandReceive', (cmd: any) => {
+            this.handleIncomingCoreMidiCommand(cmd);
+          })
+          .catch(() => {});
+
+        void nativePlugin
+          .listDevices()
+          .then((res: { devices?: any[] }) => {
+            const rawDevs = res?.devices || [];
+            const names = rawDevs
+              .map((d: any) =>
+                typeof d === 'string'
+                  ? d
+                  : d?.name || d?.displayName || d?.manufacturer || 'CoreMIDI Device'
+              )
+              .filter(Boolean);
+            if (names.length > 0) {
+              this.iosCoreMidiConnected = true;
+              this.iosCoreMidiDeviceName = names.join(', ');
+            }
+            this.notifyStateCallbacks();
+          })
+          .catch(() => {});
+      }
+    } catch (_) {}
+
+    // 2. Register Embedded Native CoreMidiPlugin (Zero npm dependencies)
     try {
       const corePlugin = registerPlugin<any>('CoreMidiPlugin');
       if (corePlugin) {
@@ -432,6 +517,13 @@ class MidiEngine {
 
   public async openIosBluetoothMidiDialog(): Promise<boolean> {
     try {
+      const nativePlugin = registerPlugin<any>('NativeMidiPlugin');
+      if (nativePlugin && typeof nativePlugin.openBluetoothMidiDialog === 'function') {
+        await nativePlugin.openBluetoothMidiDialog();
+        return true;
+      }
+    } catch (_) {}
+    try {
       const corePlugin = registerPlugin<any>('CoreMidiPlugin');
       if (corePlugin && typeof corePlugin.openBluetoothMidiDialog === 'function') {
         await corePlugin.openBluetoothMidiDialog();
@@ -447,23 +539,47 @@ class MidiEngine {
 
     // 1. WebKit Script MessageHandler (Direct Fast-Path to Native Swift)
     try {
-      const webkitHandler = window.webkit?.messageHandlers?.coreMidi;
-      if (webkitHandler && typeof webkitHandler.postMessage === 'function') {
-        webkitHandler.postMessage({ command: bytes });
+      const nativeMidiHandler = window.webkit?.messageHandlers?.nativeMidi;
+      if (nativeMidiHandler && typeof nativeMidiHandler.postMessage === 'function') {
+        nativeMidiHandler.postMessage({ bytes, command: bytes });
+        handled = true;
+      }
+      const coreMidiHandler = window.webkit?.messageHandlers?.coreMidi;
+      if (!handled && coreMidiHandler && typeof coreMidiHandler.postMessage === 'function') {
+        coreMidiHandler.postMessage({ bytes, command: bytes });
         handled = true;
       }
     } catch (_) {}
 
-    // 2. Embedded Native CoreMidiPlugin
+    // 2. NativeMidiPlugin with sendRaw
+    try {
+      const nativePlugin = registerPlugin<any>('NativeMidiPlugin');
+      if (nativePlugin) {
+        if (typeof nativePlugin.sendRaw === 'function') {
+          void nativePlugin.sendRaw({ bytes }).catch(() => {});
+          handled = true;
+        } else if (typeof nativePlugin.sendCommand === 'function') {
+          void nativePlugin.sendCommand({ command: bytes, bytes }).catch(() => {});
+          handled = true;
+        }
+      }
+    } catch (_) {}
+
+    // 3. Embedded Native CoreMidiPlugin
     try {
       const corePlugin = registerPlugin<any>('CoreMidiPlugin');
-      if (corePlugin && typeof corePlugin.sendCommand === 'function') {
-        void corePlugin.sendCommand({ command: bytes }).catch(() => {});
-        handled = true;
+      if (corePlugin) {
+        if (typeof corePlugin.sendRaw === 'function') {
+          void corePlugin.sendRaw({ bytes }).catch(() => {});
+          handled = true;
+        } else if (typeof corePlugin.sendCommand === 'function') {
+          void corePlugin.sendCommand({ command: bytes, bytes }).catch(() => {});
+          handled = true;
+        }
       }
     } catch (_) {}
 
-    // 3. Fallbacks
+    // 4. Fallbacks
     try {
       const plugin = registerPlugin<any>('CapacitorMuseTrainerMidi');
       if (plugin && typeof plugin.sendCommand === 'function') {
@@ -581,6 +697,10 @@ class MidiEngine {
   }
 
   public checkMidiSupport(): boolean {
+    if (this.isIosNativeCapacitor()) {
+      this.isSupported = true;
+      return true;
+    }
     try {
       if (
         typeof window !== 'undefined' &&
@@ -642,6 +762,21 @@ class MidiEngine {
   }
 
   public async initialize(): Promise<{ success: boolean; sysex: boolean; error?: string }> {
+    if (this.isIosNativeCapacitor()) {
+      this.isSupported = true;
+      this.isSimulationMode = false;
+      this.sysexEnabled = true;
+      this.initIosCoreMidiBridge();
+      this.log(
+        'system',
+        'in',
+        'تم توجيه عمليات MIDI تلقائياً إلى NativeMidiPlugin & CoreMIDI على iOS مع دعم كامل للـ SysEx والقنوات 1..16!',
+        'IOS_NATIVE_MIDI_READY'
+      );
+      this.notifyStateCallbacks();
+      return { success: true, sysex: true };
+    }
+
     if (!this.checkMidiSupport()) {
       this.isSimulationMode = true;
       this.sysexEnabled = false;

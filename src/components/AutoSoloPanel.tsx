@@ -512,7 +512,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
         return;
       }
       finalEvents = parsed.events;
-      finalLength = Math.max(1, parsed.lengthBeats);
+      finalLength = Math.max(0.5, parsed.lengthBeats);
     }
 
     const cleanChannel = Math.max(

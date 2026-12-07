@@ -55,8 +55,21 @@ jobs:
         run: |
           sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">Maqam Stage Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
           sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">Maqam Stage Pro<\/string>/g' android/app/src/main/res/values/strings.xml || true
-          sed -i 's/versionCode [0-9]*/versionCode 127/g' android/app/build.gradle || true
-          sed -i 's/versionName ".*"/versionName "1.0.27"/g' android/app/build.gradle || true
+          
+          # Verified applicationId
+          sed -i 's/applicationId "[^"]*"/applicationId "com.waelchetoui.clavier.oriental"/g' android/app/build.gradle || true
+          
+          # Auto-increment versionCode and versionName via github.run_number for Google Play
+          RUN_NUM=${{ github.run_number }}
+          VERSION_CODE=$(( 1000 + RUN_NUM ))
+          VERSION_NAME="1.0.${RUN_NUM}"
+          echo "Setting applicationId: com.waelchetoui.clavier.oriental"
+          echo "Setting versionCode: $VERSION_CODE, versionName: $VERSION_NAME"
+          
+          sed -i "s/versionCode [0-9]*/versionCode $VERSION_CODE/g" android/app/build.gradle || true
+          sed -i "s/versionName \".*\"/versionName \"$VERSION_NAME\"/g" android/app/build.gradle || true
+          
+          # Retain purple note icon and clean mipmap
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           find android/app/src/main/res/mipmap-* -name "ic_launcher*.webp" -delete || true
           python3 -c '
@@ -135,18 +148,36 @@ jobs:
           print("Successfully verified all Android permissions in:", "'$MANIFEST'")
           '
 
-      - name: Build Signed APK
+      - name: Build Signed Release Packages (AAB & APK)
         run: |
           mkdir -p android-native
-          rm -f android-native/maqam-release.keystore
-          keytool -genkey -v -keystore android-native/maqam-release.keystore -alias maqamstagekey -keyalg RSA -keysize 2048 -validity 10000 -storepass maqamstage123 -keypass maqamstage123 -dname "CN=Wael Chetoui, OU=Music, O=MaqamStagePro, L=Douz, C=TN"
+          KEYSTORE_PATH="android-native/maqam-release.keystore"
+          if [ ! -f "$KEYSTORE_PATH" ]; then
+            echo "Signing keystore not found. Generating auto-managed keystore..."
+            keytool -genkey -v -keystore "$KEYSTORE_PATH" \
+              -alias maqamstagekey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass maqamstage123 \
+              -keypass maqamstage123 \
+              -dname "CN=Wael Chetoui, OU=Music, O=MaqamStagePro, L=Douz, C=TN"
+          else
+            echo "Found existing signing keystore at $KEYSTORE_PATH. Reusing persistent key."
+          fi
+          
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease \
+          echo "Building signed AAB bundle (for Google Play Console) and signed APK (for direct sideload)..."
+          ./gradlew bundleRelease assembleRelease \
             -Pandroid.injected.signing.store.file=$(pwd)/../android-native/maqam-release.keystore \
             -Pandroid.injected.signing.store.password=maqamstage123 \
             -Pandroid.injected.signing.key.alias=maqamstagekey \
             -Pandroid.injected.signing.key.password=maqamstage123
+          
+          echo "Verifying generated release files:"
+          ls -lh app/build/outputs/bundle/release/app-release.aab
+          ls -lh app/build/outputs/apk/release/app-release.apk
 
       - name: Package OTA Bundle & Publish to GitHub Release
         run: |
@@ -168,7 +199,7 @@ jobs:
           
           echo "Generated OTA version: $VERSION"
 
-      - name: Release OTA Bundle to GitHub Latest Tag
+      - name: Release OTA Bundle & Binaries to GitHub Latest Tag
         uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/main'
         with:
@@ -176,18 +207,22 @@ jobs:
           files: |
             ota_release/dist.zip
             ota_release/version.json
-          body: "Maqam Stage Pro OTA Bundle Release ${{ github.run_number }}"
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          body: "Maqam Stage Pro Release & OTA Bundle ${{ github.run_number }}"
           prerelease: false
           overwrite: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload APK Artifact
+      - name: Upload Release Artifacts (AAB & APK)
         uses: actions/upload-artifact@v4
         with:
-          name: Maqam-Stage-Pro-APK
+          name: Maqam-Stage-Pro-Release-Package
           path: |
+            android/app/build/outputs/bundle/release/app-release.aab
             android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4

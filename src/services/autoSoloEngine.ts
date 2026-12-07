@@ -286,11 +286,16 @@ class AutoSoloEngine {
       if (a.ev.beatOffset !== b.ev.beatOffset) {
         return a.ev.beatOffset - b.ev.beatOffset;
       }
-      // At identical timestamps, place Note Off before Note On for the same pitch
+      // At identical timestamps:
+      // If same pitch: place Note Off before Note On
       if (a.ev.note !== undefined && a.ev.note === b.ev.note) {
         if (a.ev.type === 'note_off' && b.ev.type === 'note_on') return -1;
         if (a.ev.type === 'note_on' && b.ev.type === 'note_off') return 1;
       }
+      // For different pitches (Legato transition): Note On before Note Off so hardware synth triggers smooth Legato glide
+      if (a.ev.type === 'note_on' && b.ev.type === 'note_off') return -1;
+      if (a.ev.type === 'note_off' && b.ev.type === 'note_on') return 1;
+
       return a.idx - b.idx;
     });
 
@@ -312,7 +317,7 @@ class AutoSoloEngine {
 
     this.tickTimer = window.setInterval(() => {
       this.tick();
-    }, 10);
+    }, 6);
 
     this.notify();
   }
@@ -514,6 +519,16 @@ class AutoSoloEngine {
     if (isNoteOn) {
       const note = d1 & 0x7F;
       const vel = Math.max(1, Math.min(127, d2));
+      // Deduplicate rapid accidental double trigger on the exact same pitch if delta is < 25ms (0.04 beats)
+      const lastEv = this.recordedEvents[this.recordedEvents.length - 1];
+      if (
+        lastEv &&
+        lastEv.type === 'note_on' &&
+        lastEv.note === note &&
+        Math.abs(beatOffset - lastEv.beatOffset) < 0.04
+      ) {
+        return;
+      }
       this.recordedHeldNotes.set(`${ch}:${note}`, { channel: ch, note });
       this.recordedNoteCount++;
       this.recordedEvents.push({
@@ -676,8 +691,8 @@ class AutoSoloEngine {
     }
 
     const lastEventBeat = capturedEvents[capturedEvents.length - 1].beatOffset;
-    const maxBeat = Math.max(1, lastEventBeat);
-    const roundedLength = Math.max(1, Math.ceil(maxBeat * 4) / 4);
+    // Exact 1:1 true timing without forced quantization
+    const exactLength = Math.max(0.5, Number(lastEventBeat.toFixed(4)));
 
     const latestSnapshot =
       this.recordedSoundSnapshot ??
@@ -700,7 +715,7 @@ class AutoSoloEngine {
       category: 'recorded',
       channel: this.recordChannel,
       bpm: this.recordBpm,
-      lengthBeats: roundedLength,
+      lengthBeats: exactLength,
       color: 'crimson',
       events: capturedEvents,
       lockedSound,

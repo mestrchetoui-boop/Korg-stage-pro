@@ -65,35 +65,42 @@ jobs:
                   f.write(content)
               print("Patched Podfile successfully")
           '
-          npx cap copy ios
+          npx cap sync ios
           cd ios/App
           pod install --repo-update
 
-      - name: Inject Native CoreMIDI Plugin into iOS Project
+      - name: Inject Native CoreMIDI & NativeMidiPlugin into iOS Project
         run: |
           mkdir -p ios/App/App
+          cp -f ios-native/NativeMidiPlugin.swift ios/App/App/NativeMidiPlugin.swift
+          cp -f ios-native/NativeMidiPlugin.m ios/App/App/NativeMidiPlugin.m
           cp -f ios-native/CoreMidiPlugin.swift ios/App/App/CoreMidiPlugin.swift
           python3 -c '
-          with open("ios/App/App.xcodeproj/project.pbxproj", "r") as f:
+          proj_path = "ios/App/App.xcodeproj/project.pbxproj"
+          with open(proj_path, "r") as f:
               content = f.read()
 
-          ref_id = "A1B2C3D4E5F6000100000001"
-          build_id = "A1B2C3D4E5F6000100000002"
+          files_to_inject = [
+              ("CoreMidiPlugin.swift", "sourcecode.swift", "A1B2C3D4E5F6000100000001", "A1B2C3D4E5F6000100000002"),
+              ("NativeMidiPlugin.swift", "sourcecode.swift", "A1B2C3D4E5F6000100000003", "A1B2C3D4E5F6000100000004"),
+              ("NativeMidiPlugin.m", "sourcecode.c.objc", "A1B2C3D4E5F6000100000005", "A1B2C3D4E5F6000100000006"),
+          ]
 
-          if "CoreMidiPlugin.swift" not in content:
-              build_file = f"\t\t{build_id} /* CoreMidiPlugin.swift in Sources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* CoreMidiPlugin.swift */; }};\n"
+          for filename, filetype, ref_id, build_id in files_to_inject:
+              if filename in content:
+                  continue
+              build_file = f"\t\t{build_id} /* {filename} in Sources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* {filename} */; }};\n"
               content = content.replace("/* Begin PBXBuildFile section */\n", "/* Begin PBXBuildFile section */\n" + build_file, 1)
 
-              file_ref = f"\t\t{ref_id} /* CoreMidiPlugin.swift */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreMidiPlugin.swift; sourceTree = \"<group>\"; }};\n"
+              file_ref = f"\t\t{ref_id} /* {filename} */ = {{isa = PBXFileReference; lastKnownFileType = {filetype}; path = {filename}; sourceTree = \"<group>\"; }};\n"
               content = content.replace("/* Begin PBXFileReference section */\n", "/* Begin PBXFileReference section */\n" + file_ref, 1)
 
-              content = content.replace("/* AppDelegate.swift */,\n", "/* AppDelegate.swift */,\n\t\t\t\t" + f"{ref_id} /* CoreMidiPlugin.swift */,\n", 1)
+              content = content.replace("/* AppDelegate.swift */,\n", f"/* AppDelegate.swift */,\n\t\t\t\t{ref_id} /* {filename} */,\n", 1)
+              content = content.replace("/* AppDelegate.swift in Sources */,\n", f"/* AppDelegate.swift in Sources */,\n\t\t\t\t{build_id} /* {filename} in Sources */,\n", 1)
 
-              content = content.replace("/* AppDelegate.swift in Sources */,\n", "/* AppDelegate.swift in Sources */,\n\t\t\t\t" + f"{build_id} /* CoreMidiPlugin.swift in Sources */,\n", 1)
-
-              with open("ios/App/App.xcodeproj/project.pbxproj", "w") as f:
-                  f.write(content)
-              print("CoreMidiPlugin successfully injected into project.pbxproj")
+          with open(proj_path, "w") as f:
+              f.write(content)
+          print("Native MIDI plugins successfully injected into project.pbxproj")
           '
 
       - name: Inject CoreMIDI Framework & Bluetooth Permissions into Info.plist
@@ -114,9 +121,10 @@ jobs:
                       if m not in modes:
                           modes.append(m)
                   pl["UIBackgroundModes"] = modes
-                  pl["CFBundleShortVersionString"] = "1.0.22"
-                  pl["CFBundleVersion"] = "122"
+                  pl["CFBundleShortVersionString"] = "1.0.${{ github.run_number }}"
+                  pl["CFBundleVersion"] = "${{ github.run_number }}"
                   pl["CFBundleDisplayName"] = "Maqam Stage Pro"
+                  pl["CFBundleName"] = "Maqam Stage Pro"
                   with open(p, "wb") as f:
                       plistlib.dump(pl, f)
                   print("Updated Info.plist:", p)
@@ -124,11 +132,13 @@ jobs:
                   print("Error updating", p, e)
           '
 
-      - name: Apply custom app icon (icon.png) to iOS
+      - name: Apply custom app icon (Icon.png) to iOS
         run: |
           ICON_SRC=""
-          if [ -f "icon.png" ]; then ICON_SRC="icon.png";
-          elif [ -f "public/icon.png" ]; then ICON_SRC="public/icon.png"; fi
+          if [ -f "public/Icon.png" ]; then ICON_SRC="public/Icon.png";
+          elif [ -f "public/icon.png" ]; then ICON_SRC="public/icon.png";
+          elif [ -f "Icon.png" ]; then ICON_SRC="Icon.png";
+          elif [ -f "icon.png" ]; then ICON_SRC="icon.png"; fi
           if [ -n "$ICON_SRC" ]; then
             ICON_SET="ios/App/App/Assets.xcassets/AppIcon.appiconset"
             if [ -d "$ICON_SET" ]; then
@@ -194,10 +204,11 @@ jobs:
           APP_PATH=$(find build -name "App.app" -type d | head -n 1)
           echo "Found App.app at: $APP_PATH"
           cp -r "$APP_PATH" Payload/
-          zip -r ../../Korg-Yamaha-Pro-iOS.ipa Payload
+          zip -r ../../Maqam-Stage-Pro-iOS.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Korg-Yamaha-Pro-iOS-ipa
-          path: Korg-Yamaha-Pro-iOS.ipa
+          name: Maqam-Stage-Pro-iOS-IPA
+          path: Maqam-Stage-Pro-iOS.ipa
+          if-no-files-found: error

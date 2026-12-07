@@ -115,9 +115,11 @@ interface NativePluginGeneric {
   getDevices?: () => Promise<{ devices?: unknown[] } | unknown[]>;
   showBluetoothPicker?: () => Promise<{ connected?: boolean; deviceName?: string; devices?: unknown[] } | void>;
   openBluetoothCentral?: () => Promise<{ connected?: boolean; deviceName?: string; devices?: unknown[] } | void>;
+  openBluetoothMidiDialog?: () => Promise<{ status?: string; connected?: boolean } | void>;
   connect?: (opts: Record<string, unknown>) => Promise<{ connected?: boolean; deviceName?: string; name?: string } | void>;
   connectDevice?: (opts: Record<string, unknown>) => Promise<{ connected?: boolean; deviceName?: string; name?: string } | void>;
   disconnect?: (opts?: Record<string, unknown>) => Promise<void>;
+  sendRaw?: (opts: { bytes: number[] }) => Promise<{ status?: string } | void>;
   sendMidi?: (opts: { bytes: number[]; deviceId?: string }) => Promise<void>;
   send?: (opts: { data: number[]; bytes?: number[] }) => Promise<void>;
   writeWithoutResponse?: (opts: Record<string, unknown>) => Promise<void>;
@@ -133,6 +135,8 @@ type BleWindow = Window & {
   MuseTrainerMidi?: NativePluginGeneric;
   CoreMIDI?: NativePluginGeneric;
   CoreMidi?: NativePluginGeneric;
+  NativeMidiPlugin?: NativePluginGeneric;
+  NativeMidi?: NativePluginGeneric;
   webkit?: {
     messageHandlers?: Record<string, { postMessage?: (arg: unknown) => void }>;
   };
@@ -220,13 +224,25 @@ class BleMidiService {
 
   private getCoreMidiPlugin(): NativePluginGeneric | null {
     const win = this.getWin();
+    if (win?.NativeMidiPlugin) return win.NativeMidiPlugin;
+    if (win?.NativeMidi) return win.NativeMidi;
     if (win?.CoreMIDI) return win.CoreMIDI;
     if (win?.CoreMidi) return win.CoreMidi;
     const capPlugins = (Capacitor as unknown as { Plugins?: Record<string, NativePluginGeneric> })?.Plugins;
+    if (capPlugins?.NativeMidiPlugin) return capPlugins.NativeMidiPlugin;
+    if (capPlugins?.NativeMidi) return capPlugins.NativeMidi;
     if (capPlugins?.CoreMIDI) return capPlugins.CoreMIDI;
     if (capPlugins?.CoreMidi) return capPlugins.CoreMidi;
     try {
       if (typeof Capacitor !== 'undefined') {
+        if (Capacitor.isPluginAvailable('NativeMidiPlugin')) {
+          if (!cachedCoreMidiProxy) cachedCoreMidiProxy = registerPlugin<NativePluginGeneric>('NativeMidiPlugin');
+          return cachedCoreMidiProxy;
+        }
+        if (Capacitor.isPluginAvailable('NativeMidi')) {
+          if (!cachedCoreMidiProxy) cachedCoreMidiProxy = registerPlugin<NativePluginGeneric>('NativeMidi');
+          return cachedCoreMidiProxy;
+        }
         if (Capacitor.isPluginAvailable('CoreMIDI')) {
           if (!cachedCoreMidiProxy) cachedCoreMidiProxy = registerPlugin<NativePluginGeneric>('CoreMIDI');
           return cachedCoreMidiProxy;
@@ -273,7 +289,7 @@ class BleMidiService {
       return true;
     }
     const handlers = win.webkit?.messageHandlers;
-    if (handlers && (handlers.MuseTrainerMidi || handlers.CoreMIDI || handlers.CoreMidi || handlers.bleMidi)) {
+    if (handlers && (handlers.MuseTrainerMidi || handlers.CoreMIDI || handlers.CoreMidi || handlers.bleMidi || handlers.nativeMidi || handlers.coreMidi)) {
       return true;
     }
     return false;
@@ -895,6 +911,12 @@ class BleMidiService {
         this.bindPluginListeners(coreMidi, 'core_midi');
         if (typeof coreMidi.requestPermissions === 'function') {
           await coreMidi.requestPermissions();
+        }
+        if (typeof coreMidi.openBluetoothMidiDialog === 'function') {
+          await coreMidi.openBluetoothMidiDialog();
+          this.scanning = false;
+          this.notifyState();
+          return { success: true, deviceName: 'Bluetooth MIDI' };
         }
         if (typeof coreMidi.showBluetoothPicker === 'function') {
           const pickerRes = await coreMidi.showBluetoothPicker();
