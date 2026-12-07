@@ -41,6 +41,7 @@ import {
   queryFreePublicGeneralAi,
   detectMessageLanguage,
 } from '../services/localCopilotEngine';
+import { rebuildSmartVoiceIndex } from '../services/smartVoiceIndex';
 
 interface KorgStageViewProps {
   tunings: Record<NoteName, NoteTuning>;
@@ -961,11 +962,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   useEffect(() => {
     try {
       localStorage.setItem('korg_arabscale_styles', JSON.stringify(stylesPads));
+      rebuildSmartVoiceIndex();
     } catch {}
   }, [stylesPads]);
   useEffect(() => {
     try {
       localStorage.setItem('korg_arabscale_sounds', JSON.stringify(soundsPads));
+      rebuildSmartVoiceIndex();
     } catch {}
   }, [soundsPads]);
 
@@ -4457,7 +4460,7 @@ const DraggableFloatingAiMicButton: React.FC<{
           }
           silenceTimerRef.current = window.setTimeout(() => {
             commitVoiceCapture();
-          }, 800);
+          }, 700);
         }
       };
 

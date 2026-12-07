@@ -495,7 +495,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           }
           silenceTimerRef.current = window.setTimeout(() => {
             commitVoiceTranscript();
-          }, 800);
+          }, 700);
         }
       };
 

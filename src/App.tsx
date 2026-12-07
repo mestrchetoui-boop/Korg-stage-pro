@@ -36,6 +36,10 @@ import { midiEngine } from './services/midiEngine';
 import { bleMidiService } from './services/bleMidiService';
 import { audioEngine } from './services/audioEngine';
 import { isProActivated } from './services/licenseService';
+import {
+  rebuildSmartVoiceIndex,
+  runAutoScanAndPreIndexOnConnect,
+} from './services/smartVoiceIndex';
 import { KeyboardEngineMode, KEYBOARD_MODE_STORAGE_KEY } from './services/korgExtraMidi';
 import {
   YamahaModelId,
@@ -547,13 +551,18 @@ export default function App() {
     try {
       audioEngine.setTunings(tunings);
       midiEngine.setInitialTunings(tunings);
+      rebuildSmartVoiceIndex();
     } catch {}
+
+    let wasConnected = false;
+    let scanToastTimer: number | null = null;
 
     const syncMidiState = () => {
       try {
         const usbConnected = midiEngine.hasConnectedOutput();
         const bleConnected = bleMidiService.isConnected();
-        setIsMidiConnected(usbConnected || bleConnected);
+        const nowConnected = usbConnected || bleConnected;
+        setIsMidiConnected(nowConnected);
         setChannels(midiEngine.getChannels());
         setCurrentModel(midiEngine.getModel());
         const outName = midiEngine.getSelectedOutputName();
@@ -567,6 +576,26 @@ export default function App() {
         } else {
           setSelectedOutputName('KORG Workstation');
         }
+
+        if (nowConnected && !wasConnected) {
+          const scanReport = runAutoScanAndPreIndexOnConnect();
+          const currentLang = (() => {
+            try {
+              return localStorage.getItem('korg_lang') === 'en' ? 'en' : 'ar';
+            } catch {
+              return 'ar';
+            }
+          })();
+          setProtocolNotice(
+            currentLang === 'en' ? scanReport.toastMessageEn : scanReport.toastMessageAr
+          );
+          if (scanToastTimer !== null) window.clearTimeout(scanToastTimer);
+          scanToastTimer = window.setTimeout(() => {
+            scanToastTimer = null;
+            setProtocolNotice(null);
+          }, 3400);
+        }
+        wasConnected = nowConnected;
       } catch {}
     };
 
@@ -594,6 +623,7 @@ export default function App() {
     }
 
     return () => {
+      if (scanToastTimer !== null) window.clearTimeout(scanToastTimer);
       try {
         unsubState();
       } catch {}

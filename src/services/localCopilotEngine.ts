@@ -28,6 +28,14 @@ import {
   runSmartMidiDiagnosticsAndClean,
 } from './midiControlSuite';
 
+import {
+  normalizeAr,
+  normalizeLooseAr,
+  phoneticCorrectArabic,
+  fuzzyFindBestPad,
+  getNextOrPrevSoundPad,
+} from './smartVoiceIndex';
+
 export interface LocalCopilotResult {
   handled: boolean;
   replyText?: string;
@@ -48,22 +56,6 @@ export interface LocalCopilotActions {
   onApplyMaqam: (quarterNotes: NoteName[], maqamName: string) => void;
   onResetTashreeq: () => void;
   onPanic: () => void;
-}
-
-function normalizeAr(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي')
-    .replace(/ؤ/g, 'و')
-    .replace(/ئ/g, 'ي')
-    .trim();
-}
-
-function normalizeLooseAr(text: string): string {
-  return normalizeAr(text).replace(/[^a-z0-9\u0600-\u06FF]/g, '');
 }
 
 const NOTE_SEMITONE_INDEX: Record<NoteName, number> = {
@@ -118,8 +110,8 @@ function extractNoteTokens(normalizedText: string): NoteName[] {
     }
   }
 
-  // Strip common Arabic/Tunisian preposition prefixes ("على الدو", "عاللا", "عالري", "عالمي", "بالري")
-  const prepPrefix = '(?:(?:على|علي|عال|ع|بال|ب|في|ف|ال|و)?\\s*)?';
+  // Strip common Arabic/Pan-Arabic preposition & definite article prefixes ("على اللا", "عاللا", "على الدو", "عالري", "باللا")
+  const prepPrefix = '(?:(?:على|علي|عال|عل|ع|بال|ب|في|ف|ل|و)?\\s*(?:ال)?)?';
   const singleRules: Array<{ regex: RegExp; note: NoteName }> = [
     { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:دو|راست|c)(?=$|[\\s,،.+])`, 'i'), note: 'C' },
     { regex: new RegExp(`(?:^|[\\s,،.+])${prepPrefix}(?:ري|دوكاه|d)(?=$|[\\s,،.+])`, 'i'), note: 'D' },
@@ -760,12 +752,13 @@ export function runBuiltInSmartCopilot(
 ): LocalCopilotResult {
   const effectiveLang = detectMessageLanguage(rawInput);
   const isAr = effectiveLang === 'ar';
-  const norm = normalizeAr(rawInput);
-  const looseNorm = normalizeLooseAr(rawInput);
+  const correctedInput = phoneticCorrectArabic(rawInput);
+  const norm = normalizeAr(correctedInput);
+  const looseNorm = normalizeLooseAr(correctedInput);
 
   if (!norm) return { handled: false };
 
-  const questionOrLong = isQuestionOrLongInquiry(rawInput, norm);
+  const questionOrLong = isQuestionOrLongInquiry(correctedInput, norm);
 
   // If online and user asked a question or long sentence, send directly to Online AI (avoid hijacking questions with MIDI commands/sound patches)
   if (questionOrLong && actions.skipEncyclopediaWhenOnline) {
@@ -1165,7 +1158,7 @@ export function runBuiltInSmartCopilot(
       };
     }
 
-    if (/^(?:شغل|ابدا|ابدأ|play|start)\s*(?:ال?ايقاع|ال?رتم|style|rhythm)$/i.test(norm)) {
+    if (/(?:شغل|ابدا|ابدأ|عطيني|هات|جيب|نبي|ابغي|عايز|نحب|بدي|play|start)\s*(?:ال?ايقاع|ال?رتم|style|rhythm)$/i.test(norm)) {
       if (actions.activeBrand === 'yamaha') sendYamahaStyleStartStop('start');
       else midiEngine.sendArrangerCommand('start');
       try {
@@ -1178,7 +1171,7 @@ export function runBuiltInSmartCopilot(
       };
     }
 
-    // 9. App Pages / Stage Banks Switching
+    // 9. App Pages / Stage Banks Switching (Supports Pan-Arabic navigation verbs)
     const pageNumMatch = norm.match(/(?:صفحه|بنك|بانك|page|bank)\s*([1-8])/i);
     if (pageNumMatch && /(?:ال?اصوات|ال?ايقاعات|صفحه|بنك|sounds|styles)/i.test(norm) && !/(?:يوزر|برفورمانس|رقم|slot|user|perf)/i.test(norm)) {
       const bankNum = Math.max(1, Math.min(8, Number(pageNumMatch[1])));
@@ -1198,7 +1191,7 @@ export function runBuiltInSmartCopilot(
       };
     }
 
-    if (/(?:افتح|اذهب|انتقل|وريني|شغل)\s*(?:الميكسر|الماسترينغ|الماستر|التشريق|المقامات|الاعدادات|البيتش|المسرح|الصفحه\s*الرئيسيه)|ارجع\s*للمسرح/i.test(norm)) {
+    if (/(?:افتح|اذهب|انتقل|وريني|شغل|وديني|روح\s*ل|اقلب|حول|هات|عطيني|نبي|ابغي|عايز|نحب|بدي)\s*(?:ال?ميكسر|ال?ماسترينغ|ال?ماستر|ال?تشريق|ال?مقامات|ال?اعدادات|ال?بيتش|ال?مسرح|ال?صفحه\s*ال?رئيسيه)|(?:ارجع|روح)\s*ل?(?:ل?مسرح|ل?تشريق|ل?ميكسر|ل?اعدادات)/i.test(norm)) {
       let targetTab: string | null = null;
       let mixerSubTab: 'maxx_eq' | 'maxx_audio' | 'midi_mixer' | null = null;
       if (/(?:ميكسر|mixer)/i.test(norm)) {
@@ -1229,6 +1222,30 @@ export function runBuiltInSmartCopilot(
           handled: true,
           shortStatusText: isAr ? `تم فتح ${targetTab === 'effects' ? (mixerSubTab === 'midi_mixer' ? 'الميكسر' : 'الماسترينغ') : targetTab} ✓` : `Opened ${targetTab} ✓`,
           replyText: isAr ? 'تم الانتقال إلى الصفحة المطلوبة بنجاح.' : `Navigated to requested view (${targetTab}).`,
+        };
+      }
+    }
+
+    // 9B. Next / Previous Sound Switcher (Never repeats currently active sound)
+    const hasSpecificInstrumentOrScale =
+      SOUND_KEYWORD_MAP.some((entry) => entry.regex.test(norm)) ||
+      MAQAM_DEFS.some((m) => m.keywords.test(norm)) ||
+      STYLE_ALIAS_MAP.some((s) => s.regex.test(norm)) ||
+      /(?:بنك|بانك|يوزر|برفورمانس|bank|user|slot|perf|\d)/i.test(norm);
+
+    const wantsPrevSound = /(?:ال?صوت\s*(?:ال?سابق|ال?قديم)|اللي\s*قبله|رجع\s*ال?صوت|previous\s*(?:sound)?|prev\s*(?:sound)?)/i.test(norm);
+    const wantsNextSound = /(?:(?:بدل|غير|اقلب|حول)\s*(?:لي\s*)?ال?صوت|صوت\s*(?:تاني|ثاني|اخر|جديد|غيره)|اعطيني\s*صوت\s*غيره|هات\s*صوت\s*(?:تاني|غيره)|جيب\s*صوت\s*(?:تاني|غيره)|ال?صوت\s*(?:ال?جاي|ال?تالي)|اللي\s*بعده|التالي|next\s*(?:sound)?)/i.test(norm);
+
+    if (!hasSpecificInstrumentOrScale && (wantsPrevSound || wantsNextSound)) {
+      const nextPad = getNextOrPrevSoundPad(wantsPrevSound ? 'prev' : 'next');
+      if (nextPad) {
+        const info = triggerSavedPad(nextPad, actions.activeBrand, actions.keyboardMode);
+        return {
+          handled: true,
+          shortStatusText: isAr ? `صوت: ${nextPad.name} ✓` : `Sound: ${nextPad.name} ✓`,
+          replyText: isAr
+            ? `تم التبديل إلى الصوت ${wantsPrevSound ? 'السابق' : 'التالي'}: "${nextPad.name}" (بنك ${info.bankNumber} · رقم ${info.performanceNumber}).`
+            : `Switched to ${wantsPrevSound ? 'previous' : 'next'} sound "${nextPad.name}" (Bank ${info.bankNumber} · #${info.performanceNumber}).`,
         };
       }
     }
@@ -1327,27 +1344,23 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 13. Flexible Style Pad Matching ("إيقاع شرقي", "شغل صعيدي", "رومبا", "مقسوم", "مزود", "دبكة")
+  // 13. Flexible Fuzzy Style Pad Matching (Pan-Arabic Dialect + Levenshtein + Definite Article Removal)
   if (!questionOrLong) {
     const savedStyles = loadSavedStageStylePads();
-    const hasStyleHint = /(?:ايقاع|رتم|شغل|افتح|حط|هات|style|rhythm)/i.test(norm);
+    const hasStyleHint = /(?:ايقاع|رتم|شغل|افتح|حط|هات|عطيني|اعطيني|جيب|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|style|rhythm|play|open|load)/i.test(norm);
     let matchedStylePad: CustomPadButton | undefined;
 
-    // First try direct loose match on pad names
     const cleanedStyleTokens = norm
-      .replace(/(?:شغل|افتح|هات|حط|بدل|غير|ايقاع|رتم|من|فضلك|لو|سمحت|style|rhythm|play|open|load|please)/gi, ' ')
+      .replace(/(?:شغل\s*لي|شغل|افتح|هات|عطيني|اعطيني|جيب|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|ايقاع|رتم|من|فضلك|لو|سمحت|style|rhythm|play|open|load|please)/gi, ' ')
       .trim()
       .split(/\s+/)
       .filter((t) => t.length >= 2);
 
     if (cleanedStyleTokens.length > 0 && (hasStyleHint || cleanedStyleTokens.length <= 3)) {
-      matchedStylePad = savedStyles.find((p) => {
-        const pLoose = normalizeLooseAr(p.name);
-        return cleanedStyleTokens.some((tok) => {
-          const tokLoose = normalizeLooseAr(tok);
-          return tokLoose.length >= 3 && pLoose.includes(tokLoose);
-        });
-      });
+      const fuzzyHit = fuzzyFindBestPad(cleanedStyleTokens, 'style', 0.62);
+      if (fuzzyHit) {
+        matchedStylePad = fuzzyHit.pad;
+      }
     }
 
     if (!matchedStylePad) {
@@ -1374,11 +1387,11 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 14. Single Best-Matching Sound / Bank / User Selection ("افتح ناي", "صوت قانون", "سترينغ", "بنك 1 يوزر 3")
+  // 14. Single Best-Matching Sound / Bank / User Selection (Pan-Arabic Dialects + Fuzzy Pre-Index)
   // Strictly short direct commands only — NEVER trigger on questions (?, علاش، كيفاش، شنوة، كيف، لماذا) or long sentences
   const hasSoundVerb =
     !questionOrLong &&
-    /(?:افتح|هات|شغل|اختر|حط|بدل|غير|صوت|بنك|بانك|يوزر|برفورمانس|sound|bank|user|perf|open|load|select)/i.test(
+    /(?:افتح|هات|عطيني|اعطيني|جيب|شغل|اختر|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|صوت|بنك|بانك|يوزر|برفورمانس|sound|bank|user|perf|open|load|select)/i.test(
       norm
     );
   const bankMatch = !questionOrLong ? norm.match(/(?:بنك|بانك|bank)\s*(\d{1,2})/i) : null;
@@ -1409,29 +1422,16 @@ export function runBuiltInSmartCopilot(
 
   let matchedByKeyword: CustomPadButton | undefined;
   const rawTokens = norm
-    .replace(/(?:افتح|هات|شغل|اختر|حط|بدل|غير|صوت|من|فضلك|لو|سمحت|على|في|الاورج|open|load|select|sound|please)/gi, ' ')
+    .replace(/(?:افتح|هات|عطيني|اعطيني|جيب|شغل\s*لي|شغل|اختر|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|صوت|من|فضلك|لو|سمحت|على|في|الاورج|open|load|select|sound|please)/gi, ' ')
     .trim()
     .split(/\s+/)
     .filter((t) => t.length >= 2);
   const isBareShortCommand = !questionOrLong && rawTokens.length >= 1 && rawTokens.length <= 3;
 
   if (rawTokens.length > 0 && (hasSoundVerb || isBareShortCommand)) {
-    // Score pads so only the single best-matching sound pad triggers
-    let bestScore = 0;
-    for (const p of savedPads) {
-      const pName = normalizeAr(p.name);
-      const pLoose = normalizeLooseAr(p.name);
-      let score = 0;
-      if (looseNorm && pLoose === looseNorm) score += 10;
-      for (const tok of rawTokens) {
-        const tokLoose = normalizeLooseAr(tok);
-        if (tokLoose.length >= 2 && pLoose.includes(tokLoose)) score += 3;
-        if (pName.includes(tok)) score += 2;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        matchedByKeyword = p;
-      }
+    const fuzzyHit = fuzzyFindBestPad(rawTokens, 'sound', 0.62);
+    if (fuzzyHit) {
+      matchedByKeyword = fuzzyHit.pad;
     }
   }
 
