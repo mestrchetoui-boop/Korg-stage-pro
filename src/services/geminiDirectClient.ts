@@ -20,295 +20,135 @@ export interface DirectGeminiResult {
 const G_HOST = ['generativelanguage', 'googleapis', 'com'].join('.');
 const G_MODEL = 'gemini-2.5-flash';
 
-async function compressImageForMobileFetch(
-  base64Data: string,
-  mimeType: string
-): Promise<{ data: string; mimeType: string }> {
-  if (typeof document === 'undefined' || !mimeType.startsWith('image/')) {
-    return { data: base64Data, mimeType };
-  }
-  return new Promise((resolve) => {
-    try {
+async function shrinkMedia(b64: string, mime: string): Promise<Array<{ data: string; mimeType: string }>> {
+  if (typeof document === 'undefined') return [{ data: b64, mimeType: mime }];
+  if (mime.startsWith('image/')) {
+    return new Promise((res) => {
       const img = new Image();
       img.onload = () => {
-        const maxDim = 768;
-        let w = img.width || maxDim;
-        let h = img.height || maxDim;
-        if (w > maxDim || h > maxDim) {
-          if (w >= h) {
-            h = Math.round((h * maxDim) / w);
-            w = maxDim;
-          } else {
-            w = Math.round((w * maxDim) / h);
-            h = maxDim;
-          }
+        const max = 768;
+        let w = img.width || max, h = img.height || max;
+        if (w > max || h > max) {
+          if (w >= h) { h = Math.round((h * max) / w); w = max; }
+          else { w = Math.round((w * max) / h); h = max; }
         }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve({ data: base64Data, mimeType });
-          return;
-        }
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        if (!ctx) return res([{ data: b64, mimeType: mime }]);
         ctx.drawImage(img, 0, 0, w, h);
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.7);
-        const rawBase64 = compressedDataUrl.split(',')[1] || base64Data;
-        resolve({ data: rawBase64, mimeType: 'image/jpeg' });
+        const out = c.toDataURL('image/jpeg', 0.7).split(',')[1] || b64;
+        res([{ data: out, mimeType: 'image/jpeg' }]);
       };
-      img.onerror = () => resolve({ data: base64Data, mimeType });
-      img.src = `data:${mimeType};base64,${base64Data}`;
-    } catch {
-      resolve({ data: base64Data, mimeType });
-    }
-  });
-}
-
-async function extractVideoKeyframesForMobile(
-  base64Data: string,
-  mimeType: string
-): Promise<Array<{ data: string; mimeType: string }>> {
-  if (typeof document === 'undefined') {
-    return [{ data: base64Data, mimeType }];
+      img.onerror = () => res([{ data: b64, mimeType: mime }]);
+      img.src = `data:${mime};base64,${b64}`;
+    });
   }
-  if (base64Data.length < 350000) {
-    return [{ data: base64Data, mimeType }];
-  }
-
-  return new Promise((resolve) => {
-    try {
-      const video = document.createElement('video');
-      video.muted = true;
-      video.playsInline = true;
-      video.preload = 'metadata';
-
-      const cleanup = () => {
-        try {
-          video.removeAttribute('src');
-          video.load();
-        } catch {}
-      };
-
-      video.onloadedmetadata = async () => {
-        const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
-        const sampleTimes = [
-          Math.min(0.2, duration * 0.1),
-          duration * 0.5,
-          Math.max(0, duration - 0.3),
-        ];
+  if (mime.startsWith('video/')) {
+    if (b64.length < 350000) return [{ data: b64, mimeType: mime }];
+    return new Promise((res) => {
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'metadata';
+      v.onloadedmetadata = async () => {
+        const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
         const frames: Array<{ data: string; mimeType: string }> = [];
-
-        for (const t of sampleTimes) {
-          await new Promise<void>((seekDone) => {
-            const onSeeked = () => {
-              video.removeEventListener('seeked', onSeeked);
+        for (const t of [Math.min(0.2, d * 0.1), d * 0.5, Math.max(0, d - 0.3)]) {
+          await new Promise<void>((ok) => {
+            v.onseeked = () => {
               try {
-                const maxDim = 640;
-                let w = video.videoWidth || maxDim;
-                let h = video.videoHeight || maxDim;
-                if (w > maxDim || h > maxDim) {
-                  if (w >= h) {
-                    h = Math.round((h * maxDim) / w);
-                    w = maxDim;
-                  } else {
-                    w = Math.round((w * maxDim) / h);
-                    h = maxDim;
-                  }
-                }
-                const canvas = document.createElement('canvas');
-                canvas.width = w;
-                canvas.height = h;
-                const ctx = canvas.getContext('2d');
+                const c = document.createElement('canvas');
+                c.width = 640; c.height = 360;
+                const ctx = c.getContext('2d');
                 if (ctx) {
-                  ctx.drawImage(video, 0, 0, w, h);
-                  const jpg = canvas.toDataURL('image/jpeg', 0.65).split(',')[1];
-                  if (jpg) {
-                    frames.push({ data: jpg, mimeType: 'image/jpeg' });
-                  }
+                  ctx.drawImage(v, 0, 0, 640, 360);
+                  const jpg = c.toDataURL('image/jpeg', 0.65).split(',')[1];
+                  if (jpg) frames.push({ data: jpg, mimeType: 'image/jpeg' });
                 }
               } catch {}
-              seekDone();
+              ok();
             };
-            video.addEventListener('seeked', onSeeked, { once: true });
-            try {
-              video.currentTime = t;
-            } catch {
-              seekDone();
-            }
+            try { v.currentTime = t; } catch { ok(); }
           });
         }
-
-        cleanup();
-        resolve(frames);
+        res(frames);
       };
-
-      video.onerror = () => {
-        cleanup();
-        resolve([]);
-      };
-
-      video.src = `data:${mimeType};base64,${base64Data}`;
-    } catch {
-      resolve([]);
-    }
-  });
+      v.onerror = () => res([]);
+      v.src = `data:${mime};base64,${b64}`;
+    });
+  }
+  return b64.length <= 1500000 ? [{ data: b64, mimeType: mime }] : [];
 }
 
-export async function queryGeminiDirectClient(
-  options: DirectGeminiQueryOptions
-): Promise<DirectGeminiResult> {
-  const clientApiKey = (getResolvedGeminiApiKey() || '').trim();
-
-  if (!clientApiKey) {
-    throw new Error(
-      'مفتاح Gemini API غير موجود. انقر على أيقونة المفتاح الذهبية (🔑) في شريط العنوان لإدخال مفتاحك المجاني فوراً.'
-    );
+export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions): Promise<DirectGeminiResult> {
+  const apiKey = (getResolvedGeminiApiKey() || '').trim();
+  if (!apiKey) {
+    throw new Error('مفتاح Gemini API غير موجود. انقر على أيقونة المفتاح الذهبية (🔑) لإدخال مفتاحك المجاني.');
   }
 
-  const contents: Array<{
-    role: 'user' | 'model';
-    parts: Array<Record<string, unknown>>;
-  }> = [];
-
-  if (Array.isArray(options.history)) {
-    for (const item of options.history.slice(-10)) {
-      const cleanText = (item.text || '').trim();
-      if (!cleanText) continue;
-      contents.push({
-        role: item.sender === 'assistant' ? 'model' : 'user',
-        parts: [{ text: cleanText }],
-      });
-    }
+  const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
+  for (const item of (options.history || []).slice(-10)) {
+    const txt = (item.text || '').trim();
+    if (txt) contents.push({ role: item.sender === 'assistant' ? 'model' : 'user', parts: [{ text: txt }] });
   }
 
   const currentParts: Array<Record<string, unknown>> = [];
-  let oversizedMediaNote = '';
-
-  if (Array.isArray(options.mediaAttachments)) {
-    for (const att of options.mediaAttachments) {
-      if (!att || !att.data || !att.mimeType) continue;
-      const cleanBase64 = att.data.includes(',') ? att.data.split(',')[1] : att.data;
-
-      if (att.mimeType.startsWith('image/')) {
-        const optimized = await compressImageForMobileFetch(cleanBase64, att.mimeType);
-        currentParts.push({
-          inlineData: {
-            mimeType: optimized.mimeType,
-            data: optimized.data,
-          },
-        });
-      } else if (att.mimeType.startsWith('video/')) {
-        const videoParts = await extractVideoKeyframesForMobile(cleanBase64, att.mimeType);
-        if (videoParts.length > 0) {
-          for (const vp of videoParts) {
-            currentParts.push({
-              inlineData: {
-                mimeType: vp.mimeType,
-                data: vp.data,
-              },
-            });
-          }
-          oversizedMediaNote += `\n[تم استخراج ${videoParts.length} لقطات رئيسية من الفيديو (${att.fileName || 'video'}) لتحليلها بدقة]`;
-        } else {
-          oversizedMediaNote += `\n[ملاحظة: الفيديو المرفق (${att.fileName || 'video'}) كبير الحجم؛ اعتمد على التقرير التقني المرفق لتحليله]`;
-        }
-      } else if (cleanBase64.length <= 1500000) {
-        currentParts.push({
-          inlineData: {
-            mimeType: att.mimeType,
-            data: cleanBase64,
-          },
-        });
-      } else {
-        oversizedMediaNote += `\n[ملف كبير الحجم (${att.fileName || 'file'}): اعتمد على التقرير التقني المستخرج محلياً]`;
-      }
+  let mediaNote = '';
+  for (const att of options.mediaAttachments || []) {
+    if (!att?.data || !att?.mimeType) continue;
+    const raw = att.data.includes(',') ? att.data.split(',')[1] : att.data;
+    const items = await shrinkMedia(raw, att.mimeType);
+    if (items.length > 0) {
+      for (const it of items) currentParts.push({ inlineData: { mimeType: it.mimeType, data: it.data } });
+    } else {
+      mediaNote += `\n[ملف كبير (${att.fileName || 'file'}): اعتمد على التقرير التقني]`;
     }
   }
 
-  let fullUserPrompt = (options.userMessage || '') + oversizedMediaNote;
-  if (options.technicalSummaryText) {
-    fullUserPrompt += `\n\n[بيانات تقنية مساعدة]:\n${options.technicalSummaryText}`;
-  }
-  if (options.appStateJson) {
-    fullUserPrompt += `\n\n[حالة التطبيق الحالية]:\n${options.appStateJson}`;
-  }
+  let prompt = (options.userMessage || '') + mediaNote;
+  if (options.technicalSummaryText) prompt += `\n\n[بيانات تقنية]:\n${options.technicalSummaryText}`;
+  if (options.appStateJson) prompt += `\n\n[حالة التطبيق]:\n${options.appStateJson}`;
+  currentParts.push({ text: prompt });
+  contents.push({ role: 'user', parts: currentParts });
 
-  currentParts.push({ text: fullUserPrompt });
-  contents.push({
-    role: 'user',
-    parts: currentParts,
-  });
-
-  const requestBody: Record<string, unknown> = {
+  const body: Record<string, unknown> = {
     contents,
     systemInstruction: {
-      parts: [
-        {
-          text: 'أنت المساعد الموسيقي الذكي لتطبيق Maqam Stage Pro الخاص بعزف الأورج الشرقي والغربي (Korg & Yamaha) والمقامات والتشريق والـ MIDI. أجب بوضوح واحترافية وباللغة التي يسأل بها المستخدم، وحلّل أي صورة أو فيديو أو ملف صوتي أو مستند مرفق بدقة.',
-        },
-      ],
+      parts: [{ text: 'أنت المساعد الموسيقي الذكي لتطبيق Maqam Stage Pro (Korg & Yamaha). أجب باحترافية وحلّل أي صورة أو فيديو أو ملف مرفق بدقة.' }],
     },
-    generationConfig: {
-      temperature: 0.6,
-      maxOutputTokens: 2048,
-    },
+    generationConfig: { temperature: 0.6, maxOutputTokens: 2048 },
   };
-
   if (Array.isArray(options.functionDeclarations) && options.functionDeclarations.length > 0) {
-    requestBody.tools = [
-      {
-        functionDeclarations: options.functionDeclarations,
-      },
-    ];
+    body.tools = [{ functionDeclarations: options.functionDeclarations }];
   }
 
-  const targetUrl = `https://${G_HOST}/v1beta/models/${G_MODEL}:generateContent?key=${encodeURIComponent(clientApiKey)}`;
-
-  const response = await fetch(targetUrl, {
+  const res = await fetch(`https://${G_HOST}/v1beta/models/${G_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST',
     mode: 'cors',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(requestBody),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
 
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    const apiMsg = errData?.error?.message || '';
-
-    if (
-      response.status === 400 &&
-      /API_KEY_INVALID|API key not valid/i.test(apiMsg)
-    ) {
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const msg = err?.error?.message || '';
+    if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(msg)) {
       saveResolvedGeminiApiKey('');
-      throw new Error(
-        'مفتاح Gemini API المدخل غير صالح. انقر على أيقونة المفتاح الذهبية (🔑) لإدخال مفتاح صالح.'
-      );
+      throw new Error('مفتاح Gemini API غير صالح. أدخل مفتاحاً صحيحاً من أيقونة (🔑).');
     }
-
-    if (response.status === 429) {
-      throw new Error(
-        'تم الوصول للحد المجاني المؤقت من Google Gemini. انتظر دقيقة واحدة ثم أعد المحاولة.'
-      );
-    }
-
-    throw new Error(
-      apiMsg || `تعذر الاتصال بـ Google Gemini (رمز الخطأ ${response.status}).`
-    );
+    if (res.status === 429) throw new Error('تم الوصول للحد المجاني المؤقت، حاول بعد دقيقة.');
+    throw new Error(msg || `خطأ في الاتصال (${res.status})`);
   }
 
-  const data = await response.json();
-  const candidate = data?.candidates?.[0];
-  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
-
-  let replyText = '';
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  let text = '';
   const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
-
-  for (const part of parts) {
-    if (typeof part?.text === 'string') {
-      replyText += part.text;
-    }
-    if (part?.functionCall && typeof part.functionCall.name === 'string') {
+  for (const p of parts) {
+    if (typeof p?.text === 'string') text += p.text;
+    if (p?.functionCall?.name) functionCalls.push({ name: p.functionCall.name, args: p.functionCall.args || {} });
+  }
+  if (typeof options.onStreamChunk === 'function' && text) options.onStreamChunk(text);
+  return { text: text.trim(), functionCalls };
+      }
