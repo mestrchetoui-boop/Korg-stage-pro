@@ -12,24 +12,24 @@ import {
   Wifi,
   GripHorizontal,
 } from 'lucide-react';
-import { midiEngine } from '../services/midiEngine';
-import { CustomPadButton, MaqamPreset, NoteName } from '../types';
-import { NOTE_NAMES, MAQAMAT_PRESETS, KORG_SOUND_LIBRARY } from '../data/korgPresets';
-import {
-  loadSavedSmartModelId,
-  resolveUnifiedSoundRouting,
-  getSmartModelSpec,
-} from '../services/protocolRouter';
+import { NoteName } from '../types';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
 import {
   runBuiltInSmartCopilot,
   buildLocalFallbackHelpReply,
-  buildOfflineNonMusicMessage,
-  queryFreePublicGeneralAi,
+  buildHybridAiContextPayload,
+  executeUnifiedAppCommand,
+  queryHybridGeminiBrain,
   matchOfflineEncyclopediaOnly,
   detectMessageLanguage,
-  loadSavedStageSoundPads,
+  HybridFunctionCall,
 } from '../services/localCopilotEngine';
+
+export interface ProactiveGuideSeed {
+  id: string;
+  assistantText: string;
+  autoListen?: boolean;
+}
 
 interface AiVoiceCopilotModalProps {
   isOpen: boolean;
@@ -38,7 +38,9 @@ interface AiVoiceCopilotModalProps {
   activeBrand: 'korg' | 'yamaha';
   keyboardMode: KeyboardEngineMode;
   activeQuarterNotes: NoteName[];
+  activeTab?: string;
   autoStartVoice?: boolean;
+  proactiveGuideSeed?: ProactiveGuideSeed | null;
   onApplyMaqam: (quarterNotes: NoteName[], maqamName: string) => void;
   onResetTashreeq: () => void;
   onPanic: () => void;
@@ -49,11 +51,6 @@ interface ChatMessage {
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
-}
-
-interface CopilotToolCall {
-  name: string;
-  args: Record<string, unknown>;
 }
 
 interface SpeechRecognitionInstance {
@@ -69,121 +66,6 @@ interface SpeechRecognitionInstance {
   stop: () => void;
 }
 
-const ARABIC_NOTE_ALIASES: Array<{ pattern: RegExp; note: NoteName }> = [
-  { pattern: /\b(c#|do#|دو\s*دييز|دو#)\b/i, note: 'C#' },
-  { pattern: /\b(d#|re#|ري\s*دييز|ري#|مي\s*بيمول|eb)\b/i, note: 'D#' },
-  { pattern: /\b(f#|fa#|فا\s*دييز|فا#)\b/i, note: 'F#' },
-  { pattern: /\b(g#|sol#|صول\s*دييز|صول#|ab)\b/i, note: 'G#' },
-  { pattern: /\b(a#|la#|لا\s*دييز|لا#|سي\s*بيمول|bb)\b/i, note: 'A#' },
-  { pattern: /\b(c|do|دو|راست)\b/i, note: 'C' },
-  { pattern: /\b(d|re|ري|دوكاه)\b/i, note: 'D' },
-  { pattern: /\b(e|mi|مي|سيكاه)\b/i, note: 'E' },
-  { pattern: /\b(f|fa|فا|جهاركاه)\b/i, note: 'F' },
-  { pattern: /\b(g|sol|صول|نوى)\b/i, note: 'G' },
-  { pattern: /\b(a|la|لا|حسيني)\b/i, note: 'A' },
-  { pattern: /\b(b|si|سي|عراق|أوج)\b/i, note: 'B' },
-];
-
-const ARABIC_SOUND_ALIASES: Record<string, string[]> = {
-  عود: ['oud'],
-  ناي: ['nay', 'kawala'],
-  كوالا: ['kawala', 'nay'],
-  قانون: ['kanun', 'qanun'],
-  كمان: ['violin', 'string'],
-  وتريات: ['string'],
-  سترينج: ['string'],
-  سترينغ: ['string'],
-  أكورديون: ['accord'],
-  اكورديون: ['accord'],
-  بزق: ['bouzouk'],
-  مجوز: ['mejwez', 'mizmar'],
-  مزمار: ['zourna', 'mizmar', 'mejwez'],
-  زورنة: ['zourna'],
-  بيانو: ['piano'],
-  اورغ: ['organ'],
-  أورج: ['organ'],
-  ساكس: ['sax'],
-  ترامبت: ['trumpet', 'brass'],
-  نحاس: ['brass'],
-  جيتار: ['guitar'],
-  غيتار: ['guitar'],
-};
-
-function normalizeSearchToken(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي')
-    .trim();
-}
-
-function findMatchingStageSound(
-  pads: CustomPadButton[],
-  soundQuery?: string,
-  bankNumber?: number,
-  performanceNumber?: number
-): CustomPadButton | null {
-  if (typeof bankNumber === 'number' && !Number.isNaN(bankNumber)) {
-    const safeBank = Math.max(0, Math.min(7, Math.round(bankNumber)));
-    const safePerf =
-      typeof performanceNumber === 'number' && !Number.isNaN(performanceNumber)
-        ? Math.max(1, Math.min(8, Math.round(performanceNumber)))
-        : 1;
-    const bySlot = pads.find(
-      (p) => (p.bankNumber ?? (p.page ? p.page - 1 : 0)) === safeBank && (p.performanceNumber ?? p.slotIndex + 1) === safePerf
-    );
-    if (bySlot) return bySlot;
-  }
-
-  if (!soundQuery || !soundQuery.trim()) return null;
-  const qNorm = normalizeSearchToken(soundQuery);
-
-  const searchTokens = [qNorm];
-  for (const [arKey, enAliases] of Object.entries(ARABIC_SOUND_ALIASES)) {
-    if (qNorm.includes(normalizeSearchToken(arKey))) {
-      searchTokens.push(...enAliases);
-    }
-  }
-
-  let bestPad: CustomPadButton | null = null;
-  let bestScore = 0;
-
-  for (const pad of pads) {
-    const pNorm = normalizeSearchToken(pad.name || '');
-    if (!pNorm) continue;
-    let score = 0;
-    if (pNorm === qNorm) score = 100;
-    else if (pNorm.includes(qNorm)) score = 75;
-    else {
-      for (const tok of searchTokens) {
-        if (tok && pNorm.includes(tok)) {
-          score = Math.max(score, 60);
-        }
-      }
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      bestPad = pad;
-    }
-  }
-
-  return bestPad;
-}
-
-function normalizeNoteName(raw: string): NoteName | null {
-  const trimmed = raw.trim().toUpperCase();
-  if (NOTE_NAMES.includes(trimmed as NoteName)) {
-    return trimmed as NoteName;
-  }
-  for (const alias of ARABIC_NOTE_ALIASES) {
-    if (alias.pattern.test(raw)) {
-      return alias.note;
-    }
-  }
-  return null;
-}
-
 export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   isOpen,
   onClose,
@@ -191,7 +73,9 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   activeBrand,
   keyboardMode,
   activeQuarterNotes,
+  activeTab = 'stage',
   autoStartVoice = false,
+  proactiveGuideSeed = null,
   onApplyMaqam,
   onResetTashreeq,
   onPanic,
@@ -223,6 +107,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const autoListenTriggeredRef = useRef<boolean>(false);
+  const lastSeedIdRef = useRef<string | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
   const lastTranscriptRef = useRef<string>('');
   const committedVoiceRef = useRef<boolean>(false);
@@ -379,7 +264,22 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       inputRef.current?.focus();
     }, 60);
 
-    if (autoStartVoice && !autoListenTriggeredRef.current) {
+    if (proactiveGuideSeed && proactiveGuideSeed.id !== lastSeedIdRef.current) {
+      lastSeedIdRef.current = proactiveGuideSeed.id;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: proactiveGuideSeed.id,
+          sender: 'assistant',
+          text: proactiveGuideSeed.assistantText,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+      if (proactiveGuideSeed.autoListen && !autoListenTriggeredRef.current) {
+        autoListenTriggeredRef.current = true;
+        handleStartListening(true);
+      }
+    } else if (autoStartVoice && !autoListenTriggeredRef.current) {
       autoListenTriggeredRef.current = true;
       handleStartListening(true);
     }
@@ -387,7 +287,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     return () => {
       stopSpeechAndListening();
     };
-  }, [isOpen, autoStartVoice]);
+  }, [isOpen, autoStartVoice, proactiveGuideSeed]);
 
   if (!isOpen) return null;
 
@@ -535,146 +435,22 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     }
   };
 
-  const executeToolCalls = (toolCalls: CopilotToolCall[], replyLang: 'ar' | 'en' = 'ar'): string[] => {
-    const replyIsAr = replyLang === 'ar';
+  const executeToolCalls = (toolCalls: HybridFunctionCall[], replyLang: 'ar' | 'en' = 'ar'): string[] => {
     const executedSummaries: string[] = [];
-    const savedPads = loadSavedStageSoundPads();
-    const smartId = loadSavedSmartModelId();
-    const routing = resolveUnifiedSoundRouting(smartId, activeBrand, keyboardMode);
-
     for (const tc of toolCalls) {
-      const args = tc.args || {};
-
-      if (tc.name === 'selectSound') {
-        const soundQuery = typeof args.soundQuery === 'string' ? args.soundQuery : undefined;
-        const bankNum = typeof args.bankNumber === 'number' ? args.bankNumber : undefined;
-        const perfNum = typeof args.performanceNumber === 'number' ? args.performanceNumber : undefined;
-
-        const matchedPad = findMatchingStageSound(savedPads, soundQuery, bankNum, perfNum);
-        if (matchedPad) {
-          const targetBank = matchedPad.bankNumber ?? (matchedPad.page ? matchedPad.page - 1 : 0);
-          const targetPerf = matchedPad.performanceNumber ?? (matchedPad.slotIndex ?? 0) + 1;
-
-          midiEngine.sendUnifiedSoundBurst({
-            mode: routing.mode,
-            modelLabel: routing.modelLabel,
-            bankNumber: targetBank,
-            performanceNumber: targetPerf,
-            soundId: matchedPad.id,
-            soundName: matchedPad.name,
-            octaveShift: matchedPad.octave,
-          });
-
-          try {
-            localStorage.setItem('korg_stage_active_sound_id', matchedPad.id);
-            localStorage.setItem('korg_stage_active_sound_bank', String((matchedPad.page ?? targetBank + 1)));
-            window.dispatchEvent(
-              new CustomEvent('korg-stage-select-pad', {
-                detail: { padId: matchedPad.id, page: matchedPad.page ?? targetBank + 1 },
-              })
-            );
-          } catch {}
-
-          executedSummaries.push(
-            replyIsAr
-              ? `تم فتح صوت "${matchedPad.name}" (Bank ${targetBank} · #${targetPerf}) وإرساله للأورج بنجاح، تفضل بالعزف!`
-              : `Opened "${matchedPad.name}" (Bank ${targetBank} · #${targetPerf}) and sent it to the keyboard!`
-          );
-        } else if (typeof bankNum === 'number') {
-          const safeBank = Math.max(0, Math.min(15, Math.round(bankNum)));
-          const safePerf = Math.max(1, Math.min(32, Math.round(perfNum || 1)));
-          const fallbackName = soundQuery || `Bank ${safeBank} #${safePerf}`;
-          midiEngine.sendUnifiedSoundBurst({
-            mode: routing.mode,
-            modelLabel: routing.modelLabel,
-            bankNumber: safeBank,
-            performanceNumber: safePerf,
-            soundName: fallbackName,
-          });
-          executedSummaries.push(
-            replyIsAr
-              ? `تم إرسال أمر الصوت (Bank ${safeBank} · #${safePerf}) إلى الأورج بنجاح، تفضل بالعزف!`
-              : `Sent sound command (Bank ${safeBank} · #${safePerf}) to the keyboard!`
-          );
-        } else {
-          // Search KORG_SOUND_LIBRARY fallback
-          const qNorm = normalizeSearchToken(soundQuery || '');
-          const libSound = KORG_SOUND_LIBRARY.find(
-            (s) =>
-              normalizeSearchToken(s.nameAr).includes(qNorm) ||
-              normalizeSearchToken(s.nameEn).includes(qNorm)
-          );
-          if (libSound) {
-            const safeBank = libSound.lsb & 0x0f;
-            const safePerf = (libSound.pc % 8) + 1;
-            midiEngine.sendUnifiedSoundBurst({
-              mode: routing.mode,
-              modelLabel: routing.modelLabel,
-              bankNumber: safeBank,
-              performanceNumber: safePerf,
-              soundName: libSound.nameEn,
-            });
-            executedSummaries.push(
-              replyIsAr
-                ? `تم اختيار الصوت "${libSound.nameAr}" وإرساله للأورج، تفضل بالعزف!`
-                : `Selected "${libSound.nameEn}" and sent it to the keyboard!`
-            );
-          } else {
-            executedSummaries.push(
-              replyIsAr
-                ? `لم أجد صوتاً محفوظاً باسم "${soundQuery || ''}" في بنوك المسرح. جرّب ذكر اسم الصوت كما يظهر على الباد أو رقم البنك واليوزر.`
-                : `Could not find a saved sound matching "${soundQuery || ''}". Try saying the pad name or Bank/Slot number.`
-            );
-          }
-        }
-      } else if (tc.name === 'setMaqamScale') {
-        const query = normalizeSearchToken(String(args.maqamName || 'Bayati'));
-        let matchedPreset: MaqamPreset | undefined = MAQAMAT_PRESETS.find(
-          (p) =>
-            normalizeSearchToken(p.nameAr).includes(query) ||
-            normalizeSearchToken(p.nameEn).includes(query) ||
-            p.id.toLowerCase().includes(query)
-        );
-        if (!matchedPreset) {
-          matchedPreset = MAQAMAT_PRESETS[0];
-        }
-        onApplyMaqam(matchedPreset.quarterNotes, matchedPreset.nameAr);
-        executedSummaries.push(
-          replyIsAr
-            ? `تم ضبط مقام ${matchedPreset.nameAr} وتشريق الأورج، تفضل بالعزف!`
-            : `Applied ${matchedPreset.nameEn} maqam tuning to the keyboard!`
-        );
-      } else if (tc.name === 'tuneQuarterNotes') {
-        const rawNotes = Array.isArray(args.notes) ? args.notes : [];
-        const parsedNotes = rawNotes
-          .map((item) => normalizeNoteName(String(item)))
-          .filter((n): n is NoteName => n !== null);
-        const mode = String(args.mode || 'replace').toLowerCase();
-        const combined =
-          mode === 'add'
-            ? Array.from(new Set([...activeQuarterNotes, ...parsedNotes]))
-            : Array.from(new Set(parsedNotes));
-        if (combined.length > 0) {
-          onApplyMaqam(combined, combined.join(' + '));
-          executedSummaries.push(
-            replyIsAr
-              ? `تم تطبيق تشريق (-50¢) على علامات (${combined.join(', ')}) بنجاح، تفضل بالعزف!`
-              : `Applied -50¢ quarter-tone tuning to (${combined.join(', ')}).`
-          );
-        }
-      } else if (tc.name === 'resetMaqamScale') {
-        onResetTashreeq();
-        executedSummaries.push(
-          replyIsAr ? 'تمت إعادة التشريق إلى الوضع الطبيعي (0¢).' : 'Scale tuning reset to Natural (0¢).'
-        );
-      } else if (tc.name === 'sendMidiPanic') {
-        onPanic();
-        executedSummaries.push(
-          replyIsAr ? 'تم إرسال MIDI Panic وإسكات أي نوتات عالقة.' : 'Sent MIDI Panic (All Notes Off).'
-        );
+      const res = executeUnifiedAppCommand(tc, {
+        lang: replyLang,
+        activeBrand,
+        keyboardMode,
+        activeQuarterNotes,
+        onApplyMaqam,
+        onResetTashreeq,
+        onPanic,
+      });
+      if (res.handled && res.summaryText) {
+        executedSummaries.push(res.summaryText);
       }
     }
-
     return executedSummaries;
   };
 
@@ -696,7 +472,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
 
     const recentHistory = messages
       .filter((m) => m.id !== 'welcome')
-      .slice(-6)
+      .slice(-8)
       .map((m) => ({ sender: m.sender, text: m.text }));
 
     setMessages((prev) => [...prev, userMessage]);
@@ -704,12 +480,13 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     const currentlyOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
     const msgLang = detectMessageLanguage(textToSend);
 
-    // 1. Run Built-in Smart Engine immediately (handles short commands & offline encyclopedia; routes questions/long prompts to Online AI)
+    // 1. Offline Mode OR immediate zero-latency short stage commands
     const localResult = runBuiltInSmartCopilot(textToSend, {
       lang: msgLang,
       activeBrand,
       keyboardMode,
       activeQuarterNotes,
+      activeTab,
       skipEncyclopediaWhenOnline: currentlyOnline,
       onApplyMaqam,
       onResetTashreeq,
@@ -730,9 +507,11 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       return;
     }
 
-    // 2. Non-music / open-ended questions: check connectivity first
+    // 2. If Offline -> instant offline fallback (never hangs)
     if (!currentlyOnline) {
-      const offlineMsg = buildOfflineNonMusicMessage(msgLang);
+      const offlineMsg =
+        matchOfflineEncyclopediaOnly(textToSend, msgLang, activeTab, activeQuarterNotes) ||
+        buildLocalFallbackHelpReply(msgLang);
       setMessages((prev) => [
         ...prev,
         {
@@ -749,105 +528,64 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     setIsLoading(true);
 
     try {
-      // 3a. Free public AI (Pollinations OpenAI Chat Completions with 6-turn memory + GET + Wikipedia API fallback, zero API key required)
-      const publicAiReply = await queryFreePublicGeneralAi(textToSend, msgLang, recentHistory);
-      if (publicAiReply) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `${Date.now()}_public_ai`,
-            sender: 'assistant',
-            text: publicAiReply,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          },
-        ]);
-        speakText(publicAiReply);
-        return;
-      }
+      // 3. Connected Smart Brain (Google Gemini Primary with executeAppCommand Function Calling + Seamless Public Fallback)
+      const contextPayload = buildHybridAiContextPayload(msgLang, activeBrand, activeQuarterNotes, activeTab);
+      const hybridReply = await queryHybridGeminiBrain(
+        textToSend,
+        msgLang,
+        recentHistory,
+        contextPayload
+      );
 
-      // 3b. Optional server-side Gemini fallback (only if configured on server)
-      const savedPads = loadSavedStageSoundPads();
-      const soundsCatalog = savedPads.map((p) => ({
-        id: p.id,
-        name: p.name,
-        bankNumber: p.bankNumber ?? (p.page ? p.page - 1 : 0),
-        performanceNumber: p.performanceNumber ?? (p.slotIndex ?? 0) + 1,
-      }));
-      const smartSpec = getSmartModelSpec(loadSavedSmartModelId());
+      if (hybridReply) {
+        const toolSummaries =
+          hybridReply.functionCalls.length > 0
+            ? executeToolCalls(hybridReply.functionCalls, msgLang)
+            : [];
 
-      const response = await fetch('/api/ai/copilot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: textToSend,
-          history: recentHistory,
-          soundsCatalog,
-          activeContext: {
-            lang: msgLang,
-            smartModelLabel: smartSpec.label,
-            activeBrand,
-            activeQuarterNotes,
-          },
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP_${response.status}`);
-      }
-
-      const payload = (await response.json()) as {
-        available?: boolean;
-        fallback?: boolean;
-        text?: string;
-        functionCalls?: CopilotToolCall[];
-      };
-
-      if (payload.available === false || payload.fallback) {
-        const fallbackText =
-          matchOfflineEncyclopediaOnly(textToSend, msgLang) || buildLocalFallbackHelpReply(msgLang);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `${Date.now()}_fallback`,
-            sender: 'assistant',
-            text: fallbackText,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          },
-        ]);
-        speakText(fallbackText);
-        return;
-      }
-
-      const toolSummaries =
-        Array.isArray(payload.functionCalls) && payload.functionCalls.length > 0
-          ? executeToolCalls(payload.functionCalls, msgLang)
-          : [];
-
-      const replyParts = [...toolSummaries];
-      if (payload.text && payload.text.trim()) {
-        if (toolSummaries.length === 0 || !toolSummaries.some((s) => payload.text?.includes(s))) {
-          replyParts.push(payload.text.trim());
+        const replyParts = [...toolSummaries];
+        if (hybridReply.text && hybridReply.text.trim()) {
+          if (toolSummaries.length === 0 || !toolSummaries.some((s) => hybridReply.text.includes(s))) {
+            replyParts.push(hybridReply.text.trim());
+          }
         }
+
+        const assistantReplyText =
+          replyParts.join('\n') ||
+          matchOfflineEncyclopediaOnly(textToSend, msgLang, activeTab, activeQuarterNotes) ||
+          buildLocalFallbackHelpReply(msgLang);
+
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}_ai`,
+            sender: 'assistant',
+            text: assistantReplyText,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        speakText(assistantReplyText);
+        return;
       }
 
-      const assistantReplyText =
-        replyParts.join('\n') ||
-        matchOfflineEncyclopediaOnly(textToSend, msgLang) ||
+      // 4. Silent Offline Encyclopedia Fallback if online requests failed
+      const fallbackText =
+        matchOfflineEncyclopediaOnly(textToSend, msgLang, activeTab, activeQuarterNotes) ||
         buildLocalFallbackHelpReply(msgLang);
-
       setMessages((prev) => [
         ...prev,
         {
-          id: `${Date.now()}_ai`,
+          id: `${Date.now()}_fallback`,
           sender: 'assistant',
-          text: assistantReplyText,
+          text: fallbackText,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
-      speakText(assistantReplyText);
+      speakText(fallbackText);
     } catch {
       const fallbackText =
-        matchOfflineEncyclopediaOnly(textToSend, msgLang) || buildLocalFallbackHelpReply(msgLang);
+        matchOfflineEncyclopediaOnly(textToSend, msgLang, activeTab, activeQuarterNotes) ||
+        buildLocalFallbackHelpReply(msgLang);
       setMessages((prev) => [
         ...prev,
         {
@@ -935,11 +673,11 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                   }`}
                 >
                   <Wifi className="w-2.5 h-2.5" />
-                  {isOnline ? 'DUAL AI' : 'OFFLINE MUSIC'}
+                  {isOnline ? 'GEMINI LIVE' : 'OFFLINE STAGE'}
                 </span>
               </h2>
               <p dir="rtl" className="text-[10px] text-amber-200/80 truncate" style={{ unicodeBidi: 'plaintext' }}>
-                اسحب الشريط لتحريك النافذة · Offline & Online
+                اسحب الشريط لتحريك النافذة · Gemini + Offline
               </p>
             </div>
           </div>

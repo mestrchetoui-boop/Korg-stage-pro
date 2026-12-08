@@ -56,6 +56,7 @@ declare global {
 
 interface KaraokePageSectionProps {
   lang: 'ar' | 'en';
+  isActiveTab?: boolean;
   pipEnabled?: boolean;
   onTogglePip?: () => void;
   onPipStateChange?: (status: KaraokePipStatus) => void;
@@ -121,6 +122,7 @@ const blobToBase64 = (blob: Blob): Promise<string> =>
 
 export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
   lang,
+  isActiveTab = true,
   pipEnabled = false,
   onTogglePip,
   onPipStateChange,
@@ -360,6 +362,47 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
       });
     };
   }, []);
+
+  // Immediately close Karaoke internal Web Audio mixer when leaving Karaoke tab (Pure MIDI mode)
+  useEffect(() => {
+    if (isActiveTab) return;
+    try {
+      mediaRef.current?.pause();
+    } catch {}
+    try {
+      recAudioRef.current?.pause();
+    } catch {}
+    setIsPlaying(false);
+    setIsRecPlaying(false);
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+    if (recordingTimerRef.current !== null) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    setIsRecordingMix(false);
+    if (micFilterRef.current) {
+      try { micFilterRef.current.disconnect(); } catch {}
+      micFilterRef.current = null;
+    }
+    if (micSourceRef.current) {
+      try { micSourceRef.current.disconnect(); } catch {}
+      micSourceRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    if (audioGraphRef.current) {
+      try {
+        audioGraphRef.current.ctx.close().catch(() => {});
+      } catch {}
+      audioGraphRef.current = null;
+    }
+  }, [isActiveTab]);
 
   // Initialize Web Audio API graph ONLY when Vocal Remover (L-R) or Full Mix Recording is activated
   const ensureAudioGraph = useCallback(async () => {

@@ -1,6 +1,9 @@
 name: Build iOS IPA (Standalone)
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -72,65 +75,64 @@ jobs:
       - name: Inject Native CoreMIDI & NativeMidiPlugin into iOS Project
         run: |
           mkdir -p ios/App/App
-          cp -f ios-native/NativeMidiPlugin.swift ios/App/App/NativeMidiPlugin.swift
-          cp -f ios-native/NativeMidiPlugin.m ios/App/App/NativeMidiPlugin.m
-          cp -f ios-native/CoreMidiPlugin.swift ios/App/App/CoreMidiPlugin.swift
+          cp -f ios-native/AppDelegate.swift ios/App/App/AppDelegate.swift
           python3 -c '
-          import json, os, re
+          import glob, json, os, re
 
+          # 1. Point Main.storyboard root viewController to AppBridgeViewController (Module: App)
+          storyboard_files = glob.glob("ios/App/**/*.storyboard", recursive=True)
+          patched_storyboard = False
+          for sb_path in storyboard_files:
+              with open(sb_path, "r", encoding="utf-8") as f:
+                  sb = f.read()
+              if "CAPBridgeViewController" in sb:
+                  def replace_vc(match):
+                      tag = match.group(0)
+                      tag = re.sub(r"customClass=\"CAPBridgeViewController\"", "customClass=\"AppBridgeViewController\"", tag)
+                      if "customModule=" in tag:
+                          tag = re.sub(r"customModule=\"[^\"]*\"", "customModule=\"App\"", tag)
+                      else:
+                          tag = tag.replace("customClass=\"AppBridgeViewController\"", "customClass=\"AppBridgeViewController\" customModule=\"App\"")
+                      if "customModuleProvider=" not in tag:
+                          tag = tag.replace("customModule=\"App\"", "customModule=\"App\" customModuleProvider=\"target\"")
+                      return tag
+                  sb_new = re.sub(r"<viewController[^>]*customClass=\"CAPBridgeViewController\"[^>]*>", replace_vc, sb)
+                  with open(sb_path, "w", encoding="utf-8") as f:
+                      f.write(sb_new)
+                  patched_storyboard = True
+                  print("Patched storyboard to AppBridgeViewController:", sb_path)
+
+          assert patched_storyboard, "Failed to locate CAPBridgeViewController in Main.storyboard"
+
+          # 2. Link CoreMIDI and CoreAudioKit frameworks cleanly in project.pbxproj
           proj_path = "ios/App/App.xcodeproj/project.pbxproj"
           with open(proj_path, "r", encoding="utf-8") as f:
               content = f.read()
 
-          files_to_inject = [
-              ("CoreMidiPlugin.swift", "sourcecode.swift", "A1B2C3D4E5F6000100000001", "A1B2C3D4E5F6000100000002"),
-              ("NativeMidiPlugin.swift", "sourcecode.swift", "A1B2C3D4E5F6000100000003", "A1B2C3D4E5F6000100000004"),
-              ("NativeMidiPlugin.m", "sourcecode.c.objc", "A1B2C3D4E5F6000100000005", "A1B2C3D4E5F6000100000006"),
-          ]
+          assert "AppDelegate.swift" in content, "AppDelegate.swift missing from Xcode project"
 
-          is_synced_group = "PBXFileSystemSynchronizedRootGroup" in content
+          if "OTHER_LDFLAGS" in content:
+              def add_frameworks(match):
+                  block = match.group(0)
+                  additions = []
+                  if "CoreMIDI" not in block:
+                      additions.extend(["\"-framework\"", "\"CoreMIDI\""])
+                  if "CoreAudioKit" not in block:
+                      additions.extend(["\"-framework\"", "\"CoreAudioKit\""])
+                  if not additions:
+                      return block
+                  lines = "".join(f"\n\t\t\t\t\t{item}," for item in additions)
+                  return block[:-2] + lines + "\n\t\t\t\t);"
 
-          for filename, filetype, ref_id, build_id in files_to_inject:
-              if f"{filename} in Sources" not in content and not is_synced_group:
-                  if f"/* {filename} */ = {{isa = PBXFileReference" not in content:
-                      file_ref = f"\t\t{ref_id} /* {filename} */ = {{isa = PBXFileReference; lastKnownFileType = {filetype}; path = {filename}; sourceTree = \"<group>\"; }};\n"
-                      content, n_ref = re.subn(
-                          r"(/\* Begin PBXFileReference section \*/\r?\n)",
-                          r"\1" + file_ref,
-                          content,
-                          count=1,
-                      )
-                      assert n_ref == 1, f"Failed to insert PBXFileReference for {filename}"
-
-                  if f"{build_id} /* {filename} in Sources */" not in content:
-                      build_file = f"\t\t{build_id} /* {filename} in Sources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* {filename} */; }};\n"
-                      content, n_bf = re.subn(
-                          r"(/\* Begin PBXBuildFile section \*/\r?\n)",
-                          r"\1" + build_file,
-                          content,
-                          count=1,
-                      )
-                      assert n_bf == 1, f"Failed to insert PBXBuildFile for {filename}"
-
-                  if f"{ref_id} /* {filename} */" not in content.split("/* End PBXGroup section */")[0]:
-                      content, n_grp = re.subn(
-                          r"([ \t]*[A-F0-9a-f]+\s*/\*\s*AppDelegate\.swift\s*\*/\s*,?)",
-                          lambda m: (m.group(1) if m.group(1).endswith(",") else m.group(1) + ",") + f"\n\t\t\t\t{ref_id} /* {filename} */,",
-                          content,
-                          count=1,
-                      )
-                      assert n_grp == 1, f"Failed to add {filename} to App PBXGroup"
-
-                  content, n_src = re.subn(
-                      r"([ \t]*[A-F0-9a-f]+\s*/\*\s*AppDelegate\.swift in Sources\s*\*/\s*,?)",
-                      lambda m: (m.group(1) if m.group(1).endswith(",") else m.group(1) + ",") + f"\n\t\t\t\t{build_id} /* {filename} in Sources */,",
+              if re.search(r"OTHER_LDFLAGS\s*=\s*\([^)]*\);", content, flags=re.DOTALL):
+                  content = re.sub(r"OTHER_LDFLAGS\s*=\s*\([^)]*\);", add_frameworks, content, flags=re.DOTALL)
+              else:
+                  content = re.sub(
+                      r"OTHER_LDFLAGS\s*=\s*\"([^\"]*)\";",
+                      lambda m: "OTHER_LDFLAGS = (\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreMIDI\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreAudioKit\",\n\t\t\t\t);",
                       content,
-                      count=1,
                   )
-                  assert n_src == 1, f"Failed to add {filename} to PBXSourcesBuildPhase"
-
-          # Ensure CoreMIDI and CoreAudioKit frameworks are linked cleanly
-          if "-framework CoreMIDI" not in content and "\"CoreMIDI\"" not in content and "OTHER_LDFLAGS" not in content:
+          else:
               content = re.sub(
                   r"(PRODUCT_NAME\s*=\s*\"?\$\(TARGET_NAME\)\"?;)",
                   r"\1\n\t\t\t\tOTHER_LDFLAGS = (\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreMIDI\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreAudioKit\",\n\t\t\t\t);",
@@ -140,11 +142,15 @@ jobs:
           with open(proj_path, "w", encoding="utf-8") as f:
               f.write(content)
 
-          if not is_synced_group:
-              assert "NativeMidiPlugin.swift in Sources" in content, "NativeMidiPlugin.swift missing from PBXSourcesBuildPhase"
-              assert "NativeMidiPlugin.m in Sources" in content, "NativeMidiPlugin.m missing from PBXSourcesBuildPhase"
+          assert "CoreMIDI" in content and "CoreAudioKit" in content, "CoreMIDI/CoreAudioKit missing from OTHER_LDFLAGS"
 
-          # Register plugin class names explicitly in Capacitor runtime config (packageClassList)
+          # 3. Verify embedded NativeMidiPlugin & AppBridgeViewController inside AppDelegate.swift
+          with open("ios/App/App/AppDelegate.swift", "r", encoding="utf-8") as f:
+              app_del = f.read()
+          assert "class NativeMidiPlugin" in app_del and "class AppBridgeViewController" in app_del
+          assert "registerPluginInstance(NativeMidiPlugin())" in app_del
+
+          # 4. Register plugin class name explicitly in Capacitor runtime config (packageClassList)
           cap_cfg_path = "ios/App/App/capacitor.config.json"
           if os.path.exists(cap_cfg_path):
               with open(cap_cfg_path, "r", encoding="utf-8") as f:
@@ -159,7 +165,7 @@ jobs:
                   json.dump(cap_cfg, f, indent=2)
               print("Updated capacitor.config.json packageClassList:", pkg_list)
 
-          print("Native MIDI plugins verified in project.pbxproj & Capacitor runtime config")
+          print("Embedded CoreMIDI AppDelegate.swift, Main.storyboard, and CoreMIDI linker flags verified!")
           '
 
       - name: Inject CoreMIDI Framework & Bluetooth Permissions into Info.plist

@@ -9,14 +9,23 @@ import CoreAudioKit
 
 /**
  * NativeMidiPlugin
- * Native CoreMIDI & BLE MIDI Bridge for iOS (.ipa).
- * Registered via NativeMidiPlugin.m as Capacitor plugin "NativeMidi".
- * Supports automatic discovery of USB-C / Lightning MIDI cables,
- * official CABTMIDICentralViewController BLE MIDI pairing,
- * and sendRaw(bytes) dispatching across all 16 MIDI channels.
+ * Reference mirror of the embedded NativeMidiPlugin in ios-native/AppDelegate.swift.
+ * Implements CAPBridgedPlugin ("NativeMidi") with full MIDIGetDevice / MIDIGetSource / MIDIGetDestination
+ * display name resolution, CABTMIDICentralViewController BLE MIDI pairing, and sendRaw/input stream across Ch 1..16.
  */
 @objc(NativeMidiPlugin)
-public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
+public class NativeMidiPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandler {
+
+    public let identifier = "NativeMidiPlugin"
+    public let jsName = "NativeMidi"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "getDevices", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listDevices", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sendRaw", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sendCommand", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sendMidi", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openBluetoothMidiDialog", returnType: CAPPluginReturnPromise)
+    ]
 
     private var midiClient: MIDIClientRef = 0
     private var inputPort: MIDIPortRef = 0
@@ -79,7 +88,7 @@ public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
             let sourceCount = MIDIGetNumberOfSources()
             for i in 0..<sourceCount {
                 let src = MIDIGetSource(i)
-                if !isEndpointOffline(src) {
+                if !isObjectOffline(src) {
                     MIDIPortConnectSource(inputPort, src, nil)
                 }
             }
@@ -102,26 +111,33 @@ public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
     }
 
     private func handleIncomingPacketList(_ pktList: UnsafePointer<MIDIPacketList>) {
-        let packetList = pktList.pointee
-        var packet = packetList.packet
+        let numPackets = pktList.pointee.numPackets
+        guard numPackets > 0, let packetOffset = MemoryLayout<MIDIPacketList>.offset(of: \MIDIPacketList.packet) else {
+            return
+        }
 
-        for _ in 0..<packetList.numPackets {
-            var bytes = [UInt8]()
-            let len = Int(packet.length)
+        var currentPtr = UnsafeMutablePointer<MIDIPacket>(
+            mutating: UnsafeRawPointer(pktList)
+                .advanced(by: packetOffset)
+                .assumingMemoryBound(to: MIDIPacket.self)
+        )
+
+        for _ in 0..<numPackets {
+            let len = Int(currentPtr.pointee.length)
             if len > 0 {
-                withUnsafePointer(to: &packet.data) { ptr in
+                var bytes = [UInt8]()
+                bytes.reserveCapacity(len)
+                withUnsafePointer(to: &currentPtr.pointee.data) { ptr in
                     let rawPtr = UnsafeRawPointer(ptr).assumingMemoryBound(to: UInt8.self)
                     for k in 0..<len {
                         bytes.append(rawPtr[k])
                     }
                 }
+                if !bytes.isEmpty {
+                    dispatchBytesToJavaScript(bytes)
+                }
             }
-
-            if !bytes.isEmpty {
-                dispatchBytesToJavaScript(bytes)
-            }
-
-            packet = MIDIPacketNext(&packet).pointee
+            currentPtr = MIDIPacketNext(currentPtr)
         }
     }
 
@@ -158,18 +174,20 @@ public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
         }
     }
 
-    private func isEndpointOffline(_ endpoint: MIDIEndpointRef) -> Bool {
+    private func isObjectOffline(_ obj: MIDIObjectRef) -> Bool {
+        guard obj != 0 else { return true }
         var offline: Int32 = 0
-        let status = MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyOffline, &offline)
+        let status = MIDIObjectGetIntegerProperty(obj, kMIDIPropertyOffline, &offline)
         if status == noErr {
             return offline != 0
         }
         return false
     }
 
-    private func getEndpointStringProperty(_ endpoint: MIDIEndpointRef, key: CFString) -> String? {
+    private func getStringProperty(_ obj: MIDIObjectRef, key: CFString) -> String? {
+        guard obj != 0 else { return nil }
         var unmanagedVal: Unmanaged<CFString>?
-        let status = MIDIObjectGetStringProperty(endpoint, key, &unmanagedVal)
+        let status = MIDIObjectGetStringProperty(obj, key, &unmanagedVal)
         if status == noErr, let cfStr = unmanagedVal?.takeRetainedValue() {
             let trimmed = (cfStr as String).trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
@@ -179,18 +197,60 @@ public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
         return nil
     }
 
-    private func getEndpointName(_ endpoint: MIDIEndpointRef) -> String? {
-        return getEndpointStringProperty(endpoint, key: kMIDIPropertyDisplayName)
-            ?? getEndpointStringProperty(endpoint, key: kMIDIPropertyName)
+    private func resolveDeviceDisplayName(_ device: MIDIDeviceRef) -> String? {
+        guard device != 0 else { return nil }
+        let display = getStringProperty(device, key: kMIDIPropertyDisplayName)
+        let name = getStringProperty(device, key: kMIDIPropertyName)
+        let model = getStringProperty(device, key: kMIDIPropertyModel)
+        let mfg = getStringProperty(device, key: kMIDIPropertyManufacturer)
+
+        var base = display ?? name ?? model
+        if let b = base, let mdl = model, !b.localizedCaseInsensitiveContains(mdl) {
+            base = "\(b) \(mdl)"
+        }
+        if let b = base, let mf = mfg, !b.localizedCaseInsensitiveContains(mf), !mf.isEmpty {
+            return "\(mf) \(b)"
+        }
+        return base
     }
 
-    private func getEndpointManufacturer(_ endpoint: MIDIEndpointRef) -> String {
-        return getEndpointStringProperty(endpoint, key: kMIDIPropertyManufacturer) ?? "CoreMIDI"
+    private func resolveEndpointHardwareInfo(_ endpoint: MIDIEndpointRef, fallback: String) -> (name: String, manufacturer: String) {
+        let epDisplay = getStringProperty(endpoint, key: kMIDIPropertyDisplayName)
+        let epName = getStringProperty(endpoint, key: kMIDIPropertyName)
+        var entity: MIDIEntityRef = 0
+        var device: MIDIDeviceRef = 0
+
+        if MIDIEndpointGetEntity(endpoint, &entity) == noErr, entity != 0 {
+            MIDIEntityGetDevice(entity, &device)
+        }
+
+        let devName = device != 0 ? resolveDeviceDisplayName(device) : nil
+        let entityName = entity != 0 ? (getStringProperty(entity, key: kMIDIPropertyDisplayName) ?? getStringProperty(entity, key: kMIDIPropertyName)) : nil
+        let mfg = getStringProperty(endpoint, key: kMIDIPropertyManufacturer)
+            ?? (device != 0 ? getStringProperty(device, key: kMIDIPropertyManufacturer) : nil)
+            ?? "CoreMIDI"
+
+        let chosenEndpoint = epDisplay ?? epName
+        if let dev = devName, !dev.isEmpty {
+            if let ep = chosenEndpoint, !ep.isEmpty, !ep.localizedCaseInsensitiveContains(dev) {
+                let lowerEp = ep.lowercased()
+                if lowerEp == "midi" || lowerEp == "port 1" || lowerEp == "port" || lowerEp == "midi in" || lowerEp == "midi out" {
+                    return (dev, mfg)
+                }
+                if dev.localizedCaseInsensitiveContains(ep) {
+                    return (dev, mfg)
+                }
+                return ("\(dev) — \(ep)", mfg)
+            }
+            return (dev, mfg)
+        }
+
+        return (chosenEndpoint ?? entityName ?? fallback, mfg)
     }
 
-    private func getEndpointUniqueId(_ endpoint: MIDIEndpointRef, fallbackIndex: Int) -> Int32 {
+    private func getObjectUniqueId(_ obj: MIDIObjectRef, fallbackIndex: Int) -> Int32 {
         var uniqueId: Int32 = 0
-        let status = MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &uniqueId)
+        let status = MIDIObjectGetIntegerProperty(obj, kMIDIPropertyUniqueID, &uniqueId)
         if status == noErr && uniqueId != 0 {
             return uniqueId
         }
@@ -202,39 +262,46 @@ public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
         var inputs: [[String: Any]] = []
         var outputs: [[String: Any]] = []
 
+        let devCount = MIDIGetNumberOfDevices()
+        for i in 0..<devCount {
+            let dev = MIDIGetDevice(i)
+            if isObjectOffline(dev) { continue }
+            if let devTitle = resolveDeviceDisplayName(dev), !names.contains(devTitle) {
+                names.append(devTitle)
+            }
+        }
+
         let srcCount = MIDIGetNumberOfSources()
         for i in 0..<srcCount {
             let endpoint = MIDIGetSource(i)
-            if isEndpointOffline(endpoint) { continue }
-            let name = getEndpointName(endpoint) ?? "CoreMIDI Input \(i + 1)"
-            let mfg = getEndpointManufacturer(endpoint)
-            let uid = getEndpointUniqueId(endpoint, fallbackIndex: i)
+            if isObjectOffline(endpoint) { continue }
+            let info = resolveEndpointHardwareInfo(endpoint, fallback: "CoreMIDI Input \(i + 1)")
+            let uid = getObjectUniqueId(endpoint, fallbackIndex: i)
             inputs.append([
                 "id": "ios_in_\(uid)_\(i)",
-                "name": name,
-                "manufacturer": mfg,
+                "name": info.name,
+                "manufacturer": info.manufacturer,
                 "state": "connected"
             ])
-            if !names.contains(name) {
-                names.append(name)
+            if !names.contains(info.name) {
+                names.append(info.name)
             }
         }
 
         let dstCount = MIDIGetNumberOfDestinations()
         for i in 0..<dstCount {
             let endpoint = MIDIGetDestination(i)
-            if isEndpointOffline(endpoint) { continue }
-            let name = getEndpointName(endpoint) ?? "CoreMIDI Output \(i + 1)"
-            let mfg = getEndpointManufacturer(endpoint)
-            let uid = getEndpointUniqueId(endpoint, fallbackIndex: i)
+            if isObjectOffline(endpoint) { continue }
+            let info = resolveEndpointHardwareInfo(endpoint, fallback: "CoreMIDI Output \(i + 1)")
+            let uid = getObjectUniqueId(endpoint, fallbackIndex: i)
             outputs.append([
                 "id": "ios_out_\(uid)_\(i)",
-                "name": name,
-                "manufacturer": mfg,
+                "name": info.name,
+                "manufacturer": info.manufacturer,
                 "state": "connected"
             ])
-            if !names.contains(name) {
-                names.append(name)
+            if !names.contains(info.name) {
+                names.append(info.name)
             }
         }
 
@@ -269,13 +336,11 @@ public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
 
         for i in 0..<destCount {
             let dest = MIDIGetDestination(i)
-            if !isEndpointOffline(dest) {
+            if !isObjectOffline(dest) {
                 MIDISend(outputPort, dest, packetList)
             }
         }
     }
-
-    // MARK: - Capacitor Plugin Methods
 
     @objc public func getDevices(_ call: CAPPluginCall) {
         setupCoreMidi()
@@ -341,8 +406,6 @@ public class NativeMidiPlugin: CAPPlugin, WKScriptMessageHandler {
         }
     }
     #endif
-
-    // MARK: - WKScriptMessageHandler (Fast Path WebKit Message Handler)
 
     public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "nativeMidi" || message.name == "coreMidi" else { return }

@@ -18,7 +18,9 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProActivationModal } from './components/ProActivationModal';
 import { DeveloperKeygenModal } from './components/DeveloperKeygenModal';
 import { AiAssistantModal } from './components/AiAssistantModal';
-import { AiVoiceCopilotModal } from './components/AiVoiceCopilotModal';
+import { AiVoiceCopilotModal, ProactiveGuideSeed } from './components/AiVoiceCopilotModal';
+import { DraggableFloatingAiMicButton } from './components/DraggableFloatingAiMicButton';
+import { ProactiveMidiSentinelBanner } from './components/ProactiveMidiSentinelBanner';
 import { UiCustomizationDrawer } from './components/UiCustomizationDrawer';
 import { AutoUpdateModal } from './components/AutoUpdateModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -40,6 +42,7 @@ import {
   rebuildSmartVoiceIndex,
   runAutoScanAndPreIndexOnConnect,
 } from './services/smartVoiceIndex';
+import { midiSentinelService, SentinelAlert } from './services/midiSentinelService';
 import { KeyboardEngineMode, KEYBOARD_MODE_STORAGE_KEY } from './services/korgExtraMidi';
 import {
   YamahaModelId,
@@ -179,6 +182,8 @@ export default function App() {
   const [isConnectionGuideOpen, setIsConnectionGuideOpen] = useState<boolean>(false);
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState<boolean>(false);
   const [isVoiceCopilotOpen, setIsVoiceCopilotOpen] = useState<boolean>(false);
+  const [sentinelAlert, setSentinelAlert] = useState<SentinelAlert | null>(null);
+  const [copilotSeed, setCopilotSeed] = useState<ProactiveGuideSeed | null>(null);
   const [protocolNotice, setProtocolNotice] = useState<string | null>(null);
 
   // Smart Floating PiP Window State (Opt-in, Dismiss on X, Minimize to small edge icon)
@@ -351,11 +356,18 @@ export default function App() {
   }, [yamahaModel]);
 
   useEffect(() => {
-    if (activeTab === 'karaoke') {
+    const inKaraoke = activeTab === 'karaoke';
+    if (inKaraoke) {
       setKaraokeMounted(true);
     }
     if (activeTab !== 'stage') {
       setIsTabWinMinimized(false);
+    }
+    // Pure MIDI / Zero Audio Interference: disable all internal Web Audio outside Karaoke
+    audioEngine.setInternalAudioAllowed(inKaraoke);
+    tapticSoundEngine.setPureMidiZeroAudio(!inKaraoke);
+    if (!inKaraoke) {
+      audioEngine.shutdownAudioContext();
     }
   }, [activeTab]);
 
@@ -381,6 +393,71 @@ export default function App() {
     return () => window.removeEventListener('korg-app-navigate-tab', handleNavigateTab as EventListener);
   }, []);
 
+  // Silent Self-Healing Watchdog & Recorder Command Bridge (Zero UI Clutter / Zero Channel Changes)
+  useEffect(() => {
+    const runSilentHealthSweep = () => {
+      try {
+        const inKaraoke = activeTab === 'karaoke';
+        if (!inKaraoke) {
+          audioEngine.setInternalAudioAllowed(false);
+          tapticSoundEngine.setPureMidiZeroAudio(true);
+          audioEngine.shutdownAudioContext();
+        }
+        rebuildSmartVoiceIndex();
+      } catch {}
+    };
+
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      try {
+        // Prevent non-fatal async rejections (e.g. offline fetch or BLE transient timeout) from crashing UI
+        event.preventDefault();
+      } catch {}
+    };
+
+    const handleWindowError = (event: ErrorEvent) => {
+      try {
+        if (event.message && /ResizeObserver|Script error|WebSocket/i.test(event.message)) {
+          event.preventDefault();
+        }
+      } catch {}
+    };
+
+    const handleRecorderCommand = (ev: Event) => {
+      try {
+        const detail = (ev as CustomEvent<{ action?: 'start_rec' | 'stop_rec' }>).detail;
+        if (detail?.action && karaokeActionsRef.current) {
+          const isRecNow = karaokeStatus.isRecordingMix;
+          if ((detail.action === 'start_rec' && !isRecNow) || (detail.action === 'stop_rec' && isRecNow)) {
+            karaokeActionsRef.current.toggleRecordMix();
+          }
+        }
+      } catch {}
+    };
+
+    const handleVisibilitySweep = () => {
+      if (document.visibilityState === 'visible') {
+        runSilentHealthSweep();
+        try {
+          midiEngine.refreshNativeMidiIn();
+        } catch {}
+      }
+    };
+
+    const intervalId = window.setInterval(runSilentHealthSweep, 15000);
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    window.addEventListener('error', handleWindowError);
+    window.addEventListener('korg-ai-recorder-command', handleRecorderCommand as EventListener);
+    document.addEventListener('visibilitychange', handleVisibilitySweep);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+      window.removeEventListener('error', handleWindowError);
+      window.removeEventListener('korg-ai-recorder-command', handleRecorderCommand as EventListener);
+      document.removeEventListener('visibilitychange', handleVisibilitySweep);
+    };
+  }, [activeTab, karaokeStatus.isRecordingMix]);
+
   // Keep floating tab window within viewport bounds on orientation/window resize
   useEffect(() => {
     const clampToViewport = () => {
@@ -401,6 +478,14 @@ export default function App() {
 
   useEffect(() => {
     return autoBassEngine.subscribe(setBassState);
+  }, []);
+
+  useEffect(() => {
+    midiSentinelService.startMonitoring();
+    const unsubSentinel = midiSentinelService.subscribe(setSentinelAlert);
+    return () => {
+      unsubSentinel();
+    };
   }, []);
 
   useEffect(() => {
@@ -828,33 +913,6 @@ export default function App() {
       setKaraokeDismissedRestorable(false);
     }
     setIsPipMinimized(false);
-  };
-
-  const handleQuickScroll = (direction: 'up' | 'down') => {
-    const maxScroll = Math.max(
-      document.documentElement?.scrollHeight || 0,
-      document.body?.scrollHeight || 0,
-      document.getElementById('root')?.scrollHeight || 0
-    );
-    const targetY = direction === 'up' ? 0 : maxScroll;
-    try {
-      window.scrollTo({ top: targetY, behavior: 'smooth' });
-    } catch {
-      window.scrollTo(0, targetY);
-    }
-    [
-      document.scrollingElement,
-      document.documentElement,
-      document.body,
-      document.getElementById('root'),
-    ].forEach((el) => {
-      if (!el) return;
-      try {
-        el.scrollTo({ top: targetY, behavior: 'smooth' });
-      } catch {
-        (el as HTMLElement).scrollTop = targetY;
-      }
-    });
   };
 
   const computeTabWinScale = (w: number, h: number, maximized: boolean, minimized: boolean) => {
@@ -1308,6 +1366,7 @@ export default function App() {
             <div className={activeTab === 'karaoke' ? 'block' : 'hidden'}>
               <KaraokePageSection
                 lang={lang}
+                isActiveTab={activeTab === 'karaoke'}
                 pipEnabled={karaokePipEnabled}
                 onTogglePip={handleToggleKaraokePip}
                 onPipStateChange={setKaraokeStatus}
@@ -1636,6 +1695,7 @@ export default function App() {
                       <div className={activeTab === 'karaoke' ? 'block' : 'hidden'}>
                         <KaraokePageSection
                           lang={lang}
+                          isActiveTab={activeTab === 'karaoke'}
                           pipEnabled={karaokePipEnabled}
                           onTogglePip={handleToggleKaraokePip}
                           onPipStateChange={setKaraokeStatus}
@@ -1793,6 +1853,23 @@ export default function App() {
         onPanic={handlePanic}
       />
 
+      {/* Proactive MIDI & Cable Sentinel Alert Banner */}
+      <ProactiveMidiSentinelBanner
+        alert={sentinelAlert}
+        isAr={isAr}
+        onDismiss={() => midiSentinelService.dismissCurrentAlert()}
+        onOpenCopilotGuide={(alertObj) => {
+          const guideText = isAr ? alertObj.copilotGuideAr : alertObj.copilotGuideEn;
+          setCopilotSeed({
+            id: alertObj.id,
+            assistantText: guideText,
+            autoListen: false,
+          });
+          midiSentinelService.dismissCurrentAlert();
+          setIsVoiceCopilotOpen(true);
+        }}
+      />
+
       {/* Online-Only AI Voice & MIDI Copilot Modal */}
       <AiVoiceCopilotModal
         isOpen={isVoiceCopilotOpen}
@@ -1801,7 +1878,9 @@ export default function App() {
         activeBrand={activeBrand}
         keyboardMode={keyboardMode}
         activeQuarterNotes={activeQuarterNotes}
+        activeTab={activeTab}
         autoStartVoice={false}
+        proactiveGuideSeed={copilotSeed}
         onApplyMaqam={(quarterNotes, maqamName) => {
           const nextTunings = {} as Record<NoteName, NoteTuning>;
           NOTE_NAMES.forEach((n) => {
@@ -1840,6 +1919,54 @@ export default function App() {
           window.setTimeout(() => setProtocolNotice(null), 2500);
         }}
         onPanic={handlePanic}
+      />
+
+      {/* Global Draggable Floating AI Mic Button (Active on ALL pages & tabs, Portrait & Landscape) */}
+      <DraggableFloatingAiMicButton
+        isAr={isAr}
+        activeBrand={activeBrand}
+        keyboardMode={keyboardMode}
+        activeQuarterNotes={activeQuarterNotes}
+        activeTab={activeTab}
+        onApplyMaqam={(quarterNotes, maqamName) => {
+          const nextTunings = {} as Record<NoteName, NoteTuning>;
+          NOTE_NAMES.forEach((n) => {
+            const isTuned = quarterNotes.includes(n);
+            nextTunings[n] = {
+              note: n,
+              nameAr: NOTE_ARABIC_NAMES[n].ar,
+              nameEn: n,
+              isQuarterTone: isTuned,
+              cents: isTuned ? -50 : 0,
+            };
+          });
+          setTunings(nextTunings);
+          audioEngine.setTunings(nextTunings);
+          const resolvedSmartId = smartModelId || loadSavedSmartModelId();
+          sendSmartScaleTuning(nextTunings, resolvedSmartId);
+          setProtocolNotice(isAr ? `✓ تم تطبيق مقام ${maqamName}` : `✓ Applied scale ${maqamName}`);
+          window.setTimeout(() => setProtocolNotice(null), 2500);
+        }}
+        onResetTashreeq={() => {
+          const resetTunings = {} as Record<NoteName, NoteTuning>;
+          NOTE_NAMES.forEach((n) => {
+            resetTunings[n] = {
+              note: n,
+              nameAr: NOTE_ARABIC_NAMES[n].ar,
+              nameEn: n,
+              isQuarterTone: false,
+              cents: 0,
+            };
+          });
+          setTunings(resetTunings);
+          audioEngine.setTunings(resetTunings);
+          const resolvedSmartId = smartModelId || loadSavedSmartModelId();
+          sendSmartScaleTuning(resetTunings, resolvedSmartId);
+          setProtocolNotice(isAr ? '✓ تم ضبط المقام على الطبيعي (0¢)' : '✓ Reset scale to natural (0¢)');
+          window.setTimeout(() => setProtocolNotice(null), 2500);
+        }}
+        onPanic={handlePanic}
+        onOpenVoiceCopilot={() => setIsVoiceCopilotOpen(true)}
       />
 
       {/* Offline Pro Version Activation Modal */}
@@ -1942,33 +2069,6 @@ export default function App() {
         onOpenBassPage={() => setActiveTab('bass')}
         onOpenKaraokePage={() => setActiveTab('karaoke')}
       />
-
-      {/* Floating Quick Top/Bottom Scroll Buttons (Bottom-Right Corner) */}
-      <div
-        dir="ltr"
-        style={{ position: 'fixed', right: '14px', bottom: '20px', zIndex: 9999 }}
-        className="flex flex-col gap-1.5 pointer-events-auto"
-        aria-label={isAr ? 'أزرار التمرير السريع' : 'Quick Page Scroll'}
-      >
-        <button
-          type="button"
-          onClick={() => handleQuickScroll('up')}
-          aria-label={isAr ? 'التمرير لأعلى الصفحة' : 'Scroll to top'}
-          title={isAr ? 'للأعلى' : 'Scroll Up'}
-          className="w-9 h-9 rounded-full bg-[#0B0B0E]/92 hover:bg-[#141418] text-[#F5D061] shadow-[0_6px_18px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(245,208,97,0.22)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
-        >
-          ▲
-        </button>
-        <button
-          type="button"
-          onClick={() => handleQuickScroll('down')}
-          aria-label={isAr ? 'التمرير لأسفل الصفحة' : 'Scroll to bottom'}
-          title={isAr ? 'للأسفل' : 'Scroll Down'}
-          className="w-9 h-9 rounded-full bg-[#0B0B0E]/92 hover:bg-[#141418] text-[#F5D061] shadow-[0_6px_18px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(245,208,97,0.22)] backdrop-blur-md flex items-center justify-center text-xs font-black active:scale-90 transition-all cursor-pointer"
-        >
-          ▼
-        </button>
-      </div>
 
       {/* Offline connectivity badge */}
       <OfflineIndicator lang={lang} />

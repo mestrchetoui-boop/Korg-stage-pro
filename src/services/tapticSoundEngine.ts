@@ -10,11 +10,29 @@ class TapticSoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private enabled: boolean;
+  private pureMidiZeroAudio: boolean = true;
   private listeners: Set<(enabled: boolean) => void> = new Set();
   private lastClickMs = 0;
 
   constructor() {
     this.enabled = this.loadPreference();
+  }
+
+  public setPureMidiZeroAudio(pure: boolean): void {
+    this.pureMidiZeroAudio = Boolean(pure);
+    if (this.pureMidiZeroAudio) {
+      this.shutdownAudioContext();
+    }
+  }
+
+  public shutdownAudioContext(): void {
+    this.noiseBuffer = null;
+    if (this.ctx) {
+      try {
+        void this.ctx.close().catch(() => {});
+      } catch {}
+      this.ctx = null;
+    }
   }
 
   private loadPreference(): boolean {
@@ -61,7 +79,7 @@ class TapticSoundEngine {
   }
 
   private ensureContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
+    if (typeof window === 'undefined' || this.pureMidiZeroAudio) return null;
     if (!this.ctx) {
       const Ctx =
         window.AudioContext ||
@@ -95,7 +113,7 @@ class TapticSoundEngine {
   }
 
   public playClick(): void {
-    if (!this.enabled) return;
+    if (this.pureMidiZeroAudio || !this.enabled) return;
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     // Guard against duplicate synthetic/touch fires within 18ms
     if (nowMs - this.lastClickMs < 18) return;

@@ -228,7 +228,7 @@ export function setMixerTrackVolume(trackId: MixerTrackId, volume0To127: number,
     },
   };
   midiEngine.sendPartControl(ch, 'volume', safeVol);
-  if (syncAudio && trackId === 'upper1') {
+  if (syncAudio && trackId === 'upper1' && audioEngine.isInternalAudioAllowed()) {
     audioEngine.setMasterVolume(safeVol / 127);
   }
   saveAndEmit();
@@ -257,7 +257,7 @@ export function setMixerTrackMute(trackId: MixerTrackId, muted: boolean): MixerT
       tracks: { ...suiteState.tracks, [trackId]: updated },
     };
     midiEngine.sendPartControl(ch, 'volume', 0);
-    if (trackId === 'upper1') audioEngine.setMasterVolume(0);
+    if (trackId === 'upper1' && audioEngine.isInternalAudioAllowed()) audioEngine.setMasterVolume(0);
     saveAndEmit();
     return updated;
   } else {
@@ -272,7 +272,7 @@ export function setMixerTrackMute(trackId: MixerTrackId, muted: boolean): MixerT
       tracks: { ...suiteState.tracks, [trackId]: updated },
     };
     midiEngine.sendPartControl(ch, 'volume', restoreVol);
-    if (trackId === 'upper1') audioEngine.setMasterVolume(restoreVol / 127);
+    if (trackId === 'upper1' && audioEngine.isInternalAudioAllowed()) audioEngine.setMasterVolume(restoreVol / 127);
     saveAndEmit();
     return updated;
   }
@@ -306,7 +306,9 @@ export function resetAllMixerTracks(): void {
     midiEngine.sendPartControl(ch, 'volume', defs[id].volume);
     midiEngine.sendPartControl(ch, 'pan', 64);
   });
-  audioEngine.setMasterVolume(defs.upper1.volume / 127);
+  if (audioEngine.isInternalAudioAllowed()) {
+    audioEngine.setMasterVolume(defs.upper1.volume / 127);
+  }
   saveAndEmit();
 }
 
@@ -462,6 +464,26 @@ export function applyMasteringPresetById(presetId: string): MasteringPreset {
   return preset;
 }
 
+export function restoreDefaultFxAndAudio(): MasteringPreset {
+  suiteState = {
+    ...suiteState,
+    cutoff: 64,
+    resonance: 64,
+  };
+  const channels = getPlayingLayerChannels();
+  for (const ch of channels) {
+    const status = 0xb0 | ((ch - 1) & 0x0f);
+    midiEngine.sendRaw([status, 74, 64], `[Ch ${ch}] Restore FX Cutoff (CC#74=64)`, 'cc', ch);
+    midiEngine.sendRaw([status, 71, 64], `[Ch ${ch}] Restore FX Resonance (CC#71=64)`, 'cc', ch);
+    midiEngine.sendRaw([status, 72, 64], `[Ch ${ch}] Restore FX Release (CC#72=64)`, 'cc', ch);
+    midiEngine.sendRaw([status, 73, 64], `[Ch ${ch}] Restore FX Attack (CC#73=64)`, 'cc', ch);
+    midiEngine.sendPartControl(ch, 'reverb', 40);
+    midiEngine.sendPartControl(ch, 'chorus', 20);
+    midiEngine.sendRaw([status, 11, 127], `[Ch ${ch}] Restore FX Expression (CC#11=127)`, 'cc', ch);
+  }
+  return applyMasteringPresetById('default_preset');
+}
+
 export function setGlobalTransposeValue(semitones: number): number {
   const clamped = Math.max(-12, Math.min(12, Math.round(semitones)));
   suiteState = { ...suiteState, transpose: clamped };
@@ -489,7 +511,9 @@ export function adjustGlobalOctaveValue(delta: number): number {
 export function setTempoBpmValue(bpm: number, activeBrand: 'korg' | 'yamaha' = 'korg'): number {
   const clamped = Math.max(40, Math.min(240, Math.round(bpm)));
   suiteState = { ...suiteState, tempoBpm: clamped };
-  audioEngine.setTempo(clamped);
+  if (audioEngine.isInternalAudioAllowed()) {
+    audioEngine.setTempo(clamped);
+  }
   autoBassEngine.setBpm(clamped);
 
   if (activeBrand === 'yamaha') {
@@ -519,7 +543,9 @@ export function resetPitchBendAndModulation(): void {
   const upper1Ch = midiEngine.getChannels().upper1 || 1;
   midiEngine.sendPitchBend(0, upper1Ch, true, 8192);
   midiEngine.sendModulation(0, upper1Ch, true);
-  audioEngine.setPitchBend(0, 2);
+  if (audioEngine.isInternalAudioAllowed()) {
+    audioEngine.setPitchBend(0, 2);
+  }
   if (typeof window !== 'undefined') {
     try {
       window.dispatchEvent(new CustomEvent(PITCH_MOD_RESET_EVENT));

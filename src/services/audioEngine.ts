@@ -26,9 +26,42 @@ class AudioEngine {
   private isVariation2: boolean = false;
   private fillActiveCountdown: number = 0;
   private droneVoice: { oscillators: OscillatorNode[]; gainNode: GainNode; midiNote: number } | null = null;
+  private internalAudioAllowed: boolean = false;
 
   constructor() {
-    // Lazy AudioContext creation on first user interaction
+    // Pure MIDI default: never open AudioContext until explicitly permitted (Karaoke mode)
+  }
+
+  public isInternalAudioAllowed(): boolean {
+    return this.internalAudioAllowed;
+  }
+
+  public setInternalAudioAllowed(allowed: boolean): void {
+    this.internalAudioAllowed = Boolean(allowed);
+    if (!this.internalAudioAllowed) {
+      this.shutdownAudioContext();
+    }
+  }
+
+  public shutdownAudioContext(): void {
+    try {
+      this.stopAllNotes();
+    } catch {}
+    try {
+      this.stopRhythm();
+    } catch {}
+    if (this.masterGain) {
+      try {
+        this.masterGain.disconnect();
+      } catch {}
+      this.masterGain = null;
+    }
+    if (this.ctx) {
+      try {
+        void this.ctx.close().catch(() => {});
+      } catch {}
+      this.ctx = null;
+    }
   }
 
   public setPitchBend(normalized: number, rangeSemitones: number = 2) {
@@ -105,6 +138,9 @@ class AudioEngine {
   }
 
   private initContext() {
+    if (!this.internalAudioAllowed) {
+      return;
+    }
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
@@ -126,10 +162,8 @@ class AudioEngine {
   }
 
   public setMasterVolume(vol: number) {
-    this.initContext();
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(Math.max(0, Math.min(1, vol / 127)), this.ctx.currentTime);
-    }
+    if (!this.internalAudioAllowed || !this.ctx || !this.masterGain) return;
+    this.masterGain.gain.setValueAtTime(Math.max(0, Math.min(1, vol / 127)), this.ctx.currentTime);
   }
 
   /**
