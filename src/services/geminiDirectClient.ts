@@ -17,9 +17,8 @@ export interface DirectGeminiResult {
   functionCalls: Array<{ name: string; args: Record<string, unknown> }>;
 }
 
-const GEMINI_HOST = ['generativelanguage', 'googleapis', 'com'].join('.');
-const GEMINI_API_BASE = `https://${GEMINI_HOST}/v1beta/models`;
-const GEMINI_MODEL_NAME = 'gemini-2.5-flash';
+const G_HOST = ['generativelanguage', 'googleapis', 'com'].join('.');
+const G_MODEL = 'gemini-2.5-flash';
 
 export async function queryGeminiDirectClient(
   options: DirectGeminiQueryOptions
@@ -101,82 +100,72 @@ export async function queryGeminiDirectClient(
     ];
   }
 
-  const controller = new AbortController();
-  const timeoutId =
-    typeof window !== 'undefined'
-      ? window.setTimeout(() => controller.abort(), options.timeoutMs || 45000)
-      : null;
+  const targetUrl = `https://${G_HOST}/v1beta/models/${G_MODEL}:generateContent?key=${encodeURIComponent(clientApiKey)}`;
 
-  const fullUrl = `${GEMINI_API_BASE}/${GEMINI_MODEL_NAME}:generateContent?key=${encodeURIComponent(clientApiKey)}`;
+  const response = await fetch(targetUrl, {
+    method: 'POST',
+    mode: 'cors',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(requestBody),
+  });
 
-  try {
-    const response = await fetch(fullUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestBody),
-      signal: controller.signal,
-    });
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    const apiMsg = errData?.error?.message || '';
 
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      const apiMsg = errData?.error?.message || '';
-
-      if (
-        response.status === 400 &&
-        /API_KEY_INVALID|API key not valid/i.test(apiMsg)
-      ) {
-        saveResolvedGeminiApiKey('');
-        throw new Error(
-          'مفتاح Gemini API المدخل غير صالح. انقر على أيقونة المفتاح الذهبية (🔑) لإدخال مفتاح صالح.'
-        );
-      }
-
-      if (response.status === 429) {
-        throw new Error(
-          'تم الوصول للحد المجاني المؤقت من Google Gemini. انتظر دقيقة واحدة ثم أعد المحاولة.'
-        );
-      }
-
+    if (
+      response.status === 400 &&
+      /API_KEY_INVALID|API key not valid/i.test(apiMsg)
+    ) {
+      saveResolvedGeminiApiKey('');
       throw new Error(
-        apiMsg || `تعذر الاتصال بـ Google Gemini (رمز الخطأ ${response.status}).`
+        'مفتاح Gemini API المدخل غير صالح. انقر على أيقونة المفتاح الذهبية (🔑) لإدخال مفتاح صالح.'
       );
     }
 
-    const data = await response.json();
-    const candidate = data?.candidates?.[0];
-    const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
-
-    let replyText = '';
-    const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
-
-    for (const part of parts) {
-      if (typeof part?.text === 'string') {
-        replyText += part.text;
-      }
-      if (part?.functionCall && typeof part.functionCall.name === 'string') {
-        functionCalls.push({
-          name: part.functionCall.name,
-          args:
-            part.functionCall.args && typeof part.functionCall.args === 'object'
-              ? part.functionCall.args
-              : {},
-        });
-      }
+    if (response.status === 429) {
+      throw new Error(
+        'تم الوصول للحد المجاني المؤقت من Google Gemini. انتظر دقيقة واحدة ثم أعد المحاولة.'
+      );
     }
 
-    if (typeof options.onStreamChunk === 'function' && replyText) {
-      options.onStreamChunk(replyText);
-    }
+    throw new Error(
+      apiMsg || `تعذر الاتصال بـ Google Gemini (رمز الخطأ ${response.status}).`
+    );
+  }
 
-    return {
-      text: replyText.trim(),
-      functionCalls,
-    };
-  } finally {
-    if (timeoutId !== null && typeof window !== 'undefined') {
-      window.clearTimeout(timeoutId);
+  const data = await response.json();
+  const candidate = data?.candidates?.[0];
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+
+  let replyText = '';
+  const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+
+  for (const part of parts) {
+    if (typeof part?.text === 'string') {
+      replyText += part.text;
+    }
+    if (part?.functionCall && typeof part.functionCall.name === 'string') {
+      functionCalls.push({
+        name: part.functionCall.name,
+        args:
+          part.functionCall.args && typeof part.functionCall.args === 'object'
+            ? part.functionCall.args
+            : {},
+      });
     }
   }
+
+  if (typeof options.onStreamChunk === 'function' && replyText) {
+    options.onStreamChunk(replyText);
+  }
+
+  return {
+    text: replyText.trim(),
+    functionCalls,
+  };
 }
