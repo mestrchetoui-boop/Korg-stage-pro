@@ -17,144 +17,165 @@ export interface DirectGeminiResult {
   functionCalls: Array<{ name: string; args: Record<string, unknown> }>;
 }
 
-/**
- * Server-Side Gemini API Proxy Client.
- * All Gemini model interactions, multimodal inputs, and streaming are executed server-side
- * on the backend (/api/ai/copilot and /api/ai/copilot/stream), keeping the application working
- * seamlessly for all users and environments.
- */
-export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions): Promise<DirectGeminiResult> {
-  const clientApiKey = getResolvedGeminiApiKey();
+const GEMINI_API_BASE = 'https://googleapis.com';
+const GEMINI_MODEL_NAME = 'gemini-2.5-flash';
 
-  // If streaming callback is provided, route through the server SSE stream endpoint
-  if (typeof options.onStreamChunk === 'function') {
-    return await executeServerStreamingGemini(clientApiKey, options);
-  }
+export async function queryGeminiDirectClient(
+  options: DirectGeminiQueryOptions
+): Promise<DirectGeminiResult> {
+  const clientApiKey = (getResolvedGeminiApiKey() || '').trim();
 
-  // Standard server-side Gemini request
-  const response = await fetch('/api/ai/copilot', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(clientApiKey ? { 'x-gemini-api-key': clientApiKey } : {}),
-    },
-    body: JSON.stringify({
-      apiKey: clientApiKey,
-      message: options.userMessage,
-      history: options.history,
-      mediaAttachments: options.mediaAttachments,
-      fileAnalysisReport: options.fileAnalysisReport,
-      technicalSummaryText: options.technicalSummaryText,
-      activeContext: options.appStateJson ? JSON.parse(options.appStateJson) : undefined,
-    }),
-  });
-
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.error || `Server Gemini request failed with status ${response.status}`);
-  }
-
-  const data = await response.json();
-  if (data.available && typeof data.text === 'string') {
-    return {
-      text: data.text || '',
-      functionCalls: Array.isArray(data.functionCalls) ? data.functionCalls : [],
-    };
-  }
-
-  if (data.fallback && data.reason === 'invalid_api_key') {
-    saveResolvedGeminiApiKey('');
-    throw new Error(
-      'مفتاح Gemini API المدخل غير صالح أو منتهي الصلاحية. انقر على أيقونة المفتاح الذهبية (🔑) لإدخال مفتاح صالح.'
-    );
-  }
-
-  if (data.fallback && data.reason === 'missing_api_key') {
+  if (!clientApiKey) {
     throw new Error(
       'مفتاح Gemini API غير موجود. انقر على أيقونة المفتاح الذهبية (🔑) في شريط العنوان لإدخال مفتاحك المجاني فوراً.'
     );
   }
 
-  return {
-    text: data.text || '',
-    functionCalls: Array.isArray(data.functionCalls) ? data.functionCalls : [],
-  };
-}
+  const contents: Array<{
+    role: 'user' | 'model';
+    parts: Array<Record<string, unknown>>;
+  }> = [];
 
-/**
- * Executes a streaming request against the server's SSE endpoint.
- */
-async function executeServerStreamingGemini(
-  clientApiKey: string,
-  options: DirectGeminiQueryOptions
-): Promise<DirectGeminiResult> {
-  const response = await fetch('/api/ai/copilot/stream', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(clientApiKey ? { 'x-gemini-api-key': clientApiKey } : {}),
-    },
-    body: JSON.stringify({
-      apiKey: clientApiKey,
-      message: options.userMessage,
-      history: options.history,
-      mediaAttachments: options.mediaAttachments,
-      fileAnalysisReport: options.fileAnalysisReport,
-      technicalSummaryText: options.technicalSummaryText,
-      activeContext: options.appStateJson ? JSON.parse(options.appStateJson) : undefined,
-    }),
-  });
-
-  if (!response.ok) {
-    // Fall back to non-streaming endpoint
-    return await queryGeminiDirectClient({ ...options, onStreamChunk: undefined });
+  if (Array.isArray(options.history)) {
+    for (const item of options.history.slice(-10)) {
+      const cleanText = (item.text || '').trim();
+      if (!cleanText) continue;
+      contents.push({
+        role: item.sender === 'assistant' ? 'model' : 'user',
+        parts: [{ text: cleanText }],
+      });
+    }
   }
 
-  const reader = response.body?.getReader();
-  if (!reader) {
-    return await queryGeminiDirectClient({ ...options, onStreamChunk: undefined });
-  }
+  const currentParts: Array<Record<string, unknown>> = [];
 
-  const decoder = new TextDecoder();
-  let fullText = '';
-  let functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
-
-  try {
-    let done = false;
-    while (!done) {
-      const { value, done: streamDone } = await reader.read();
-      if (streamDone) {
-        done = true;
-        break;
-      }
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split('\n');
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const jsonStr = line.slice(6).trim();
-          if (jsonStr === '[DONE]') {
-            done = true;
-            break;
-          }
-          try {
-            const parsed = JSON.parse(jsonStr);
-            if (typeof parsed.text === 'string' && parsed.text) {
-              fullText += parsed.text;
-              options.onStreamChunk?.(parsed.text);
-            }
-            if (Array.isArray(parsed.functionCalls)) {
-              functionCalls = parsed.functionCalls;
-            }
-          } catch {}
-        }
+  if (Array.isArray(options.mediaAttachments)) {
+    for (const att of options.mediaAttachments) {
+      if (att && att.data && att.mimeType) {
+        const cleanBase64 = att.data.includes(',') ? att.data.split(',')[1] : att.data;
+        currentParts.push({
+          inlineData: {
+            mimeType: att.mimeType,
+            data: cleanBase64,
+          },
+        });
       }
     }
-  } catch (err) {
-    console.warn('[Gemini Stream Reader Error]', err);
   }
 
-  return {
-    text: fullText,
-    functionCalls,
+  let fullUserPrompt = options.userMessage || '';
+  if (options.technicalSummaryText) {
+    fullUserPrompt += `\n\n[بيانات تقنية مساعدة]:\n${options.technicalSummaryText}`;
+  }
+  if (options.appStateJson) {
+    fullUserPrompt += `\n\n[حالة التطبيق الحالية]:\n${options.appStateJson}`;
+  }
+
+  currentParts.push({ text: fullUserPrompt });
+  contents.push({
+    role: 'user',
+    parts: currentParts,
+  });
+
+  const requestBody: Record<string, unknown> = {
+    contents,
+    systemInstruction: {
+      parts: [
+        {
+          text: 'أنت المساعد الموسيقي الذكي لتطبيق Maqam Stage Pro الخاص بعزف الأورج الشرقي والغربي (Korg & Yamaha) والمقامات والتشريق والـ MIDI. أجب بوضوح واحترافية وباللغة التي يسأل بها المستخدم، وحلّل أي صورة أو فيديو أو ملف صوتي أو مستند مرفق بدقة.',
+        },
+      ],
+    },
+    generationConfig: {
+      temperature: 0.6,
+      maxOutputTokens: 2048,
+    },
   };
-}
+
+  if (Array.isArray(options.functionDeclarations) && options.functionDeclarations.length > 0) {
+    requestBody.tools = [
+      {
+        functionDeclarations: options.functionDeclarations,
+      },
+    ];
+  }
+
+  const controller = new AbortController();
+  const timeoutId =
+    typeof window !== 'undefined'
+      ? window.setTimeout(() => controller.abort(), options.timeoutMs || 45000)
+      : null;
+
+  const fullUrl = `${GEMINI_API_BASE}/${GEMINI_MODEL_NAME}:generateContent?key=${encodeURIComponent(clientApiKey)}`;
+
+  try {
+    const response = await fetch(fullUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(requestBody),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      const apiMsg = errData?.error?.message || '';
+
+      if (
+        response.status === 400 &&
+        /API_KEY_INVALID|API key not valid/i.test(apiMsg)
+      ) {
+        saveResolvedGeminiApiKey('');
+        throw new Error(
+          'مفتاح Gemini API المدخل غير صالح. انقر على أيقونة المفتاح الذهبية (🔑) لإدخال مفتاح صالح.'
+        );
+      }
+
+      if (response.status === 429) {
+        throw new Error(
+          'تم الوصول للحد المجاني المؤقت من Google Gemini. انتظر دقيقة واحدة ثم أعد المحاولة.'
+        );
+      }
+
+      throw new Error(
+        apiMsg || `تعذر الاتصال بـ Google Gemini (رمز الخطأ ${response.status}).`
+      );
+    }
+
+    const data = await response.json();
+    const candidate = data?.candidates?.[0];
+    const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+
+    let replyText = '';
+    const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+
+    for (const part of parts) {
+      if (typeof part?.text === 'string') {
+        replyText += part.text;
+      }
+      if (part?.functionCall && typeof part.functionCall.name === 'string') {
+        functionCalls.push({
+          name: part.functionCall.name,
+          args:
+            part.functionCall.args && typeof part.functionCall.args === 'object'
+              ? part.functionCall.args
+              : {},
+        });
+      }
+    }
+
+    if (typeof options.onStreamChunk === 'function' && replyText) {
+      options.onStreamChunk(replyText);
+    }
+
+    return {
+      text: replyText.trim(),
+      functionCalls,
+    };
+  } finally {
+    if (timeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timeoutId);
+    }
+  }
+        }
