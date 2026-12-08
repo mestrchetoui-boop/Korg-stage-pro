@@ -11,6 +11,13 @@ import {
   Loader2,
   Wifi,
   GripHorizontal,
+  Film,
+  FileAudio,
+  FileCode2,
+  KeyRound,
+  Eye,
+  EyeOff,
+  Check,
 } from 'lucide-react';
 import { NoteName } from '../types';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
@@ -22,8 +29,19 @@ import {
   queryHybridGeminiBrain,
   matchOfflineEncyclopediaOnly,
   detectMessageLanguage,
+  hasExplicitExecutionCommand,
   HybridFunctionCall,
+  HybridAttachmentPayload,
 } from '../services/localCopilotEngine';
+import {
+  analyzeSelectedFileForCopilot,
+  AnalyzedAttachment,
+} from '../services/synthMediaAnalyzer';
+import {
+  getResolvedGeminiApiKey,
+  saveResolvedGeminiApiKey,
+  hasValidGeminiApiKey,
+} from '../services/geminiKeyResolver';
 
 export interface ProactiveGuideSeed {
   id: string;
@@ -46,11 +64,19 @@ interface AiVoiceCopilotModalProps {
   onPanic: () => void;
 }
 
+interface ChatMessageAttachment {
+  kind: AnalyzedAttachment['kind'];
+  fileName: string;
+  badgeText: string;
+  previewUrl?: string;
+}
+
 interface ChatMessage {
   id: string;
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  attachment?: ChatMessageAttachment;
 }
 
 interface SpeechRecognitionInstance {
@@ -86,7 +112,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     {
       id: 'welcome',
       sender: 'assistant',
-      text: 'أهلاً بك في المساعد الذكي! اكتب أو تكلّم بالعربية (أو اللهجة التونسية) لتطبيق المقامات، فتح الأصوات، أو طرح أي سؤال موسيقي وعام — وسأجيبك بالعربية دائماً (وبالإنجليزية فقط عندما تسأل بالإنجليزية).',
+      text: 'أهلاً بك في Maqam Stage Pro — المساعد الموسيقي الذكي للعازفين حول العالم. اسأل عن أي ميزة في التطبيق أو مقام موسيقي، أو اطلب تنفيذ أي أمر على الأورج وسأكون معك في كل خطوة.',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -101,16 +127,38 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   const [viewportMetrics, setViewportMetrics] = useState<{ width: number; height: number; offsetTop: number } | null>(null);
   const [panelPos, setPanelPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [pendingAttachment, setPendingAttachment] = useState<AnalyzedAttachment | null>(null);
+  const [isPreparingAttachment, setIsPreparingAttachment] = useState<boolean>(false);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [showKeyModal, setShowKeyModal] = useState<boolean>(false);
+  const [apiKeyInput, setApiKeyInput] = useState<string>(() => getResolvedGeminiApiKey());
+  const [keySavedToast, setKeySavedToast] = useState<boolean>(false);
+  const [showKeyVisibility, setShowKeyVisibility] = useState<boolean>(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<{ pointerX: number; pointerY: number; startX: number; startY: number } | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const objectUrlsRef = useRef<string[]>([]);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const autoListenTriggeredRef = useRef<boolean>(false);
   const lastSeedIdRef = useRef<string | null>(null);
   const silenceTimerRef = useRef<number | null>(null);
   const lastTranscriptRef = useRef<string>('');
   const committedVoiceRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      for (const url of objectUrlsRef.current) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      }
+      objectUrlsRef.current = [];
+    };
+  }, []);
 
   const clampPanelPosition = (
     rawX: number,
@@ -435,18 +483,30 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     }
   };
 
-  const executeToolCalls = (toolCalls: HybridFunctionCall[], replyLang: 'ar' | 'en' = 'ar'): string[] => {
+  const executeToolCalls = (
+    toolCalls: HybridFunctionCall[],
+    replyLang: 'ar' | 'en' = 'ar',
+    sourceUserMessage: string = ''
+  ): string[] => {
+    // Strict Command Filter: never modify Mixer, Upper 1, Sounds, or Maqam on questions/inquiries
+    if (!hasExplicitExecutionCommand(sourceUserMessage)) {
+      return [];
+    }
     const executedSummaries: string[] = [];
     for (const tc of toolCalls) {
-      const res = executeUnifiedAppCommand(tc, {
-        lang: replyLang,
-        activeBrand,
-        keyboardMode,
-        activeQuarterNotes,
-        onApplyMaqam,
-        onResetTashreeq,
-        onPanic,
-      });
+      const res = executeUnifiedAppCommand(
+        tc,
+        {
+          lang: replyLang,
+          activeBrand,
+          keyboardMode,
+          activeQuarterNotes,
+          onApplyMaqam,
+          onResetTashreeq,
+          onPanic,
+        },
+        sourceUserMessage
+      );
       if (res.handled && res.summaryText) {
         executedSummaries.push(res.summaryText);
       }
@@ -454,20 +514,98 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     return executedSummaries;
   };
 
+  const clearPendingAttachment = (revokeIfUnused = true) => {
+    if (revokeIfUnused && pendingAttachment?.previewUrl) {
+      try {
+        URL.revokeObjectURL(pendingAttachment.previewUrl);
+      } catch {}
+    }
+    setPendingAttachment(null);
+    setAttachmentError(null);
+  };
+
+  const handleFilePicked = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    forcedKind?: 'image' | 'video' | 'auto'
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setAttachmentError(null);
+    setIsPreparingAttachment(true);
+    try {
+      const analyzed = await analyzeSelectedFileForCopilot(file, forcedKind);
+      if (pendingAttachment?.previewUrl) {
+        try {
+          URL.revokeObjectURL(pendingAttachment.previewUrl);
+        } catch {}
+      }
+      if (analyzed.previewUrl) {
+        objectUrlsRef.current.push(analyzed.previewUrl);
+      }
+      setPendingAttachment(analyzed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تعذر قراءة الملف المختار.';
+      setAttachmentError(msg);
+    } finally {
+      setIsPreparingAttachment(false);
+    }
+  };
+
+  const buildDefaultPromptForAttachment = (att: AnalyzedAttachment): string => {
+    if (att.kind === 'image') {
+      return 'افحص هذه الصورة بدقة (شاشة الأورج، الكابلات، أو واجهة التطبيق) وأخبرني بما تراه والتوصيات المناسبة.';
+    }
+    if (att.kind === 'video') {
+      return 'افحص هذا الفيديو بدقة (العزف، الصوت، المقام، أو التوصيل) وأعطني تقييماً عملياً واقتراحات.';
+    }
+    if (att.kind === 'audio') {
+      return `استمع إلى هذا المقطع الصوتي (${att.fileName}) وحلّل المقام، التشريق (-50 سنت)، نقاوة الصوت، واقتراحات MAXX EQ المناسبة.`;
+    }
+    return `افحص هذا الملف الموسيقي (${att.fileName}) وقيّم توافقه وجودته وكيفية تشغيله أو تحميله على الأورج والتطبيق.`;
+  };
+
   const handleSendMessage = async (overrideText?: string) => {
-    const textToSend = (overrideText !== undefined ? overrideText : inputText).trim();
-    if (!textToSend || isLoading) return;
+    const rawTypedText = (overrideText !== undefined ? overrideText : inputText).trim();
+    const attached = overrideText === undefined ? pendingAttachment : null;
+    if ((!rawTypedText && !attached) || isLoading || isPreparingAttachment) return;
 
     if (overrideText === undefined) {
       setInputText('');
+      if (attached) {
+        // Keep previewUrl alive for the chat bubble, just clear pending slot
+        setPendingAttachment(null);
+        setAttachmentError(null);
+      }
     }
     setVoiceStatusNote(null);
+
+    const displayUserText =
+      rawTypedText ||
+      (attached?.kind === 'image'
+        ? `📷 فحص صورة: ${attached.fileName}`
+        : attached?.kind === 'video'
+          ? `🎬 فحص فيديو: ${attached.fileName}`
+          : attached?.kind === 'audio'
+            ? `🎵 فحص صوت: ${attached.fileName}`
+            : `📂 فحص ملف: ${attached?.fileName || 'ملف موسيقي'}`);
+
+    const promptForModel = rawTypedText || (attached ? buildDefaultPromptForAttachment(attached) : '');
 
     const userMessage: ChatMessage = {
       id: Date.now().toString(),
       sender: 'user',
-      text: textToSend,
+      text: displayUserText,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      attachment: attached
+        ? {
+            kind: attached.kind,
+            fileName: attached.fileName,
+            badgeText: attached.badgeText,
+            previewUrl: attached.previewUrl,
+          }
+        : undefined,
     };
 
     const recentHistory = messages
@@ -478,40 +616,69 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     setMessages((prev) => [...prev, userMessage]);
 
     const currentlyOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
-    const msgLang = detectMessageLanguage(textToSend);
+    const msgLang = detectMessageLanguage(promptForModel);
+    const hasAttachment = Boolean(attached);
 
-    // 1. Offline Mode OR immediate zero-latency short stage commands
-    const localResult = runBuiltInSmartCopilot(textToSend, {
-      lang: msgLang,
-      activeBrand,
-      keyboardMode,
-      activeQuarterNotes,
-      activeTab,
-      skipEncyclopediaWhenOnline: currentlyOnline,
-      onApplyMaqam,
-      onResetTashreeq,
-      onPanic,
-    });
-
-    if (localResult.handled && localResult.replyText) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `${Date.now()}_local`,
-          sender: 'assistant',
-          text: localResult.replyText!,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-      speakText(localResult.replyText);
-      return;
-    }
-
-    // 2. If Offline -> instant offline fallback (never hangs)
+    // 1. Offline Stage Backup ONLY when internet is completely unavailable AND no media/file needs Gemini
     if (!currentlyOnline) {
+      if (attached?.fileAnalysisReport) {
+        const offlineLines =
+          msgLang === 'ar'
+            ? attached.fileAnalysisReport.summaryLinesAr
+            : attached.fileAnalysisReport.summaryLinesEn;
+        const offlineReportText = [
+          msgLang === 'ar'
+            ? `تم فحص الملف محلياً (وضع الأوفلاين): ${attached.fileName}`
+            : `Local Binary Inspection (Offline Mode): ${attached.fileName}`,
+          ...offlineLines,
+        ].join('\n• ');
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}_offline_file`,
+            sender: 'assistant',
+            text: offlineReportText,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        speakText(offlineReportText);
+        return;
+      }
+
+      if (hasAttachment) {
+        const mediaOfflineMsg =
+          msgLang === 'ar'
+            ? 'تحليل الصور والفيديو والملفات عبر Google Gemini يتطلب توفر اتصال بالإنترنت. يرجى تفعيل الإنترنت وإعادة الإرسال.'
+            : 'Analyzing photos, video, or files with Google Gemini requires an active internet connection.';
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}_offline_media`,
+            sender: 'assistant',
+            text: mediaOfflineMsg,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        return;
+      }
+
+      const localResult = runBuiltInSmartCopilot(promptForModel, {
+        lang: msgLang,
+        activeBrand,
+        keyboardMode,
+        activeQuarterNotes,
+        activeTab,
+        skipEncyclopediaWhenOnline: false,
+        onApplyMaqam,
+        onResetTashreeq,
+        onPanic,
+      });
+
       const offlineMsg =
-        matchOfflineEncyclopediaOnly(textToSend, msgLang, activeTab, activeQuarterNotes) ||
+        (localResult.handled && localResult.replyText) ||
+        matchOfflineEncyclopediaOnly(promptForModel, msgLang, activeTab, activeQuarterNotes) ||
         buildLocalFallbackHelpReply(msgLang);
+
       setMessages((prev) => [
         ...prev,
         {
@@ -528,20 +695,45 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     setIsLoading(true);
 
     try {
-      // 3. Connected Smart Brain (Google Gemini Primary with executeAppCommand Function Calling + Seamless Public Fallback)
+      const attachmentPayload: HybridAttachmentPayload | undefined = attached
+        ? {
+            mediaAttachments: attached.inlineData
+              ? [
+                  {
+                    mimeType: attached.inlineData.mimeType,
+                    data: attached.inlineData.data,
+                    fileName: attached.fileName,
+                    kind: attached.kind,
+                  },
+                ]
+              : undefined,
+            fileAnalysisReport: attached.fileAnalysisReport
+              ? (attached.fileAnalysisReport as unknown as Record<string, unknown>)
+              : undefined,
+            technicalSummaryText: attached.technicalSummaryText,
+          }
+        : undefined;
+
+      // 2. Online Pure Unrestricted Gemini Engine (Offline Regex strictly disabled here & whenever attached)
       const contextPayload = buildHybridAiContextPayload(msgLang, activeBrand, activeQuarterNotes, activeTab);
       const hybridReply = await queryHybridGeminiBrain(
-        textToSend,
+        promptForModel,
         msgLang,
         recentHistory,
-        contextPayload
+        contextPayload,
+        attachmentPayload
       );
 
       if (hybridReply) {
-        const toolSummaries =
-          hybridReply.functionCalls.length > 0
-            ? executeToolCalls(hybridReply.functionCalls, msgLang)
-            : [];
+        let toolSummaries: string[] = [];
+        if (
+          !hasAttachment &&
+          hybridReply.source === 'gemini' &&
+          hybridReply.functionCalls.length > 0 &&
+          hasExplicitExecutionCommand(promptForModel)
+        ) {
+          toolSummaries = executeToolCalls(hybridReply.functionCalls, msgLang, promptForModel);
+        }
 
         const replyParts = [...toolSummaries];
         if (hybridReply.text && hybridReply.text.trim()) {
@@ -550,10 +742,12 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           }
         }
 
-        const assistantReplyText =
-          replyParts.join('\n') ||
-          matchOfflineEncyclopediaOnly(textToSend, msgLang, activeTab, activeQuarterNotes) ||
-          buildLocalFallbackHelpReply(msgLang);
+        const onlineEmptyFallback =
+          msgLang === 'ar'
+            ? 'تعذر الحصول على رد من Google Gemini الآن — يرجى المحاولة مرة أخرى.'
+            : 'No response returned from Google Gemini right now — please try again.';
+
+        const assistantReplyText = replyParts.join('\n') || onlineEmptyFallback;
 
         setMessages((prev) => [
           ...prev,
@@ -568,34 +762,59 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         return;
       }
 
-      // 4. Silent Offline Encyclopedia Fallback if online requests failed
-      const fallbackText =
-        matchOfflineEncyclopediaOnly(textToSend, msgLang, activeTab, activeQuarterNotes) ||
-        buildLocalFallbackHelpReply(msgLang);
+      // 3. When online (or when attachment exists), NEVER fall back to Offline Regex stage commands
+      if (attached?.fileAnalysisReport) {
+        const lines =
+          msgLang === 'ar'
+            ? attached.fileAnalysisReport.summaryLinesAr
+            : attached.fileAnalysisReport.summaryLinesEn;
+        const localInspectionText = [
+          msgLang === 'ar'
+            ? `تقرير الفحص الثنائي للملف (${attached.fileName}):`
+            : `Local Binary Inspection Report (${attached.fileName}):`,
+          ...lines,
+        ].join('\n• ');
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}_file_fallback`,
+            sender: 'assistant',
+            text: localInspectionText,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        speakText(localInspectionText);
+        return;
+      }
+
+      const onlineUnavailableMsg =
+        msgLang === 'ar'
+          ? 'تعذر الاتصال بمحرك Google Gemini حالياً. تحقق من اتصال الإنترنت أو إعدادات GEMINI_API_KEY على السيرفر ثم أعد المحاولة.'
+          : 'Unable to reach Google Gemini right now. Please check your internet connection or server GEMINI_API_KEY and try again.';
+
       setMessages((prev) => [
         ...prev,
         {
-          id: `${Date.now()}_fallback`,
+          id: `${Date.now()}_online_err`,
           sender: 'assistant',
-          text: fallbackText,
+          text: onlineUnavailableMsg,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
-      speakText(fallbackText);
     } catch {
-      const fallbackText =
-        matchOfflineEncyclopediaOnly(textToSend, msgLang, activeTab, activeQuarterNotes) ||
-        buildLocalFallbackHelpReply(msgLang);
+      const errorText =
+        msgLang === 'ar'
+          ? 'حدث خطأ أثناء الاتصال بمحرك Google Gemini — يرجى المحاولة مرة أخرى.'
+          : 'An error occurred while contacting Google Gemini — please try again.';
       setMessages((prev) => [
         ...prev,
         {
-          id: `${Date.now()}_fallback`,
+          id: `${Date.now()}_err`,
           sender: 'assistant',
-          text: fallbackText,
+          text: errorText,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
-      speakText(fallbackText);
     } finally {
       setIsLoading(false);
     }
@@ -685,6 +904,19 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => {
+                setApiKeyInput(getResolvedGeminiApiKey());
+                setShowKeyModal(true);
+              }}
+              className="p-1.5 rounded-lg border bg-[#000000] border-[#F5D061]/50 text-[#F5D061] hover:bg-[#F5D061]/20 transition-all flex items-center justify-center"
+              title="إدخال مفتاح Gemini API (🔑)"
+              aria-label="إدخال مفتاح Gemini API"
+            >
+              <KeyRound className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setVoiceLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
               className="px-2 py-1 rounded-lg border bg-[#000000] border-[#F5D061]/40 text-[#F5D061] text-[10px] font-bold transition-all"
               title="تبديل لغة الميكروفون (عربي / إنجليزي)"
@@ -725,6 +957,102 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           </div>
         </div>
 
+        {/* API Key Modal Overlay */}
+        {showKeyModal && (
+          <div
+            dir="rtl"
+            style={{ unicodeBidi: 'plaintext' }}
+            className="absolute inset-0 z-50 bg-[#0B0D14]/95 backdrop-blur-md p-4 flex flex-col justify-center items-center text-xs"
+          >
+            <div className="w-full max-w-[360px] bg-[#121624] border border-[#F5D061]/60 rounded-2xl p-4 shadow-2xl space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-black text-white flex items-center gap-1.5">
+                  <KeyRound className="w-4 h-4 text-[#F5D061]" />
+                  <span>مفتاح Google Gemini API المجاني</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowKeyModal(false)}
+                  className="p-1 rounded-lg text-neutral-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-[#181D30] border border-[#F5D061]/30 rounded-xl p-3 text-[11px] leading-relaxed text-neutral-200 space-y-1.5">
+                <p>
+                  ألصق مفتاح Gemini API المجاني الخاص بك (يبدأ بـ <code className="text-[#F5D061] font-mono">AIzaSy...</code>) للدردشة الحية وتحليل الصور والفيديوهات والملفات مجاناً بدون الحاجة لربط بطاقة أو حساب فوترة:
+                </p>
+                <div className="pt-0.5">
+                  <a
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#38BDF8] underline font-bold hover:text-sky-300"
+                  >
+                    <span>احصل على مفتاح مجاني بضغطة واحدة من Google AI Studio</span>
+                  </a>
+                </div>
+              </div>
+
+              <div className="relative">
+                <input
+                  type={showKeyVisibility ? 'text' : 'password'}
+                  dir="ltr"
+                  placeholder="ألصق مفتاح Gemini هنا (AIzaSy...)"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  className="w-full bg-black text-white text-xs font-mono border border-neutral-700 focus:border-[#F5D061] rounded-xl px-3 py-2.5 pe-10 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKeyVisibility((prev) => !prev)}
+                  className="absolute end-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white p-1"
+                  title={showKeyVisibility ? 'إخفاء المفتاح' : 'إظهار المفتاح'}
+                >
+                  {showKeyVisibility ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+
+              {keySavedToast && (
+                <div className="text-[11px] text-emerald-300 bg-emerald-950/40 border border-emerald-500/40 rounded-xl px-2.5 py-1.5 text-center font-bold flex items-center justify-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>تم حفظ وتفعيل المفتاح في المتصفح بنجاح!</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveResolvedGeminiApiKey('');
+                    setApiKeyInput('');
+                    setKeySavedToast(true);
+                    setTimeout(() => setKeySavedToast(false), 2000);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border border-rose-500/30 font-bold transition-all text-xs"
+                >
+                  حذف المفتاح
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveResolvedGeminiApiKey(apiKeyInput);
+                    setKeySavedToast(true);
+                    setTimeout(() => {
+                      setKeySavedToast(false);
+                      setShowKeyModal(false);
+                    }, 1200);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#F5D061] hover:bg-amber-300 text-[#0B0D12] font-black transition-all text-xs"
+                >
+                  حفظ وتفعيل
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Chat Messages */}
         <div ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 text-xs">
           {messages.map((m) => {
@@ -749,9 +1077,45 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                       : 'bg-[#12141C] text-neutral-200 border border-neutral-800 rounded-es-none'
                   }`}
                 >
+                  {m.attachment && (
+                    <div className="mb-2">
+                      {m.attachment.kind === 'image' && m.attachment.previewUrl ? (
+                        <img
+                          src={m.attachment.previewUrl}
+                          alt={m.attachment.fileName}
+                          className="max-h-36 w-auto rounded-xl border border-white/15 object-cover mb-1"
+                        />
+                      ) : m.attachment.kind === 'video' && m.attachment.previewUrl ? (
+                        <video
+                          src={m.attachment.previewUrl}
+                          controls
+                          playsInline
+                          className="max-h-36 w-full rounded-xl border border-white/15 bg-black mb-1"
+                        />
+                      ) : null}
+                      <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/40 border border-white/15 text-[10px] text-[#FDE68A]">
+                        <span>{m.attachment.badgeText}</span>
+                      </div>
+                    </div>
+                  )}
                   <p className="whitespace-pre-wrap" style={{ unicodeBidi: 'plaintext' }}>
                     {m.text}
                   </p>
+                  {m.sender === 'assistant' && /مفتاح Gemini API|أيقونة المفتاح/i.test(m.text) && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setApiKeyInput(getResolvedGeminiApiKey());
+                          setShowKeyModal(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-[#FDE68A] text-[11px] font-bold transition-all shadow-sm active:scale-[0.98]"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>لصق وحفظ مفتاح Gemini المجاني (🔑)</span>
+                      </button>
+                    </div>
+                  )}
                   <span className="text-[9px] text-neutral-500 mt-1 block text-start">{m.timestamp}</span>
                 </div>
               </div>
@@ -765,62 +1129,151 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               </div>
               <div className="bg-[#12141C] border border-neutral-800 px-3 py-2 rounded-xl flex items-center gap-2">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F5D061]" />
-                <span>جاري التحضير والرد...</span>
+                <span>جاري الفحص والتحضير والرد...</span>
               </div>
             </div>
           )}
         </div>
 
-        {/* Quick Command Chips */}
-        <div dir="rtl" style={{ unicodeBidi: 'plaintext' }} className="px-3 py-1.5 bg-[#08090E] border-t border-[#1E2230] flex gap-1.5 overflow-x-auto text-[10px] shrink-0">
+        {/* Hidden Native Media & File Pickers */}
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => void handleFilePicked(e, 'image')}
+        />
+        <input
+          ref={videoInputRef}
+          type="file"
+          accept="video/*"
+          className="hidden"
+          onChange={(e) => void handleFilePicked(e, 'video')}
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="*/*"
+          className="hidden"
+          onChange={(e) => void handleFilePicked(e, 'auto')}
+        />
+
+        {/* Attachment Preview Tray */}
+        {(isPreparingAttachment || attachmentError || pendingAttachment) && (
+          <div
+            dir="rtl"
+            style={{ unicodeBidi: 'plaintext' }}
+            className="px-3 py-2 bg-[#0C0F18] border-t border-[#F5D061]/25 shrink-0"
+          >
+            {isPreparingAttachment && (
+              <div className="flex items-center gap-2 text-[11px] text-[#F5D061]">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>جاري قراءة وفحص الملف المختار...</span>
+              </div>
+            )}
+
+            {attachmentError && !isPreparingAttachment && (
+              <div className="flex items-center justify-between gap-2 text-[11px] text-rose-300 bg-rose-950/40 border border-rose-500/35 rounded-xl px-2.5 py-1.5">
+                <span className="truncate">{attachmentError}</span>
+                <button
+                  type="button"
+                  onClick={() => setAttachmentError(null)}
+                  className="p-0.5 rounded-md hover:bg-white/10 text-rose-200 shrink-0"
+                  aria-label="إغلاق التنبيه"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {pendingAttachment && !isPreparingAttachment && (
+              <div className="flex items-center justify-between gap-2.5 bg-[#121624] border border-[#F5D061]/40 rounded-xl p-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {pendingAttachment.kind === 'image' && pendingAttachment.previewUrl ? (
+                    <img
+                      src={pendingAttachment.previewUrl}
+                      alt={pendingAttachment.fileName}
+                      className="w-11 h-11 rounded-lg object-cover border border-white/15 shrink-0"
+                    />
+                  ) : pendingAttachment.kind === 'video' && pendingAttachment.previewUrl ? (
+                    <div className="w-11 h-11 rounded-lg bg-black border border-[#38BDF8]/40 flex items-center justify-center text-[#38BDF8] shrink-0 overflow-hidden relative">
+                      <video
+                        src={pendingAttachment.previewUrl}
+                        muted
+                        playsInline
+                        className="w-full h-full object-cover opacity-80"
+                      />
+                      <Film className="w-4 h-4 absolute text-white drop-shadow" />
+                    </div>
+                  ) : pendingAttachment.kind === 'audio' ? (
+                    <div className="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                      <FileAudio className="w-5 h-5" />
+                    </div>
+                  ) : (
+                    <div className="w-10 h-10 rounded-lg bg-[#F5D061]/15 border border-[#F5D061]/45 flex items-center justify-center text-[#F5D061] shrink-0">
+                      <FileCode2 className="w-5 h-5" />
+                    </div>
+                  )}
+
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-white truncate">
+                      {pendingAttachment.fileName}
+                    </div>
+                    <div className="text-[10px] text-amber-200/85 truncate">
+                      {pendingAttachment.fileAnalysisReport
+                        ? pendingAttachment.fileAnalysisReport.summaryLinesAr[0] || pendingAttachment.badgeText
+                        : pendingAttachment.badgeText}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => clearPendingAttachment(true)}
+                  className="w-7 h-7 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 flex items-center justify-center shrink-0 transition-colors"
+                  title="إلغاء المرفق"
+                  aria-label="إلغاء المرفق"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3 Multimodal Media & Synth File Analyzer Buttons */}
+        <div
+          dir="rtl"
+          style={{ unicodeBidi: 'plaintext', pointerEvents: 'auto' }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          className="px-3 py-1.5 bg-[#08090E] border-t border-[#1E2230] grid grid-cols-3 gap-1.5 text-[11px] shrink-0"
+        >
           <button
             type="button"
-            onClick={() => void handleSendMessage('بياتي لا')}
-            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-[#BAE6FD] border border-[#38BDF8]/30 whitespace-nowrap active:scale-95 transition-all"
+            disabled={isLoading || isPreparingAttachment}
+            onClick={() => imageInputRef.current?.click()}
+            className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-[#111625] hover:bg-[#192238] text-[#BAE6FD] border border-[#38BDF8]/35 font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
           >
-            بياتي لا
+            <span>📷 صورة</span>
           </button>
+
           <button
             type="button"
-            onClick={() => void handleSendMessage('شغل إيقاع صعيدي')}
-            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-[#F5D061] border border-[#F5D061]/35 whitespace-nowrap active:scale-95 transition-all"
+            disabled={isLoading || isPreparingAttachment}
+            onClick={() => videoInputRef.current?.click()}
+            className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-[#151326] hover:bg-[#201C3B] text-purple-200 border border-purple-400/35 font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
           >
-            إيقاع صعيدي
+            <span>🎬 فيديو</span>
           </button>
+
           <button
             type="button"
-            onClick={() => void handleSendMessage('ارفع صوت Upper 2 إلى 80%')}
-            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-emerald-300 border border-emerald-500/30 whitespace-nowrap active:scale-95 transition-all"
+            disabled={isLoading || isPreparingAttachment}
+            onClick={() => fileInputRef.current?.click()}
+            className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-[#19150B] hover:bg-[#261F10] text-[#FDE68A] border border-[#F5D061]/40 font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
           >
-            الميكسر Upper 2
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSendMessage('فعّل ماسترينغ حفلات')}
-            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-purple-300 border border-purple-500/30 whitespace-nowrap active:scale-95 transition-all"
-          >
-            ماسترينغ حفلات
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSendMessage('صفر البتش')}
-            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-sky-300 border border-sky-500/30 whitespace-nowrap active:scale-95 transition-all"
-          >
-            صفر البتش
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSendMessage('نظف الميدي')}
-            className="px-2.5 py-1 rounded-md bg-[#131824] hover:bg-[#1A2336] text-amber-200 border border-amber-500/30 whitespace-nowrap active:scale-95 transition-all"
-          >
-            نظف الميدي
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleSendMessage('كتم الأصوات العالقة Panic')}
-            className="px-2.5 py-1 rounded-md bg-rose-950/40 hover:bg-rose-900/40 text-rose-300 border border-rose-500/30 whitespace-nowrap active:scale-95 transition-all"
-          >
-            Panic
+            <span>📂 فحص ملف</span>
           </button>
         </div>
 
@@ -871,13 +1324,13 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onClick={() => inputRef.current?.focus()}
-              placeholder="اكتب هنا بالعربية أو التونسية أو الإنجليزية (مثال: افتح صوت ناي، أو اسأل أي سؤال)..."
+              placeholder="اكتب سؤالك، ارفع صورة أو ملف، أو اطلب أمراً..."
               className="flex-1 min-w-0 bg-[#000000] text-white text-sm font-medium placeholder:text-neutral-400 border-2 border-[#F5D061]/80 focus:border-[#FDE047] rounded-xl px-3.5 py-2.5 outline-none shadow-[0_0_12px_rgba(245,208,97,0.16)] transition-all select-text pointer-events-auto"
             />
 
             <button
               type="submit"
-              disabled={!inputText.trim() || isLoading}
+              disabled={(!inputText.trim() && !pendingAttachment) || isLoading || isPreparingAttachment}
               className="px-3.5 py-2.5 rounded-xl bg-[#F5D061] hover:bg-amber-300 text-[#0B0D12] font-black text-xs disabled:opacity-45 transition-all active:scale-95 shrink-0 cursor-pointer flex items-center gap-1 shadow-[0_0_12px_rgba(245,208,97,0.3)]"
               aria-label="إرسال"
             >

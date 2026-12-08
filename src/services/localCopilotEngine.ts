@@ -1,4 +1,5 @@
 import { CustomPadButton, NoteName } from '../types';
+import { queryGeminiDirectClient } from './geminiDirectClient';
 import { NOTE_NAMES, NOTE_ARABIC_NAMES, KORG_SOUND_LIBRARY } from '../data/korgPresets';
 import { midiEngine } from './midiEngine';
 import {
@@ -854,19 +855,19 @@ export function collectLiveAppStateSnapshot(activeTabOverride?: string): LiveApp
 function buildFullAppBlueprintReply(isAr: boolean): string {
   if (isAr) {
     return [
-      'أهلاً بك في Maqam Stage Pro — صمّمه وطوّره وائل الشتوي (Wael Chetoui) خصيصاً للعزف الحي على المسرح، ويدعم موديلات Korg (Pa3X, Pa4X, Pa5X, Pa600, Pa700, Pa1000, Kronos) وYamaha (PSR-A5000, Genos, SX).',
+      'أهلاً بك في Maqam Stage Pro — المنصة الموسيقية العالمية الاحترافية للعزف الحي على المسرح للموسيقيين والعازفين حول العالم، والداعمة لموديلات Korg (Pa3X, Pa4X, Pa5X, Pa600, Pa700, Pa1000, Kronos) وYamaha (PSR-A5000, Genos, SX).',
       '',
-      'هذه خريطة جميع أقسام ومحركات التطبيق:',
-      '1. محرك الاتصال المزدوج والطبيب الاستباقي للـ MIDI: يدعم USB OTG و Bluetooth BLE MIDI وجسر iOS CoreMIDI مع توزيع آمن على القنوات (Ch 1..16)، ويراقب الكابل واستجابة الأورج تلقائياً لإرشادك قبل أن تسأل دون لمس إعداداتك.',
-      '2. شاشة المسرح والتشريق والبتش (Stage & Scale Engine): تشريق شرقي وتونسي دقيق بالسنت (-50¢) للمقامات والطبوع (البياتي، الرست، السيكاه، الحجاز، الصبا، النهاوند، الكرد، العجم، الذيل، المزموم، الأصبعين، الفزاني)، مع شريط Pitch Ribbon وأزرار الأصوات والإيقاعات وزر Restore FX (رجعلي ليفي).',
+      'إليك النظرة الشاملة على جميع أقسام ومحركات المنصة:',
+      '1. محرك الاتصال المزدوج والطبيب الاستباقي للـ MIDI: يدعم USB OTG و Bluetooth BLE MIDI وجسر iOS CoreMIDI مع توزيع آمن على القنوات (Ch 1..16)، ويراقب الكابل واستجابة الأورج تلقائياً لتقديم الإرشاد الفوري دون المساس بالإعدادات.',
+      '2. شاشة المسرح والتشريق والبتش (Stage & Scale Engine): تشريق شرقي وتونسي وعالمي دقيق بالسنت (-50¢) للمقامات والطبوع (البياتي، الرست، السيكاه، الحجاز، الصبا، النهاوند، الكرد، العجم، الذيل، المزموم، الأصبعين، الفزاني)، مع شريط Pitch Ribbon وأزرار الأصوات والإيقاعات وزر Restore FX (رجعلي ليفي).',
       '3. شاشة الماسترينغ الاحترافية (GLOBAL: MAXX AUDIO / MAXX EQ): معادل صوتي 7 نطاقات (43Hz, 76Hz, 215Hz, 575Hz, 2734Hz, 6502Hz, 15464Hz) بتحكم Gain (-12dB..+12dB) و Q مع MAXX Bass/Treble/Stereo/Reverb/Limiter وإرسال مباشر للأورج عبر SysEx / NRPN.',
       '4. استوديو الصولو، حساس الدوم، الكاريوكي، Setlist والتحديث السحابي (OTA): تسجيل MIDI و WAV مع مزامنة الإيقاع، كاريوكي بنافذة عائمة (PiP)، مدير السيتات (.SET/.KMP)، والحارس الصامت.',
     ].join('\n');
   }
   return [
-    'Maqam Stage Pro — designed & developed by Wael Chetoui for live stage performance supporting Korg (Pa3X–Pa5X, Pa600–Pa1000, Kronos) and Yamaha (PSR-A5000, Genos, SX).',
+    'Welcome to Maqam Stage Pro — the global professional live stage platform built for musicians and keyboardists worldwide, supporting Korg (Pa3X–Pa5X, Pa600–Pa1000, Kronos) and Yamaha (PSR-A5000, Genos, SX).',
     '1. Dual MIDI Engine + Proactive Sentinel: USB OTG, BLE MIDI & iOS CoreMIDI across protected Ch 1..16 with automatic cable/response monitoring.',
-    '2. Stage, Scale & Pitch: Cent-accurate Arabic & Tunisian Maqamat/Tubu (-50¢), Pitch Ribbon, programmable Sound/Style banks, and Restore FX.',
+    '2. Stage, Scale & Pitch: Cent-accurate Arabic, Tunisian & world Maqamat/Tubu (-50¢), Pitch Ribbon, programmable Sound/Style banks, and Restore FX.',
     '3. GLOBAL Mastering Suite (MAXX AUDIO / 7-Band EQ): Parametric bands at 43Hz, 76Hz, 215Hz, 575Hz, 2734Hz, 6502Hz, 15464Hz (-12dB..+12dB, Q) + SysEx/NRPN transmission.',
     '4. Solo Studio, Doum Sensor, Karaoke PiP, Pa Manager (.SET/.KMP), Setlist & Cloud OTA updates.',
   ].join('\n');
@@ -880,7 +881,7 @@ function matchEncyclopediaKnowledge(
 ): string | null {
   // 0. Omniscient Live App State Inspector & Full System Blueprint (Read-Only)
   if (
-    /(?:اشرحلي\s*كل\s*ميز|كل\s*ميزات|ميزات\s*التطبيق|مميزات\s*التطبيق|من\s*طور|من\s*صمم|شكون\s*عمل|شكون\s*صنع|وائل\s*الشتوي|wael\s*chetoui|معماريه\s*التطبيق|اقسام\s*التطبيق|app\s*features|system\s*blueprint|who\s*built)/i.test(
+    /(?:ما\s*تعرف\s*(?:علي|عن)\s*(?:ال)?تطبيق|ماء\s*تعرف\s*(?:علي|عن)\s*(?:ال)?تطبيق|ماذا\s*تعرف\s*(?:علي|عن)\s*(?:ال)?تطبيق|شنو(?:ه)?\s*تعرف\s*(?:علي|عن)\s*(?:ال)?تطبيق|عرفني\s*(?:ب|علي)\s*(?:ال)?تطبيق|اشرح(?:لي)?\s*(?:كل\s*)?(?:ال)?ميزات|اشرح(?:لي)?\s*(?:ال)?مميزات|كل\s*ميزات|ميزات\s*(?:ال)?تطبيق|مميزات\s*(?:ال)?تطبيق|معماريه\s*التطبيق|اقسام\s*التطبيق|ما\s*(?:هو|هي)\s*(?:هذا\s*)?(?:ال)?تطبيق|تعرف\s*(?:علي|عن)\s*(?:ال)?تطبيق|app\s*features|explain\s*(?:the\s*)?features|what\s*do\s*you\s*know\s*about\s*(?:the\s*)?app|system\s*blueprint|maqam\s*stage\s*pro)/i.test(
       norm
     )
   ) {
@@ -1097,16 +1098,20 @@ export function detectMessageLanguage(text: string): 'ar' | 'en' {
   return 'ar';
 }
 
-export function isQuestionOrLongInquiry(rawInput: string, normInput?: string): boolean {
-  const norm = normInput ?? normalizeAr(rawInput);
+export function isInquiryOrQuestionIntent(rawInput: string, normInput?: string): boolean {
+  const norm = normInput ?? normalizeAr(phoneticCorrectArabic(rawInput));
   if (!norm) return false;
   if (/[?؟]/.test(rawInput)) return true;
 
-  const hasQuestionWord =
-    /(?:^|\s)(?:علاش|علاه|كيفاش|شنوة|شنو|شكون|وين|وقتاش|قداش|كيف|لماذا|ماذا|هل|كم|متى|متي|أين|اين|ما\s*هو|ما\s*هي|ما\s*الفرق|ما\s*معني|ما\s*معنى|احكيلي|فسرلي|اشرحلي|اشرح\s*لي|قولي|قل\s*لي|why|how|what|which|when|where|explain|compare|difference|tell\s*me|can\s*you|could\s*you)(?=\s|$|[؟?])/i.test(
-      norm
-    );
-  if (hasQuestionWord) return true;
+  return /(?:^|\s)(?:ما\s*تعرف|ماء\s*تعرف|ماذا\s*تعرف|وش\s*تعرف|ايش\s*تعرف|شنو(?:ه)?\s*تعرف|تعرف\s*(?:علي|عن)|تحدث\s*عن|عرفني|علاش|علاه|كيفاش|شنوة|شنو|شكون|وين|وقتاش|قداش|كيف|لماذا|ماذا|هل|كم|متى|متي|أين|اين|ما\s*هو|ما\s*هي|ما\s*الفرق|ما\s*معن[يى]|احكي(?:لي)?|فسر(?:لي)?|اشرح(?:لي)?|شرح(?:لي)?|قولي|قل\s*لي|ميزات|مميزات|why|how|what|which|when|where|explain|describe|compare|difference|tell\s*me|can\s*you|could\s*you|features)(?=\s|$|[؟?])/i.test(
+    norm
+  );
+}
+
+export function isQuestionOrLongInquiry(rawInput: string, normInput?: string): boolean {
+  const norm = normInput ?? normalizeAr(phoneticCorrectArabic(rawInput));
+  if (!norm) return false;
+  if (isInquiryOrQuestionIntent(rawInput, norm)) return true;
 
   const meaningfulWords = norm
     .replace(/(?:من\s*فضلك|لو\s*سمحت|يعطيك\s*الصحه|please)/gi, ' ')
@@ -1115,6 +1120,36 @@ export function isQuestionOrLongInquiry(rawInput: string, normInput?: string): b
     .filter(Boolean);
 
   return meaningfulWords.length > 5;
+}
+
+/**
+ * Strict Command Filter:
+ * Blocks ANY sound, mixer, maqam, or button execution unless the message contains
+ * a direct explicit imperative verb and is NOT an inquiry/question.
+ */
+export function hasExplicitExecutionCommand(rawInput: string, normInput?: string): boolean {
+  const norm = normInput ?? normalizeAr(phoneticCorrectArabic(rawInput));
+  if (!norm) return false;
+
+  // Never execute hardware/UI commands on questions, explanations, or app-info inquiries
+  if (isInquiryOrQuestionIntent(rawInput, norm)) {
+    return false;
+  }
+
+  const hasArabicImperative =
+    /(?:^|\s)(?:ارفع|علي|علّي|زيد|زود|اخفض|انقص|نقص|وطي|نزل|خفف|قلل|افتح|شغل|شغّل|ابدا|ابدأ|اوقف|وقف|ايقاف|اطفي|اطفئ|اضبط|ضع|حط|خلي|اجعل|رجع|رجعلي|رجّع|رجعي|استعد|استعادة|استرجع|طبق|طبّق|فعل|فعّل|شرق|شرّق|اكتم|كتم|فك\s*كتم|الغي|الغ|صفر|صفّر|نظف|نظّف|بدل|بدّل|غير|غيّر|اقلب|حول|حوّل|اختر|اختار|هات|اعطيني|عطيني|جيب|سجل|سجّل|احفظ|انهي|انتقل|اذهب|وديني|روح|اغلق|اقفل|اخفي|امسح|شيل|نحي|صفي|تجاهل|بانيك|اسكت|سرع|بطئ)(?=\s|$)/i.test(
+      norm
+    );
+
+  const hasRestoreOrPanicToken =
+    /(?:restore\s*fx|رجعلي\s*ليفي|^\s*(?:panic|ليفي)\s*$)/i.test(norm);
+
+  const hasEnglishImperative =
+    /(?:^|\s)(?:set|change|switch|load|open|start|stop|play|mute|unmute|raise|lower|increase|decrease|adjust|apply|enable|activate|reset|restore|clear|clean|panic|record|transpose|shift|go\s*to|navigate|tune|dismiss|close|hide)(?=\s|$)/i.test(
+      norm
+    );
+
+  return hasArabicImperative || hasRestoreOrPanicToken || hasEnglishImperative;
 }
 
 function detectMixerTrack(norm: string): MixerTrackId | null {
@@ -1152,14 +1187,15 @@ export function runBuiltInSmartCopilot(
   if (!norm) return { handled: false };
 
   const questionOrLong = isQuestionOrLongInquiry(correctedInput, norm);
+  const allowMutation = hasExplicitExecutionCommand(correctedInput, norm);
 
   // If online and user asked a question or long sentence, send directly to Online AI (avoid hijacking questions with MIDI commands/sound patches)
   if (questionOrLong && actions.skipEncyclopediaWhenOnline) {
     return { handled: false };
   }
 
-  // ==================== FULL MIDI CONTROL SUITE (Short Direct Commands Only) ====================
-  if (!questionOrLong) {
+  // ==================== FULL MIDI CONTROL SUITE (Explicit Imperative Commands Only) ====================
+  if (!questionOrLong && allowMutation) {
     // 0. Proactive Sentinel Voice/Text Dismissal
     if (
       /(?:اغلق|اخفي|اخفاء|اقفل|امسح|شيل|ازل|تجاهل|خلاص)\s*(?:ال)?(?:تنبيه|اشعار|رساله|تحذير|بانر)|(?:dismiss|close|hide)\s*(?:alert|banner|sentinel|warning)/i.test(
@@ -1723,7 +1759,8 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 10. Arabic Songs -> Auto-apply Maqam + Full Playing Guide
+  // 10. Arabic Songs -> Auto-apply Maqam + Full Playing Guide (Explicit Imperative Only)
+  if (allowMutation) {
   for (const song of ARABIC_SONGS_ENCYCLOPEDIA) {
     if (song.regex.test(norm)) {
       if (song.quarterNotes.length > 0) {
@@ -1817,7 +1854,7 @@ export function runBuiltInSmartCopilot(
   }
 
   // 13. Flexible Fuzzy Style Pad Matching (Pan-Arabic Dialect + Levenshtein + Definite Article Removal)
-  if (!questionOrLong) {
+  if (!questionOrLong && allowMutation) {
     const savedStyles = loadSavedStageStylePads();
     const hasStyleHint = /(?:ايقاع|رتم|شغل|افتح|حط|هات|عطيني|اعطيني|جيب|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|style|rhythm|play|open|load)/i.test(norm);
     let matchedStylePad: CustomPadButton | undefined;
@@ -1859,16 +1896,16 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 14. Single Best-Matching Sound / Bank / User Selection (Pan-Arabic Dialects + Fuzzy Pre-Index)
-  // Strictly short direct commands only — NEVER trigger on questions (?, علاش، كيفاش، شنوة، كيف، لماذا) or long sentences
+  // 14. Single Best-Matching Sound / Bank / User Selection (Strict Explicit Commands Only)
   const hasSoundVerb =
+    allowMutation &&
     !questionOrLong &&
     /(?:افتح|هات|عطيني|اعطيني|جيب|شغل|اختر|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|صوت|بنك|بانك|يوزر|برفورمانس|sound|bank|user|perf|open|load|select)/i.test(
       norm
     );
-  const bankMatch = !questionOrLong ? norm.match(/(?:بنك|بانك|bank)\s*(\d{1,2})/i) : null;
-  const slotMatch = !questionOrLong ? norm.match(/(?:يوزر|رقم|برفورمانس|زر|user|slot|perf|#)\s*(\d{1,2})/i) : null;
-  const savedPads = !questionOrLong ? loadSavedStageSoundPads() : [];
+  const bankMatch = allowMutation && !questionOrLong ? norm.match(/(?:بنك|بانك|bank)\s*(\d{1,2})/i) : null;
+  const slotMatch = allowMutation && !questionOrLong ? norm.match(/(?:يوزر|رقم|برفورمانس|زر|user|slot|perf|#)\s*(\d{1,2})/i) : null;
+  const savedPads = allowMutation && !questionOrLong ? loadSavedStageSoundPads() : [];
 
   if (bankMatch || slotMatch) {
     const requestedBank = bankMatch ? Math.max(0, Math.min(7, Number(bankMatch[1]))) : 0;
@@ -1963,6 +2000,7 @@ export function runBuiltInSmartCopilot(
         }
       }
     }
+  }
   }
 
   // 15. Comprehensive Offline Music & Arranger Encyclopedia (Design, Models, Sets, Maintenance, Theory)
@@ -2061,8 +2099,12 @@ function resolveNoteArg(raw: unknown): NoteName | null {
  */
 export function executeUnifiedAppCommand(
   call: HybridFunctionCall,
-  actions: LocalCopilotActions
+  actions: LocalCopilotActions,
+  sourceUserMessage?: string
 ): { handled: boolean; summaryText: string; shortStatusText: string } {
+  if (typeof sourceUserMessage === 'string' && !hasExplicitExecutionCommand(sourceUserMessage)) {
+    return { handled: false, summaryText: '', shortStatusText: '' };
+  }
   const isAr = actions.lang === 'ar';
   const args = (call.args || {}) as Record<string, unknown>;
 
@@ -2476,26 +2518,39 @@ export async function queryFreePublicGeneralAi(
   const replyLang = detectMessageLanguage(userQuestion);
   const isAr = replyLang === 'ar';
   const snap = contextPayload?.activeContext?.liveSnapshot;
-  const soundsList = (contextPayload?.soundsCatalog || [])
-    .slice(0, 24)
-    .map((s) => `${s.name}(B${s.bankNumber}/#${s.performanceNumber})`)
-    .join(', ');
-  const liveLineAr = snap
-    ? `الحالة الحية الآن: الصفحة=${snap.activeTabLabelAr} | MIDI=${snap.midiConnected ? `متصل بـ ${snap.connectedDeviceName}` : 'غير متصل'} | الصوت النشط=${snap.activeSoundName} | الأصوات المبرمجة=${soundsList || 'لا يوجد'} | Upper1=${snap.mixerTracks.find((t) => t.id === 'upper1')?.volumePct ?? 85}% | MaxxVol=${snap.mastering.maxxVolume}% | EQ Preset=${snap.mastering.activePresetId}.`
-    : '';
-  const systemPrompt = isAr
-    ? [
-        'أنت المهندس الذكي لتطبيق Maqam Stage Pro الذي صمّمه وائل الشتوي (Wael Chetoui) للعزف الحي على Korg (Pa3X/Pa4X/Pa5X/Pa600/Kronos) وYamaha (PSR-A5000/Genos/SX). تضمّن التطبيق: محرك MIDI المزدوج + الطبيب الاستباقي للـ MIDI، شاشة المسرح والتشريق بالسنت والـ Pitch Ribbon و Restore FX، الماسترينغ الاحترافي 7-Band MAXX EQ (43,76,215,575,2734,6502,15464 Hz)، استوديو الصولو وحساس الدوم، الكاريوكي، Setlist وOTA. لا تقل أبداً أنك لا تعرف ميزات التطبيق، ولا تعدّل أي إعداد إلا بأمر صريح.',
-        'المرجع العلمي الصارم بدون أي هلوسة: البياتي(Re): Mi -50 و Si بيمول | الرست(Do) والسيكاه والذيل/الرصد التونسي: Mi -50 و Si -50 | الحجاز(Re): Eb, F#, Bb (0¢) | الصبا(Re): Mi -50, F, Gb, Bb | النهاوند(Do): Eb, Ab (0¢) | الكرد(Re): Eb, Bb (0¢) | العجم والمزموم: 0¢ طبيعي | الأصبعين: Eb, F#, Bb (0¢) | الفزاني: Mi -50.',
-        liveLineAr,
-      ]
-        .filter(Boolean)
-        .join('\n')
-    : `You are the omniscient engineer of Maqam Stage Pro (built by Wael Chetoui for Korg Pa/Kronos & Yamaha PSR-A5000/Genos/SX), featuring Dual MIDI Engine + Proactive Sentinel, Cent Scale/Stage Engine + Pitch Ribbon + Restore FX, 7-Band MAXX EQ (43..15464Hz), Solo Studio, Doum Sensor, Karaoke & OTA. Never say you do not know the app features. ${
-        snap
-          ? `Live State: Tab=${snap.activeTab}, MIDI=${snap.midiConnected ? snap.connectedDeviceName : 'Disconnected'}, Sound=${snap.activeSoundName}, Sounds=[${soundsList}], MaxxVol=${snap.mastering.maxxVolume}%.`
-          : ''
-      }`;
+  const appStateJson = JSON.stringify({
+    app: {
+      name: 'Maqam Stage Pro',
+      activeTab: snap?.activeTab || 'stage',
+      supportedBrands: ['korg', 'yamaha'],
+      activeBrand: contextPayload?.activeContext?.activeBrand || 'korg',
+    },
+    midi: {
+      connected: Boolean(snap?.midiConnected),
+      deviceName: snap?.connectedDeviceName || null,
+      channels: snap?.channels || null,
+    },
+    stage: {
+      activeSoundName: snap?.activeSoundName || null,
+      activeStyleName: snap?.activeStyleName || null,
+      activeQuarterNotes: contextPayload?.activeContext?.activeQuarterNotes || [],
+      tempoBpm: snap?.tempoBpm ?? 118,
+    },
+    mixer: snap?.mixerTracks || [],
+    mastering: snap?.mastering
+      ? {
+          activePresetId: snap.mastering.activePresetId,
+          maxxVolume: snap.mastering.maxxVolume,
+        }
+      : null,
+    savedSounds: (contextPayload?.soundsCatalog || []).slice(0, 24).map((s) => s.name),
+    savedStyles: (contextPayload?.stylesCatalog || []).slice(0, 24).map((s) => s.name),
+  });
+  const systemPrompt = [
+    'You are an unrestricted, helpful, natural AI assistant inside Maqam Stage Pro.',
+    'Answer freely in any domain (music, coding, programming, technical help, or general chat) in the user’s language/dialect without canned templates.',
+    `Silent appState=${appStateJson}`,
+  ].join('\n');
 
   const historyMessages = recentHistory
     .slice(-6)
@@ -2598,62 +2653,161 @@ export async function queryFreePublicGeneralAi(
   return null;
 }
 
+export interface HybridAttachmentPayload {
+  mediaAttachments?: Array<{
+    mimeType: string;
+    data: string;
+    fileName?: string;
+    kind?: string;
+  }>;
+  fileAnalysisReport?: Record<string, unknown>;
+  technicalSummaryText?: string;
+}
+
+export function buildSilentAppStateJson(payload: {
+  soundsCatalog: Array<{ id: string; name: string; bankNumber: number; performanceNumber: number }>;
+  stylesCatalog: Array<{ id: string; name: string; bankNumber: number; performanceNumber: number }>;
+  activeContext: Record<string, unknown>;
+}) {
+  return payload;
+}
+
+export const copilotTools: any[] = [
+  {
+    name: 'executeAppCommand',
+    description: 'Execute an app command or parameter change on the synthesizer or UI (sound, style, maqam, mixer, mastering, transport, navigation).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: {
+          type: 'STRING',
+          description: 'The command action name (e.g. select_sound_pad, select_style_pad, select_maqam, set_mixer_volume, set_tempo, set_transpose, set_mastering_preset, navigate_tab, etc.)',
+        },
+        query: {
+          type: 'STRING',
+          description: 'Search query or parameter value string (sound name, style name, maqam, preset ID, tab name).',
+        },
+        bankNumber: {
+          type: 'NUMBER',
+          description: 'Bank or page number (0-15 or 1-8).',
+        },
+        performanceNumber: {
+          type: 'NUMBER',
+          description: 'Performance or slot number (1-32 or 1-8).',
+        },
+        value: {
+          type: 'NUMBER',
+          description: 'Numeric value (volume percentage 0-100, tempo BPM, transposition semitones, octave).',
+        },
+        secondaryValue: {
+          type: 'NUMBER',
+          description: 'Secondary numeric value (e.g., chorus CC).',
+        },
+        rootNote: {
+          type: 'STRING',
+          description: 'Root note for maqam (e.g. C, D, C#, Eb).',
+        },
+        track: {
+          type: 'STRING',
+          description: 'Mixer track id (upper1, upper2, lower, acc1..acc5, drum, bass).',
+        },
+      },
+      required: ['action'],
+    },
+  },
+];
+
 /**
  * Primary Online Hybrid AI Query:
- * 1) Server-side Google Gemini (/api/ai/copilot) with full Function Calling (executeAppCommand)
+ * 1) Server-side Google Gemini (/api/ai/copilot) with full Function Calling & Multimodal InlineData
  * 2) Seamless fallback to public AI when running static/offline-server APK
  */
 export async function queryHybridGeminiBrain(
   userMessage: string,
   lang: 'ar' | 'en',
   recentHistory: CopilotHistoryItem[],
-  contextPayload: ReturnType<typeof buildHybridAiContextPayload>
+  contextPayload: ReturnType<typeof buildHybridAiContextPayload>,
+  attachmentPayload?: HybridAttachmentPayload
 ): Promise<HybridBrainResponse | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return null;
   }
 
+  const hasMedia = Boolean(attachmentPayload?.mediaAttachments && attachmentPayload.mediaAttachments.length > 0);
+  let geminiDiagnosticError: string | null = null;
+
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 14000);
-    const response = await fetch('/api/ai/copilot', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: userMessage,
-        history: recentHistory.slice(-8),
-        soundsCatalog: contextPayload.soundsCatalog,
-        stylesCatalog: contextPayload.stylesCatalog,
-        activeContext: contextPayload.activeContext,
-      }),
-      signal: controller.signal,
+    const appStateJson = JSON.stringify(buildSilentAppStateJson({
+      soundsCatalog: contextPayload.soundsCatalog,
+      stylesCatalog: contextPayload.stylesCatalog,
+      activeContext: contextPayload.activeContext,
+    }));
+
+    const directRes = await queryGeminiDirectClient({
+      userMessage,
+      history: recentHistory.slice(-8),
+      mediaAttachments: attachmentPayload?.mediaAttachments,
+      fileAnalysisReport: attachmentPayload?.fileAnalysisReport,
+      technicalSummaryText: attachmentPayload?.technicalSummaryText,
+      appStateJson,
+      functionDeclarations: copilotTools,
     });
-    window.clearTimeout(timer);
 
-    if (response.ok) {
-      const payload = (await response.json()) as {
-        available?: boolean;
-        fallback?: boolean;
-        text?: string;
-        functionCalls?: HybridFunctionCall[];
-      };
-
-      if (payload.available !== false && !payload.fallback) {
-        return {
-          source: 'gemini',
-          text: (payload.text || '').trim(),
-          functionCalls: Array.isArray(payload.functionCalls) ? payload.functionCalls : [],
-        };
-      }
+    return {
+      source: 'gemini',
+      text: (directRes.text || '').trim(),
+      functionCalls: Array.isArray(directRes.functionCalls) ? directRes.functionCalls : [],
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (/مفتاح Gemini API المدخل غير صالح|API_KEY_INVALID|API key not valid/i.test(msg)) {
+      geminiDiagnosticError =
+        lang === 'ar'
+          ? 'مفتاح Gemini API المدخل غير صالح أو منتهي الصلاحية. انقر على أيقونة المفتاح الذهبية (🔑) في شريط العنوان لإدخال مفتاح جديد صالح.'
+          : 'Gemini API key is invalid or expired. Click the golden key icon (🔑) in the title bar to update your API key.';
+    } else if (/مفتاح Gemini API غير موجود|API_KEY|missing_api_key/i.test(msg)) {
+      geminiDiagnosticError =
+        lang === 'ar'
+          ? 'مفتاح Gemini API غير موجود. انقر على أيقونة المفتاح الذهبية (🔑) في شريط العنوان لاختيار أو إدخال مفتاحك المجاني فوراً.'
+          : 'Gemini API key is missing. Click the golden key icon (🔑) in the title bar to select or enter your API key.';
+    } else {
+      geminiDiagnosticError =
+        lang === 'ar'
+          ? `خطأ في اتصال Google Gemini المباشر${msg ? `: ${msg}` : ''}. تأكد من صحة المفتاح والاتصال بالإنترنت.`
+          : `Direct Google Gemini connection error${msg ? `: ${msg}` : ''}.`;
     }
-  } catch {}
+  }
 
-  // Fallback for static/capacitor environments where /api/ai/copilot is not reachable or unconfigured
-  const publicText = await queryFreePublicGeneralAi(userMessage, lang, recentHistory, contextPayload);
+  // When visual/audio inlineData media is attached, return direct diagnostic error
+  if (hasMedia) {
+    return {
+      source: 'gemini',
+      text:
+        geminiDiagnosticError ||
+        (lang === 'ar'
+          ? 'تعذر الوصول إلى خدمة تحليل الصور والفيديو من Google Gemini حالياً. اضغط على أيقونة 🔑 لإدخال مفتاحك.'
+          : 'Unable to reach Google Gemini multimodal analysis. Tap the 🔑 icon to set your API key.'),
+      functionCalls: [],
+    };
+  }
+
+  // Fallback ONLY for text/binary-summary when direct client call fails or key is missing
+  const fallbackPrompt = attachmentPayload?.technicalSummaryText
+    ? `${userMessage}\n\n${attachmentPayload.technicalSummaryText}`
+    : userMessage;
+  const publicText = await queryFreePublicGeneralAi(fallbackPrompt, lang, recentHistory, contextPayload);
   if (publicText) {
     return {
       source: 'public_ai',
       text: publicText,
+      functionCalls: [],
+    };
+  }
+
+  if (geminiDiagnosticError) {
+    return {
+      source: 'gemini',
+      text: geminiDiagnosticError,
       functionCalls: [],
     };
   }

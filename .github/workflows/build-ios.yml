@@ -28,58 +28,17 @@ jobs:
           npm install @capacitor/ios@"$CORE_VER" --no-audit --no-fund --legacy-peer-deps
           npm run build
 
-      - name: Add iOS platform and configure CocoaPods
+      - name: Generate Clean iOS Project & Inject Native CoreMIDI AppDelegate
         run: |
           rm -rf ios
           npx cap add ios --packagemanager cocoapods
-          python3 -c '
-          import os
-
-          podfile = "ios/App/Podfile"
-          if os.path.exists(podfile):
-              with open(podfile, "r") as f:
-                  content = f.read()
-
-              content = content.replace("platform :ios, \x2715.0\x27", "platform :ios, \x2714.0\x27")
-              content = content.replace("platform :ios, \x2716.0\x27", "platform :ios, \x2714.0\x27")
-
-              post_install_patch = """
-          post_install do |installer|
-            assertDeploymentTarget(installer) rescue nil
-            installer.pods_project.targets.each do |target|
-              target.build_configurations.each do |config|
-                config.build_settings["IPHONEOS_DEPLOYMENT_TARGET"] = "14.0"
-                config.build_settings["BUILD_LIBRARY_FOR_DISTRIBUTION"] = "YES"
-                config.build_settings["SWIFT_STRICT_CONCURRENCY"] = "minimal"
-                config.build_settings["CODE_SIGNING_ALLOWED"] = "NO"
-                config.build_settings["CODE_SIGNING_REQUIRED"] = "NO"
-                config.build_settings["CODE_SIGN_IDENTITY"] = ""
-              end
-            end
-          end
-          """
-              if "post_install do |installer|" in content:
-                  idx = content.find("post_install do |installer|")
-                  content = content[:idx] + post_install_patch.strip() + "\n"
-              else:
-                  content += "\n" + post_install_patch.strip() + "\n"
-
-              with open(podfile, "w") as f:
-                  f.write(content)
-              print("Patched Podfile successfully")
-          '
-          npx cap sync ios
-          cd ios/App
-          pod install --repo-update
-
-      - name: Inject Native CoreMIDI & NativeMidiPlugin into iOS Project
-        run: |
           mkdir -p ios/App/App
-          cp -f ios-native/AppDelegate.swift ios/App/App/AppDelegate.swift
-          python3 -c '
-          import glob, json, os, re
+          cp -f ios-templates/AppDelegate.swift ios/App/App/AppDelegate.swift
 
-          # 1. Point Main.storyboard root viewController to AppBridgeViewController (Module: App)
+          python3 -c '
+          import glob, os, re
+
+          # Point Main.storyboard root viewController to AppBridgeViewController (Module: App)
           storyboard_files = glob.glob("ios/App/**/*.storyboard", recursive=True)
           patched_storyboard = False
           for sb_path in storyboard_files:
@@ -104,53 +63,77 @@ jobs:
 
           assert patched_storyboard, "Failed to locate CAPBridgeViewController in Main.storyboard"
 
-          # 2. Link CoreMIDI and CoreAudioKit frameworks cleanly in project.pbxproj
-          proj_path = "ios/App/App.xcodeproj/project.pbxproj"
-          with open(proj_path, "r", encoding="utf-8") as f:
-              content = f.read()
-
-          assert "AppDelegate.swift" in content, "AppDelegate.swift missing from Xcode project"
-
-          if "OTHER_LDFLAGS" in content:
-              def add_frameworks(match):
-                  block = match.group(0)
-                  additions = []
-                  if "CoreMIDI" not in block:
-                      additions.extend(["\"-framework\"", "\"CoreMIDI\""])
-                  if "CoreAudioKit" not in block:
-                      additions.extend(["\"-framework\"", "\"CoreAudioKit\""])
-                  if not additions:
-                      return block
-                  lines = "".join(f"\n\t\t\t\t\t{item}," for item in additions)
-                  return block[:-2] + lines + "\n\t\t\t\t);"
-
-              if re.search(r"OTHER_LDFLAGS\s*=\s*\([^)]*\);", content, flags=re.DOTALL):
-                  content = re.sub(r"OTHER_LDFLAGS\s*=\s*\([^)]*\);", add_frameworks, content, flags=re.DOTALL)
-              else:
-                  content = re.sub(
-                      r"OTHER_LDFLAGS\s*=\s*\"([^\"]*)\";",
-                      lambda m: "OTHER_LDFLAGS = (\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreMIDI\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreAudioKit\",\n\t\t\t\t);",
-                      content,
-                  )
-          else:
-              content = re.sub(
-                  r"(PRODUCT_NAME\s*=\s*\"?\$\(TARGET_NAME\)\"?;)",
-                  r"\1\n\t\t\t\tOTHER_LDFLAGS = (\n\t\t\t\t\t\"$(inherited)\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreMIDI\",\n\t\t\t\t\t\"-framework\",\n\t\t\t\t\t\"CoreAudioKit\",\n\t\t\t\t);",
-                  content,
-              )
-
-          with open(proj_path, "w", encoding="utf-8") as f:
-              f.write(content)
-
-          assert "CoreMIDI" in content and "CoreAudioKit" in content, "CoreMIDI/CoreAudioKit missing from OTHER_LDFLAGS"
-
-          # 3. Verify embedded NativeMidiPlugin & AppBridgeViewController inside AppDelegate.swift
           with open("ios/App/App/AppDelegate.swift", "r", encoding="utf-8") as f:
               app_del = f.read()
           assert "class NativeMidiPlugin" in app_del and "class AppBridgeViewController" in app_del
           assert "registerPluginInstance(NativeMidiPlugin())" in app_del
 
-          # 4. Register plugin class name explicitly in Capacitor runtime config (packageClassList)
+          podfile = "ios/App/Podfile"
+          if os.path.exists(podfile):
+              with open(podfile, "r", encoding="utf-8") as f:
+                  content = f.read()
+              content = content.replace("platform :ios, \x2715.0\x27", "platform :ios, \x2714.0\x27")
+              content = content.replace("platform :ios, \x2716.0\x27", "platform :ios, \x2714.0\x27")
+              post_install_patch = """
+          post_install do |installer|
+            assertDeploymentTarget(installer) rescue nil
+            installer.pods_project.targets.each do |target|
+              target.build_configurations.each do |config|
+                config.build_settings["IPHONEOS_DEPLOYMENT_TARGET"] = "14.0"
+                config.build_settings["BUILD_LIBRARY_FOR_DISTRIBUTION"] = "YES"
+                config.build_settings["SWIFT_STRICT_CONCURRENCY"] = "minimal"
+                config.build_settings["CODE_SIGNING_ALLOWED"] = "NO"
+                config.build_settings["CODE_SIGNING_REQUIRED"] = "NO"
+                config.build_settings["CODE_SIGN_IDENTITY"] = ""
+              end
+            end
+          end
+          """
+              if "post_install do |installer|" in content:
+                  idx = content.find("post_install do |installer|")
+                  content = content[:idx] + post_install_patch.strip() + "\n"
+              else:
+                  content += "\n" + post_install_patch.strip() + "\n"
+              with open(podfile, "w", encoding="utf-8") as f:
+                  f.write(content)
+              print("Patched Podfile successfully")
+          '
+
+      - name: Configure Bluetooth & Audio Background Permissions via PlistBuddy
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          set_plist_str() {
+            local key="$1"
+            local val="$2"
+            /usr/libexec/PlistBuddy -c "Set :${key} \"${val}\"" "$PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :${key} string \"${val}\"" "$PLIST"
+          }
+
+          set_plist_str "NSMicrophoneUsageDescription" "Maqam Stage Pro needs microphone access for Karaoke recording, Auto-Sync Doum beat detection, and Breath MIDI control."
+          set_plist_str "NSBluetoothAlwaysUsageDescription" "Maqam Stage Pro connects directly to Bluetooth MIDI instruments and CoreMIDI arrangers."
+          set_plist_str "NSBluetoothPeripheralUsageDescription" "Maqam Stage Pro connects directly to Bluetooth MIDI instruments and CoreMIDI keyboards."
+          set_plist_str "CFBundleShortVersionString" "1.0.${{ github.run_number }}"
+          set_plist_str "CFBundleVersion" "${{ github.run_number }}"
+          set_plist_str "CFBundleDisplayName" "Maqam Stage Pro"
+          set_plist_str "CFBundleName" "Maqam Stage Pro"
+
+          /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" "$PLIST" >/dev/null 2>&1 || \
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST"
+
+          if ! /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" "$PLIST" | grep -qw "audio"; then
+            /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes: string audio" "$PLIST"
+          fi
+          if ! /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" "$PLIST" | grep -qw "bluetooth-central"; then
+            /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes: string bluetooth-central" "$PLIST"
+          fi
+
+          /usr/libexec/PlistBuddy -c "Print" "$PLIST"
+
+      - name: Sync Capacitor iOS & Install CocoaPods
+        run: |
+          npx cap sync ios
+          python3 -c '
+          import json, os
           cap_cfg_path = "ios/App/App/capacitor.config.json"
           if os.path.exists(cap_cfg_path):
               with open(cap_cfg_path, "r", encoding="utf-8") as f:
@@ -164,38 +147,9 @@ jobs:
               with open(cap_cfg_path, "w", encoding="utf-8") as f:
                   json.dump(cap_cfg, f, indent=2)
               print("Updated capacitor.config.json packageClassList:", pkg_list)
-
-          print("Embedded CoreMIDI AppDelegate.swift, Main.storyboard, and CoreMIDI linker flags verified!")
           '
-
-      - name: Inject CoreMIDI Framework & Bluetooth Permissions into Info.plist
-        run: |
-          python3 -c '
-          import os, glob, plistlib
-
-          plist_files = glob.glob("ios/App/**/Info.plist", recursive=True)
-          for p in plist_files:
-              try:
-                  with open(p, "rb") as f:
-                      pl = plistlib.load(f)
-                  pl["NSMicrophoneUsageDescription"] = "Maqam Stage Pro needs microphone access for Karaoke recording, Auto-Sync Doum beat detection, and Breath MIDI control."
-                  pl["NSBluetoothAlwaysUsageDescription"] = "Maqam Stage Pro connects directly to Bluetooth MIDI instruments and CoreMIDI arrangers."
-                  pl["NSBluetoothPeripheralUsageDescription"] = "Maqam Stage Pro connects directly to Bluetooth MIDI instruments and CoreMIDI keyboards."
-                  modes = pl.get("UIBackgroundModes", [])
-                  for m in ["audio", "bluetooth-central"]:
-                      if m not in modes:
-                          modes.append(m)
-                  pl["UIBackgroundModes"] = modes
-                  pl["CFBundleShortVersionString"] = "1.0.${{ github.run_number }}"
-                  pl["CFBundleVersion"] = "${{ github.run_number }}"
-                  pl["CFBundleDisplayName"] = "Maqam Stage Pro"
-                  pl["CFBundleName"] = "Maqam Stage Pro"
-                  with open(p, "wb") as f:
-                      plistlib.dump(pl, f)
-                  print("Updated Info.plist:", p)
-              except Exception as e:
-                  print("Error updating", p, e)
-          '
+          cd ios/App
+          pod install --repo-update
 
       - name: Apply custom app icon (Icon.png) to iOS
         run: |

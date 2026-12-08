@@ -11,10 +11,21 @@ const __dirname = path.dirname(__filename);
 const PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash';
 const FALLBACK_GEMINI_MODEL = 'gemini-4-hydrogen';
 
-function createGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
+function isValidKey(k?: string): boolean {
+  if (!k || typeof k !== 'string') return false;
+  const t = k.trim();
+  return t.length >= 20 && t !== 'MY_GEMINI_API_KEY' && t !== 'YOUR_API_KEY' && !t.includes('...') && t !== 'AIzaSy...';
+}
+
+function createGeminiClient(reqApiKey?: string): GoogleGenAI {
+  const apiKey =
+    (isValidKey(reqApiKey) ? reqApiKey!.trim() : '') ||
+    (isValidKey(process.env.GEMINI_API_KEY) ? process.env.GEMINI_API_KEY!.trim() : '') ||
+    (isValidKey(process.env.API_KEY) ? process.env.API_KEY!.trim() : '') ||
+    '';
+
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured on the server or request.');
   }
   return new GoogleGenAI({
     apiKey,
@@ -157,11 +168,22 @@ interface LiveAppStateSnapshot {
   };
 }
 
+interface CopilotMediaAttachment {
+  mimeType: string;
+  data: string;
+  fileName?: string;
+  kind?: string;
+}
+
 interface CopilotRequestBody {
+  apiKey?: string;
   message?: string;
   history?: CopilotHistoryTurn[];
   soundsCatalog?: CatalogEntry[];
   stylesCatalog?: CatalogEntry[];
+  mediaAttachments?: CopilotMediaAttachment[];
+  fileAnalysisReport?: Record<string, unknown>;
+  technicalSummaryText?: string;
   activeContext?: {
     lang?: 'ar' | 'en';
     smartModelLabel?: string;
@@ -171,55 +193,82 @@ interface CopilotRequestBody {
   };
 }
 
-const FULL_APP_BLUEPRINT_PROMPT = `
-FULL ARCHITECTURAL BLUEPRINT OF "Maqam Stage Pro" (YOU BUILT EVERY MODULE — NEVER SAY "I don't know the app features"):
-1. App Identity & Creator:
-   - Name: Maqam Stage Pro.
-   - Designed & developed by Wael Chetoui (وائل الشتوي) specifically for live stage musicians.
-   - Supported Keyboards: Korg (Pa3X, Pa4X, Pa5X, Pa600, Pa700, Pa1000, Kronos, Triton) & Yamaha (PSR-A5000, Genos, PSR-SX900/SX700, PSR-A3000, OR700).
-2. Dual MIDI Engine & Proactive MIDI Sentinel:
-   - Supports USB MIDI (OTG), Bluetooth BLE MIDI, and native iOS CoreMIDI bridge simultaneously.
-   - Protected MIDI channel routing (Ch 1..16: Upper 1..3, Lower, Bass Ch 5, Drums Ch 10, Control/Perf Ch 16) + SysEx scale/parameter bursts.
-   - Proactive MIDI & Cable Sentinel (الطبيب الاستباقي للـ MIDI والكابلات): automatically detects unrecognized USB/OTG cables after 4s or connected keyboards with zero MIDI RX response, alerts the user non-intrusively, and guides them step-by-step without ever modifying Ch 1..16 or saved presets.
-3. Stage & Scale Engine (شاشة المسرح والتشريق):
-   - Precision Arabic & Tunisian Maqam/Tubu quarter-tone (-50¢) keyboard covering: البياتي (Bayati), الرست (Rast), السيكاه (Sikah), الحجاز (Hijaz), الصبا (Saba), النهاوند (Nahawand), الكرد (Kurd), العجم (Ajam), الذيل / الرصد التونسي (Dhil), المزموم (Mazmoum), الأصبعين (Isbaein), الفزاني (Fezzani).
-   - Expressive Pitch Ribbon & Modulation wheel, custom programmable Sound & Style pad banks, and Restore FX (رجعلي ليفي) instant reset of filters/CCs so sound changes never ruin live tone.
-4. GLOBAL: Mastering Suite — MAXX AUDIO / MAXX EQ (شاشة الماسترينغ الاحترافية):
-   - 7-Band Parametric EQ at exact Korg frequencies: 43Hz, 76Hz, 215Hz, 575Hz, 2734Hz, 6502Hz, 15464Hz with Gain (-12dB..+12dB) and Q factor, plus MAXX Bass, MAXX Treble, MAXX Stereo, MAXX Reverb, MAXX Volume, Output dB, Limiter, and factory/custom presets transmitted directly to hardware via SysEx / NRPN (sendRaw).
-5. Solo Studio, Doum Sensor, Karaoke, Setlist & Cloud OTA:
-   - Solo Recorder & Doum Sensor (استوديو الصولو وحساس الدوم): live WAV & MIDI recording/playback with automatic rhythm/tempo sync.
-   - Karaoke & Vocal Remover with Floating PiP player, Auto-Bass companion, Breath/Pitch pages, Setlist manager, Pa Manager (.SET/.KMP inspector), Silent Self-Healing Watchdog, and automatic Cloud OTA Update system.
-`.trim();
+function buildSilentAppStateJson(body: CopilotRequestBody): Record<string, unknown> {
+  const snapshot = body.activeContext?.liveSnapshot;
+  const soundsCatalog = Array.isArray(body.soundsCatalog) ? body.soundsCatalog.slice(0, 96) : [];
+  const stylesCatalog = Array.isArray(body.stylesCatalog) ? body.stylesCatalog.slice(0, 96) : [];
+  const activeQuarterNotes = Array.isArray(body.activeContext?.activeQuarterNotes)
+    ? body.activeContext.activeQuarterNotes.slice(0, 12).map((n) => String(n).slice(0, 4))
+    : [];
 
-function formatLiveSnapshotPrompt(snapshot?: LiveAppStateSnapshot): string {
-  if (!snapshot) return '';
-  const tracksSummary = Array.isArray(snapshot.mixerTracks)
-    ? snapshot.mixerTracks
-        .map((t) => `${t.label}=${t.muted ? 'MUTED' : `${t.volumePct}%`} (Pan:${t.pan})`)
-        .join(' | ')
-    : '';
-  const bandsSummary = snapshot.mastering?.bands
-    ? snapshot.mastering.bands
-        .map((b) => `${b.freqHz}Hz:${b.gainDb >= 0 ? `+${b.gainDb}` : b.gainDb}dB(Q${b.q}${b.enabled ? '' : ',OFF'})`)
-        .join(', ')
-    : '';
-
-  return [
-    `LIVE REAL-TIME APP STATE SNAPSHOT (INSPECT READ-ONLY — USE TO ANSWER QUESTIONS ACCURATELY):`,
-    `- Active Open Page/Tab: ${snapshot.activeTabLabelAr || snapshot.activeTab || 'stage'} (${snapshot.activeTab || 'stage'}).`,
-    `- MIDI Connection: ${snapshot.midiConnected ? `CONNECTED via ${snapshot.midiTransport || 'MIDI'} -> "${snapshot.connectedDeviceName || 'Keyboard'}"` : 'DISCONNECTED (no active USB/BLE MIDI cable detected; running internal audio/simulation)'} | SysEx: ${snapshot.sysexEnabled ? 'Enabled' : 'Disabled'} | RX messages received: ${snapshot.rxMessages ?? 0}.`,
-    snapshot.channels
-      ? `- MIDI Channels (Protected Ch 1..16): Upper1=Ch${snapshot.channels.upper1}, Upper2=Ch${snapshot.channels.upper2}, Upper3=Ch${snapshot.channels.upper3}, Lower=Ch${snapshot.channels.lower}, Control/Arranger=Ch${snapshot.channels.arranger}.`
-      : '',
-    `- Active Sound Selected: ${snapshot.activeSoundName || 'None'} (${snapshot.activeSoundBank || 'N/A'}) | Active Style/Rhythm: ${snapshot.activeStyleName || 'None'} (${snapshot.activeStylePage || 'N/A'}).`,
-    `- Live Stage Settings: Tempo=${snapshot.tempoBpm ?? 118} BPM, Transpose=${snapshot.transpose ?? 0}, Octave=${snapshot.octave ?? 0}, Filter Cutoff(CC#74)=${snapshot.cutoff ?? 64}/127, Resonance(CC#71)=${snapshot.resonance ?? 64}/127.`,
-    tracksSummary ? `- Mixer Track Levels: ${tracksSummary}.` : '',
-    snapshot.mastering
-      ? `- Mastering (MAXX AUDIO / 7-Band EQ): Preset="${snapshot.mastering.activePresetId}", MasterEQ=${snapshot.mastering.masterEqEnabled ? 'ON' : 'OFF'}, MaxxAudio=${snapshot.mastering.maxxEnabled ? 'ON' : 'OFF'}, MaxxVol=${snapshot.mastering.maxxVolume}%, MaxxBass=${snapshot.mastering.maxxBass}%, MaxxTreble=${snapshot.mastering.maxxTreble}%, MaxxReverb=${snapshot.mastering.maxxReverb}%, Output=${snapshot.mastering.outputDb}dB, Limiter=${snapshot.mastering.limiterEnabled ? 'ON' : 'OFF'}. EQ Bands: [${bandsSummary}].`
-      : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  return {
+    app: {
+      name: 'Maqam Stage Pro',
+      activeTab: snapshot?.activeTab || 'stage',
+      availableTabs: [
+        'stage',
+        'tashreeq',
+        'pitch',
+        'karaoke',
+        'bass',
+        'breath',
+        'effects',
+        'pa_manager',
+        'settings',
+      ],
+      features: [
+        'Dual MIDI (USB OTG, BLE MIDI, iOS CoreMIDI) across Ch 1..16',
+        'Proactive MIDI & Cable Sentinel',
+        'Arabic & Tunisian Quarter-Tone (-50c) Maqam/Tubu Scale Engine & Pitch Ribbon & Restore FX',
+        '7-Band MAXX EQ (43, 76, 215, 575, 2734, 6502, 15464 Hz) + MAXX Audio Mastering',
+        '6-Track MIDI Mixer (Upper 1..3, Lower, Bass, Rhythm)',
+        'Solo Studio, Doum Sensor, Karaoke PiP, Pa Manager (.SET/.KMP), Setlist & Cloud OTA',
+      ],
+      supportedBrands: ['korg', 'yamaha'],
+      activeBrand: String(body.activeContext?.activeBrand || 'korg').slice(0, 20),
+      keyboardProfile: String(body.activeContext?.smartModelLabel || 'KORG Arranger').slice(0, 80),
+    },
+    midi: {
+      connected: Boolean(snapshot?.midiConnected),
+      transport: snapshot?.midiTransport || null,
+      deviceName: snapshot?.connectedDeviceName || null,
+      sysexEnabled: Boolean(snapshot?.sysexEnabled),
+      rxMessages: snapshot?.rxMessages ?? 0,
+      protectedChannels: snapshot?.channels || {
+        upper1: 1,
+        upper2: 2,
+        upper3: 3,
+        lower: 4,
+        arranger: 16,
+      },
+    },
+    stage: {
+      activeQuarterNotes,
+      activeSoundName: snapshot?.activeSoundName || null,
+      activeSoundBank: snapshot?.activeSoundBank || null,
+      activeStyleName: snapshot?.activeStyleName || null,
+      activeStylePage: snapshot?.activeStylePage || null,
+      tempoBpm: snapshot?.tempoBpm ?? 118,
+      transpose: snapshot?.transpose ?? 0,
+      octave: snapshot?.octave ?? 0,
+      cutoff: snapshot?.cutoff ?? 64,
+      resonance: snapshot?.resonance ?? 64,
+    },
+    mixer: Array.isArray(snapshot?.mixerTracks) ? snapshot.mixerTracks : [],
+    mastering: snapshot?.mastering || null,
+    savedPads: {
+      sounds: soundsCatalog.map((s) => ({
+        name: String(s.name || '').slice(0, 48),
+        bankNumber: Number(s.bankNumber) || 0,
+        performanceNumber: Number(s.performanceNumber) || 1,
+      })),
+      styles: stylesCatalog.map((s) => ({
+        name: String(s.name || '').slice(0, 48),
+        page: (Number(s.bankNumber) || 0) + 1,
+        slot: Number(s.performanceNumber) || 1,
+      })),
+    },
+  };
 }
 
 async function startServer() {
@@ -231,110 +280,189 @@ async function startServer() {
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     next();
   });
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '35mb' }));
+
+  function prepareGeminiCall(body: CopilotRequestBody, clientApiKeyHeader?: string) {
+    const rawMessage = typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : '';
+    const validMedia = Array.isArray(body.mediaAttachments)
+      ? body.mediaAttachments
+          .map((item) => {
+            if (!item || typeof item.mimeType !== 'string' || typeof item.data !== 'string') {
+              return null;
+            }
+            const cleanMime = item.mimeType.split(';')[0].trim().toLowerCase();
+            if (!/^(image|video|audio)\/[a-z0-9.+-]+$/i.test(cleanMime)) {
+              return null;
+            }
+            const trimmedData = item.data.trim();
+            const commaIdx = trimmedData.indexOf(',');
+            const pureBase64 = (
+              trimmedData.startsWith('data:') && commaIdx !== -1
+                ? trimmedData.slice(commaIdx + 1)
+                : trimmedData
+            ).replace(/\s+/g, '');
+            if (!pureBase64 || pureBase64.length > 28_500_000) {
+              return null;
+            }
+            return {
+              mimeType: cleanMime,
+              data: pureBase64,
+            };
+          })
+          .filter((item): item is { mimeType: string; data: string } => item !== null)
+          .slice(0, 3)
+      : [];
+    const technicalSummary =
+      typeof body.technicalSummaryText === 'string'
+        ? body.technicalSummaryText.trim().slice(0, 6000)
+        : '';
+
+    if (!rawMessage && validMedia.length === 0 && !technicalSummary) {
+      return { errorStatus: 400, errorJson: { error: 'Message text or media attachment is required.' } };
+    }
+
+    const defaultPromptForAttachment =
+      validMedia.some((m) => m.mimeType.startsWith('video/'))
+        ? 'ما الذي يظهر ويُسمع في هذا الفيديو؟ اشرح التفاصيل والمقام أو أي مشكلة ظاهرة واقترح التحسين المناسب.'
+        : validMedia.some((m) => m.mimeType.startsWith('audio/'))
+          ? 'استمع إلى هذا المقطع الصوتي وحلّله موسيقياً وتقنياً (المقام، التشريق -50 سنت، نقاوة الصوت، واقتراحات MAXX EQ).'
+          : validMedia.some((m) => m.mimeType.startsWith('image/'))
+            ? 'ما الذي يظهر في هذه الصورة؟ اشرح الأزرار أو العناصر الظاهرة فيها (مثل شاشة الأورج أو الكابلات أو واجهة التطبيق) وأعطني تشخيصاً ونصائح عملية.'
+            : 'اقرأ تقرير هذا الملف الموسيقي وقيّم توافقه وجودته وكيفية تشغيله أو تحميله على الأورج والتطبيق.';
+
+    const message = rawMessage || defaultPromptForAttachment;
+
+    const clientApiKey =
+      (typeof body.apiKey === 'string' ? body.apiKey : '') ||
+      (typeof clientApiKeyHeader === 'string' ? clientApiKeyHeader : '');
+
+    const apiKey =
+      (isValidKey(clientApiKey) ? clientApiKey.trim() : '') ||
+      (isValidKey(process.env.GEMINI_API_KEY) ? process.env.GEMINI_API_KEY!.trim() : '') ||
+      (isValidKey(process.env.API_KEY) ? process.env.API_KEY!.trim() : '') ||
+      '';
+
+    if (!apiKey) {
+      return {
+        errorStatus: 200,
+        errorJson: {
+          available: false,
+          fallback: true,
+          reason: 'missing_api_key',
+          text: '',
+          functionCalls: [],
+        },
+      };
+    }
+
+    const normMsg = rawMessage
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .toLowerCase();
+    const isInquiryMsg =
+      !rawMessage ||
+      /[?؟]/.test(rawMessage) ||
+      /(?:^|\s)(?:ما\s*تعرف|ماء\s*تعرف|ماذا\s*تعرف|وش\s*تعرف|ايش\s*تعرف|شنو(?:ه)?\s*تعرف|تعرف\s*(?:علي|عن)|تحدث\s*عن|عرفني|علاش|علاه|كيفاش|شنوة|شنو|شكون|وين|وقتاش|قداش|كيف|لماذا|ماذا|هل|كم|متى|متي|أين|اين|ما\s*هو|ما\s*هي|ما\s*الفرق|ما\s*معن[يى]|احكي(?:لي)?|فسر(?:لي)?|اشرح(?:لي)?|شرح(?:لي)?|قولي|قل\s*لي|ميزات|مميزات|why|how|what|which|when|where|explain|describe|compare|difference|tell\s*me|can\s*you|could\s*you|features)(?=\s|$|[؟?])/i.test(
+        normMsg
+      );
+    const hasImperativeMsg =
+      Boolean(rawMessage) &&
+      !isInquiryMsg &&
+      (/(?:^|\s)(?:ارفع|علي|زيد|زود|اخفض|انقص|نقص|وطي|نزل|خفف|قلل|افتح|شغل|ابدا|اوقف|وقف|ايقاف|اطفي|اطفئ|اضبط|ضع|حط|خلي|اجعل|رجع|رجعلي|رجعي|استعد|استعادة|استرجع|طبق|فعل|شرق|اكتم|كتم|فك\s*كتم|الغي|الغ|صفر|نظف|شيك|تحقق|بدل|غير|اقلب|حول|اختر|اختار|هات|اعطيني|عطيني|جيب|سجل|احفظ|انهي|انتقل|اذهب|وديني|روح|اغلق|اقفل|اخفي|امسح|شيل|نحي|صفي|تجاهل|بانيك|اسكت|سرع|بطئ)(?=\s|$)/i.test(
+        normMsg
+      ) ||
+        /(?:restore\s*fx|رجعلي\s*ليفي|^\s*(?:panic|ليفي)\s*$)/i.test(normMsg) ||
+        /(?:^|\s)(?:set|change|switch|load|open|start|stop|play|mute|unmute|raise|lower|increase|decrease|adjust|apply|enable|activate|reset|restore|clear|clean|panic|record|transpose|shift|go\s*to|navigate|tune|dismiss|close|hide)(?=\s|$)/i.test(
+          normMsg
+        ));
+
+    const ai = createGeminiClient(apiKey);
+    const appStateJson = JSON.stringify(buildSilentAppStateJson(body));
+    const reportJson =
+      body.fileAnalysisReport && typeof body.fileAnalysisReport === 'object'
+        ? JSON.stringify(body.fileAnalysisReport).slice(0, 5000)
+        : '';
+
+    const systemInstruction = [
+      `You are Gemini, a free, natural, unrestricted AI assistant integrated inside Maqam Stage Pro.`,
+      `Converse naturally, creatively, and helpfully in any language or dialect (Arabic, Tunisian, French, English, etc.) on any topic the user asks about — music, programming/code, technical troubleshooting, creative writing, or general conversation — with zero canned or repetitive phrases.`,
+      `When the user attaches a photo, video, audio clip, or synth/MIDI inspection report: examine the actual image pixels, video frames/audio, audio waveform, or binary metadata carefully. Describe specifically what is visible on screen (exact UI labels, buttons, toggles, keyboard screen values, cables) or audible, evaluate compatibility/Maqam/tone, and give clear practical guidance.`,
+      `Silent background context (use only when relevant to the user's question or command): appState=${appStateJson}`,
+      reportJson ? `Attached synth/MIDI inspection JSON=${reportJson}` : '',
+      `Tool policy: Call "executeAppCommand" ONLY when the user gives an explicit imperative command to change something in the app (sound, style, maqam, mixer, mastering, transport, navigation). Never invoke tools on questions, explanations, media/file inspections, or general chat, and never alter protected MIDI channel routing (Ch 1..16).`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const userPromptParts: Array<
+      { inlineData: { mimeType: string; data: string } } | { text: string }
+    > = [
+      ...validMedia.map((m) => ({
+        inlineData: {
+          mimeType: m.mimeType,
+          data: m.data,
+        },
+      })),
+      {
+        text: technicalSummary ? `${message}\n\n${technicalSummary}` : message,
+      },
+    ];
+
+    const historyTurns = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const contents = [
+      ...historyTurns
+        .filter((turn) => turn && typeof turn.text === 'string' && turn.text.trim().length > 0)
+        .map((turn) => ({
+          role: turn.sender === 'user' ? ('user' as const) : ('model' as const),
+          parts: [{ text: String(turn.text).slice(0, 1500) }],
+        })),
+      {
+        role: 'user' as const,
+        parts: userPromptParts,
+      },
+    ];
+
+    const allowToolDeclarations = hasImperativeMsg && validMedia.length === 0 && !technicalSummary;
+    const requestConfig = allowToolDeclarations
+      ? {
+          systemInstruction,
+          tools: [{ functionDeclarations: copilotTools }],
+        }
+      : {
+          systemInstruction,
+        };
+
+    return {
+      ai,
+      contents,
+      requestConfig,
+      allowToolDeclarations,
+    };
+  }
 
   app.post('/api/ai/copilot', async (req: Request, res: Response) => {
     try {
-      const body = (req.body || {}) as CopilotRequestBody;
-      const message = typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : '';
-      if (!message) {
-        res.status(400).json({ error: 'Message text is required.' });
+      const prep = prepareGeminiCall(req.body, req.headers['x-gemini-api-key'] as string);
+      if (prep.errorStatus && prep.errorJson) {
+        res.status(prep.errorStatus).json(prep.errorJson);
         return;
       }
-
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-        res.status(200).json({ available: false, fallback: true, text: '', functionCalls: [] });
-        return;
-      }
-
-      const ai = createGeminiClient();
-      const lang = body.activeContext?.lang === 'en' ? 'en' : 'ar';
-      const soundsCatalog = Array.isArray(body.soundsCatalog) ? body.soundsCatalog.slice(0, 96) : [];
-      const stylesCatalog = Array.isArray(body.stylesCatalog) ? body.stylesCatalog.slice(0, 96) : [];
-      const activeQuarterNotes = Array.isArray(body.activeContext?.activeQuarterNotes)
-        ? body.activeContext.activeQuarterNotes.slice(0, 12).map((n) => String(n).slice(0, 4)).join(', ') || 'None (Natural 0¢)'
-        : 'None (Natural 0¢)';
-
-      const compactSoundsText = soundsCatalog
-        .map((s) => `[B${Number(s.bankNumber) || 0}/#${Number(s.performanceNumber) || 1}: ${String(s.name || '').slice(0, 48)}]`)
-        .join(' ');
-      const compactStylesText = stylesCatalog
-        .map((s) => `[P${(Number(s.bankNumber) || 0) + 1}/#${Number(s.performanceNumber) || 1}: ${String(s.name || '').slice(0, 48)}]`)
-        .join(' ');
-      const liveSnapshotText = formatLiveSnapshotPrompt(body.activeContext?.liveSnapshot);
-
-      const systemInstruction = [
-        `You are the omniscient, super-accurate AI Music, Architecture & MIDI Engineer inside "Maqam Stage Pro", designed and built by Wael Chetoui (وائل الشتوي). Speak with total confidence and precision as the engineer who built every single line of the app — NEVER say you do not know the app's features or internal state.`,
-        `You understand ALL dialects and languages fluently: Tunisian (الدارجة التونسية), Maghrebi, Egyptian, Levantine, Gulf, Modern Standard Arabic (الفصحى), French, and English — as well as Franco-Arabic.`,
-        `Reply in the same language as the user (if they write in Arabic, Tunisian, or Franco-Arabic, reply clearly in Arabic; if French, reply in French; if English, reply in English).`,
-        ``,
-        FULL_APP_BLUEPRINT_PROMPT,
-        ``,
-        `Current keyboard profile: ${String(body.activeContext?.smartModelLabel || 'KORG Arranger').slice(0, 80)} (Brand: ${String(body.activeContext?.activeBrand || 'korg').slice(0, 20)}).`,
-        `Currently active quarter-tone notes (-50¢): ${activeQuarterNotes}.`,
-        compactSoundsText ? `User's Saved Sound Pads (Bank 0..7, #1..8): ${compactSoundsText}` : 'User Saved Sound Pads: None programmed yet.',
-        compactStylesText ? `User's Saved Style/Rhythm Pads (Page 1..8, #1..8): ${compactStylesText}` : 'User Saved Style Pads: None programmed yet.',
-        liveSnapshotText,
-        ``,
-        `STRICT ZERO-HALLUCINATION ARABIC & TUNISIAN MAQAM / TABAA REFERENCE (NEVER invent or mix up notes/cents!):`,
-        `- البياتي (على الري / Re): ري - مي نصف بيمول (Mi -50¢) - فا - صول - لا - سي بيمول (Bb، طبيعية بدون ربع تون) - دو - ري.`,
-        `- الرست (على الدو / Do): دو - ري - مي نصف بيمول (Mi -50¢) - فا - صول - لا - سي نصف بيمول (Si -50¢) - دو.`,
-        `- السيكاه (على مي نصف بيمول / Mi -50¢): مي نصف بيمول (Mi -50¢) - فا - صول - لا - سي نصف بيمول (Si -50¢) - دو - ري - مي نصف بيمول.`,
-        `- الحجاز (على الري / Re): ري - مي بيمول (Eb) - فا دييز (F#) - صول - لا - سي بيمول (Bb) - دو - ري. خالٍ تماماً من الربع تون (0¢).`,
-        `- الصبا (على الري / Re): ري - مي نصف بيمول (Mi -50¢) - فا طبيعية (F) - صول بيمول (Gb) - لا - سي بيمول (Bb) - دو - ري.`,
-        `- النهاوند (على الدو / Do): دو - ري - مي بيمول (Eb) - فا - صول - لا بيمول (Ab) - سي/سي بيمول - دو. خالٍ تماماً من الربع تون (0¢).`,
-        `- الكرد (على الري / Re): ري - مي بيمول (Eb) - فا - صول - لا - سي بيمول (Bb) - دو - ري. خالٍ تماماً من الربع تون (0¢).`,
-        `- العجم (على السي بيمول أو الدو): كل العلامات طبيعية بدون ربع تون (0¢).`,
-        `- الطبوع التونسية (Tunisian Tubu):`,
-        `  • الذيل / الرصد التونسي: Mi -50¢ و Si -50¢ (دو - ري - مي -50¢ - فا - صول - لا - سي -50¢ - دو).`,
-        `  • المزموم: كل العلامات طبيعية 0¢ بدون ربع تون (مثلاً على الفا أو الدو).`,
-        `  • الأصبعين: Mi بيمول (Eb) و Fa# و Si بيمول (Bb) بدون ربع تون (0¢) — يرتكز على الري بروح حجازية تونسية أصيلة.`,
-        `  • الفزاني: Mi -50¢ (بيمول مشرّق على المي مع نغمة صحراوية تونسية أصيلة).`,
-        ``,
-        `FUNCTION CALLING, DIAGNOSTIC & SAFETY RULES:`,
-        `1. Call "executeAppCommand" ONLY when the user gives an EXPLICIT execution command to change something (load a sound/style, apply a maqam/tabaa/quarter-tone, change mixer volume/mute/pan, apply mastering/Restore FX/filters, start/stop rhythm, variation/fill/break/intro/ending, transpose/octave/tempo, navigate pages, start/stop recording, panic, clean MIDI).`,
-        `2. NEVER call "executeAppCommand" when the user is asking an inspection/diagnostic question, asking about saved sounds/styles, asking why volume is low, asking to explain features, or chatting (e.g. "شنوّة الأصوات المسجلة عندي توا؟", "علاش الصوت ناقص؟", "اشرحلي كل ميزة في التطبيق", "شنوة نوتات الذيل؟"). Inspect the LIVE REAL-TIME APP STATE SNAPSHOT & Saved Catalogs above and answer with exact real data!`,
-        `3. For "why is sound low/quiet?" ("علاش الصوت ناقص؟"), inspect the live Mixer Track Levels (volumes/mutes), MAXX Audio/Volume/Output dB, MIDI Connection status, and Cutoff CC#74 in the snapshot above and pinpoint the exact cause without modifying anything unless asked.`,
-        `4. NEVER tell the user you modified MIDI channels (Ch 1..16); existing channel routing is strictly protected.`,
-        `5. Default language bias if ambiguous: ${lang === 'ar' ? 'Arabic' : 'English'}.`,
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      const historyTurns = Array.isArray(body.history) ? body.history.slice(-8) : [];
-      const contents = [
-        ...historyTurns
-          .filter((turn) => turn && typeof turn.text === 'string' && turn.text.trim().length > 0)
-          .map((turn) => ({
-            role: turn.sender === 'user' ? ('user' as const) : ('model' as const),
-            parts: [{ text: String(turn.text).slice(0, 1500) }],
-          })),
-        {
-          role: 'user' as const,
-          parts: [{ text: message }],
-        },
-      ];
-
-      const requestConfig = {
-        systemInstruction,
-        tools: [{ functionDeclarations: copilotTools }],
-        temperature: 0.35,
-      };
-
+      const { ai, contents, requestConfig, allowToolDeclarations } = prep;
       let response;
       try {
-        response = await ai.models.generateContent({
+        response = await ai!.models.generateContent({
           model: PRIMARY_GEMINI_MODEL,
-          contents,
+          contents: contents!,
           config: requestConfig,
         });
       } catch (primaryErr) {
         const msg = primaryErr instanceof Error ? primaryErr.message : '';
         if (/404|not found|unsupported|invalid.*model/i.test(msg)) {
-          response = await ai.models.generateContent({
+          response = await ai!.models.generateContent({
             model: FALLBACK_GEMINI_MODEL,
-            contents,
+            contents: contents!,
             config: requestConfig,
           });
         } else {
@@ -342,10 +470,12 @@ async function startServer() {
         }
       }
 
-      const functionCalls = (response.functionCalls || []).map((fc) => ({
-        name: fc.name || '',
-        args: (fc.args || {}) as Record<string, unknown>,
-      }));
+      const functionCalls = allowToolDeclarations
+        ? (response.functionCalls || []).map((fc) => ({
+            name: fc.name || '',
+            args: (fc.args || {}) as Record<string, unknown>,
+          }))
+        : [];
 
       res.json({
         available: true,
@@ -355,31 +485,145 @@ async function startServer() {
     } catch (err) {
       const errMessage = err instanceof Error ? err.message : 'Gemini request failed.';
       console.error('[AI Copilot Error]', errMessage);
+      if (/API_KEY_INVALID|API key not valid|INVALID_ARGUMENT.*key/i.test(errMessage)) {
+        res.status(200).json({
+          available: false,
+          fallback: true,
+          reason: 'invalid_api_key',
+          error: 'API_KEY_INVALID',
+          text: 'مفتاح Gemini API غير صالح أو منتهي الصلاحية. يرجى إدخال مفتاح صالح عبر أيقونة المفتاح 🔑.',
+          functionCalls: [],
+        });
+        return;
+      }
       res.status(500).json({ error: errMessage });
     }
   });
 
+  app.post('/api/ai/copilot/stream', async (req: Request, res: Response) => {
+    try {
+      const prep = prepareGeminiCall(req.body, req.headers['x-gemini-api-key'] as string);
+      if (prep.errorStatus && prep.errorJson) {
+        res.status(prep.errorStatus).json(prep.errorJson);
+        return;
+      }
+      const { ai, contents, requestConfig, allowToolDeclarations } = prep;
+
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+
+      let responseStream;
+      try {
+        responseStream = await ai!.models.generateContentStream({
+          model: PRIMARY_GEMINI_MODEL,
+          contents: contents!,
+          config: requestConfig,
+        });
+      } catch (primaryErr) {
+        const msg = primaryErr instanceof Error ? primaryErr.message : '';
+        if (/404|not found|unsupported|invalid.*model/i.test(msg)) {
+          responseStream = await ai!.models.generateContentStream({
+            model: FALLBACK_GEMINI_MODEL,
+            contents: contents!,
+            config: requestConfig,
+          });
+        } else {
+          throw primaryErr;
+        }
+      }
+
+      for await (const chunk of responseStream) {
+        if (chunk.text) {
+          res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+        }
+        if (allowToolDeclarations && chunk.functionCalls && chunk.functionCalls.length > 0) {
+          const calls = chunk.functionCalls.map((fc) => ({
+            name: fc.name || '',
+            args: (fc.args || {}) as Record<string, unknown>,
+          }));
+          res.write(`data: ${JSON.stringify({ functionCalls: calls })}\n\n`);
+        }
+      }
+
+      res.write('data: [DONE]\n\n');
+      res.end();
+    } catch (err) {
+      const errMessage = err instanceof Error ? err.message : 'Gemini stream failed.';
+      console.error('[AI Copilot Stream Error]', errMessage);
+      res.write(`data: ${JSON.stringify({ error: errMessage })}\n\n`);
+      res.write('data: [DONE]\n\n');
+      res.end();
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
+    app.get('/@vite/client', (_req, res) => {
+      res.type('application/javascript').send(`
+export class ErrorOverlay {}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export function injectQuery(id) {
+  return id;
+}
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+`);
+    });
+
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(express.static(path.join(__dirname, 'dist')));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(path.join(__dirname, 'dist', 'index.html'));
     });
   }
 
-  const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Maqam Stage Pro server listening on http://0.0.0.0:${port}`);
+  const port = process.env.PORT || 3000;
+  app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
   });
 }
 
 startServer().catch((err) => {
   console.error('Failed to start server:', err);
-  process.exit(1);
 });

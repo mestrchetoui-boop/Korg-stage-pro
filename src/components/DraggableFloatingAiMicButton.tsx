@@ -196,6 +196,20 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
     }, 2000);
   };
 
+  const speakVoiceAnswer = (text: string, lang: 'ar' | 'en') => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const clean = text.replace(/[*#`_\[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!clean) return;
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.lang = lang === 'ar' ? 'ar-SA' : 'en-US';
+      utterance.rate = 1.02;
+      utterance.pitch = 1.0;
+      window.speechSynthesis.speak(utterance);
+    } catch {}
+  };
+
   const executeSpokenCommand = async (spoken: string) => {
     const trimmed = spoken.trim();
     if (!trimmed) return;
@@ -215,63 +229,80 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
       onPanic: ctx.onPanic,
     };
 
-    const result = runBuiltInSmartCopilot(trimmed, actionsObj);
+    if (!currentlyOnline) {
+      const result = runBuiltInSmartCopilot(trimmed, actionsObj);
 
-    if (result.handled) {
-      const compact =
-        result.shortStatusText ||
-        (result.replyText
-          ? result.replyText.split('\n')[0].slice(0, 95)
-          : msgLang === 'ar'
-          ? 'تم التنفيذ ✓'
-          : 'Done ✓');
-      showQuickToast(compact);
+      if (result.handled) {
+        const compact =
+          result.shortStatusText ||
+          (result.replyText
+            ? result.replyText.split('\n')[0].slice(0, 95)
+            : msgLang === 'ar'
+            ? 'تم التنفيذ ✓'
+            : 'Done ✓');
+        showQuickToast(compact);
+        speakVoiceAnswer(compact, msgLang);
+        return;
+      }
+
+      const offlineNote = matchOfflineEncyclopediaOnly(trimmed, msgLang, ctx.activeTab, ctx.activeQuarterNotes);
+      if (offlineNote) {
+        const shortOffline = offlineNote.replace(/\s+/g, ' ').trim();
+        showQuickToast(shortOffline.length > 105 ? `${shortOffline.slice(0, 102)}...` : shortOffline);
+        speakVoiceAnswer(shortOffline, msgLang);
+        return;
+      }
+
+      const fallbackOffline =
+        msgLang === 'ar'
+          ? `أنت في وضع الأوفلاين: ${trimmed} تنفذ محلياً.`
+          : `Offline mode: ${trimmed}`;
+      showQuickToast(fallbackOffline);
+      speakVoiceAnswer(fallbackOffline, msgLang);
       return;
     }
 
-    if (currentlyOnline) {
-      showQuickToast(msgLang === 'ar' ? `جاري فهم: "${trimmed}"...` : `Processing "${trimmed}"...`);
-      const contextPayload = buildHybridAiContextPayload(
-        msgLang,
-        ctx.activeBrand,
-        ctx.activeQuarterNotes,
-        ctx.activeTab
-      );
-      const hybridReply = await queryHybridGeminiBrain(trimmed, msgLang, [], contextPayload);
-      if (hybridReply) {
-        if (hybridReply.functionCalls.length > 0) {
-          const executedStatuses: string[] = [];
-          for (const fc of hybridReply.functionCalls) {
-            const execRes = executeUnifiedAppCommand(fc, actionsObj);
-            if (execRes.handled && (execRes.shortStatusText || execRes.summaryText)) {
-              executedStatuses.push(execRes.shortStatusText || execRes.summaryText);
-            }
-          }
-          if (executedStatuses.length > 0) {
-            showQuickToast(executedStatuses.join(' · ').slice(0, 105));
-            return;
+    showQuickToast(msgLang === 'ar' ? `جاري التوضيح: "${trimmed}"...` : `Explaining "${trimmed}"...`);
+    const contextPayload = buildHybridAiContextPayload(
+      msgLang,
+      ctx.activeBrand,
+      ctx.activeQuarterNotes,
+      ctx.activeTab
+    );
+    const enhancedPrompt = `User is asking about feature/button or tab "${ctx.activeTab || 'stage'}": ${trimmed}. Explain clearly and concisely in 1-2 short sentences so the musician hears the spoken answer immediately.`;
+
+    const hybridReply = await queryHybridGeminiBrain(enhancedPrompt, msgLang, [], contextPayload);
+    if (hybridReply) {
+      if (hybridReply.source === 'gemini' && hybridReply.functionCalls.length > 0) {
+        const executedStatuses: string[] = [];
+        for (const fc of hybridReply.functionCalls) {
+          const execRes = executeUnifiedAppCommand(fc, actionsObj, trimmed);
+          if (execRes.handled && (execRes.shortStatusText || execRes.summaryText)) {
+            executedStatuses.push(execRes.shortStatusText || execRes.summaryText);
           }
         }
-        if (hybridReply.text) {
-          const shortReply = hybridReply.text.replace(/\s+/g, ' ').trim();
-          showQuickToast(shortReply.length > 105 ? `${shortReply.slice(0, 102)}...` : shortReply);
+        if (executedStatuses.length > 0) {
+          const joined = executedStatuses.join(' · ').slice(0, 105);
+          showQuickToast(joined);
+          speakVoiceAnswer(joined, msgLang);
           return;
         }
       }
+      if (hybridReply.text) {
+        const shortReply = hybridReply.text.replace(/\s+/g, ' ').trim();
+        const displayPill = shortReply.length > 115 ? `${shortReply.slice(0, 112)}...` : shortReply;
+        showQuickToast(displayPill);
+        speakVoiceAnswer(shortReply, msgLang);
+        return;
+      }
     }
 
-    const offlineNote = matchOfflineEncyclopediaOnly(trimmed, msgLang, ctx.activeTab, ctx.activeQuarterNotes);
-    if (offlineNote) {
-      const shortOffline = offlineNote.replace(/\s+/g, ' ').trim();
-      showQuickToast(shortOffline.length > 105 ? `${shortOffline.slice(0, 102)}...` : shortOffline);
-      return;
-    }
-
-    showQuickToast(
+    const fallbackAns =
       msgLang === 'ar'
-        ? `لم أفهم الأمر "${trimmed}" — اضغط أيقونة المحادثة`
-        : `Unrecognized "${trimmed}" — tap chat icon`
-    );
+        ? `زر ${ctx.activeTab || 'الصفحة'} أو الميزة المطلوبة تدعم التحكم الحي والتشريق.`
+        : `Feature on ${ctx.activeTab || 'page'} supports live control.`;
+    showQuickToast(fallbackAns);
+    speakVoiceAnswer(fallbackAns, msgLang);
   };
 
   const commitVoiceCapture = () => {
