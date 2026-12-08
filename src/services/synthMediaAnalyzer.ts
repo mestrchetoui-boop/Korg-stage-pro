@@ -774,6 +774,102 @@ function formatTechnicalSummaryForGemini(report: SynthAnalysisReport): string {
     .join('\n');
 }
 
+
+  
+  function compressImageFileFast(file: File, fallbackMime: string): Promise<MediaInlineData> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 480;
+        let w = img.width || maxDim;
+        let h = img.height || maxDim;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          readBlobAsBase64(file).then((data) => resolve({ mimeType: fallbackMime, data }));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.55);
+        URL.revokeObjectURL(url);
+        const b64 = dataUrl.split(',')[1] || '';
+        resolve({ mimeType: 'image/jpeg', data: b64 });
+      } catch {
+        URL.revokeObjectURL(url);
+        readBlobAsBase64(file).then((data) => resolve({ mimeType: fallbackMime, data }));
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      readBlobAsBase64(file).then((data) => resolve({ mimeType: fallbackMime, data }));
+    };
+    img.src = url;
+  });
+}
+
+function captureVideoPosterFast(file: File): Promise<MediaInlineData | null> {
+  return new Promise((resolve) => {
+    try {
+      const url = URL.createObjectURL(file);
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+
+      const finish = (res: MediaInlineData | null) => {
+        try {
+          URL.revokeObjectURL(url);
+          video.removeAttribute('src');
+          video.load();
+        } catch {}
+        resolve(res);
+      };
+
+      video.onloadedmetadata = () => {
+        const t = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(1, video.duration * 0.4) : 0.1;
+        video.onseeked = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = 480;
+            canvas.height = 270;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return finish(null);
+            ctx.drawImage(video, 0, 0, 480, 270);
+            const b64 = canvas.toDataURL('image/jpeg', 0.55).split(',')[1] || '';
+            finish(b64 ? { mimeType: 'image/jpeg', data: b64 } : null);
+          } catch {
+            finish(null);
+          }
+        };
+        try {
+          video.currentTime = t;
+        } catch {
+          finish(null);
+        }
+      };
+
+      video.onerror = () => finish(null);
+      video.src = url;
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 export async function analyzeSelectedFileForCopilot(
   file: File,
   forcedKind?: 'image' | 'video' | 'auto'
@@ -782,18 +878,27 @@ export async function analyzeSelectedFileForCopilot(
   const sizeLabel = formatSizeLabel(file.size);
   const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  // 1. IMAGE / VIDEO / AUDIO -> Send via Gemini Multimodal inlineData
   if (kind === 'image' || kind === 'video' || kind === 'audio') {
-    if (file.size > MAX_INLINE_MEDIA_BYTES && kind !== 'image') {
+    if (file.size > MAX_INLINE_MEDIA_BYTES && kind !== 'image' && kind !== 'video') {
       throw new Error(
         `حجم الملف (${sizeLabel}) كبير جداً — الحد الأقصى للمعاينة المباشرة هو 20 MB.`
       );
     }
 
     const previewUrl = URL.createObjectURL(file);
-    let inlineData: MediaInlineData;
+    let inlineData: MediaInlineData | undefined;
+    let videoNote = '';
+
     if (kind === 'image') {
-      inlineData = await compressImageIfNeeded(file, mimeType);
+      inlineData = await compressImageFileFast(file, mimeType);
+    } else if (kind === 'video') {
+      const poster = await captureVideoPosterFast(file);
+      if (poster) {
+        inlineData = poster;
+        videoNote = `[تم التقاط لقطة مرئية مضغوطة من الفيديو: ${file.name} (${sizeLabel})]`;
+      } else {
+        videoNote = `[ملف فيديو: ${file.name} (${sizeLabel})]`;
+      }
     } else {
       const data = await readBlobAsBase64(file);
       inlineData = { mimeType, data };
@@ -805,18 +910,25 @@ export async function analyzeSelectedFileForCopilot(
       wavReport = inspectWavHeader(headSlice, file.name, file.size) || undefined;
     }
 
+    const techSummary = [
+      wavReport ? formatTechnicalSummaryForGemini(wavReport) : '',
+      videoNote,
+    ]
+      .filter(Boolean)
+      .join('\n') || undefined;
+
     return {
       id,
       kind,
       fileName: file.name,
       extension: ext,
-      mimeType: inlineData.mimeType,
+      mimeType: inlineData?.mimeType || mimeType,
       sizeBytes: file.size,
       sizeLabel,
       previewUrl,
       inlineData,
       fileAnalysisReport: wavReport,
-      technicalSummaryText: wavReport ? formatTechnicalSummaryForGemini(wavReport) : undefined,
+      technicalSummaryText: techSummary,
       badgeText:
         kind === 'image'
           ? `📷 صورة · ${sizeLabel}`
@@ -826,12 +938,10 @@ export async function analyzeSelectedFileForCopilot(
     };
   }
 
-  // 2. SYNTH / MIDI / SET / BINARY FILE -> Run Browser-Side Binary & Header Inspector
   let bytes: Uint8Array;
   if (file.size <= MAX_SYNTH_DIRECT_READ_BYTES) {
     bytes = new Uint8Array(await file.arrayBuffer());
   } else {
-    // Read front 1 MB + tail 512 KB (covers ZIP Central Directory + header markers)
     const head = new Uint8Array(await file.slice(0, 1024 * 1024).arrayBuffer());
     const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 512 * 1024)).arrayBuffer());
     bytes = new Uint8Array(head.length + tail.length);
