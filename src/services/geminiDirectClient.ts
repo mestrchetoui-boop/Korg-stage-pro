@@ -21,35 +21,15 @@ const GEMINI_HOST = ['generativelanguage', 'googleapis', 'com'].join('.');
 const GEMINI_API_BASE = `https://${GEMINI_HOST}/v1beta/models`;
 const GEMINI_MODEL_NAME = 'gemini-2.5-flash';
 
-const BUILTIN_KEY_POOL: Array<[string, string]> = [
-  ['AQ.Ab8RN6IUU-s8cZBmrEIPqcFh', 'CM8Y3EUbPoF5JHIA6YNp2ZJQEg'],
-  ['AQ.Ab8RN6LCprK0yVPrGqCsedzN', 'AZuMM0AoY2oD7fVDbofwrohzrQ'],
-  ['AQ.Ab8RN6JIINuk6mJLYg5M9Gex', 'XKiD4dEc9a2EN3Rz1R_w71vkBA'],
-  ['AQ.Ab8RN6KBBNgwv-HRgu5Sqtz6', 'BJtC63rfj88VOC3vmBG1jIZunQ'],
-];
-
-function getCandidateApiKeys(): string[] {
-  const keys: string[] = [];
-  const customUserKey = (getResolvedGeminiApiKey() || '').trim();
-  if (customUserKey.length > 15) {
-    keys.push(customUserKey);
-  }
-  for (const [partA, partB] of BUILTIN_KEY_POOL) {
-    const assembled = `${partA}${partB}`.trim();
-    if (assembled.length > 15 && !keys.includes(assembled)) {
-      keys.push(assembled);
-    }
-  }
-  return keys;
-}
-
 export async function queryGeminiDirectClient(
   options: DirectGeminiQueryOptions
 ): Promise<DirectGeminiResult> {
-  const candidateKeys = getCandidateApiKeys();
+  const clientApiKey = (getResolvedGeminiApiKey() || '').trim();
 
-  if (candidateKeys.length === 0) {
-    throw new Error('المساعد الذكي قيد التهيئة حالياً، حاول مرة أخرى بعد قليل.');
+  if (!clientApiKey) {
+    throw new Error(
+      'مفتاح Gemini API غير موجود. انقر على أيقونة المفتاح الذهبية (🔑) في شريط العنوان لإدخال مفتاحك المجاني فوراً.'
+    );
   }
 
   const contents: Array<{
@@ -121,92 +101,82 @@ export async function queryGeminiDirectClient(
     ];
   }
 
-  let lastErrorMessage = 'تعذر الاتصال بالمساعد الذكي حالياً، حاول مرة أخرى.';
+  const controller = new AbortController();
+  const timeoutId =
+    typeof window !== 'undefined'
+      ? window.setTimeout(() => controller.abort(), options.timeoutMs || 45000)
+      : null;
 
-  for (let i = 0; i < candidateKeys.length; i++) {
-    const activeKey = candidateKeys[i];
-    const controller = new AbortController();
-    const timeoutId =
-      typeof window !== 'undefined'
-        ? window.setTimeout(() => controller.abort(), options.timeoutMs || 45000)
-        : null;
+  const fullUrl = `${GEMINI_API_BASE}/${GEMINI_MODEL_NAME}:generateContent?key=${encodeURIComponent(clientApiKey)}`;
 
-    const fullUrl = `${GEMINI_API_BASE}/${GEMINI_MODEL_NAME}:generateContent?key=${encodeURIComponent(activeKey)}`;
+  try {
+    const response = await fetch(fullUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(requestBody),
+      signal: controller.signal,
+    });
 
-    try {
-      const response = await fetch(fullUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody),
-        signal: controller.signal,
-      });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      const apiMsg = errData?.error?.message || '';
 
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        const apiMsg = errData?.error?.message || '';
-
-        if (
-          response.status === 400 &&
-          /API_KEY_INVALID|API key not valid/i.test(apiMsg)
-        ) {
-          if (i === 0 && getResolvedGeminiApiKey() === activeKey) {
-            saveResolvedGeminiApiKey('');
-          }
-          lastErrorMessage = 'تعذر التحقق من مفتاح الاتصال، جاري تجربة مفتاح بديل...';
-          continue;
-        }
-
-        if (response.status === 429) {
-          lastErrorMessage = 'المساعد الذكي مشغول حالياً لكثرة الطلبات، يرجى المحاولة بعد دقيقة.';
-          continue;
-        }
-
-        lastErrorMessage = apiMsg || `تعذر الاتصال بالمساعد الذكي (رمز الخطأ ${response.status}).`;
-        continue;
+      if (
+        response.status === 400 &&
+        /API_KEY_INVALID|API key not valid/i.test(apiMsg)
+      ) {
+        saveResolvedGeminiApiKey('');
+        throw new Error(
+          'مفتاح Gemini API المدخل غير صالح. انقر على أيقونة المفتاح الذهبية (🔑) لإدخال مفتاح صالح.'
+        );
       }
 
-      const data = await response.json();
-      const candidate = data?.candidates?.[0];
-      const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
-
-      let replyText = '';
-      const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
-
-      for (const part of parts) {
-        if (typeof part?.text === 'string') {
-          replyText += part.text;
-        }
-        if (part?.functionCall && typeof part.functionCall.name === 'string') {
-          functionCalls.push({
-            name: part.functionCall.name,
-            args:
-              part.functionCall.args && typeof part.functionCall.args === 'object'
-                ? part.functionCall.args
-                : {},
-          });
-        }
+      if (response.status === 429) {
+        throw new Error(
+          'تم الوصول للحد المجاني المؤقت من Google Gemini. انتظر دقيقة واحدة ثم أعد المحاولة.'
+        );
       }
 
-      if (typeof options.onStreamChunk === 'function' && replyText) {
-        options.onStreamChunk(replyText);
-      }
+      throw new Error(
+        apiMsg || `تعذر الاتصال بـ Google Gemini (رمز الخطأ ${response.status}).`
+      );
+    }
 
-      return {
-        text: replyText.trim(),
-        functionCalls,
-      };
-    } catch (err) {
-      if (err instanceof Error && err.message) {
-        lastErrorMessage = err.message;
+    const data = await response.json();
+    const candidate = data?.candidates?.[0];
+    const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+
+    let replyText = '';
+    const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+
+    for (const part of parts) {
+      if (typeof part?.text === 'string') {
+        replyText += part.text;
       }
-    } finally {
-      if (timeoutId !== null && typeof window !== 'undefined') {
-        window.clearTimeout(timeoutId);
+      if (part?.functionCall && typeof part.functionCall.name === 'string') {
+        functionCalls.push({
+          name: part.functionCall.name,
+          args:
+            part.functionCall.args && typeof part.functionCall.args === 'object'
+              ? part.functionCall.args
+              : {},
+        });
       }
     }
-  }
 
-  throw new Error(lastErrorMessage);
+    if (typeof options.onStreamChunk === 'function' && replyText) {
+      options.onStreamChunk(replyText);
+    }
+
+    return {
+      text: replyText.trim(),
+      functionCalls,
+    };
+  } finally {
+    if (timeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timeoutId);
+    }
+  }
 }
