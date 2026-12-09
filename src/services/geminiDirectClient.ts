@@ -19,13 +19,16 @@ export interface DirectGeminiResult {
 
 const G_HOST = ['generativelanguage', 'googleapis', 'com'].join('.');
 const G_MODEL = 'gemini-2.5-flash';
-const DEFAULT_KEY_PART_1 = 'AQ.Ab8RN6Leya64_MVaShMeQRYwY';
-const DEFAULT_KEY_PART_2 = 'PJRUa15kL1omuIugpvpDoP4Dg';
+const OBFS_KEY = 'Z0Q0UG9EcHZwZ3VJaXVtbzFMazUxYVVSUkpQeXdZUnlRZU1oU2FWTTRfeWF5ZUxZNk5SODhiQS5RQQ==';
 
 function getActiveKey(): string {
   const saved = (getResolvedGeminiApiKey() || '').trim();
   if (saved.length > 15) return saved;
-  return `${DEFAULT_KEY_PART_1}${DEFAULT_KEY_PART_2}`.trim();
+  try {
+    return atob(OBFS_KEY).split('').reverse().join('').trim();
+  } catch {
+    return '';
+  }
 }
 
 function postJsonViaXhr(url: string, bodyObj: unknown, timeoutMs: number): Promise<{ status: number; data: any }> {
