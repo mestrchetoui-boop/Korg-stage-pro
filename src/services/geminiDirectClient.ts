@@ -18,7 +18,7 @@ export interface DirectGeminiResult {
 }
 
 const G_HOST = ['generativelanguage', 'googleapis', 'com'].join('.');
-const G_MODEL = 'gemini-2.5-flash';
+const G_MODEL = 'gemini-3.5-flash-lite';
 const OBFS_KEY = 'Z0Q0UG9EcHZwZ3VJaXVtbzFMazUxYVVSUkpQeXdZUnlRZU1oU2FWTTRfeWF5ZUxZNk5SODhiQS5RQQ==';
 
 function getActiveKey(): string {
@@ -29,6 +29,32 @@ function getActiveKey(): string {
   } catch {
     return '';
   }
+}
+
+function shrinkImageSmall(b64: string, mime: string): Promise<{ data: string; mimeType: string }> {
+  if (typeof document === 'undefined' || !mime.startsWith('image/')) {
+    return Promise.resolve({ data: b64, mimeType: mime });
+  }
+  return new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 512;
+      let w = img.width || max, h = img.height || max;
+      if (w > max || h > max) {
+        if (w >= h) { h = Math.round((h * max) / w); w = max; }
+        else { w = Math.round((w * max) / h); h = max; }
+      }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      if (!ctx) return res({ data: b64, mimeType: mime });
+      ctx.drawImage(img, 0, 0, w, h);
+      const out = c.toDataURL('image/jpeg', 0.55).split(',')[1] || b64;
+      res({ data: out, mimeType: 'image/jpeg' });
+    };
+    img.onerror = () => res({ data: b64, mimeType: mime });
+    img.src = `data:${mime};base64,${b64}`;
+  });
 }
 
 function postJsonViaXhr(url: string, bodyObj: unknown, timeoutMs: number): Promise<{ status: number; data: any }> {
@@ -66,7 +92,8 @@ export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions)
   for (const att of options.mediaAttachments || []) {
     if (!att?.data || !att?.mimeType) continue;
     const raw = att.data.includes(',') ? att.data.split(',')[1] : att.data;
-    currentParts.push({ inlineData: { mimeType: att.mimeType, data: raw } });
+    const small = await shrinkImageSmall(raw, att.mimeType);
+    currentParts.push({ inlineData: { mimeType: small.mimeType, data: small.data } });
   }
 
   let prompt = options.userMessage || '';
