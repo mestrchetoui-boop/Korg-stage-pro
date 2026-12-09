@@ -121,7 +121,7 @@ export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions)
     body.tools = [{ functionDeclarations: options.functionDeclarations }];
   }
 
-  const res = await fetch(`https://${G_HOST}/v1beta/models/${G_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+  const res = await fetch(`https://${G_HOST}/v1beta/models/${G_MODEL}:generateContent`, {
     method: 'POST',
     mode: 'cors',
     credentials: 'omit',
