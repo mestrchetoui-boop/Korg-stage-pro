@@ -2758,14 +2758,15 @@ export async function queryHybridGeminiBrain(
       text: (directRes.text || '').trim(),
       functionCalls: Array.isArray(directRes.functionCalls) ? directRes.functionCalls : [],
     };
-  } catch {
-    geminiDiagnosticError =
+    } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err || '');
+    geminiDiagnosticError = rawMsg || (
       lang === 'ar'
         ? 'المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل'
-        : 'The smart assistant is currently busy, please try again shortly.';
+        : 'The smart assistant is currently busy, please try again shortly.'
+    );
   }
 
-  // When visual/audio inlineData media is attached, return clean busy message
   if (hasMedia) {
     return {
       source: 'gemini',
