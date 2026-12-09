@@ -82,7 +82,7 @@ async function shrinkMedia(b64: string, mime: string): Promise<Array<{ data: str
 export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions): Promise<DirectGeminiResult> {
   const apiKey = (getResolvedGeminiApiKey() || '').trim();
   if (!apiKey) {
-    throw new Error('المساعد الذكي قيد التهيئة حالياً، حاول مرة أخرى بعد قليل.');
+    throw new Error('لا يوجد مفتاح API محفوظ.');
   }
 
   const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
@@ -138,10 +138,8 @@ export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions)
     const msg = err?.error?.message || '';
     if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(msg)) {
       saveResolvedGeminiApiKey('');
-      throw new Error('المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل.');
     }
-    if (res.status === 429) throw new Error('المساعد الذكي مشغول حالياً لكثرة الطلبات، حاول بعد دقيقة.');
-    throw new Error(msg || `خطأ في الاتصال (${res.status})`);
+    throw new Error(`خطأ من جوجل (${res.status}): ${msg || 'تعذر الاتصال'}`);
   }
 
   const data = await res.json();
