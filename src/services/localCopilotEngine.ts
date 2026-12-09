@@ -2745,7 +2745,7 @@ export async function queryHybridGeminiBrain(
 
     const directRes = await queryGeminiDirectClient({
       userMessage,
-      history: recentHistory.slice(-8),
+      history: recentHistory.slice(-25),
       mediaAttachments: attachmentPayload?.mediaAttachments,
       fileAnalysisReport: attachmentPayload?.fileAnalysisReport,
       technicalSummaryText: attachmentPayload?.technicalSummaryText,
@@ -2758,35 +2758,22 @@ export async function queryHybridGeminiBrain(
       text: (directRes.text || '').trim(),
       functionCalls: Array.isArray(directRes.functionCalls) ? directRes.functionCalls : [],
     };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : '';
-    if (/مفتاح Gemini API المدخل غير صالح|API_KEY_INVALID|API key not valid/i.test(msg)) {
-      geminiDiagnosticError =
-        lang === 'ar'
-          ? 'مفتاح Gemini API المدخل غير صالح أو منتهي الصلاحية. انقر على أيقونة المفتاح الذهبية (🔑) في شريط العنوان لإدخال مفتاح جديد صالح.'
-          : 'Gemini API key is invalid or expired. Click the golden key icon (🔑) in the title bar to update your API key.';
-    } else if (/مفتاح Gemini API غير موجود|API_KEY|missing_api_key/i.test(msg)) {
-      geminiDiagnosticError =
-        lang === 'ar'
-          ? 'مفتاح Gemini API غير موجود. انقر على أيقونة المفتاح الذهبية (🔑) في شريط العنوان لاختيار أو إدخال مفتاحك المجاني فوراً.'
-          : 'Gemini API key is missing. Click the golden key icon (🔑) in the title bar to select or enter your API key.';
-    } else {
-      geminiDiagnosticError =
-        lang === 'ar'
-          ? `خطأ في اتصال Google Gemini المباشر${msg ? `: ${msg}` : ''}. تأكد من صحة المفتاح والاتصال بالإنترنت.`
-          : `Direct Google Gemini connection error${msg ? `: ${msg}` : ''}.`;
-    }
+  } catch {
+    geminiDiagnosticError =
+      lang === 'ar'
+        ? 'المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل'
+        : 'The smart assistant is currently busy, please try again shortly.';
   }
 
-  // When visual/audio inlineData media is attached, return direct diagnostic error
+  // When visual/audio inlineData media is attached, return clean busy message
   if (hasMedia) {
     return {
       source: 'gemini',
       text:
         geminiDiagnosticError ||
         (lang === 'ar'
-          ? 'تعذر الوصول إلى خدمة تحليل الصور والفيديو من Google Gemini حالياً. اضغط على أيقونة 🔑 لإدخال مفتاحك.'
-          : 'Unable to reach Google Gemini multimodal analysis. Tap the 🔑 icon to set your API key.'),
+          ? 'المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل'
+          : 'The smart assistant is currently busy, please try again shortly.'),
       functionCalls: [],
     };
   }

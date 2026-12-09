@@ -1,3 +1,8 @@
+import {
+  analyzeAudioSamplesForMaqam,
+  encodeMonoFloat32ToWavBase64,
+} from './musicalScaleAnalyzer';
+
 export type AttachmentKind = 'image' | 'video' | 'audio' | 'synth' | 'other';
 
 export interface MediaInlineData {
@@ -29,12 +34,13 @@ export interface AnalyzedAttachment {
   sizeLabel: string;
   previewUrl?: string;
   inlineData?: MediaInlineData;
+  additionalInlineData?: MediaInlineData[];
   fileAnalysisReport?: SynthAnalysisReport;
   technicalSummaryText?: string;
   badgeText: string;
 }
 
-const MAX_INLINE_MEDIA_BYTES = 20 * 1024 * 1024; // 20 MB raw ceiling for video/audio inlineData
+const MAX_VIDEO_OR_AUDIO_FILE_BYTES = 45 * 1024 * 1024; // 45 MB ceiling for local decoding
 const MAX_SYNTH_DIRECT_READ_BYTES = 2 * 1024 * 1024; // Read up to 2 MB directly for binary inspection
 
 const AUDIO_EXT_MIME_MAP: Record<string, string> = {
@@ -208,21 +214,26 @@ const GEMINI_NATIVE_IMAGE_MIMES = new Set([
 
 async function compressImageIfNeeded(file: File, originalMime: string): Promise<MediaInlineData> {
   const cleanMime = normalizeCleanMimeType(originalMime, 'image/jpeg');
-  const needsFormatConvert = !GEMINI_NATIVE_IMAGE_MIMES.has(cleanMime);
-  const shouldResize =
-    (file.size > 1.6 * 1024 * 1024 || needsFormatConvert) &&
+  const canCanvasResize =
     typeof document !== 'undefined' &&
     typeof createImageBitmap === 'function' &&
     cleanMime !== 'image/gif';
 
-  if (!shouldResize) {
-    const data = await readBlobAsBase64(file);
-    return { mimeType: cleanMime, data };
+  if (!canCanvasResize) {
+    return { mimeType: cleanMime, data: await readBlobAsBase64(file) };
   }
 
   try {
     const bitmap = await createImageBitmap(file);
-    const maxDim = 1600;
+    const maxDim = 1024;
+    const needsFormatConvert = !GEMINI_NATIVE_IMAGE_MIMES.has(cleanMime);
+    const needsScale = Math.max(bitmap.width, bitmap.height) > maxDim;
+
+    if (!needsScale && !needsFormatConvert && file.size <= 220 * 1024) {
+      bitmap.close?.();
+      return { mimeType: cleanMime, data: await readBlobAsBase64(file) };
+    }
+
     const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
     const targetW = Math.max(1, Math.round(bitmap.width * scale));
     const targetH = Math.max(1, Math.round(bitmap.height * scale));
@@ -237,13 +248,156 @@ async function compressImageIfNeeded(file: File, originalMime: string): Promise<
     ctx.drawImage(bitmap, 0, 0, targetW, targetH);
     bitmap.close?.();
     const outMime = 'image/jpeg';
-    const dataUrl = canvas.toDataURL(outMime, 0.88);
+    const dataUrl = canvas.toDataURL(outMime, 0.82);
     return { mimeType: outMime, data: stripDataUrlPrefix(dataUrl) };
   } catch {
     // Fallback to raw read
   }
 
   return { mimeType: cleanMime, data: await readBlobAsBase64(file) };
+}
+
+async function extractVideoKeyframes(
+  objectUrl: string
+): Promise<{ frames: MediaInlineData[]; durationSec: number }> {
+  if (typeof document === 'undefined') {
+    return { frames: [], durationSec: 0 };
+  }
+
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    video.preload = 'auto';
+    video.muted = true;
+    video.playsInline = true;
+    video.src = objectUrl;
+
+    let settled = false;
+    const finish = (frames: MediaInlineData[], durationSec: number) => {
+      if (settled) return;
+      settled = true;
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+      resolve({ frames, durationSec });
+    };
+
+    const guardTimer = window.setTimeout(() => finish([], 0), 9000);
+
+    const captureFrameAt = (seekTime: number): Promise<MediaInlineData | null> =>
+      new Promise((resFrame) => {
+        const timer = window.setTimeout(() => resFrame(null), 2500);
+        const onSeeked = () => {
+          window.clearTimeout(timer);
+          video.removeEventListener('seeked', onSeeked);
+          try {
+            const vw = video.videoWidth || 640;
+            const vh = video.videoHeight || 360;
+            const maxDim = 768;
+            const scale = Math.min(1, maxDim / Math.max(vw, vh));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(vw * scale));
+            canvas.height = Math.max(1, Math.round(vh * scale));
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resFrame(null);
+              return;
+            }
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.76);
+            resFrame({ mimeType: 'image/jpeg', data: stripDataUrlPrefix(dataUrl) });
+          } catch {
+            resFrame(null);
+          }
+        };
+        video.addEventListener('seeked', onSeeked, { once: true });
+        try {
+          video.currentTime = Math.max(0.05, seekTime);
+        } catch {
+          window.clearTimeout(timer);
+          resFrame(null);
+        }
+      });
+
+    video.addEventListener(
+      'loadeddata',
+      async () => {
+        try {
+          const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 2;
+          const t1 = duration > 1.2 ? duration * 0.25 : 0.1;
+          const t2 = duration > 2.2 ? duration * 0.68 : -1;
+          const frames: MediaInlineData[] = [];
+          const f1 = await captureFrameAt(t1);
+          if (f1) frames.push(f1);
+          if (t2 > 0) {
+            const f2 = await captureFrameAt(t2);
+            if (f2) frames.push(f2);
+          }
+          window.clearTimeout(guardTimer);
+          finish(frames, duration);
+        } catch {
+          window.clearTimeout(guardTimer);
+          finish([], 0);
+        }
+      },
+      { once: true }
+    );
+
+    video.addEventListener(
+      'error',
+      () => {
+        window.clearTimeout(guardTimer);
+        finish([], 0);
+      },
+      { once: true }
+    );
+  });
+}
+
+async function decodeAndAnalyzeMediaAudio(
+  file: File
+): Promise<{
+  wavInlineData?: MediaInlineData;
+  musicalSummaryText?: string;
+  durationSec?: number;
+}> {
+  if (typeof window === 'undefined') return {};
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return {};
+
+  const ctx = new AudioCtx();
+  try {
+    const rawBuf = await file.arrayBuffer();
+    const audioBuffer = await ctx.decodeAudioData(rawBuf.slice(0));
+    const sr = audioBuffer.sampleRate;
+    const len = audioBuffer.length;
+    const chCount = audioBuffer.numberOfChannels;
+    const mono = new Float32Array(len);
+    for (let c = 0; c < chCount; c++) {
+      const chData = audioBuffer.getChannelData(c);
+      for (let i = 0; i < len; i++) {
+        mono[i] += chData[i] / chCount;
+      }
+    }
+
+    const telemetry = analyzeAudioSamplesForMaqam(mono, sr, 'audio_track');
+    const wav = encodeMonoFloat32ToWavBase64(mono, sr, 12, 12000);
+
+    return {
+      wavInlineData: wav.byteLength > 500 ? { mimeType: wav.mimeType, data: wav.data } : undefined,
+      musicalSummaryText: telemetry.summaryTextForGemini,
+      durationSec: audioBuffer.duration,
+    };
+  } catch {
+    return {};
+  } finally {
+    try {
+      await ctx.close();
+    } catch {}
+  }
 }
 
 function readAscii(bytes: Uint8Array, start: number, len: number): string {
@@ -774,102 +928,6 @@ function formatTechnicalSummaryForGemini(report: SynthAnalysisReport): string {
     .join('\n');
 }
 
-
-  
-  function compressImageFileFast(file: File, fallbackMime: string): Promise<MediaInlineData> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const maxDim = 480;
-        let w = img.width || maxDim;
-        let h = img.height || maxDim;
-        if (w > maxDim || h > maxDim) {
-          if (w >= h) {
-            h = Math.round((h * maxDim) / w);
-            w = maxDim;
-          } else {
-            w = Math.round((w * maxDim) / h);
-            h = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          URL.revokeObjectURL(url);
-          readBlobAsBase64(file).then((data) => resolve({ mimeType: fallbackMime, data }));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.55);
-        URL.revokeObjectURL(url);
-        const b64 = dataUrl.split(',')[1] || '';
-        resolve({ mimeType: 'image/jpeg', data: b64 });
-      } catch {
-        URL.revokeObjectURL(url);
-        readBlobAsBase64(file).then((data) => resolve({ mimeType: fallbackMime, data }));
-      }
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      readBlobAsBase64(file).then((data) => resolve({ mimeType: fallbackMime, data }));
-    };
-    img.src = url;
-  });
-}
-
-function captureVideoPosterFast(file: File): Promise<MediaInlineData | null> {
-  return new Promise((resolve) => {
-    try {
-      const url = URL.createObjectURL(file);
-      const video = document.createElement('video');
-      video.muted = true;
-      video.playsInline = true;
-      video.preload = 'metadata';
-
-      const finish = (res: MediaInlineData | null) => {
-        try {
-          URL.revokeObjectURL(url);
-          video.removeAttribute('src');
-          video.load();
-        } catch {}
-        resolve(res);
-      };
-
-      video.onloadedmetadata = () => {
-        const t = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(1, video.duration * 0.4) : 0.1;
-        video.onseeked = () => {
-          try {
-            const canvas = document.createElement('canvas');
-            canvas.width = 480;
-            canvas.height = 270;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return finish(null);
-            ctx.drawImage(video, 0, 0, 480, 270);
-            const b64 = canvas.toDataURL('image/jpeg', 0.55).split(',')[1] || '';
-            finish(b64 ? { mimeType: 'image/jpeg', data: b64 } : null);
-          } catch {
-            finish(null);
-          }
-        };
-        try {
-          video.currentTime = t;
-        } catch {
-          finish(null);
-        }
-      };
-
-      video.onerror = () => finish(null);
-      video.src = url;
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
 export async function analyzeSelectedFileForCopilot(
   file: File,
   forcedKind?: 'image' | 'video' | 'auto'
@@ -878,70 +936,111 @@ export async function analyzeSelectedFileForCopilot(
   const sizeLabel = formatSizeLabel(file.size);
   const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+  // 1. IMAGE / VIDEO / AUDIO -> High-clarity lightweight multimodal parts + Audio & YIN Maqam analysis
   if (kind === 'image' || kind === 'video' || kind === 'audio') {
-    if (file.size > MAX_INLINE_MEDIA_BYTES && kind !== 'image' && kind !== 'video') {
+    if (file.size > MAX_VIDEO_OR_AUDIO_FILE_BYTES && kind !== 'image') {
       throw new Error(
-        `حجم الملف (${sizeLabel}) كبير جداً — الحد الأقصى للمعاينة المباشرة هو 20 MB.`
+        `حجم الملف (${sizeLabel}) كبير جداً — الحد الأقصى للمعاينة المباشرة هو 45 MB.`
       );
     }
 
     const previewUrl = URL.createObjectURL(file);
-    let inlineData: MediaInlineData | undefined;
-    let videoNote = '';
 
     if (kind === 'image') {
-      inlineData = await compressImageFileFast(file, mimeType);
-    } else if (kind === 'video') {
-      const poster = await captureVideoPosterFast(file);
-      if (poster) {
-        inlineData = poster;
-        videoNote = `[تم التقاط لقطة مرئية مضغوطة من الفيديو: ${file.name} (${sizeLabel})]`;
-      } else {
-        videoNote = `[ملف فيديو: ${file.name} (${sizeLabel})]`;
-      }
-    } else {
-      const data = await readBlobAsBase64(file);
-      inlineData = { mimeType, data };
+      const inlineData = await compressImageIfNeeded(file, mimeType);
+      return {
+        id,
+        kind,
+        fileName: file.name,
+        extension: ext,
+        mimeType: inlineData.mimeType,
+        sizeBytes: file.size,
+        sizeLabel,
+        previewUrl,
+        inlineData,
+        badgeText: `📷 صورة · ${sizeLabel}`,
+      };
     }
 
+    if (kind === 'video') {
+      const [{ frames, durationSec }, audioAnalysis] = await Promise.all([
+        extractVideoKeyframes(previewUrl),
+        decodeAndAnalyzeMediaAudio(file),
+      ]);
+
+      const parts: MediaInlineData[] = [...frames];
+      if (audioAnalysis.wavInlineData) {
+        parts.push(audioAnalysis.wavInlineData);
+      }
+
+      const primaryInline = parts[0];
+      const extraInline = parts.slice(1);
+      const summaryLines = [
+        `[Video Inspection Metadata]`,
+        `File: ${file.name} (${sizeLabel}) | Duration: ~${(audioAnalysis.durationSec || durationSec || 0).toFixed(1)}s`,
+        `Extracted Keyframes: ${frames.length} | Extracted Audio Track Sent: ${audioAnalysis.wavInlineData ? 'Yes (12kHz Mono WAV)' : 'Unavailable in browser decoder'}`,
+        audioAnalysis.musicalSummaryText ||
+          '[Musical Pitch Telemetry]: Audio track could not be decoded locally; rely on attached audio or visual keyframes.',
+      ];
+
+      return {
+        id,
+        kind,
+        fileName: file.name,
+        extension: ext,
+        mimeType: primaryInline?.mimeType || mimeType,
+        sizeBytes: file.size,
+        sizeLabel,
+        previewUrl,
+        inlineData: primaryInline,
+        additionalInlineData: extraInline.length > 0 ? extraInline : undefined,
+        technicalSummaryText: summaryLines.join('\n'),
+        badgeText: `🎬 فيديو (${frames.length} لقطات${audioAnalysis.wavInlineData ? ' + صوت حقيقي' : ''}) · ${sizeLabel}`,
+      };
+    }
+
+    // Audio attachment: analyze YIN Maqam telemetry and compress large files cleanly
     let wavReport: SynthAnalysisReport | undefined;
-    if (kind === 'audio' && ext === 'wav') {
+    if (ext === 'wav') {
       const headSlice = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
       wavReport = inspectWavHeader(headSlice, file.name, file.size) || undefined;
     }
 
-    const techSummary = [
+    const audioAnalysis = await decodeAndAnalyzeMediaAudio(file);
+    let inlineData: MediaInlineData;
+    if (audioAnalysis.wavInlineData && file.size > 1.2 * 1024 * 1024) {
+      inlineData = audioAnalysis.wavInlineData;
+    } else {
+      inlineData = { mimeType, data: await readBlobAsBase64(file) };
+    }
+
+    const techParts = [
       wavReport ? formatTechnicalSummaryForGemini(wavReport) : '',
-      videoNote,
-    ]
-      .filter(Boolean)
-      .join('\n') || undefined;
+      audioAnalysis.musicalSummaryText || '',
+    ].filter(Boolean);
 
     return {
       id,
       kind,
       fileName: file.name,
       extension: ext,
-      mimeType: inlineData?.mimeType || mimeType,
+      mimeType: inlineData.mimeType,
       sizeBytes: file.size,
       sizeLabel,
       previewUrl,
       inlineData,
       fileAnalysisReport: wavReport,
-      technicalSummaryText: techSummary,
-      badgeText:
-        kind === 'image'
-          ? `📷 صورة · ${sizeLabel}`
-          : kind === 'video'
-            ? `🎬 فيديو · ${sizeLabel}`
-            : `🎵 صوت · ${sizeLabel}`,
+      technicalSummaryText: techParts.length > 0 ? techParts.join('\n\n') : undefined,
+      badgeText: `🎵 صوت · ${sizeLabel}`,
     };
   }
 
+  // 2. SYNTH / MIDI / SET / BINARY FILE -> Run Browser-Side Binary & Header Inspector
   let bytes: Uint8Array;
   if (file.size <= MAX_SYNTH_DIRECT_READ_BYTES) {
     bytes = new Uint8Array(await file.arrayBuffer());
   } else {
+    // Read front 1 MB + tail 512 KB (covers ZIP Central Directory + header markers)
     const head = new Uint8Array(await file.slice(0, 1024 * 1024).arrayBuffer());
     const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 512 * 1024)).arrayBuffer());
     bytes = new Uint8Array(head.length + tail.length);

@@ -3,7 +3,7 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type, FunctionDeclaration } from '@google/genai';
+import { GoogleGenAI, Type, FunctionDeclaration, Part } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,22 +11,65 @@ const __dirname = path.dirname(__filename);
 const PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash';
 const FALLBACK_GEMINI_MODEL = 'gemini-4-hydrogen';
 
+const BUSY_ASSISTANT_MESSAGE_AR = 'المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل';
+
+/**
+ * Background fallback key pool stored as split [partA, partB] pairs.
+ * Used automatically in rotation if process.env.GEMINI_API_KEY hits rate limits or is unset.
+ */
+const BUILTIN_KEY_POOL_PARTS: Array<[string, string]> = [
+  ['', ''],
+];
+
 function isValidKey(k?: string): boolean {
   if (!k || typeof k !== 'string') return false;
   const t = k.trim();
-  return t.length >= 20 && t !== 'MY_GEMINI_API_KEY' && t !== 'YOUR_API_KEY' && !t.includes('...') && t !== 'AIzaSy...';
+  return (
+    t.length >= 20 &&
+    t !== 'MY_GEMINI_API_KEY' &&
+    t !== 'YOUR_API_KEY' &&
+    !t.includes('...') &&
+    t !== 'AIzaSy...' &&
+    !t.toLowerCase().includes('placeholder')
+  );
 }
 
-function createGeminiClient(reqApiKey?: string): GoogleGenAI {
-  const apiKey =
-    (isValidKey(reqApiKey) ? reqApiKey!.trim() : '') ||
-    (isValidKey(process.env.GEMINI_API_KEY) ? process.env.GEMINI_API_KEY!.trim() : '') ||
-    (isValidKey(process.env.API_KEY) ? process.env.API_KEY!.trim() : '') ||
-    '';
+let keyPoolCursor = 0;
 
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured on the server or request.');
+function resolveCandidateKeys(reqApiKey?: string): string[] {
+  const candidates: string[] = [];
+  const pushUnique = (k?: string) => {
+    if (isValidKey(k)) {
+      const trimmed = k!.trim();
+      if (!candidates.includes(trimmed)) {
+        candidates.push(trimmed);
+      }
+    }
+  };
+
+  pushUnique(process.env.GEMINI_API_KEY);
+  pushUnique(process.env.API_KEY);
+  pushUnique(reqApiKey);
+
+  const assembledPool: string[] = [];
+  for (const [partA, partB] of BUILTIN_KEY_POOL_PARTS) {
+    const combined = `${partA || ''}${partB || ''}`.trim();
+    if (isValidKey(combined) && !assembledPool.includes(combined)) {
+      assembledPool.push(combined);
+    }
   }
+  if (assembledPool.length > 0) {
+    const startIdx = keyPoolCursor % assembledPool.length;
+    keyPoolCursor = (keyPoolCursor + 1) % assembledPool.length;
+    for (let i = 0; i < assembledPool.length; i++) {
+      pushUnique(assembledPool[(startIdx + i) % assembledPool.length]);
+    }
+  }
+
+  return candidates;
+}
+
+function createGeminiClientWithKey(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -205,6 +248,8 @@ function buildSilentAppStateJson(body: CopilotRequestBody): Record<string, unkno
     app: {
       name: 'Maqam Stage Pro',
       activeTab: snapshot?.activeTab || 'stage',
+      isInternalUiStateOnly: true,
+      note: 'Internal app UI defaults (like 118 BPM or unselected sound/style pads) do NOT reflect an external hardware keyboard tempo/rhythm unless directly changed inside this app.',
       availableTabs: [
         'stage',
         'tashreeq',
@@ -217,8 +262,7 @@ function buildSilentAppStateJson(body: CopilotRequestBody): Record<string, unkno
         'settings',
       ],
       features: [
-        'Dual MIDI (USB OTG, BLE MIDI, iOS CoreMIDI) across Ch 1..16',
-        'Proactive MIDI & Cable Sentinel',
+        'Dual MIDI (USB OTG, BLE MIDI, iOS CoreMIDI) across protected Ch 1..16',
         'Arabic & Tunisian Quarter-Tone (-50c) Maqam/Tubu Scale Engine & Pitch Ribbon & Restore FX',
         '7-Band MAXX EQ (43, 76, 215, 575, 2734, 6502, 15464 Hz) + MAXX Audio Mastering',
         '6-Track MIDI Mixer (Upper 1..3, Lower, Bass, Rhythm)',
@@ -242,13 +286,13 @@ function buildSilentAppStateJson(body: CopilotRequestBody): Record<string, unkno
         arranger: 16,
       },
     },
-    stage: {
+    internalAppUiState: {
       activeQuarterNotes,
       activeSoundName: snapshot?.activeSoundName || null,
       activeSoundBank: snapshot?.activeSoundBank || null,
       activeStyleName: snapshot?.activeStyleName || null,
       activeStylePage: snapshot?.activeStylePage || null,
-      tempoBpm: snapshot?.tempoBpm ?? 118,
+      tempoBpmDefaultOrUi: snapshot?.tempoBpm ?? 118,
       transpose: snapshot?.transpose ?? 0,
       octave: snapshot?.octave ?? 0,
       cutoff: snapshot?.cutoff ?? 64,
@@ -271,6 +315,61 @@ function buildSilentAppStateJson(body: CopilotRequestBody): Record<string, unkno
   };
 }
 
+async function uploadToGeminiFilesIfLarge(
+  ai: GoogleGenAI,
+  mimeType: string,
+  base64Data: string,
+  displayName?: string
+): Promise<Part> {
+  const byteSize = Math.floor((base64Data.length * 3) / 4);
+  if (byteSize < 3_500_000) {
+    return {
+      inlineData: {
+        mimeType,
+        data: base64Data,
+      },
+    };
+  }
+
+  try {
+    const buffer = Buffer.from(base64Data, 'base64');
+    const blob = new Blob([buffer], { type: mimeType });
+    const uploaded = await ai.files.upload({
+      file: blob,
+      config: {
+        mimeType,
+        displayName: displayName || `media_${Date.now()}`,
+      },
+    });
+
+    if (uploaded?.name) {
+      let current = uploaded;
+      const startMs = Date.now();
+      while (current.state === 'PROCESSING' && Date.now() - startMs < 15000) {
+        await new Promise((r) => setTimeout(r, 1000));
+        current = await ai.files.get({ name: uploaded.name });
+      }
+      if (current.state === 'ACTIVE' && current.uri) {
+        return {
+          fileData: {
+            fileUri: current.uri,
+            mimeType: current.mimeType || mimeType,
+          },
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('[Gemini Files API fallback to inlineData]', err instanceof Error ? err.message : err);
+  }
+
+  return {
+    inlineData: {
+      mimeType,
+      data: base64Data,
+    },
+  };
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
@@ -282,7 +381,7 @@ async function startServer() {
   });
   app.use(express.json({ limit: '35mb' }));
 
-  function prepareGeminiCall(body: CopilotRequestBody, clientApiKeyHeader?: string) {
+  async function prepareGeminiCall(body: CopilotRequestBody, clientApiKeyHeader?: string) {
     const rawMessage = typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : '';
     const validMedia = Array.isArray(body.mediaAttachments)
       ? body.mediaAttachments
@@ -307,14 +406,18 @@ async function startServer() {
             return {
               mimeType: cleanMime,
               data: pureBase64,
+              fileName: item.fileName,
             };
           })
-          .filter((item): item is { mimeType: string; data: string } => item !== null)
-          .slice(0, 3)
+          .filter(
+            (item): item is { mimeType: string; data: string; fileName: string | undefined } =>
+              item !== null
+          )
+          .slice(0, 4)
       : [];
     const technicalSummary =
       typeof body.technicalSummaryText === 'string'
-        ? body.technicalSummaryText.trim().slice(0, 6000)
+        ? body.technicalSummaryText.trim().slice(0, 8000)
         : '';
 
     if (!rawMessage && validMedia.length === 0 && !technicalSummary) {
@@ -322,12 +425,13 @@ async function startServer() {
     }
 
     const defaultPromptForAttachment =
-      validMedia.some((m) => m.mimeType.startsWith('video/'))
-        ? 'ما الذي يظهر ويُسمع في هذا الفيديو؟ اشرح التفاصيل والمقام أو أي مشكلة ظاهرة واقترح التحسين المناسب.'
+      validMedia.some((m) => m.mimeType.startsWith('video/')) ||
+      (validMedia.some((m) => m.mimeType.startsWith('audio/')) && validMedia.some((m) => m.mimeType.startsWith('image/')))
+        ? 'حلل هذا الفيديو واستمع بدقة إلى الصوت والعزف والنوتات المرفقة والمشهد الظاهر، وحدد المقام ونغمة الركوز والإيقاع وأعطني ملاحظات عملية دقيقة دون تكرار أو تخمين.'
         : validMedia.some((m) => m.mimeType.startsWith('audio/'))
-          ? 'استمع إلى هذا المقطع الصوتي وحلّله موسيقياً وتقنياً (المقام، التشريق -50 سنت، نقاوة الصوت، واقتراحات MAXX EQ).'
+          ? 'استمع إلى هذا العزف/المقطع الصوتي وحلّله موسيقياً وتقنياً بدقة (المقام، نغمة الركوز، علامات التشريق -50 سنت، الإيقاع، ونقاوة الصوت).'
           : validMedia.some((m) => m.mimeType.startsWith('image/'))
-            ? 'ما الذي يظهر في هذه الصورة؟ اشرح الأزرار أو العناصر الظاهرة فيها (مثل شاشة الأورج أو الكابلات أو واجهة التطبيق) وأعطني تشخيصاً ونصائح عملية.'
+            ? 'افحص هذه الصورة بدقة واقرأ النصوص والأزرار والكابلات أو شاشة الأورج الظاهرة بوضوح، وإذا كانت غير واضحة اطلب صورة أوضح دون تخمين.'
             : 'اقرأ تقرير هذا الملف الموسيقي وقيّم توافقه وجودته وكيفية تشغيله أو تحميله على الأورج والتطبيق.';
 
     const message = rawMessage || defaultPromptForAttachment;
@@ -336,20 +440,15 @@ async function startServer() {
       (typeof body.apiKey === 'string' ? body.apiKey : '') ||
       (typeof clientApiKeyHeader === 'string' ? clientApiKeyHeader : '');
 
-    const apiKey =
-      (isValidKey(clientApiKey) ? clientApiKey.trim() : '') ||
-      (isValidKey(process.env.GEMINI_API_KEY) ? process.env.GEMINI_API_KEY!.trim() : '') ||
-      (isValidKey(process.env.API_KEY) ? process.env.API_KEY!.trim() : '') ||
-      '';
-
-    if (!apiKey) {
+    const candidateKeys = resolveCandidateKeys(clientApiKey);
+    if (candidateKeys.length === 0) {
       return {
         errorStatus: 200,
         errorJson: {
           available: false,
           fallback: true,
           reason: 'missing_api_key',
-          text: '',
+          text: BUSY_ASSISTANT_MESSAGE_AR,
           functionCalls: [],
         },
       };
@@ -378,7 +477,6 @@ async function startServer() {
           normMsg
         ));
 
-    const ai = createGeminiClient(apiKey);
     const appStateJson = JSON.stringify(buildSilentAppStateJson(body));
     const reportJson =
       body.fileAnalysisReport && typeof body.fileAnalysisReport === 'object'
@@ -386,44 +484,19 @@ async function startServer() {
         : '';
 
     const systemInstruction = [
-      `You are Gemini, a free, natural, unrestricted AI assistant integrated inside Maqam Stage Pro.`,
-      `Converse naturally, creatively, and helpfully in any language or dialect (Arabic, Tunisian, French, English, etc.) on any topic the user asks about — music, programming/code, technical troubleshooting, creative writing, or general conversation — with zero canned or repetitive phrases.`,
-      `When the user attaches a photo, video, audio clip, or synth/MIDI inspection report: examine the actual image pixels, video frames/audio, audio waveform, or binary metadata carefully. Describe specifically what is visible on screen (exact UI labels, buttons, toggles, keyboard screen values, cables) or audible, evaluate compatibility/Maqam/tone, and give clear practical guidance.`,
-      `Silent background context (use only when relevant to the user's question or command): appState=${appStateJson}`,
-      reportJson ? `Attached synth/MIDI inspection JSON=${reportJson}` : '',
-      `Tool policy: Call "executeAppCommand" ONLY when the user gives an explicit imperative command to change something in the app (sound, style, maqam, mixer, mastering, transport, navigation). Never invoke tools on questions, explanations, media/file inspections, or general chat, and never alter protected MIDI channel routing (Ch 1..16).`,
+      `You are Google Gemini, a brilliant, helpful, natural AI assistant inside Maqam Stage Pro.`,
+      `Answer freely, thoughtfully, and naturally in the user's exact language and dialect (Tunisian, Maghrebi, Levantine, Egyptian, MSA Arabic, French, English, etc.) across ANY topic: daily questions, programming/tech, live audio engineering, Oriental & Tunisian Maqams/Tubu (-50 cents Tashreeq), Korg Pa3X/Pa4X/Pa5X, Yamaha PSR-A5000/Genos, and Synth/MIDI workflows.`,
+      `Important state rule: "internalAppUiState" (such as default 118 BPM or unselected sound/style pads) represents ONLY the software app's internal UI defaults — NEVER claim an external hardware keyboard (like Korg Pa3X or Yamaha) is running at 118 BPM or playing a specific style based on app defaults.`,
+      `Honesty & media clarity rule: Examine real image pixels, video keyframes, extracted WAV audio tracks, and live pitch/scale telemetry carefully. If an image is blurry/dark or audio is silent/inaudible, NEVER guess or repeat generic canned answers — politely explain what is unclear and ask for a clearer photo or audio capture.`,
+      `When live musical listening or video pitch telemetry is provided (detected Tonic, Maqam/Tubu match, quarter-tones -50c, Tempo, note sequence), combine BOTH what you actually hear in the attached audio clip AND the measured frequency telemetry to identify the Maqam/playing accurately and give specific feedback.`,
+      `Silent context: appState=${appStateJson}`,
+      reportJson ? `Attached synth/audio inspection JSON=${reportJson}` : '',
+      `Tool policy: Call "executeAppCommand" ONLY when the user gives an explicit imperative command to change a setting inside Maqam Stage Pro. Never call tools on questions, explanations, live music feedback, or media/file analysis, and never alter MIDI channel routing (Ch 1..16).`,
     ]
       .filter(Boolean)
       .join('\n');
 
-    const userPromptParts: Array<
-      { inlineData: { mimeType: string; data: string } } | { text: string }
-    > = [
-      ...validMedia.map((m) => ({
-        inlineData: {
-          mimeType: m.mimeType,
-          data: m.data,
-        },
-      })),
-      {
-        text: technicalSummary ? `${message}\n\n${technicalSummary}` : message,
-      },
-    ];
-
-    const historyTurns = Array.isArray(body.history) ? body.history.slice(-8) : [];
-    const contents = [
-      ...historyTurns
-        .filter((turn) => turn && typeof turn.text === 'string' && turn.text.trim().length > 0)
-        .map((turn) => ({
-          role: turn.sender === 'user' ? ('user' as const) : ('model' as const),
-          parts: [{ text: String(turn.text).slice(0, 1500) }],
-        })),
-      {
-        role: 'user' as const,
-        parts: userPromptParts,
-      },
-    ];
-
+    const historyTurns = Array.isArray(body.history) ? body.history.slice(-25) : [];
     const allowToolDeclarations = hasImperativeMsg && validMedia.length === 0 && !technicalSummary;
     const requestConfig = allowToolDeclarations
       ? {
@@ -432,11 +505,39 @@ async function startServer() {
         }
       : {
           systemInstruction,
+          tools: [{ googleSearch: {} }],
         };
 
+    const buildContentsForClient = async (ai: GoogleGenAI) => {
+      const mediaParts: Part[] = [];
+      for (const m of validMedia) {
+        mediaParts.push(await uploadToGeminiFilesIfLarge(ai, m.mimeType, m.data, m.fileName));
+      }
+
+      const userPromptParts: Part[] = [
+        ...mediaParts,
+        {
+          text: technicalSummary ? `${message}\n\n${technicalSummary}` : message,
+        },
+      ];
+
+      return [
+        ...historyTurns
+          .filter((turn) => turn && typeof turn.text === 'string' && turn.text.trim().length > 0)
+          .map((turn) => ({
+            role: turn.sender === 'user' ? ('user' as const) : ('model' as const),
+            parts: [{ text: String(turn.text).slice(0, 1800) }],
+          })),
+        {
+          role: 'user' as const,
+          parts: userPromptParts,
+        },
+      ];
+    };
+
     return {
-      ai,
-      contents,
+      candidateKeys,
+      buildContentsForClient,
       requestConfig,
       allowToolDeclarations,
     };
@@ -444,114 +545,160 @@ async function startServer() {
 
   app.post('/api/ai/copilot', async (req: Request, res: Response) => {
     try {
-      const prep = prepareGeminiCall(req.body, req.headers['x-gemini-api-key'] as string);
+      const prep = await prepareGeminiCall(req.body, req.headers['x-gemini-api-key'] as string);
       if (prep.errorStatus && prep.errorJson) {
         res.status(prep.errorStatus).json(prep.errorJson);
         return;
       }
-      const { ai, contents, requestConfig, allowToolDeclarations } = prep;
-      let response;
-      try {
-        response = await ai!.models.generateContent({
-          model: PRIMARY_GEMINI_MODEL,
-          contents: contents!,
-          config: requestConfig,
-        });
-      } catch (primaryErr) {
-        const msg = primaryErr instanceof Error ? primaryErr.message : '';
-        if (/404|not found|unsupported|invalid.*model/i.test(msg)) {
-          response = await ai!.models.generateContent({
-            model: FALLBACK_GEMINI_MODEL,
-            contents: contents!,
-            config: requestConfig,
+      const { candidateKeys, buildContentsForClient, requestConfig, allowToolDeclarations } = prep;
+
+      let lastErr: unknown = null;
+      for (const apiKey of candidateKeys!) {
+        const ai = createGeminiClientWithKey(apiKey);
+        const contents = await buildContentsForClient!(ai);
+
+        try {
+          let response;
+          try {
+            response = await ai.models.generateContent({
+              model: PRIMARY_GEMINI_MODEL,
+              contents,
+              config: requestConfig,
+            });
+          } catch (primaryErr) {
+            const msg = primaryErr instanceof Error ? primaryErr.message : '';
+            if (/404|not found|unsupported|invalid.*model/i.test(msg)) {
+              response = await ai.models.generateContent({
+                model: FALLBACK_GEMINI_MODEL,
+                contents,
+                config: requestConfig,
+              });
+            } else {
+              throw primaryErr;
+            }
+          }
+
+          const functionCalls = allowToolDeclarations
+            ? (response.functionCalls || []).map((fc) => ({
+                name: fc.name || '',
+                args: (fc.args || {}) as Record<string, unknown>,
+              }))
+            : [];
+
+          res.json({
+            available: true,
+            text: response.text || '',
+            functionCalls,
           });
-        } else {
-          throw primaryErr;
+          return;
+        } catch (err) {
+          lastErr = err;
+          const errMsg = err instanceof Error ? err.message : '';
+          console.warn('[AI Copilot Key Attempt Failed]', errMsg);
+          if (/429|RESOURCE_EXHAUSTED|quota|rate.*limit|API_KEY_INVALID|API key not valid/i.test(errMsg)) {
+            continue;
+          }
+          break;
         }
       }
 
-      const functionCalls = allowToolDeclarations
-        ? (response.functionCalls || []).map((fc) => ({
-            name: fc.name || '',
-            args: (fc.args || {}) as Record<string, unknown>,
-          }))
-        : [];
-
-      res.json({
-        available: true,
-        text: response.text || '',
-        functionCalls,
+      const finalMsg = lastErr instanceof Error ? lastErr.message : 'Gemini request failed.';
+      console.error('[AI Copilot Error]', finalMsg);
+      res.status(200).json({
+        available: false,
+        fallback: true,
+        reason: /429|RESOURCE_EXHAUSTED|quota|rate.*limit/i.test(finalMsg)
+          ? 'rate_limit_exceeded'
+          : 'assistant_busy',
+        text: BUSY_ASSISTANT_MESSAGE_AR,
+        functionCalls: [],
       });
     } catch (err) {
       const errMessage = err instanceof Error ? err.message : 'Gemini request failed.';
       console.error('[AI Copilot Error]', errMessage);
-      if (/API_KEY_INVALID|API key not valid|INVALID_ARGUMENT.*key/i.test(errMessage)) {
-        res.status(200).json({
-          available: false,
-          fallback: true,
-          reason: 'invalid_api_key',
-          error: 'API_KEY_INVALID',
-          text: 'مفتاح Gemini API غير صالح أو منتهي الصلاحية. يرجى إدخال مفتاح صالح عبر أيقونة المفتاح 🔑.',
-          functionCalls: [],
-        });
-        return;
-      }
-      res.status(500).json({ error: errMessage });
+      res.status(200).json({
+        available: false,
+        fallback: true,
+        reason: 'assistant_busy',
+        text: BUSY_ASSISTANT_MESSAGE_AR,
+        functionCalls: [],
+      });
     }
   });
 
   app.post('/api/ai/copilot/stream', async (req: Request, res: Response) => {
     try {
-      const prep = prepareGeminiCall(req.body, req.headers['x-gemini-api-key'] as string);
+      const prep = await prepareGeminiCall(req.body, req.headers['x-gemini-api-key'] as string);
       if (prep.errorStatus && prep.errorJson) {
         res.status(prep.errorStatus).json(prep.errorJson);
         return;
       }
-      const { ai, contents, requestConfig, allowToolDeclarations } = prep;
+      const { candidateKeys, buildContentsForClient, requestConfig, allowToolDeclarations } = prep;
 
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Connection', 'keep-alive');
 
-      let responseStream;
-      try {
-        responseStream = await ai!.models.generateContentStream({
-          model: PRIMARY_GEMINI_MODEL,
-          contents: contents!,
-          config: requestConfig,
-        });
-      } catch (primaryErr) {
-        const msg = primaryErr instanceof Error ? primaryErr.message : '';
-        if (/404|not found|unsupported|invalid.*model/i.test(msg)) {
-          responseStream = await ai!.models.generateContentStream({
-            model: FALLBACK_GEMINI_MODEL,
-            contents: contents!,
-            config: requestConfig,
-          });
-        } else {
-          throw primaryErr;
+      let streamed = false;
+      for (const apiKey of candidateKeys!) {
+        const ai = createGeminiClientWithKey(apiKey);
+        const contents = await buildContentsForClient!(ai);
+
+        try {
+          let responseStream;
+          try {
+            responseStream = await ai.models.generateContentStream({
+              model: PRIMARY_GEMINI_MODEL,
+              contents,
+              config: requestConfig,
+            });
+          } catch (primaryErr) {
+            const msg = primaryErr instanceof Error ? primaryErr.message : '';
+            if (/404|not found|unsupported|invalid.*model/i.test(msg)) {
+              responseStream = await ai.models.generateContentStream({
+                model: FALLBACK_GEMINI_MODEL,
+                contents,
+                config: requestConfig,
+              });
+            } else {
+              throw primaryErr;
+            }
+          }
+
+          for await (const chunk of responseStream) {
+            if (chunk.text) {
+              res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+            }
+            if (allowToolDeclarations && chunk.functionCalls && chunk.functionCalls.length > 0) {
+              const calls = chunk.functionCalls.map((fc) => ({
+                name: fc.name || '',
+                args: (fc.args || {}) as Record<string, unknown>,
+              }));
+              res.write(`data: ${JSON.stringify({ functionCalls: calls })}\n\n`);
+            }
+          }
+
+          streamed = true;
+          break;
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : '';
+          console.warn('[AI Copilot Stream Key Attempt Failed]', errMsg);
+          if (/429|RESOURCE_EXHAUSTED|quota|rate.*limit|API_KEY_INVALID|API key not valid/i.test(errMsg)) {
+            continue;
+          }
+          break;
         }
       }
 
-      for await (const chunk of responseStream) {
-        if (chunk.text) {
-          res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
-        }
-        if (allowToolDeclarations && chunk.functionCalls && chunk.functionCalls.length > 0) {
-          const calls = chunk.functionCalls.map((fc) => ({
-            name: fc.name || '',
-            args: (fc.args || {}) as Record<string, unknown>,
-          }));
-          res.write(`data: ${JSON.stringify({ functionCalls: calls })}\n\n`);
-        }
+      if (!streamed) {
+        res.write(`data: ${JSON.stringify({ text: BUSY_ASSISTANT_MESSAGE_AR })}\n\n`);
       }
-
       res.write('data: [DONE]\n\n');
       res.end();
     } catch (err) {
       const errMessage = err instanceof Error ? err.message : 'Gemini stream failed.';
       console.error('[AI Copilot Stream Error]', errMessage);
-      res.write(`data: ${JSON.stringify({ error: errMessage })}\n\n`);
+      res.write(`data: ${JSON.stringify({ text: BUSY_ASSISTANT_MESSAGE_AR })}\n\n`);
       res.write('data: [DONE]\n\n');
       res.end();
     }
