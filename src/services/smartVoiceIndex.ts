@@ -1,10 +1,23 @@
 import { CustomPadButton } from '../types';
-import { KORG_SOUND_LIBRARY } from '../data/korgPresets';
+import {
+  KORG_SOUND_LIBRARY,
+  buildAll16x40SoundBankDefaults,
+  getSoundBankDisplayName,
+} from '../data/korgPresets';
 import { midiEngine } from './midiEngine';
 import { bleMidiService } from './bleMidiService';
 
 export interface IndexedStageEntry {
   pad: CustomPadButton;
+  bankPage: number;        // 1..16 (sounds) or 1..8 (styles)
+  bankNumber: number;      // 0..15 (sounds) or LSB (styles)
+  bankLabelAr: string;     // Human-readable bank title
+  bankLabelShort: string;  // B1..B13, U1..U3
+  exactName: string;
+  slotNumber: number;      // 1..40 (sounds) or 1..8 (styles)
+  msb: number;
+  lsb: number;
+  pc: number;
   normName: string;
   looseName: string;
   tokens: string[];
@@ -58,26 +71,22 @@ export function stripArabicDefiniteArticle(word: string): string {
 
 /**
  * Automatic Speech-to-Text Phonetic Error Correction before command parsing.
- * Fixes frequent Arabic STT/dialect transcription errors while preserving Latin/English.
  */
 export function phoneticCorrectArabic(rawInput: string): string {
   if (!rawInput || !rawInput.trim()) return rawInput;
   let text = rawInput;
 
   const replacements: Array<[RegExp, string]> = [
-    // Rhythms / Styles STT typos
     [/(^|\s)(?:ال)?(?:إقاع|اقاع|ايقاعا)(?=\s|$|[؟?!,.])/gi, '$1إيقاع'],
     [/(^|\s)(?:ال)?(?:مكسوم|مقصوم)(?=\s|$|[؟?!,.])/gi, '$1مقسوم'],
     [/(^|\s)(?:ال)?(?:مزويد|مزوود|مزود)(?=\s|$|[؟?!,.])/gi, '$1مزود'],
     [/(^|\s)(?:ال)?(?:شعبى|شعبي)(?=\s|$|[؟?!,.])/gi, '$1شعبي'],
-    // Maqam STT typos
     [/(^|\s)(?:ال)?(?:بايتي|بياتى|بياتيه)(?=\s|$|[؟?!,.])/gi, '$1بياتي'],
     [/(^|\s)(?:ال)?(?:رست)(?=\s|$|[؟?!,.])/gi, '$1راست'],
     [/(^|\s)(?:ال)?(?:صبى|صبه)(?=\s|$|[؟?!,.])/gi, '$1صبا'],
     [/(^|\s)(?:ال)?(?:حجز|هجاز)(?=\s|$|[؟?!,.])/gi, '$1حجاز'],
     [/(^|\s)(?:ال)?(?:سيكا|سيكه|سيكاة|صيكا|صيكاه|سيكاه)(?=\s|$|[؟?!,.])/gi, '$1سيكاه'],
     [/(^|\s)(?:ال)?(?:نهوند|نهاواند|نهاون)(?=\s|$|[؟?!,.])/gi, '$1نهاوند'],
-    // Instrument / Sound STT typos
     [/(^|\s)(?:ال)?(?:قنون)(?=\s|$|[؟?!,.])/gi, '$1قانون'],
     [/(^|\s)(?:ال)?(?:كمنجه|كمنجا|كمنجة|كمنجاة|فيولين)(?=\s|$|[؟?!,.])/gi, '$1كمان'],
     [/(^|\s)(?:ال)?(?:سترنج|سترنغ|سترينق|سترنق)(?=\s|$|[؟?!,.])/gi, '$1سترينغ'],
@@ -85,13 +94,11 @@ export function phoneticCorrectArabic(rawInput: string): string {
     [/(^|\s)(?:ال)?(?:اكرديون|كورديون)(?=\s|$|[؟?!,.])/gi, '$1أكورديون'],
     [/(^|\s)(?:ال)?(?:زورنه|زورني)(?=\s|$|[؟?!,.])/gi, '$1زورنا'],
     [/(^|\s)(?:ال)?(?:قوالا|كاوالا)(?=\s|$|[؟?!,.])/gi, '$1كوالا'],
-    // Mixer / Effects / Keyboard STT typos
     [/(^|\s)(?:ال)?(?:مايكسر|ماكسر|مكسر)(?=\s|$|[؟?!,.])/gi, '$1ميكسر'],
     [/(^|\s)(?:ال)?(?:ريفرب|رفرب|رفيرب)(?=\s|$|[؟?!,.])/gi, '$1ريفيرب'],
     [/(^|\s)(?:ال)?(?:ترنسبوس|ترانسبوس|ترانزبوز)(?=\s|$|[؟?!,.])/gi, '$1ترانسبوز'],
     [/(^|\s)(?:ال)?(?:اوكتف|اكتف|اكتاف)(?=\s|$|[؟?!,.])/gi, '$1أوكتاف'],
     [/(^|\s)(?:ال)?(?:اورغ|ارغ|أورق|اورق)(?=\s|$|[؟?!,.])/gi, '$1أورج'],
-    // Bilingual Franco / Spoken common words
     [/\b(?:el\s*oud|l3oud|3oud)\b/gi, 'oud'],
     [/\b(?:enney|ennay|nai)\b/gi, 'nay'],
     [/\b(?:kanoun|qanoun)\b/gi, 'kanun'],
@@ -113,16 +120,17 @@ const BILINGUAL_TOKEN_EXPANSIONS: Array<{ match: RegExp; aliases: string[] }> = 
   { match: /(?:nay|ناي)/i, aliases: ['nay', 'ناي'] },
   { match: /(?:kawala|kamala|كوالا|كمالا)/i, aliases: ['kawala', 'kamala', 'كوالا'] },
   { match: /(?:kanun|qanun|قانون)/i, aliases: ['kanun', 'qanun', 'قانون'] },
-  { match: /(?:string|violin|سترينغ|سترينج|كمان|وتريات)/i, aliases: ['string', 'violin', 'سترينغ', 'كمان', 'وتريات'] },
+  { match: /(?:string|str\b|violin|سترينغ|سترينج|كمان|وتريات)/i, aliases: ['string', 'violin', 'سترينغ', 'كمان', 'وتريات'] },
   { match: /(?:accord|اكورديون)/i, aliases: ['accord', 'accordion', 'اكورديون'] },
-  { match: /(?:bouzouk|بزق)/i, aliases: ['bouzouk', 'بزق'] },
+  { match: /(?:bouzouk|buzuk|بزق)/i, aliases: ['bouzouk', 'buzuk', 'بزق'] },
   { match: /(?:zourna|mejwez|mizmar|زورنا|مجوز|مزمار)/i, aliases: ['zourna', 'mejwez', 'mizmar', 'زورنا', 'مجوز', 'مزمار'] },
-  { match: /(?:piano|بيانو)/i, aliases: ['piano', 'بيانو'] },
+  { match: /(?:piano|pno|بيانو)/i, aliases: ['piano', 'pno', 'بيانو'] },
   { match: /(?:sax|ساكس)/i, aliases: ['sax', 'ساكس'] },
   { match: /(?:trumpet|brass|ترامبت|نحاس)/i, aliases: ['trumpet', 'brass', 'ترامبت', 'نحاس'] },
-  { match: /(?:guitar|جيتار|غيتار)/i, aliases: ['guitar', 'جيتار'] },
+  { match: /(?:guitar|gtr|جيتار|غيتار)/i, aliases: ['guitar', 'gtr', 'جيتار'] },
   { match: /(?:lead|triton|ليد|ترايتون|تريتون)/i, aliases: ['lead', 'triton', 'ليد', 'ترايتون'] },
-  { match: /(?:organ|اورجان)/i, aliases: ['organ', 'اورجان'] },
+  { match: /(?:organ|org|اورجان)/i, aliases: ['organ', 'org', 'اورجان'] },
+  { match: /(?:rabab|رباب|ربابه)/i, aliases: ['rabab', 'rababa', 'رباب', 'ربابه'] },
   { match: /(?:saidi|صعيدي)/i, aliases: ['saidi', 'صعيدي'] },
   { match: /(?:wehda|وحده|وحدة)/i, aliases: ['wehda', 'وحده'] },
   { match: /(?:rumba|رومبا)/i, aliases: ['rumba', 'رومبا'] },
@@ -199,11 +207,44 @@ function loadRawPads(key: string): CustomPadButton[] {
   return [];
 }
 
-function indexPadList(pads: CustomPadButton[]): IndexedStageEntry[] {
+function getAllSoundsWith16x40Fallback(): CustomPadButton[] {
+  const defaults = buildAll16x40SoundBankDefaults();
+  const saved = loadRawPads('korg_arabscale_sounds');
+  if (saved.length === 0) return defaults;
+
+  const savedByKey = new Map<string, CustomPadButton>();
+  saved.forEach((p, idx) => {
+    const page = typeof p.page === 'number' && p.page >= 1 && p.page <= 16 ? p.page : 1;
+    const slot = typeof p.slotIndex === 'number' && p.slotIndex >= 0 && p.slotIndex < 40 ? p.slotIndex : idx % 40;
+    savedByKey.set(`${page}:${slot}`, p);
+  });
+
+  return defaults.map((def) => {
+    const custom = savedByKey.get(`${def.page}:${def.slotIndex}`);
+    return custom ? { ...def, ...custom } : def;
+  });
+}
+
+function indexPadList(pads: CustomPadButton[], kind: 'sound' | 'style'): IndexedStageEntry[] {
   const nonEmpty = pads.filter((p) => !p.isEmpty && p.name && !/^empty$/i.test(p.name.trim()));
   const source = nonEmpty.length > 0 ? nonEmpty : pads;
 
   return source.map((pad) => {
+    const bankPage = Math.max(1, Math.min(kind === 'sound' ? 16 : 8, Number(pad.page) || 1));
+    const bankNumber = pad.bankNumber ?? Math.max(0, bankPage - 1);
+    const slotNumber =
+      pad.performanceNumber ?? ((typeof pad.slotIndex === 'number' ? pad.slotIndex : 0) + 1);
+    const bankLabelAr =
+      kind === 'sound'
+        ? pad.bankName || getSoundBankDisplayName(bankPage, true)
+        : `بنك الإيقاعات ${bankPage}`;
+    const bankLabelShort =
+      kind === 'sound'
+        ? bankPage >= 14
+          ? `U${bankPage - 13}`
+          : `B${bankPage}`
+        : `ST${bankPage}`;
+
     const normName = normalizeAr(pad.name);
     const looseName = normalizeLooseAr(pad.name);
     const rawTokens = normName
@@ -220,6 +261,15 @@ function indexPadList(pads: CustomPadButton[]): IndexedStageEntry[] {
 
     return {
       pad,
+      bankPage,
+      bankNumber,
+      bankLabelAr,
+      bankLabelShort,
+      exactName: pad.name,
+      slotNumber,
+      msb: pad.msb ?? (kind === 'sound' ? 1 : 0),
+      lsb: pad.lsb ?? bankNumber,
+      pc: pad.pc ?? Math.max(0, slotNumber - 1),
       normName,
       looseName,
       tokens: rawTokens,
@@ -232,15 +282,15 @@ let cachedSnapshot: SmartVoiceIndexSnapshot | null = null;
 let lastAutoScanReport: AutoScanReport | null = null;
 
 export function rebuildSmartVoiceIndex(): SmartVoiceIndexSnapshot {
-  const sounds = indexPadList(loadRawPads('korg_arabscale_sounds'));
-  const styles = indexPadList(loadRawPads('korg_arabscale_styles'));
+  const sounds = indexPadList(getAllSoundsWith16x40Fallback(), 'sound');
+  const styles = indexPadList(loadRawPads('korg_arabscale_styles'), 'style');
 
   const snapshot: SmartVoiceIndexSnapshot = {
     sounds,
     styles,
     libraryCount: KORG_SOUND_LIBRARY.length,
-    bankCount: 8,
-    pageCount: 9,
+    bankCount: 16,
+    pageCount: 16,
     scannedAt: Date.now(),
   };
 
@@ -259,10 +309,6 @@ export function getLastAutoScanReport(): AutoScanReport | null {
   return lastAutoScanReport;
 }
 
-/**
- * Automatic Background Scan, Library Pre-Indexing & Safe MIDI Health Check.
- * Respects existing MIDI Ch 1..16 configuration and sends NO disruptive SysEx on connect.
- */
 export function runAutoScanAndPreIndexOnConnect(): AutoScanReport {
   const index = rebuildSmartVoiceIndex();
   const usbConnected = midiEngine.hasConnectedOutput();
@@ -285,81 +331,307 @@ export function runAutoScanAndPreIndexOnConnect(): AutoScanReport {
     inputNames,
     sysexEnabled,
     channelsReady,
-    toastMessageAr: '✓ تم توصيل الأورج وفحص جميع الأصوات والإيقاعات — المساعد الذكي جاهز',
-    toastMessageEn: `✓ Keyboard connected & ${index.sounds.length} sounds + ${index.styles.length} styles indexed — AI ready`,
+    toastMessageAr: '✓ تم توصيل الأورج وفحص جميع البنوك الـ 16 والأصوات والإيقاعات — المساعد الذكي جاهز',
+    toastMessageEn: `✓ Keyboard connected & ${index.sounds.length} sounds (16×40) + ${index.styles.length} styles indexed — AI ready`,
   };
 
   lastAutoScanReport = report;
   return report;
 }
 
+export function getActiveOpenBankPage(kind: 'sound' | 'style'): number {
+  try {
+    const key = kind === 'sound' ? 'korg_stage_active_sound_bank' : 'korg_stage_active_style_bank';
+    const raw = Number(localStorage.getItem(key));
+    const maxBank = kind === 'sound' ? 16 : 8;
+    if (Number.isFinite(raw) && raw >= 1 && raw <= maxBank) {
+      return Math.round(raw);
+    }
+  } catch {}
+  return 1;
+}
+
+export function parseExplicitTargetBankFromText(normText: string): {
+  bankPage?: number;
+  isUserGroup?: boolean;
+} {
+  const userNumMatch = normText.match(/(?:يوزر|user|u)\s*([1-3])\b/i);
+  if (userNumMatch) {
+    const uIdx = Number(userNumMatch[1]);
+    return { bankPage: 13 + uIdx }; // U1->14, U2->15, U3->16
+  }
+
+  const explicitBankMatch = normText.match(/(?:بنك|بانك|bank|b)\s*(\d{1,2})\b/i);
+  if (explicitBankMatch) {
+    const rawNum = Number(explicitBankMatch[1]);
+    if (Number.isFinite(rawNum)) {
+      if (rawNum === 0) return { bankPage: 1 };
+      if (rawNum >= 1 && rawNum <= 16) return { bankPage: rawNum };
+    }
+  }
+
+  if (/(?:يوزر|user)/i.test(normText) && !/(?:رقم|slot|perf|#)/i.test(normText)) {
+    return { isUserGroup: true };
+  }
+
+  return {};
+}
+
+export interface ScoredBankEntry {
+  entry: IndexedStageEntry;
+  score: number;
+  isExactLoose: boolean;
+}
+
+export interface BankLockedSearchResult {
+  status: 'matched' | 'not_in_active_bank' | 'ambiguous' | 'not_found';
+  winner?: IndexedStageEntry;
+  activeBankPage: number;
+  explicitBankRequested?: number;
+  choices: IndexedStageEntry[];
+}
+
+function scoreEntry(
+  entry: IndexedStageEntry,
+  cleanQueryTokens: string[],
+  fullQueryLoose: string
+): { score: number; isExactLoose: boolean } {
+  let score = 0;
+  let isExactLoose = false;
+
+  if (entry.looseName && fullQueryLoose === entry.looseName) {
+    score += 2.5;
+    isExactLoose = true;
+  }
+
+  let matchedTokenSum = 0;
+  for (const qTok of cleanQueryTokens) {
+    let bestTokSim = 0;
+    for (const candTok of entry.bilingualTokens) {
+      const sim = tokenSimilarity(qTok, candTok);
+      if (sim > bestTokSim) bestTokSim = sim;
+    }
+    matchedTokenSum += bestTokSim;
+  }
+
+  const avgTokScore = matchedTokenSum / cleanQueryTokens.length;
+  score += avgTokScore;
+
+  return { score, isExactLoose };
+}
+
 /**
- * Single highest-scoring fuzzy match across indexed Sound or Style pads.
- * Supports Levenshtein typos, Arabic definite article ("ال") stripping, and bilingual Franco/AR/EN mapping.
+ * Strict Bank-Lock search:
+ * - Never auto-switches to another bank unless `explicitBankPage` is specified.
+ * - If not found in active bank OR duplicated ambiguously across multiple banks, returns `choices` cleanly with zero mutation.
+ */
+export function searchPadsWithBankLock(
+  rawQueryTokens: string[],
+  kind: 'sound' | 'style',
+  options?: {
+    explicitBankPage?: number;
+    isUserGroup?: boolean;
+    activeBankPage?: number;
+    minThreshold?: number;
+  }
+): BankLockedSearchResult {
+  const activeBankPage = options?.activeBankPage ?? getActiveOpenBankPage(kind);
+  const explicitBankPage = options?.explicitBankPage;
+  const minThreshold = options?.minThreshold ?? 0.65;
+
+  const cleanQueryTokens = rawQueryTokens
+    .map((t) => stripArabicDefiniteArticle(t))
+    .filter((t) => t.length >= 2);
+
+  if (cleanQueryTokens.length === 0) {
+    return { status: 'not_found', activeBankPage, explicitBankRequested: explicitBankPage, choices: [] };
+  }
+
+  const index = getSmartVoiceIndex();
+  const allEntries = kind === 'sound' ? index.sounds : index.styles;
+  if (allEntries.length === 0) {
+    return { status: 'not_found', activeBankPage, explicitBankRequested: explicitBankPage, choices: [] };
+  }
+
+  const fullQueryLoose = cleanQueryTokens.join('');
+
+  const scoredAll: ScoredBankEntry[] = [];
+  for (const entry of allEntries) {
+    const { score, isExactLoose } = scoreEntry(entry, cleanQueryTokens, fullQueryLoose);
+    if (score >= minThreshold) {
+      scoredAll.push({ entry, score, isExactLoose });
+    }
+  }
+
+  scoredAll.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.entry.slotNumber - b.entry.slotNumber;
+  });
+
+  if (scoredAll.length === 0) {
+    return { status: 'not_found', activeBankPage, explicitBankRequested: explicitBankPage, choices: [] };
+  }
+
+  // Case A: User explicitly asked for a specific bank (e.g. "عود من بنك 11")
+  if (typeof explicitBankPage === 'number') {
+    const inTargetBank = scoredAll.filter((s) => s.entry.bankPage === explicitBankPage);
+    if (inTargetBank.length > 0) {
+      const top = inTargetBank[0];
+      // Pick exact or single strong match, or first numbered match inside the explicitly chosen bank
+      if (top.isExactLoose || inTargetBank.length === 1 || cleanQueryTokens.some((t) => /^\d+$/.test(t))) {
+        return {
+          status: 'matched',
+          winner: top.entry,
+          activeBankPage,
+          explicitBankRequested: explicitBankPage,
+          choices: [],
+        };
+      }
+      // If multiple distinct items in that bank share the top generic keyword (e.g., "عود من بنك 11" -> OUD SOLTAN 1, OUD BAGHDAD...), pick top or check ties:
+      const tied = inTargetBank.filter((s) => Math.abs(s.score - top.score) < 0.05);
+      if (tied.length === 1) {
+        return {
+          status: 'matched',
+          winner: top.entry,
+          activeBankPage,
+          explicitBankRequested: explicitBankPage,
+          choices: [],
+        };
+      }
+      return {
+        status: 'matched',
+        winner: top.entry,
+        activeBankPage,
+        explicitBankRequested: explicitBankPage,
+        choices: tied.slice(0, 6).map((t) => t.entry),
+      };
+    }
+
+    return {
+      status: 'not_in_active_bank',
+      activeBankPage,
+      explicitBankRequested: explicitBankPage,
+      choices: scoredAll.slice(0, 6).map((s) => s.entry),
+    };
+  }
+
+  // Case B: User said "من اليوزر" without specifying U1/U2/U3
+  if (options?.isUserGroup) {
+    const userMatches = scoredAll.filter((s) => s.entry.bankPage >= 14);
+    if (userMatches.length === 1) {
+      return { status: 'matched', winner: userMatches[0].entry, activeBankPage, choices: [] };
+    }
+    if (userMatches.length > 1) {
+      return { status: 'ambiguous', activeBankPage, choices: userMatches.slice(0, 6).map((s) => s.entry) };
+    }
+  }
+
+  // Case C: Strict Bank-Lock (no explicit bank named -> stay locked to activeBankPage)
+  const inActive = scoredAll.filter((s) => s.entry.bankPage === activeBankPage);
+  const topGlobal = scoredAll[0];
+
+  // If NOT found in the currently open bank -> DO NOT switch bank! Return choices across banks
+  if (inActive.length === 0) {
+    // Deduplicate to best 1-2 per bank so the list shows rich options across banks
+    const seenIds = new Set<string>();
+    const perBankChoices: IndexedStageEntry[] = [];
+    for (const s of scoredAll) {
+      if (!seenIds.has(s.entry.pad.id)) {
+        seenIds.add(s.entry.pad.id);
+        perBankChoices.push(s.entry);
+      }
+      if (perBankChoices.length >= 6) break;
+    }
+    return {
+      status: 'not_in_active_bank',
+      activeBankPage,
+      choices: perBankChoices,
+    };
+  }
+
+  // Found in active bank!
+  const bestInActive = inActive[0];
+
+  // Check if exact name exists identically across multiple banks AND wasn't an exact unique match
+  const distinctBanksWithStrongMatch = new Set(
+    scoredAll.filter((s) => s.score >= Math.max(0.85, bestInActive.score - 0.08)).map((s) => s.entry.bankPage)
+  );
+
+  // If user typed exact full pad name in active bank (like "STRING 1", "TRITON LEAD", "OUD SOLTAN 1") AND it isn't duplicated identically in other banks:
+  const exactInOtherBanks = scoredAll.filter(
+    (s) => s.isExactLoose && s.entry.bankPage !== activeBankPage
+  );
+  if (bestInActive.isExactLoose && exactInOtherBanks.length === 0) {
+    return {
+      status: 'matched',
+      winner: bestInActive.entry,
+      activeBankPage,
+      choices: [],
+    };
+  }
+
+  // If user specified a number/slot token (e.g. "عود 1" or "string 2") and active bank has top unique score:
+  const hasNumericSpecifier = cleanQueryTokens.some((t) => /^\d+$/.test(t));
+  if (hasNumericSpecifier && bestInActive.score >= topGlobal.score - 0.05) {
+    return {
+      status: 'matched',
+      winner: bestInActive.entry,
+      activeBankPage,
+      choices: [],
+    };
+  }
+
+  // If generic query matches clearly across multiple banks (e.g. "عود", "ناي", "كمان") OR exact name exists in multiple banks:
+  if (distinctBanksWithStrongMatch.size > 1 || exactInOtherBanks.length > 0) {
+    const prioritized = [
+      ...inActive.slice(0, 2),
+      ...scoredAll.filter((s) => s.entry.bankPage !== activeBankPage),
+    ];
+    const uniqueChoices: IndexedStageEntry[] = [];
+    const seenIds = new Set<string>();
+    for (const s of prioritized) {
+      if (!seenIds.has(s.entry.pad.id)) {
+        seenIds.add(s.entry.pad.id);
+        uniqueChoices.push(s.entry);
+      }
+      if (uniqueChoices.length >= 6) break;
+    }
+    return {
+      status: 'ambiguous',
+      activeBankPage,
+      choices: uniqueChoices,
+    };
+  }
+
+  // Single match in active bank only
+  return {
+    status: 'matched',
+    winner: bestInActive.entry,
+    activeBankPage,
+    choices: [],
+  };
+}
+
+/**
+ * Legacy helper kept compatible: respects Bank-Lock first.
  */
 export function fuzzyFindBestPad(
   rawQueryTokens: string[],
   kind: 'sound' | 'style',
   minThreshold = 0.62
 ): { pad: CustomPadButton; score: number } | null {
-  if (!rawQueryTokens || rawQueryTokens.length === 0) return null;
-
-  const index = getSmartVoiceIndex();
-  const entries = kind === 'sound' ? index.sounds : index.styles;
-  if (entries.length === 0) return null;
-
-  const cleanQueryTokens = rawQueryTokens
-    .map((t) => stripArabicDefiniteArticle(t))
-    .filter((t) => t.length >= 2);
-  if (cleanQueryTokens.length === 0) return null;
-
-  const fullQueryLoose = cleanQueryTokens.join('');
-
-  let bestEntry: IndexedStageEntry | null = null;
-  let bestScore = 0;
-
-  for (const entry of entries) {
-    let score = 0;
-
-    if (entry.looseName && fullQueryLoose === entry.looseName) {
-      score += 2.5;
-    }
-
-    let matchedTokenSum = 0;
-    for (const qTok of cleanQueryTokens) {
-      let bestTokSim = 0;
-      for (const candTok of entry.bilingualTokens) {
-        const sim = tokenSimilarity(qTok, candTok);
-        if (sim > bestTokSim) bestTokSim = sim;
-      }
-      matchedTokenSum += bestTokSim;
-    }
-
-    const avgTokScore = matchedTokenSum / cleanQueryTokens.length;
-    score += avgTokScore;
-
-    // Slight boost for primary slot index on exact ties so "STRING 1" wins over "STRING 4" when no number given
-    if (score >= minThreshold) {
-      const hasNumberQuery = cleanQueryTokens.some((t) => /^\d+$/.test(t));
-      if (!hasNumberQuery) {
-        score += Math.max(0, 0.02 - (entry.pad.slotIndex ?? 0) * 0.001);
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        bestEntry = entry;
-      }
-    }
+  const res = searchPadsWithBankLock(rawQueryTokens, kind, { minThreshold });
+  if (res.status === 'matched' && res.winner) {
+    return { pad: res.winner.pad, score: 1 };
   }
-
-  if (!bestEntry || bestScore < minThreshold) return null;
-  return { pad: bestEntry.pad, score: bestScore };
+  return null;
 }
 
 /**
  * Switch directly to Next or Previous non-empty Sound pad (never repeats current active sound).
  */
 export function getNextOrPrevSoundPad(direction: 'next' | 'prev'): CustomPadButton | null {
-  const allPads = loadRawPads('korg_arabscale_sounds');
+  const allPads = getAllSoundsWith16x40Fallback();
   const usable = allPads.filter((p) => !p.isEmpty && p.name && !/^empty$/i.test(p.name.trim()));
   const list = usable.length > 0 ? usable : allPads;
   if (list.length === 0) return null;

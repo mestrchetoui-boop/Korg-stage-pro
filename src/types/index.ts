@@ -36,18 +36,20 @@ export type PadIndividualColorId =
 
 export interface CustomPadButton {
   id: string;
-  slotIndex: number;           // 0 to 11
-  page: number;                // 1 to 16
+  slotIndex: number;           // 0 to 39 (40 sounds per bank across P1..P5)
+  page: number;                // 1 to 16 (Sound Bank 1..16 / Style Bank 1..8)
+  subPage?: number;            // 1 to 5 (P1..P5, 8 sounds per subpage)
   type: 'sound' | 'style';
   name: string;
-  msb: number;                 // CC #0 (0 for Ch 16 Performance)
+  bankName?: string;           // Human-readable bank title
+  msb: number;                 // CC #0 (1 for Ch 16 Performance, 0 for Style)
   lsb: number;                 // CC #32 (Bank Number 0-15 for Performance, or Style LSB)
-  pc: number;                  // Program Change (0-31 for Performance, 0-127 for Style)
+  pc: number;                  // Program Change (0-39 for Performance, 0-127 for Style)
   bankNumber?: number;         // 0 to 15 (Ch 16 Bank Number)
-  performanceNumber?: number;  // 1 to 32 (mapped to PC 0-31)
+  performanceNumber?: number;  // 1 to 40 (mapped to PC 0-39)
   color: 'green' | 'emerald' | 'orange' | 'red' | 'purple' | 'blue' | 'cyan' | 'pink' | 'amber';
   individualColor?: PadIndividualColorId; // Per-pad override color (8 ready presets)
-  channel?: number | 'ch16';   // Performance channel (Ch 4 default) or Ch 16 for Styles
+  channel?: number | 'ch16';   // Performance channel or Ch 16
   octave?: number;             // Per-sound octave shift (-2, -1, 0, +1, +2)
   messageType?: 'bank_pc' | 'pc_only';
   isEmpty?: boolean;

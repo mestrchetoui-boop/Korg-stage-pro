@@ -1375,7 +1375,7 @@ export function importSelectedSoundsToStageBank(
     const conv = slice[idx];
     const padId = safePage === 1 ? `snd_${idx}` : `snd_b${safePage}_${idx}`;
     const defaultBank = Math.max(0, Math.min(15, safePage - 1));
-    const defaultPerf = (idx % 32) + 1;
+    const defaultPerf = (idx % 40) + 1;
     const fallback: CustomPadButton = targetPageExisting[idx] || {
       id: padId,
       slotIndex: idx,
@@ -1394,7 +1394,7 @@ export function importSelectedSoundsToStageBank(
     if (!conv) return fallback;
 
     const importedBank = Math.max(0, Math.min(15, conv.targetLsb >= 64 ? (conv.targetLsb - 64) % 16 : conv.targetLsb));
-    const importedPerf = (Math.max(0, Math.round(conv.targetPc)) % 32) + 1;
+    const importedPerf = (Math.max(0, Math.round(conv.targetPc)) % 40) + 1;
     return {
       ...fallback,
       id: fallback.id || padId,
@@ -1739,7 +1739,7 @@ export function buildExtractableSetItems(parsedSet: ParsedPaSet | null): Extract
       const triplet = pa.referencedTriplets[j] || pa.referencedTriplets[0];
       const msb = triplet ? triplet.msb : 0;
       const lsb = triplet ? triplet.lsb : (idx % 16);
-      const pc = triplet ? triplet.pc : (j % 32);
+      const pc = triplet ? triplet.pc : (j % 40);
       items.push({
         id: `item_prf_${idx}_${j}`,
         itemType: 'performance',

@@ -60,6 +60,10 @@ import {
   writeTargetSetFolderNative,
   writeTargetSetToDirectoryHandle,
   IndividualSoundEntry,
+  getActiveLoadedKorgSet,
+  setActiveLoadedKorgSet,
+  subscribeActiveKorgSet,
+  setActiveTargetKorgModel,
 } from '../services/korgSetEngine';
 import {
   ExtractedKorgAudioSample,
@@ -148,7 +152,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const isAr = lang === 'ar';
 
   // Source SET state (loaded strictly from real user files/folders/ZIP)
-  const [sourceSet, setSourceSet] = useState<LoadedKorgSet | null>(() => cachedSourceSetSession);
+  const [sourceSet, setSourceSet] = useState<LoadedKorgSet | null>(
+    () => cachedSourceSetSession || getActiveLoadedKorgSet()
+  );
   const [sourceFolderTab, setSourceFolderTab] = useState<KorgFolderName | 'OTHER'>('STYLE');
   const [sourceSearch, setSourceSearch] = useState<string>('');
   const [selectedSourcePaths, setSelectedSourcePaths] = useState<Set<string>>(new Set());
@@ -286,7 +292,20 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
   useEffect(() => {
     cachedSourceSetSession = sourceSet;
+    if (getActiveLoadedKorgSet() !== sourceSet) {
+      setActiveLoadedKorgSet(sourceSet);
+    }
   }, [sourceSet]);
+
+  useEffect(() => {
+    setActiveTargetKorgModel(targetModel);
+  }, [targetModel]);
+
+  useEffect(() => {
+    return subscribeActiveKorgSet((externalLoaded) => {
+      setSourceSet((prev) => (prev === externalLoaded ? prev : externalLoaded));
+    });
+  }, []);
 
   useEffect(() => {
     cachedTargetSetSession = targetSet;
@@ -2172,13 +2191,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           <div>
             <h2 className="text-lg sm:text-xl font-black text-[#BAE6FD] flex items-center gap-2">
               <HardDrive className="w-5 h-5 text-[#38BDF8] shrink-0" />
-              <span>{isAr ? 'مدير السيتات والبنوك الشامل — Set Manager' : 'Universal Set Manager — Binary Bank Engine'}</span>
+              <span>{isAr ? 'مدير السيتات (Set Manager)' : 'Set Manager'}</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-1">
-              {isAr
-                ? 'قراءة ودمج وتعديل ملفات السيت (.STY / .PCG / .PRF / .PAD / .KMP / .PCM / .ZIP) وحفظها أو تصديرها.'
-                : 'Read, merge, edit, inspect headers, and write real .SET bank files & .ZIP archives.'}
-            </p>
           </div>
 
           {/* Primary Real Action Controls */}
@@ -2389,7 +2403,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
               <div>
                 <h3 className="text-sm font-black text-[#BAE6FD]">
-                  {isAr ? '1. السيت المصدر (قراءة حقيقية)' : '1. Source .SET Explorer'}
+                  {isAr ? '1. السيت المصدر' : '1. Source .SET'}
                 </h3>
                 {sourceSet ? (
                   <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
@@ -2628,13 +2642,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               <div className="py-12 px-4 text-center shadow-[inset_0_2px_12px_rgba(0,0,0,0.88)] rounded-xl bg-[#050507]/85 space-y-3">
                 <FolderOpen className="w-8 h-8 text-[#38BDF8] mx-auto" />
                 <div className="text-sm font-bold text-[#BAE6FD]">
-                  {isAr ? 'اختر مجلد .SET أو ملف .ZIP للبدء' : 'Load a Real .SET Folder or .ZIP Archive'}
+                  {isAr ? 'اختر مجلد .SET أو .ZIP' : 'Load .SET Folder or .ZIP'}
                 </div>
-                <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                  {isAr
-                    ? 'افتح مجلد سيت من الهاتف أو فلاشة USB OTG أو ملف .ZIP لفحص مجلدات STYLE و SOUND و PERFORM و PAD و MULTISMP و PCM.'
-                    : 'Open a real .SET folder from device storage, USB OTG, or a .ZIP archive to inspect STYLE, SOUND, PERFORM, PAD, MULTISMP, and PCM files.'}
-                </p>
               </div>
             )}
           </div>
@@ -2670,7 +2679,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
               <div>
                 <h3 className="text-sm font-black text-[#BAE6FD]">
-                  {isAr ? '2. السيت الجديد قيد البناء (Target .SET)' : '2. Target .SET Builder'}
+                  {isAr ? '2. السيت الهدف (.SET)' : '2. Target .SET'}
                 </h3>
                 <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
                   {normalizeSetName(targetSet.setName)} · {targetStats.totalFiles} {isAr ? 'ملف' : 'files'} ·{' '}
@@ -2892,17 +2901,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           <div className="space-y-1">
             <h3 className="text-sm font-black text-[#BAE6FD] flex items-center gap-2">
               <Usb className="w-4 h-4 text-[#38BDF8] shrink-0" />
-              <span>
-                {isAr
-                  ? '3. التصدير والحفظ إلى USB OTG أو قرص الأورج (DISK)'
-                  : '3. Export & Direct Write to USB OTG / Keyboard Storage'}
-              </span>
+              <span>{isAr ? '3. التصدير والحفظ' : '3. Export & Save'}</span>
             </h3>
-            <p className="text-[11px] text-slate-400">
-              {isAr
-                ? 'تصدير السيت كملف .SET.ZIP أو حفظ المجلد مباشرة.'
-                : 'Export as compressed .SET.ZIP or save the .SET folder directly.'}
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -3036,17 +3036,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 <div>
                   <h2 className="text-xl sm:text-2xl font-black text-[#BAE6FD] tracking-tight flex items-center gap-3">
                     <Music2 className="w-6 h-6 text-[#38BDF8] shrink-0" />
-                    <span>
-                      {isAr
-                        ? 'مستخرج الأصوات والآلات الحقيقية'
-                        : 'Real Instrument Voices Extractor'}
-                    </span>
+                    <span>{isAr ? 'مستخرج الأصوات' : 'Voices Extractor'}</span>
                   </h2>
-                  <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">
-                    {isAr
-                      ? 'استمع للعينات بوضوح واختر للتصدير بصيغة WAV أو حزمة (.KMP + .KSF).'
-                      : 'Audition samples clearly and export WAV or (.KMP + .KSF) packages.'}
-                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -3635,17 +3626,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                 <div>
                   <h2 className="text-lg sm:text-xl font-black text-[#BAE6FD] flex items-center gap-2.5">
                     <Scissors className="w-5 h-5 text-[#38BDF8] shrink-0" />
-                    <span>
-                      {isAr
-                        ? 'مقصّ الدورة والصوت الخارجي — Loop & Voice Cutter (.WAV)'
-                        : 'External Audio & Loop Cutter → 44.1kHz 16-bit WAV'}
-                    </span>
+                    <span>{isAr ? 'مقص الصوت (WAV)' : 'Loop & Voice Cutter (WAV)'}</span>
                   </h2>
-                  <p className="text-xs text-slate-400 mt-1">
-                    {isAr
-                      ? 'قصّ الصوت بدقة مع معاينة التكرار المتصل وتصدير WAV متوافق مع الأورج.'
-                      : 'Trim audio with millisecond precision, preview seamless loops, and export 44100 Hz 16-bit Mono WAV.'}
-                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">

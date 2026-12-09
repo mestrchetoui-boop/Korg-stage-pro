@@ -1785,3 +1785,479 @@ export async function writeTargetSetFolderNative(
     folderUri,
   };
 }
+
+// =========================================================================
+// SHARED ACTIVE SET SESSION & COPILOT PROGRAM/COMBI INDEXER + ZIP BUILDER
+// =========================================================================
+
+export interface IndexedCopilotSetItem {
+  id: string;
+  itemType: 'sound' | 'combi';
+  name: string;
+  bankLabel: string;
+  locationLabel: string;
+  sourcePath: string;
+  sourceFileName: string;
+  msb: number;
+  lsb: number;
+  pc: number;
+  programNumber: number;
+  linkedKmpPaths: string[];
+  linkedPcmPaths: string[];
+  linkedSamplesBytes: number;
+  inspection: IndividualSoundInspectionResult;
+  soundEntry: IndividualSoundEntry;
+}
+
+export interface IndexedSetCatalog {
+  setName: string;
+  totalFiles: number;
+  totalBytes: number;
+  sounds: IndexedCopilotSetItem[];
+  combis: IndexedCopilotSetItem[];
+  stylesCount: number;
+  styleFileNames: string[];
+  soundBankFiles: string[];
+  performFiles: string[];
+  kmpCount: number;
+  pcmCount: number;
+}
+
+export interface CopilotSetExportResult {
+  blob: Blob;
+  filename: string;
+  setName: string;
+  itemName: string;
+  itemType: 'sound' | 'combi';
+  bankLabel: string;
+  locationLabel: string;
+  totalFiles: number;
+  patchedCount: number;
+  soundFilesCount: number;
+  performFilesCount: number;
+  kmpFilesCount: number;
+  pcmFilesCount: number;
+  sizeBytes: number;
+}
+
+let activeLoadedKorgSetSession: LoadedKorgSet | null = null;
+let activeTargetKorgModelSession: KorgTargetModelId = 'pa600';
+const activeSetSubscribers = new Set<(loaded: LoadedKorgSet | null) => void>();
+const indexedSetCatalogCache = new WeakMap<LoadedKorgSet, IndexedSetCatalog>();
+
+export function getActiveLoadedKorgSet(): LoadedKorgSet | null {
+  return activeLoadedKorgSetSession;
+}
+
+export function setActiveLoadedKorgSet(loaded: LoadedKorgSet | null): void {
+  activeLoadedKorgSetSession = loaded;
+  if (loaded) {
+    // Warm up the catalog immediately in WeakMap cache
+    indexLoadedKorgSetCatalog(loaded);
+  }
+  activeSetSubscribers.forEach((listener) => {
+    try {
+      listener(loaded);
+    } catch {}
+  });
+}
+
+export function subscribeActiveKorgSet(
+  listener: (loaded: LoadedKorgSet | null) => void
+): () => void {
+  activeSetSubscribers.add(listener);
+  return () => {
+    activeSetSubscribers.delete(listener);
+  };
+}
+
+export function getActiveTargetKorgModel(): KorgTargetModelId {
+  return activeTargetKorgModelSession;
+}
+
+export function setActiveTargetKorgModel(model: KorgTargetModelId): void {
+  activeTargetKorgModelSession = model;
+}
+
+export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetCatalog {
+  const cached = indexedSetCatalogCache.get(loadedSet);
+  if (cached) return cached;
+
+  const sounds: IndexedCopilotSetItem[] = [];
+  const combis: IndexedCopilotSetItem[] = [];
+  const seenSoundKeys = new Set<string>();
+  const seenCombiKeys = new Set<string>();
+
+  const soundBankEntries = loadedSet.files.filter(
+    (f) => f.folder === 'SOUND' || f.ext === 'PCG'
+  );
+  const performEntries = loadedSet.files.filter(
+    (f) => f.folder === 'PERFORM' || f.ext === 'PRF' || f.ext === 'KST' || f.ext === 'CMB'
+  );
+  const styleEntries = loadedSet.files.filter(
+    (f) => f.folder === 'STYLE' || f.ext === 'STY'
+  );
+  const kmpEntries = loadedSet.files.filter(
+    (f) => f.folder === 'MULTISMP' || f.ext === 'KMP' || f.ext === 'KSF'
+  );
+  const pcmEntries = loadedSet.files.filter(
+    (f) => f.folder === 'PCM' || f.ext === 'PCM'
+  );
+
+  for (const pcgEntry of soundBankEntries) {
+    const inspection = inspectIndividualSoundsInBinaryFile(pcgEntry, loadedSet);
+    if (inspection.sounds.length > 0) {
+      for (const snd of inspection.sounds) {
+        const dedupeKey = `${pcgEntry.relativePath}::${snd.name.toUpperCase()}::${snd.programNumber}`;
+        if (seenSoundKeys.has(dedupeKey)) continue;
+        seenSoundKeys.add(dedupeKey);
+        sounds.push({
+          id: `snd::${snd.id}`,
+          itemType: 'sound',
+          name: snd.name,
+          bankLabel: snd.bankLabel,
+          locationLabel: snd.locationLabel,
+          sourcePath: pcgEntry.relativePath,
+          sourceFileName: pcgEntry.fileName,
+          msb: snd.msb,
+          lsb: snd.lsb,
+          pc: snd.pc,
+          programNumber: snd.programNumber,
+          linkedKmpPaths: snd.linkedKmpPaths,
+          linkedPcmPaths: snd.linkedPcmPaths,
+          linkedSamplesBytes: snd.linkedSamplesBytes,
+          inspection,
+          soundEntry: snd,
+        });
+      }
+    } else {
+      const bankFallbackName = stripExt(pcgEntry.fileName) || pcgEntry.fileName;
+      const fallbackSound: IndividualSoundEntry = {
+        id: `${pcgEntry.relativePath}::bank_0`,
+        slotIndex: 0,
+        programNumber: 1,
+        pc: 0,
+        msb: inspection.msb,
+        lsb: inspection.lsb,
+        bankLabel: inspection.bankLabel,
+        locationLabel: `${inspection.bankLabel} · Full Bank`,
+        name: bankFallbackName,
+        byteOffset: 0,
+        byteLength: pcgEntry.bytes.byteLength,
+        nameByteOffset: 0,
+        nameByteLength: 0,
+        linkedKmpPaths: [],
+        linkedPcmPaths: [],
+        linkedSamplesBytes: 0,
+      };
+      const bankInspection: IndividualSoundInspectionResult = {
+        ...inspection,
+        sounds: [fallbackSound],
+      };
+      sounds.push({
+        id: `snd::${fallbackSound.id}`,
+        itemType: 'sound',
+        name: bankFallbackName,
+        bankLabel: inspection.bankLabel,
+        locationLabel: fallbackSound.locationLabel,
+        sourcePath: pcgEntry.relativePath,
+        sourceFileName: pcgEntry.fileName,
+        msb: inspection.msb,
+        lsb: inspection.lsb,
+        pc: 0,
+        programNumber: 1,
+        linkedKmpPaths: [],
+        linkedPcmPaths: [],
+        linkedSamplesBytes: 0,
+        inspection: bankInspection,
+        soundEntry: fallbackSound,
+      });
+    }
+  }
+
+  for (const prfEntry of performEntries) {
+    const inspection = inspectIndividualSoundsInBinaryFile(prfEntry, loadedSet);
+    if (inspection.sounds.length > 0) {
+      for (const snd of inspection.sounds) {
+        const dedupeKey = `${prfEntry.relativePath}::${snd.name.toUpperCase()}::${snd.programNumber}`;
+        if (seenCombiKeys.has(dedupeKey)) continue;
+        seenCombiKeys.add(dedupeKey);
+        const combiLabel = prfEntry.ext === 'KST' ? 'KBD SET / STS' : 'COMBI / PERFORM';
+        combis.push({
+          id: `cmb::${snd.id}`,
+          itemType: 'combi',
+          name: snd.name,
+          bankLabel: `${combiLabel} · ${snd.bankLabel}`,
+          locationLabel: snd.locationLabel,
+          sourcePath: prfEntry.relativePath,
+          sourceFileName: prfEntry.fileName,
+          msb: snd.msb,
+          lsb: snd.lsb,
+          pc: snd.pc,
+          programNumber: snd.programNumber,
+          linkedKmpPaths: snd.linkedKmpPaths,
+          linkedPcmPaths: snd.linkedPcmPaths,
+          linkedSamplesBytes: snd.linkedSamplesBytes,
+          inspection,
+          soundEntry: snd,
+        });
+      }
+    } else {
+      const perfFallbackName = stripExt(prfEntry.fileName) || prfEntry.fileName;
+      const fallbackCombi: IndividualSoundEntry = {
+        id: `${prfEntry.relativePath}::perf_0`,
+        slotIndex: 0,
+        programNumber: 1,
+        pc: 0,
+        msb: inspection.msb,
+        lsb: inspection.lsb,
+        bankLabel: inspection.bankLabel,
+        locationLabel: `${inspection.bankLabel} · Performance Bank`,
+        name: perfFallbackName,
+        byteOffset: 0,
+        byteLength: prfEntry.bytes.byteLength,
+        nameByteOffset: 0,
+        nameByteLength: 0,
+        linkedKmpPaths: [],
+        linkedPcmPaths: [],
+        linkedSamplesBytes: 0,
+      };
+      const bankInspection: IndividualSoundInspectionResult = {
+        ...inspection,
+        sounds: [fallbackCombi],
+      };
+      combis.push({
+        id: `cmb::${fallbackCombi.id}`,
+        itemType: 'combi',
+        name: perfFallbackName,
+        bankLabel: inspection.bankLabel,
+        locationLabel: fallbackCombi.locationLabel,
+        sourcePath: prfEntry.relativePath,
+        sourceFileName: prfEntry.fileName,
+        msb: inspection.msb,
+        lsb: inspection.lsb,
+        pc: 0,
+        programNumber: 1,
+        linkedKmpPaths: [],
+        linkedPcmPaths: [],
+        linkedSamplesBytes: 0,
+        inspection: bankInspection,
+        soundEntry: fallbackCombi,
+      });
+    }
+  }
+
+  const catalog: IndexedSetCatalog = {
+    setName: loadedSet.setName,
+    totalFiles: loadedSet.files.length,
+    totalBytes: loadedSet.totalBytes,
+    sounds,
+    combis,
+    stylesCount: styleEntries.length,
+    styleFileNames: styleEntries.map((s) => s.fileName),
+    soundBankFiles: soundBankEntries.map((s) => s.fileName),
+    performFiles: performEntries.map((s) => s.fileName),
+    kmpCount: kmpEntries.length,
+    pcmCount: pcmEntries.length,
+  };
+
+  indexedSetCatalogCache.set(loadedSet, catalog);
+  return catalog;
+}
+
+function sanitizeExportSetFolderName(rawItemName: string, itemType: 'sound' | 'combi'): string {
+  const cleaned = rawItemName
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const prefix = cleaned || (itemType === 'combi' ? 'COMBI_EXPORT' : 'SOUND_EXPORT');
+  return `${prefix.slice(0, 22)}.SET`;
+}
+
+/**
+ * Uses the exact same Set Manager dependency & binary container engine
+ * (`copyIndividualSoundsIntoTargetSet`, `copyItemsIntoTargetSet`, `buildTargetSetZipBlob`)
+ * to export any individual Program/Sound or Combi/Performance as a valid `<NAME>.SET.zip`.
+ */
+export async function exportCopilotSetItemAsZip(
+  item: IndexedCopilotSetItem,
+  loadedSetInput?: LoadedKorgSet | null,
+  targetModelInput?: KorgTargetModelId
+): Promise<CopilotSetExportResult> {
+  const loadedSet = loadedSetInput || getActiveLoadedKorgSet();
+  if (!loadedSet) {
+    throw new Error('لا يوجد ملف .SET مفتوح حالياً في مدير السيت أو المحادثة.');
+  }
+
+  const targetModel = targetModelInput || getActiveTargetKorgModel();
+  const exportSetName = sanitizeExportSetFolderName(item.name, item.itemType);
+  let target = createEmptyTargetSet(exportSetName);
+
+  // 1. Copy the selected Program (.PCG slot) or Combi/Performance (.PRF/.KST slot)
+  // with Set Manager's in-place slot isolation + direct KMP/PCM dependencies.
+  const copyRes = copyIndividualSoundsIntoTargetSet(
+    target,
+    loadedSet,
+    item.inspection,
+    [item.soundEntry.id],
+    true
+  );
+  target = copyRes.nextTarget;
+
+  // 2. If exporting a Combi/Performance, resolve & include linked SOUND/*.PCG banks + their KMP/PCM
+  // so hardware keyboards have the Program definitions required by the Combi/STS.
+  if (item.itemType === 'combi') {
+    const soundBanks = loadedSet.files.filter((f) => f.folder === 'SOUND' || f.ext === 'PCG');
+    const sliceStart = Math.max(0, item.soundEntry.byteOffset);
+    const sliceEnd = Math.min(
+      item.inspection.entry.bytes.length,
+      Math.max(sliceStart + 64, item.soundEntry.byteOffset + item.soundEntry.byteLength)
+    );
+    const combiTokens = extractBinaryReferenceTokens(
+      item.inspection.entry.bytes.subarray(sliceStart, sliceEnd)
+    );
+    const nameTokens = new Set(
+      item.name
+        .toUpperCase()
+        .split(/[^A-Z0-9_-]+/)
+        .filter((t) => t.length >= 3 && !IGNORED_NOISE_TOKENS.has(t))
+    );
+
+    const linkedPcgPaths: string[] = [];
+    for (const pcg of soundBanks) {
+      const pcgBase = stripExt(pcg.fileName).toUpperCase();
+      if (
+        combiTokens.explicitRefsUpper.has(pcg.fileName.toUpperCase()) ||
+        combiTokens.explicitRefsUpper.has(pcgBase) ||
+        combiTokens.tokensUpper.has(pcgBase)
+      ) {
+        linkedPcgPaths.push(pcg.relativePath);
+        continue;
+      }
+      // Check if individual sounds inside this .PCG match tokens inside the Combi slot
+      const pcgInspect = inspectIndividualSoundsInBinaryFile(pcg, loadedSet);
+      const hasReferencedSlot = pcgInspect.sounds.some((s) => {
+        const sUpper = s.name.toUpperCase();
+        if (combiTokens.tokensUpper.has(sUpper)) return true;
+        for (const nt of nameTokens) {
+          if (sUpper.includes(nt)) return true;
+        }
+        return false;
+      });
+      if (hasReferencedSlot) {
+        linkedPcgPaths.push(pcg.relativePath);
+      }
+    }
+
+    // Fallback: if Combi didn't expose ASCII bank tokens (packed/binary coordinates),
+    // include the first user PCG banks (excluding DK unless matched) so the Combi resolves voices on hardware.
+    if (linkedPcgPaths.length === 0 && soundBanks.length > 0) {
+      const nonDk = soundBanks.filter((f) => !/DK|DRUM/i.test(f.fileName));
+      const fallbackBanks = nonDk.length > 0 ? nonDk.slice(0, 2) : soundBanks.slice(0, 2);
+      fallbackBanks.forEach((b) => linkedPcgPaths.push(b.relativePath));
+    }
+
+    if (linkedPcgPaths.length > 0) {
+      const depCopy = copyItemsIntoTargetSet(target, loadedSet, linkedPcgPaths, true);
+      target = depCopy.nextTarget;
+    }
+  } else {
+    // For single Sounds: if slot-level binary scan didn't catch a shared/bank-level KMP/PCM
+    // (common when samples live in shared RAM.PCM / USERPCM.PCM), run bank-level resolver too.
+    const hasSamplesAlready = target.files.some(
+      (f) => f.folder === 'MULTISMP' || f.folder === 'PCM' || f.ext === 'KMP' || f.ext === 'PCM'
+    );
+    if (!hasSamplesAlready) {
+      const bankDeps = resolveDependenciesFromSourceSet(loadedSet, [item.inspection.entry]);
+      const extraPaths = [
+        ...bankDeps.kmpFiles.slice(0, 8).map((k) => k.relativePath),
+        ...bankDeps.pcmFiles.slice(0, 4).map((p) => p.relativePath),
+      ];
+      if (extraPaths.length > 0) {
+        const extraRes = copyItemsIntoTargetSet(target, loadedSet, extraPaths, false);
+        target = extraRes.nextTarget;
+      }
+    }
+  }
+
+  // 3. Ensure at least shared generic RAM PCM is kept if MULTISMP KMP files were included without PCM
+  const hasKmp = target.files.some((f) => f.folder === 'MULTISMP' || f.ext === 'KMP');
+  const hasPcm = target.files.some((f) => f.folder === 'PCM' || f.ext === 'PCM');
+  if (hasKmp && !hasPcm) {
+    const genericPcm = loadedSet.files.filter(
+      (f) =>
+        (f.folder === 'PCM' || f.ext === 'PCM') &&
+        /^(RAM|USERPCM|PCM\d*|SAMPLE\d*)$/i.test(stripExt(f.fileName))
+    );
+    if (genericPcm.length > 0) {
+      const pcmRes = copyItemsIntoTargetSet(
+        target,
+        loadedSet,
+        genericPcm.slice(0, 2).map((p) => p.relativePath),
+        false
+      );
+      target = pcmRes.nextTarget;
+    }
+  }
+
+  const zipRes = await buildTargetSetZipBlob(target, targetModel);
+
+  const soundFilesCount = target.files.filter((f) => f.folder === 'SOUND' || f.ext === 'PCG').length;
+  const performFilesCount = target.files.filter(
+    (f) => f.folder === 'PERFORM' || f.ext === 'PRF' || f.ext === 'KST'
+  ).length;
+  const kmpFilesCount = target.files.filter(
+    (f) => f.folder === 'MULTISMP' || f.ext === 'KMP' || f.ext === 'KSF'
+  ).length;
+  const pcmFilesCount = target.files.filter((f) => f.folder === 'PCM' || f.ext === 'PCM').length;
+
+  return {
+    blob: zipRes.blob,
+    filename: zipRes.filename,
+    setName: target.setName,
+    itemName: item.name,
+    itemType: item.itemType,
+    bankLabel: item.bankLabel,
+    locationLabel: item.locationLabel,
+    totalFiles: zipRes.totalFiles,
+    patchedCount: zipRes.patchedCount,
+    soundFilesCount,
+    performFilesCount,
+    kmpFilesCount,
+    pcmFilesCount,
+    sizeBytes: zipRes.blob.size,
+  };
+}
+
+export async function saveOrShareBlobCrossPlatform(
+  blob: Blob,
+  filename: string,
+  dialogTitle: string = 'Save / Share KORG .SET.ZIP'
+): Promise<{ nativeShared: boolean; uri?: string }> {
+  if (isCapacitorNativePlatform()) {
+    const base64Data = await blobToBase64(blob);
+    await Filesystem.writeFile({
+      path: filename,
+      data: base64Data,
+      directory: Directory.Cache,
+      recursive: true,
+    });
+    const { uri } = await Filesystem.getUri({
+      path: filename,
+      directory: Directory.Cache,
+    });
+    await Share.share({
+      title: filename,
+      text: `${filename} (${formatFileSize(blob.size)})`,
+      url: uri,
+      files: [uri],
+      dialogTitle,
+    });
+    return { nativeShared: true, uri };
+  }
+
+  triggerWebBlobDownload(blob, filename);
+  return { nativeShared: false };
+}
+

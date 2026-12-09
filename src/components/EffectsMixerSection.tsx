@@ -502,14 +502,9 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                     GLOBAL
                   </span>
                   <h2 className="text-sm sm:text-base font-black tracking-tight text-white">
-                    Mastering Suite
+                    {isAr ? 'الماستر والميكسر' : 'Mastering Suite'}
                   </h2>
                 </div>
-                <p className="text-[11px] text-neutral-400">
-                  {isAr
-                    ? 'معالج الماسترينغ الاحترافي · إرسال MIDI فوري للأورج'
-                    : 'Korg Pa3X / Pa4X Master Processor · Direct Hardware MIDI Out'}
-                </p>
               </div>
             </div>
 
@@ -1240,13 +1235,8 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 </div>
                 <div>
                   <h3 className="text-sm font-black tracking-wide text-white uppercase">
-                    WAVES MAXX AUDIO® Suite
+                    WAVES MAXX AUDIO®
                   </h3>
-                  <p className="text-[11px] text-neutral-400">
-                    {isAr
-                      ? 'معالج الديناميك والباص والوضوح الصوتي العالمي'
-                      : 'Global Mastering Dynamics, Bass Extension & Stereo Imaging'}
-                  </p>
                 </div>
               </div>
 
@@ -1465,13 +1455,8 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 </div>
                 <div>
                   <h3 className="text-sm font-black tracking-wide text-white uppercase">
-                    {isAr ? 'ميكسر طبقات الأورج الفوري (CC#7 / CC#10)' : 'Live Multi-Part MIDI Mixer (CC#7 / CC#10)'}
+                    {isAr ? 'الميكسر (CC#7 / CC#10)' : 'MIDI Mixer (CC#7 / CC#10)'}
                   </h3>
-                  <p className="text-[11px] text-neutral-400">
-                    {isAr
-                      ? 'متزامن لحظياً مع الأوامر الصوتية والنصية للمساعد الذكي'
-                      : 'Synchronized live with AI Voice & Text Copilot commands'}
-                  </p>
                 </div>
               </div>
 

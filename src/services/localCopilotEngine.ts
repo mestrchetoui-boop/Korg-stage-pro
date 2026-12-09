@@ -1,6 +1,11 @@
 import { CustomPadButton, NoteName } from '../types';
 import { queryGeminiDirectClient } from './geminiDirectClient';
-import { NOTE_NAMES, NOTE_ARABIC_NAMES, KORG_SOUND_LIBRARY } from '../data/korgPresets';
+import {
+  NOTE_NAMES,
+  NOTE_ARABIC_NAMES,
+  buildAll16x40SoundBankDefaults,
+  getSoundBankDisplayName,
+} from '../data/korgPresets';
 import { midiEngine } from './midiEngine';
 import {
   loadSavedSmartModelId,
@@ -42,15 +47,46 @@ import {
   normalizeAr,
   normalizeLooseAr,
   phoneticCorrectArabic,
-  fuzzyFindBestPad,
   getNextOrPrevSoundPad,
+  getActiveOpenBankPage,
+  parseExplicitTargetBankFromText,
+  searchPadsWithBankLock,
+  IndexedStageEntry,
 } from './smartVoiceIndex';
 import { midiSentinelService, DISMISS_SENTINEL_EVENT } from './midiSentinelService';
+import {
+  getActiveLoadedKorgSet,
+  indexLoadedKorgSetCatalog,
+  exportCopilotSetItemAsZip,
+  formatFileSize,
+  IndexedCopilotSetItem,
+  IndexedSetCatalog,
+  CopilotSetExportResult,
+} from './korgSetEngine';
+
+export type CopilotDownloadPackPayload = CopilotSetExportResult;
+
+export interface CopilotChoiceOption {
+  id: string;
+  label: string; // "[الاسم — اسم البنك]"
+  kind: 'sound' | 'style' | 'set_item';
+  pad?: CustomPadButton;
+  setItem?: IndexedCopilotSetItem;
+}
+
+export interface ApplyMaqamActionPayload {
+  nameAr: string;
+  quarterNotes: NoteName[];
+  isNatural?: boolean;
+}
 
 export interface LocalCopilotResult {
   handled: boolean;
   replyText?: string;
   shortStatusText?: string;
+  choiceOptions?: CopilotChoiceOption[];
+  applyMaqamAction?: ApplyMaqamActionPayload;
+  downloadPack?: CopilotDownloadPackPayload;
 }
 
 export interface CopilotHistoryItem {
@@ -602,12 +638,24 @@ export function loadSavedStageSoundPads(): CustomPadButton[] {
     const raw = localStorage.getItem('korg_arabscale_sounds');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
+      if (Array.isArray(parsed) && parsed.length >= 640) {
         return parsed.filter((p): p is CustomPadButton => Boolean(p && typeof p === 'object' && p.name));
+      }
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const defaults = buildAll16x40SoundBankDefaults();
+        const savedMap = new Map<string, CustomPadButton>();
+        parsed.forEach((p: CustomPadButton, idx: number) => {
+          if (p && typeof p === 'object' && p.name) {
+            const page = typeof p.page === 'number' && p.page >= 1 && p.page <= 16 ? p.page : 1;
+            const slot = typeof p.slotIndex === 'number' && p.slotIndex >= 0 && p.slotIndex < 40 ? p.slotIndex : idx % 40;
+            savedMap.set(`${page}:${slot}`, p);
+          }
+        });
+        return defaults.map((def) => savedMap.get(`${def.page}:${def.slotIndex}`) || def);
       }
     }
   } catch {}
-  return [];
+  return buildAll16x40SoundBankDefaults();
 }
 
 export function loadSavedStageStylePads(): CustomPadButton[] {
@@ -627,11 +675,15 @@ function triggerSavedPad(
   pad: CustomPadButton,
   activeBrand: 'korg' | 'yamaha',
   keyboardMode: KeyboardEngineMode
-): { bankNumber: number; performanceNumber: number; modelLabel: string } {
+): { bankNumber: number; performanceNumber: number; modelLabel: string; bankPage: number; bankLabelAr: string } {
   const smartId = loadSavedSmartModelId();
   const routing = resolveUnifiedSoundRouting(smartId, activeBrand, keyboardMode);
-  const bankNumber = pad.bankNumber ?? (pad.page ? pad.page - 1 : 0);
+  const bankPage = Math.max(1, Math.min(16, Number(pad.page) || (pad.bankNumber ?? 0) + 1));
+  const bankNumber = pad.bankNumber ?? bankPage - 1;
   const performanceNumber = pad.performanceNumber ?? (pad.slotIndex ?? 0) + 1;
+  const slotIndex = Math.max(0, Math.min(39, pad.slotIndex ?? performanceNumber - 1));
+  const subPage = Math.floor(slotIndex / 8) + 1;
+  const bankLabelAr = pad.bankName || getSoundBankDisplayName(bankPage, true);
 
   midiEngine.sendUnifiedSoundBurst({
     mode: routing.mode,
@@ -645,15 +697,16 @@ function triggerSavedPad(
 
   try {
     localStorage.setItem('korg_stage_active_sound_id', pad.id);
-    localStorage.setItem('korg_stage_active_sound_bank', String(pad.page ?? bankNumber + 1));
+    localStorage.setItem('korg_stage_active_sound_bank', String(bankPage));
+    localStorage.setItem('korg_stage_active_sound_subpage', String(subPage));
     window.dispatchEvent(
       new CustomEvent('korg-stage-select-pad', {
-        detail: { padId: pad.id, page: pad.page ?? bankNumber + 1 },
+        detail: { padId: pad.id, page: bankPage, slotIndex, performanceNumber },
       })
     );
   } catch {}
 
-  return { bankNumber, performanceNumber, modelLabel: routing.modelLabel };
+  return { bankNumber, performanceNumber, modelLabel: routing.modelLabel, bankPage, bankLabelAr };
 }
 
 function triggerSavedStylePad(pad: CustomPadButton, autoStart: boolean = true): void {
@@ -1174,6 +1227,469 @@ function getTrackDisplayName(id: MixerTrackId, isAr: boolean): string {
   return isAr ? names[id].ar : names[id].en;
 }
 
+function buildChoiceOptionsFromEntries(entries: IndexedStageEntry[], kind: 'sound' | 'style'): CopilotChoiceOption[] {
+  return entries.map((e) => ({
+    id: `${kind}_${e.pad.id}`,
+    label: `[${e.exactName} — ${e.bankLabelAr}]`,
+    kind,
+    pad: e.pad,
+  }));
+}
+
+export function executeChoiceOption(
+  option: CopilotChoiceOption,
+  actions: LocalCopilotActions
+): LocalCopilotResult {
+  const isAr = actions.lang === 'ar';
+  if (!option.pad) {
+    return { handled: false };
+  }
+  if (option.kind === 'style') {
+    triggerSavedStylePad(option.pad, true);
+    const pageNum = option.pad.page ?? 1;
+    return {
+      handled: true,
+      shortStatusText: isAr ? `إيقاع: ${option.pad.name} ✓` : `Style: ${option.pad.name} ✓`,
+      replyText: isAr
+        ? `تم تشغيل إيقاع "${option.pad.name}" (بنك الإيقاعات ${pageNum}) وإرساله للأورج.`
+        : `Selected and started Style "${option.pad.name}" (Bank ${pageNum}).`,
+    };
+  }
+  const info = triggerSavedPad(option.pad, actions.activeBrand, actions.keyboardMode);
+  return {
+    handled: true,
+    shortStatusText: isAr ? `صوت: ${option.pad.name} (${info.bankLabelAr}) ✓` : `Sound: ${option.pad.name} ✓`,
+    replyText: isAr
+      ? `تم فتح صوت "${option.pad.name}" من (${info.bankLabelAr} · رقم ${info.performanceNumber}) وإرساله إلى ${info.modelLabel}.`
+      : `Opened "${option.pad.name}" (${info.bankLabelAr} · #${info.performanceNumber}) on ${info.modelLabel}.`,
+  };
+}
+
+// ==================== SET MANAGER & COMBI ENGINE DIRECT INTEGRATION ====================
+
+const CONVERSATIONAL_ACK_REGEX =
+  /^(?:باهي|تمام|ايه|اي|أي|نعم|لا|مريقل|مريكل|مريكله|يعطيك\s*الصحه|بارك\s*الله\s*فيك|عسلامه|اهلا|مرحبا|السلام\s*عليكم|وعليكم\s*السلام|صباح\s*الخير|مساء\s*الخير|شكرا|شكراً|مرسي|ميرسي|يسلمو|تسلم|عاش|واضح|ممتاز|هايل|روعه|جميل|حلو|فهمت|ماشي|حاضر|طيب|زين|كويس|اوكي|اوك|برافو|صحيت|يعيشك|ok|okay|k|thx|thanks|thank\s*you|merci|d'accord|dac|oui|non|yes|no|cool|good|great|nice|awesome|hi|hello|hey|salam|salem|bravo)(?:\s+(?:باهي|تمام|ايه|نعم|مريقل|شكرا|شكراً|جزيلا|خويا|صديقي|حبيبي|يا\s*غالي|يعطيك\s*الصحه|ok|thanks|merci|friend|bro))*[!.\s؟?]*$/i;
+
+function matchShortConversationalMessage(rawInput: string): LocalCopilotResult | null {
+  const cleaned = rawInput
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .trim();
+  if (!cleaned) return null;
+
+  if (!CONVERSATIONAL_ACK_REGEX.test(cleaned)) {
+    return null;
+  }
+
+  const effectiveLang = detectMessageLanguage(rawInput);
+  const loadedSet = getActiveLoadedKorgSet();
+  const catalog = loadedSet ? indexLoadedKorgSetCatalog(loadedSet) : null;
+
+  if (effectiveLang === 'en') {
+    if (catalog) {
+      return {
+        handled: true,
+        shortStatusText: `SET Ready: ${catalog.setName}`,
+        replyText: `You're welcome! Your SET "${catalog.setName}" is loaded right now (${catalog.sounds.length} sounds & ${catalog.combis.length} combis). Ask me to list them or extract any sound/combi as a ready .SET.zip anytime.`,
+      };
+    }
+    return {
+      handled: true,
+      shortStatusText: 'Ready to help',
+      replyText:
+        "You're welcome! Ask me anytime about Arabic/Tunisian Maqams, live pitch listening, or upload a .SET.zip file to browse and export single Sounds or Combis.",
+    };
+  }
+
+  if (catalog) {
+    return {
+      handled: true,
+      shortStatusText: `السيت جاهز: ${catalog.setName}`,
+      replyText: `على الرحب والسعة! السيت "${catalog.setName}" مفتوح حالياً في مدير السيت (${catalog.sounds.length} صوت مفرد و ${catalog.combis.length} كومبي/أداء). قولي فقط اسم أي صوت أو كومبي نخرجهولك بصيغة .SET.zip أو اسألني عن أي مقام وتشريق.`,
+    };
+  }
+
+  return {
+    handled: true,
+    shortStatusText: 'جاهز للمساعدة',
+    replyText:
+      'على الرحب والسعة! أنا هنا في خدمتك لأي شيء موسيقي — تحليل العزف الحي، ضبط المقامات والتشريق على الأورج، أو قراءة ملفات .SET.zip واستخراج أي صوت أو كومبي جاهز للأورج.',
+  };
+}
+
+function buildSearchTermsForSetQuery(rawQuery: string): string[] {
+  const norm = normalizeAr(phoneticCorrectArabic(rawQuery));
+  const terms = new Set<string>();
+
+  for (const kw of SOUND_KEYWORD_MAP) {
+    if (kw.regex.test(norm)) {
+      kw.tokens.forEach((t) => terms.add(t.toLowerCase()));
+    }
+  }
+
+  const extraKeywords: Array<{ regex: RegExp; tokens: string[] }> = [
+    { regex: /(?:كلارينيت|كلارنيت|clarinet)/i, tokens: ['clari', 'clarinet'] },
+    { regex: /(?:شعبي|مزود|ربوخ|mezoued|chaabi)/i, tokens: ['mezoued', 'zourna', 'gasba', 'mijwez', 'chaabi'] },
+    { regex: /(?:قصبه|قصبة|gasba)/i, tokens: ['gasba', 'qasba', 'nay'] },
+    { regex: /(?:راي|rai|ray)/i, tokens: ['rai', 'ray', 'lead', 'brass'] },
+    { regex: /(?:كمان|كمنجه|فيولين|violin|string)/i, tokens: ['violin', 'kaman', 'string', 'str'] },
+    { regex: /(?:اكورديون|الاكورديون|اكورديان|musette|accord)/i, tokens: ['accord', 'acc', 'musette', 'fisa'] },
+    { regex: /(?:برس|براس|brass)/i, tokens: ['brass', 'brs'] },
+    { regex: /(?:درامز|درمز|drum|perc|طبله|دربوكه)/i, tokens: ['drum', 'dk', 'perc', 'darbuka', 'tabla'] },
+  ];
+  for (const ek of extraKeywords) {
+    if (ek.regex.test(norm)) {
+      ek.tokens.forEach((t) => terms.add(t));
+    }
+  }
+
+  const stopWords = new Set([
+    'خرجلي', 'استخرجلي', 'استخرج', 'اخرج', 'صدرلي', 'صدّرلي', 'تصدير', 'استخراج',
+    'اعطيني', 'عطيني', 'هات', 'جيب', 'نزل', 'حمل', 'تحميل', 'جهزلي', 'جهز', 'ابعتلي',
+    'صوت', 'اصوات', 'الأصوات', 'الاصوات', 'صوتا', 'برنامج', 'بروجرام', 'برامج',
+    'كومبي', 'الكومبي', 'كومبيات', 'برفورمانس', 'بيرفورمانس', 'اداء', 'الأداء',
+    'بصيغه', 'بصيغة', 'صيغه', 'صيغة', 'ملف', 'سيت', 'السيت', 'من', 'في', 'الى', 'على',
+    'عن', 'اللي', 'موجود', 'موجوده', 'موجودة', 'قائمه', 'قائمة', 'محتوي', 'محتوى',
+    'هذا', 'هذه', 'هدا', 'اي', 'أي', 'واحد', 'نجربه', 'تجربه', 'للتجربه', 'للاورج', 'الاورج',
+    'zip', 'set', 'pcg', 'prf', 'kst', 'combi', 'sound', 'sounds', 'program', 'programs',
+    'export', 'extract', 'give', 'me', 'please', 'file', 'any', 'test', 'list', 'show', 'what',
+    'فما', 'شنوه', 'شنو', 'وش', 'ايش', 'ماهي', 'ما', 'هي', 'كم', 'عندك', 'كامل',
+    'الفلاني', 'معين', 'جاهز', 'اريد', 'بغيت', 'نحب',
+  ]);
+
+  const rawWords = rawQuery
+    .toLowerCase()
+    .replace(/[؟?!.,،"'()[\]{}:/\\]+/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2);
+
+  for (const w of rawWords) {
+    const wNorm = normalizeAr(w);
+    if (stopWords.has(w) || stopWords.has(wNorm)) continue;
+    const strippedAl = wNorm.startsWith('ال') && wNorm.length > 3 ? wNorm.slice(2) : wNorm;
+    if (!stopWords.has(strippedAl)) {
+      if (/[a-z0-9]{2,}/i.test(w)) {
+        terms.add(w);
+      }
+      if (strippedAl !== w && /[a-z0-9]{2,}/i.test(strippedAl)) {
+        terms.add(strippedAl);
+      }
+    }
+  }
+
+  return Array.from(terms).filter((t) => t.length >= 2);
+}
+
+function scoreSetItemMatch(item: IndexedCopilotSetItem, terms: string[]): number {
+  if (terms.length === 0) return 0;
+  const nameLower = item.name.toLowerCase();
+  const bankLower = item.bankLabel.toLowerCase();
+  const fileLower = item.sourceFileName.toLowerCase();
+  let best = 0;
+
+  for (const term of terms) {
+    const t = term.toLowerCase();
+    if (nameLower === t) {
+      best = Math.max(best, 100);
+    } else if (nameLower.startsWith(t)) {
+      best = Math.max(best, 85);
+    } else if (nameLower.includes(t)) {
+      best = Math.max(best, 72);
+    } else if (fileLower.includes(t) || bankLower.includes(t)) {
+      best = Math.max(best, 40);
+    } else {
+      const nameWords = nameLower.split(/[^a-z0-9]+/).filter(Boolean);
+      if (nameWords.some((nw) => nw.startsWith(t) || t.startsWith(nw))) {
+        best = Math.max(best, 64);
+      }
+    }
+  }
+
+  if (best > 0 && (item.linkedKmpPaths.length > 0 || item.linkedPcmPaths.length > 0)) {
+    best += 4;
+  }
+  return best;
+}
+
+function formatSetExportSuccessResult(
+  exp: CopilotSetExportResult,
+  lang: 'ar' | 'en',
+  alternatives?: CopilotChoiceOption[]
+): LocalCopilotResult {
+  const isAr = lang === 'ar';
+  const typeLabelAr = exp.itemType === 'combi' ? 'كومبي / أداء (Combi / Perform)' : 'صوت مفرد (Program / Sound)';
+  const typeLabelEn = exp.itemType === 'combi' ? 'Combi / Performance' : 'Single Program / Sound';
+  const sizeStr = formatFileSize(exp.sizeBytes);
+
+  const detailsLineAr = [
+    exp.soundFilesCount > 0 ? `${exp.soundFilesCount} SOUND (.PCG)` : '',
+    exp.performFilesCount > 0 ? `${exp.performFilesCount} PERFORM (.PRF/.KST)` : '',
+    `${exp.kmpFilesCount} MULTISMP (.KMP)`,
+    `${exp.pcmFilesCount} PCM`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return {
+    handled: true,
+    shortStatusText: isAr ? `جاهز للتحميل: ${exp.filename} ✓` : `Ready: ${exp.filename} ✓`,
+    replyText: isAr
+      ? `تم استخراج وتجميع ${typeLabelAr} "${exp.itemName}" بنجاح عبر محرك Set Manager بصيغة .SET.zip الرسمية للأورج:\n• الملف: ${exp.filename} (${sizeStr})\n• المسار الأصلي: ${exp.locationLabel}\n• المحتويات المرتبطة: ${detailsLineAr}\n\nاضغط زر التحميل بالأسفل لتنزيل الملف ونسخه مباشرة إلى ذاكرة USB للأورج.${
+          alternatives && alternatives.length > 0
+            ? '\n\n(إذا أردت إصداراً آخر مطابقاً، اختر من الخيارات بالأسفل):'
+            : ''
+        }`
+      : `Extracted ${typeLabelEn} "${exp.itemName}" via Set Manager as a valid .SET.zip:\n• File: ${exp.filename} (${sizeStr})\n• Source: ${exp.locationLabel}\n• Included Dependencies: ${detailsLineAr}`,
+    downloadPack: exp,
+    choiceOptions: alternatives && alternatives.length > 0 ? alternatives : undefined,
+  };
+}
+
+export async function executeSetChoiceOption(
+  option: CopilotChoiceOption,
+  lang: 'ar' | 'en' = 'ar'
+): Promise<LocalCopilotResult> {
+  if (option.kind !== 'set_item' || !option.setItem) {
+    return { handled: false };
+  }
+  const exp = await exportCopilotSetItemAsZip(option.setItem);
+  return formatSetExportSuccessResult(exp, lang);
+}
+
+export async function tryHandleSetManagerCopilotIntent(
+  rawInput: string,
+  lang: 'ar' | 'en' = 'ar'
+): Promise<LocalCopilotResult | null> {
+  const effectiveLang = detectMessageLanguage(rawInput) || lang;
+  const isAr = effectiveLang === 'ar';
+  const norm = normalizeAr(phoneticCorrectArabic(rawInput));
+  if (!norm) return null;
+
+  const hasExportVerb =
+    /(?:خرجلي|استخرجلي|استخرج|اخرج|صدرلي|صدّرلي|تصدير|استخراج|جهزلي|ابعتلي|ارسل\s*لي|نزل\s*لي|حمل\s*لي|حول\s*لي|export|extract|download|build\s*zip)/i.test(
+      norm
+    ) ||
+    (/(?:اعطيني|عطيني|هات|جيب|اريد|بغيت|give\s*me)/i.test(norm) &&
+      /(?:zip|صيغه|صيغة|سيت|set|صوت|كومبي|برفورمانس|combi|نجربه)/i.test(norm));
+
+  const loadedSet = getActiveLoadedKorgSet();
+
+  const mentionsZipOrSetDomain =
+    /(?:سيت|السيت|كومبي|الكومبي|برفورمانس|بيرفورمانس|بروجرام|البروجرام|\bzip\b|\.set\b|set\s*manager|مدير\s*السيت|\bsts\b|\bcombi\b|\bpcg\b)/i.test(
+      norm
+    );
+
+  const hasListOrExistencePhrase =
+    /(?:شنو(?:ه)?|ما\s*هي|ماهي|وش|ايش|اعطيني|عرض|اعرض|اظهر|وريني|قائمه|قائمة|فما|موجود|يوجد|توجد|هل\s*يوجد|كم|محتوي|محتوى|list|show|what(?:'s|\s+is|\s+are)|inside|contents?|is\s+there|are\s+there)/i.test(
+      norm
+    );
+
+  const mentionsSetItemsWhenLoaded =
+    Boolean(loadedSet) &&
+    /(?:صوت|اصوات|الاصوات|كومبي|برفورمانس|اكورديون|عود|ناي|كمان|قصبه|مزود|ربابه|قانون|كلارينيت|ساكس|براس|بيانو|اورج|sound|sounds|combi|accord|oud|nay|violin|brass|piano)/i.test(
+      norm
+    ) &&
+    !/(?:مقام|تشريق|ربع\s*تون|شغل|افتح\s*على\s*الاورج|اعزف)/i.test(norm);
+
+  const wantsSetList =
+    hasListOrExistencePhrase && (mentionsZipOrSetDomain || mentionsSetItemsWhenLoaded);
+
+  if (!hasExportVerb && !wantsSetList) {
+    return null;
+  }
+
+  if (!mentionsZipOrSetDomain && !mentionsSetItemsWhenLoaded && !/(?:صوت|كومبي|combi|sound|program|نجربه)/i.test(norm)) {
+    return null;
+  }
+
+  if (!loadedSet) {
+    return {
+      handled: true,
+      shortStatusText: isAr ? 'لا يوجد سيت محمّل حالياً' : 'No SET loaded',
+      replyText: isAr
+        ? 'لم يتم فتح أي ملف .SET.zip بعد. اضغط على زر "ملف (SET / MIDI / صوت / مستند)" بالأسفل لرفع ملف .SET.zip، أو افتح السيت من تبويب "مدير السيت"، وسأستخرج لك فوراً أي صوت أو كومبي بصيغة .SET.zip جاهزة للأورج.'
+        : 'No .SET.zip is currently loaded. Attach a .SET.zip file below or load one in Set Manager, and I will list and extract any Sound or Combi as a ready .SET.zip.',
+    };
+  }
+
+  const catalog: IndexedSetCatalog = indexLoadedKorgSetCatalog(loadedSet);
+  const wantsCombiOnly =
+    /(?:كومبي|الكومبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b|kbd\s*set)/i.test(norm) &&
+    !/(?:صوت|اصوات|الاصوات|sound|program)/i.test(norm);
+  const wantsSoundOnly =
+    /(?:صوت|اصوات|الاصوات|بروجرام|البروجرام|sound|program)/i.test(norm) &&
+    !/(?:كومبي|الكومبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b)/i.test(norm);
+
+  const pool: IndexedCopilotSetItem[] = wantsCombiOnly
+    ? catalog.combis.length > 0
+      ? catalog.combis
+      : catalog.sounds
+    : wantsSoundOnly
+      ? catalog.sounds.length > 0
+        ? catalog.sounds
+        : catalog.combis
+      : [...catalog.sounds, ...catalog.combis];
+
+  const terms = buildSearchTermsForSetQuery(rawInput);
+  const wantsAnyOrSample =
+    /(?:اي\s*(?:صوت|كومبي|واحد)|أي\s*(?:صوت|كومبي|واحد)|نجربه|تجربه|للتجربه|عشوائي|any\s*(?:sound|combi|one)|sample\s*sound|random)/i.test(
+      norm
+    );
+
+  if (hasExportVerb) {
+    if (pool.length === 0) {
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'لا توجد أصوات أو كومبي مقروءة' : 'No readable sounds/combis',
+        replyText: isAr
+          ? `السيت "${catalog.setName}" مفتوح (${catalog.totalFiles} ملف)، لكنه لا يحتوي على ملفات SOUND (.PCG) أو PERFORM (.PRF/.KST) غير مشفرة قابلة للاستخراج.`
+          : `SET "${catalog.setName}" is loaded (${catalog.totalFiles} files), but no extractable unencrypted SOUND/PERFORM banks were detected.`,
+      };
+    }
+
+    if (wantsAnyOrSample || terms.length === 0) {
+      const preferred =
+        pool.find((i) => i.linkedKmpPaths.length > 0 || i.linkedPcmPaths.length > 0) || pool[0];
+      const exp = await exportCopilotSetItemAsZip(preferred, loadedSet);
+      const otherChoices: CopilotChoiceOption[] = pool
+        .filter((i) => i.id !== preferred.id)
+        .slice(0, 4)
+        .map((i) => ({
+          id: `exp_${i.id}`,
+          label: `📦 ${i.name} (${i.itemType === 'combi' ? 'Combi' : 'Sound'} · ${i.bankLabel})`,
+          kind: 'set_item',
+          setItem: i,
+        }));
+      return formatSetExportSuccessResult(exp, effectiveLang, otherChoices);
+    }
+
+    const scored = pool
+      .map((item) => ({ item, score: scoreSetItemMatch(item, terms) }))
+      .filter((r) => r.score >= 38)
+      .sort((a, b) => b.score - a.score);
+
+    let finalMatches = scored;
+    if (finalMatches.length === 0 && (wantsCombiOnly || wantsSoundOnly)) {
+      const allPool = [...catalog.sounds, ...catalog.combis];
+      finalMatches = allPool
+        .map((item) => ({ item, score: scoreSetItemMatch(item, terms) }))
+        .filter((r) => r.score >= 38)
+        .sort((a, b) => b.score - a.score);
+    }
+
+    if (finalMatches.length === 0) {
+      const quickOptions: CopilotChoiceOption[] = pool.slice(0, 6).map((i) => ({
+        id: `exp_${i.id}`,
+        label: `📦 ${i.name} (${i.itemType === 'combi' ? 'Combi' : 'Sound'})`,
+        kind: 'set_item',
+        setItem: i,
+      }));
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'لم يتم العثور على مطابقة تامة' : 'No exact match in SET',
+        replyText: isAr
+          ? `لم أجد اسماً مطابقاً لـ "${terms.join(' ')}" داخل السيت "${catalog.setName}" (يضم ${catalog.sounds.length} صوت و ${catalog.combis.length} كومبي).\nيمكنك الضغط على أي صوت أو كومبي من القائمة بالأسفل لاستخراجه فوراً بصيغة .SET.zip:`
+          : `No exact match for "${terms.join(' ')}" inside "${catalog.setName}". Tap any item below to export it immediately as .SET.zip:`,
+        choiceOptions: quickOptions,
+      };
+    }
+
+    const winner = finalMatches[0].item;
+    const exp = await exportCopilotSetItemAsZip(winner, loadedSet);
+    const alternativeChoices: CopilotChoiceOption[] = finalMatches
+      .slice(1, 5)
+      .map((r) => ({
+        id: `exp_${r.item.id}`,
+        label: `📦 ${r.item.name} (${r.item.bankLabel})`,
+        kind: 'set_item',
+        setItem: r.item,
+      }));
+
+    return formatSetExportSuccessResult(exp, effectiveLang, alternativeChoices);
+  }
+
+  if (terms.length > 0 && !wantsAnyOrSample) {
+    const filtered = pool
+      .map((item) => ({ item, score: scoreSetItemMatch(item, terms) }))
+      .filter((r) => r.score >= 38)
+      .sort((a, b) => b.score - a.score)
+      .map((r) => r.item);
+
+    if (filtered.length > 0) {
+      const topList = filtered.slice(0, 12);
+      const choiceOptions: CopilotChoiceOption[] = topList.slice(0, 6).map((i) => ({
+        id: `exp_${i.id}`,
+        label: `⬇️ استخراج ${i.name} (${i.itemType === 'combi' ? 'Combi' : 'Sound'})`,
+        kind: 'set_item',
+        setItem: i,
+      }));
+      return {
+        handled: true,
+        shortStatusText: isAr ? `تم العثور على ${filtered.length} نتيجة في السيت` : `Found ${filtered.length} in SET`,
+        replyText: isAr
+          ? `تم العثور على ${filtered.length} نتيجة مطابقة داخل السيت "${catalog.setName}":\n${topList
+              .map((i, idx) => `${idx + 1}. ${i.name} — [${i.bankLabel} · ${i.linkedKmpPaths.length} KMP / ${i.linkedPcmPaths.length} PCM]`)
+              .join('\n')}\n\nاضغط على أي خيار بالأسفل لاستخراجه فوراً بصيغة .SET.zip:`
+          : `Found ${filtered.length} matches in "${catalog.setName}":\n${topList
+              .map((i, idx) => `${idx + 1}. ${i.name} (${i.bankLabel})`)
+              .join('\n')}`,
+        choiceOptions,
+      };
+    }
+  }
+
+  const soundsPreview = catalog.sounds.slice(0, 16);
+  const combisPreview = catalog.combis.slice(0, 14);
+  const featuredChoices: CopilotChoiceOption[] = [
+    ...soundsPreview.slice(0, 3),
+    ...combisPreview.slice(0, 3),
+  ].map((i) => ({
+    id: `exp_${i.id}`,
+    label: `⬇️ ${i.name} (${i.itemType === 'combi' ? 'Combi' : 'Sound'})`,
+    kind: 'set_item',
+    setItem: i,
+  }));
+
+  return {
+    handled: true,
+    shortStatusText: isAr
+      ? `${catalog.setName}: ${catalog.sounds.length} صوت · ${catalog.combis.length} كومبي`
+      : `${catalog.setName}: ${catalog.sounds.length} sounds · ${catalog.combis.length} combis`,
+    replyText: isAr
+      ? `محتويات السيت المفتوح "${catalog.setName}" (${catalog.totalFiles} ملف · ${formatFileSize(catalog.totalBytes)}):\n• الأصوات المفردة (Programs): ${catalog.sounds.length} صوت (${catalog.soundBankFiles.join(', ') || 'لا يوجد'})\n• الكومبي والأداء (Combi / Perform / STS): ${catalog.combis.length} عنصر (${catalog.performFiles.join(', ') || 'لا يوجد'})\n• الإيقاعات (Styles): ${catalog.stylesCount} · العينات: ${catalog.kmpCount} KMP / ${catalog.pcmCount} PCM\n\n${
+          soundsPreview.length > 0
+            ? `🎹 أبرز الأصوات المفردة:\n${soundsPreview.map((s) => `• ${s.name} (${s.bankLabel})`).join('\n')}\n\n`
+            : ''
+        }${
+          combisPreview.length > 0
+            ? `🎛️ أبرز الكومبي / Performances:\n${combisPreview.map((c) => `• ${c.name} (${c.bankLabel})`).join('\n')}\n\n`
+            : ''
+        }قل لي مثلاً: "خرجلي صوت ${soundsPreview[0]?.name || 'أكورديون'} بصيغة zip" أو اضغط على أي زر بالأسفل لاستخراجه فوراً:`
+      : `Loaded SET "${catalog.setName}" (${catalog.totalFiles} files · ${formatFileSize(catalog.totalBytes)}):\n• Programs/Sounds: ${catalog.sounds.length}\n• Combis/Performs: ${catalog.combis.length}\n• Styles: ${catalog.stylesCount}\n\nTap any item below to export it as .SET.zip:`,
+    choiceOptions: featuredChoices.length > 0 ? featuredChoices : undefined,
+  };
+}
+
+function matchDeterministicMaqamQuery(norm: string): {
+  maqam: MaqamDef;
+  tonic: NoteName;
+  quarterNotes: NoteName[];
+} | null {
+  for (const maqam of MAQAM_DEFS) {
+    if (maqam.keywords.test(norm)) {
+      const stripped = norm.replace(maqam.keywords, ' ');
+      const extractedRoots = extractNoteTokens(stripped);
+      const tonic: NoteName = extractedRoots[0] || maqam.defaultRoot;
+      const quarterNotes = maqam.computeQuarterNotes(tonic);
+      return { maqam, tonic, quarterNotes };
+    }
+  }
+  return null;
+}
+
 export function runBuiltInSmartCopilot(
   rawInput: string,
   actions: LocalCopilotActions
@@ -1186,8 +1702,47 @@ export function runBuiltInSmartCopilot(
 
   if (!norm) return { handled: false };
 
+  // Handle short conversational greetings/affirmations contextually (never hit Wikipedia fallback)
+  const conversationalReply = matchShortConversationalMessage(rawInput);
+  if (conversationalReply) {
+    return conversationalReply;
+  }
+
   const questionOrLong = isQuestionOrLongInquiry(correctedInput, norm);
   const allowMutation = hasExplicitExecutionCommand(correctedInput, norm);
+
+  // Deterministic Maqam Inquiry (Read-Only + 1-Tap Apply Button — never lets AI guess quarter-tones)
+  if (
+    questionOrLong &&
+    /(?:تشريق|نوتات|علامات|ربع\s*تون|مقام|طبع|scale|quarter|notes|tune)/i.test(norm)
+  ) {
+    const det = matchDeterministicMaqamQuery(norm);
+    if (det) {
+      const { maqam, tonic, quarterNotes } = det;
+      const tonicAr = NOTE_ARABIC_NAMES[tonic]?.ar || tonic;
+      const maqamFullName = `${maqam.nameAr} ${tonicAr}`;
+      const isNatural = quarterNotes.length === 0;
+      const qDescAr = isNatural
+        ? maqam.describeNoQuarterAr || 'بدون ربع تون (جميع العلامات طبيعية 0¢).'
+        : `النوتات المشرّقة (-50¢): ${formatNotesAr(quarterNotes)}`;
+      const qDescEn = isNatural
+        ? maqam.describeNoQuarterEn || 'Equal temperament (0¢, no quarter-tones).'
+        : `Quarter-toned (-50¢): ${formatNotesEn(quarterNotes)}`;
+
+      return {
+        handled: true,
+        shortStatusText: isAr ? `حساب المقام: ${maqamFullName}` : `${maqam.nameEn} ${tonic}`,
+        replyText: isAr
+          ? `${maqam.nameAr} على درجة ${tonicAr} (${tonic}):\n• ${qDescAr}\n• ملاحظة: ${maqam.theoryTipsAr}`
+          : `${maqam.nameEn} on ${tonic}:\n• ${qDescEn}`,
+        applyMaqamAction: {
+          nameAr: maqamFullName,
+          quarterNotes,
+          isNatural,
+        },
+      };
+    }
+  }
 
   // If online and user asked a question or long sentence, send directly to Online AI (avoid hijacking questions with MIDI commands/sound patches)
   if (questionOrLong && actions.skipEncyclopediaWhenOnline) {
@@ -1679,11 +2234,19 @@ export function runBuiltInSmartCopilot(
       };
     }
 
-    // 9. App Pages / Stage Banks Switching (Supports Pan-Arabic navigation verbs)
-    const pageNumMatch = norm.match(/(?:صفحه|بنك|بانك|page|bank)\s*([1-8])/i);
-    if (pageNumMatch && /(?:ال?اصوات|ال?ايقاعات|صفحه|بنك|sounds|styles)/i.test(norm) && !/(?:يوزر|برفورمانس|رقم|slot|user|perf)/i.test(norm)) {
-      const bankNum = Math.max(1, Math.min(8, Number(pageNumMatch[1])));
-      const target: 'sounds' | 'styles' = /(?:ايقاع|ايقاعات|style|styles)/i.test(norm) ? 'styles' : 'sounds';
+    // 9. App Pages / Stage Banks Switching (Supports Banks 1..16 + User 1..3 & Styles 1..8)
+    const navTargetBank = parseExplicitTargetBankFromText(norm);
+    const isStyleTarget = /(?:ايقاع|ايقاعات|style|styles)/i.test(norm);
+    if (
+      typeof navTargetBank.bankPage === 'number' &&
+      /(?:ال?اصوات|ال?ايقاعات|صفحه|بنك|بانك|يوزر|sounds|styles|bank|user)/i.test(norm) &&
+      !/(?:رقم|برفورمانس|slot|perf|#)/i.test(norm) &&
+      !SOUND_KEYWORD_MAP.some((s) => s.regex.test(norm)) &&
+      !STYLE_ALIAS_MAP.some((s) => s.regex.test(norm))
+    ) {
+      const target: 'sounds' | 'styles' = isStyleTarget ? 'styles' : 'sounds';
+      const maxBank = target === 'styles' ? 8 : 16;
+      const bankNum = Math.max(1, Math.min(maxBank, navTargetBank.bankPage));
       try {
         window.dispatchEvent(new CustomEvent('korg-app-navigate-tab', { detail: { tab: 'stage' } }));
         window.dispatchEvent(new CustomEvent('korg-stage-select-bank', { detail: { target, bank: bankNum } }));
@@ -1691,11 +2254,11 @@ export function runBuiltInSmartCopilot(
       return {
         handled: true,
         shortStatusText: isAr
-          ? `صفحة ${target === 'styles' ? 'الإيقاعات' : 'الأصوات'} ${bankNum} ✓`
+          ? `${target === 'styles' ? `إيقاعات بنك ${bankNum}` : getSoundBankDisplayName(bankNum, true)} ✓`
           : `${target === 'styles' ? 'Styles' : 'Sounds'} Bank ${bankNum} ✓`,
         replyText: isAr
-          ? `تم الانتقال إلى صفحة ${target === 'styles' ? 'الإيقاعات' : 'الأصوات'} رقم ${bankNum}.`
-          : `Switched to ${target === 'styles' ? 'Styles' : 'Sounds'} Page ${bankNum}.`,
+          ? `تم الانتقال إلى ${target === 'styles' ? `صفحة الإيقاعات رقم ${bankNum}` : getSoundBankDisplayName(bankNum, true)}.`
+          : `Switched to ${target === 'styles' ? 'Styles' : 'Sounds'} Bank ${bankNum}.`,
       };
     }
 
@@ -1853,68 +2416,77 @@ export function runBuiltInSmartCopilot(
     }
   }
 
-  // 13. Flexible Fuzzy Style Pad Matching (Pan-Arabic Dialect + Levenshtein + Definite Article Removal)
+  // 13. Strict Bank-Locked Style Pad Matching
   if (!questionOrLong && allowMutation) {
     const savedStyles = loadSavedStageStylePads();
     const hasStyleHint = /(?:ايقاع|رتم|شغل|افتح|حط|هات|عطيني|اعطيني|جيب|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|style|rhythm|play|open|load)/i.test(norm);
-    let matchedStylePad: CustomPadButton | undefined;
+    const activeStyleBank = getActiveOpenBankPage('style');
+    const explicitBankInfo = parseExplicitTargetBankFromText(norm);
+    const explicitStyleBank =
+      typeof explicitBankInfo.bankPage === 'number' && explicitBankInfo.bankPage >= 1 && explicitBankInfo.bankPage <= 8
+        ? explicitBankInfo.bankPage
+        : undefined;
 
     const cleanedStyleTokens = norm
-      .replace(/(?:شغل\s*لي|شغل|افتح|هات|عطيني|اعطيني|جيب|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|ايقاع|رتم|من|فضلك|لو|سمحت|style|rhythm|play|open|load|please)/gi, ' ')
+      .replace(/(?:شغل\s*لي|شغل|افتح|هات|عطيني|اعطيني|جيب|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|ايقاع|رتم|من|في|بنك\s*\d+|بانك\s*\d+|bank\s*\d+|فضلك|لو|سمحت|style|rhythm|play|open|load|please)/gi, ' ')
       .trim()
       .split(/\s+/)
       .filter((t) => t.length >= 2);
 
     if (cleanedStyleTokens.length > 0 && (hasStyleHint || cleanedStyleTokens.length <= 3)) {
-      const fuzzyHit = fuzzyFindBestPad(cleanedStyleTokens, 'style', 0.62);
-      if (fuzzyHit) {
-        matchedStylePad = fuzzyHit.pad;
-      }
-    }
+      const styleLockRes = searchPadsWithBankLock(cleanedStyleTokens, 'style', {
+        explicitBankPage: explicitStyleBank,
+        activeBankPage: activeStyleBank,
+        minThreshold: 0.62,
+      });
 
-    if (!matchedStylePad) {
-      for (const alias of STYLE_ALIAS_MAP) {
-        if (alias.regex.test(norm)) {
-          for (const token of alias.tokens) {
-            matchedStylePad = savedStyles.find((p) => normalizeLooseAr(p.name).includes(token));
-            if (matchedStylePad) break;
-          }
-          if (matchedStylePad) break;
-        }
+      if (styleLockRes.status === 'matched' && styleLockRes.winner) {
+        triggerSavedStylePad(styleLockRes.winner.pad, true);
+        return {
+          handled: true,
+          shortStatusText: isAr ? `إيقاع: ${styleLockRes.winner.exactName} ✓` : `Style: ${styleLockRes.winner.exactName} ✓`,
+          replyText: isAr
+            ? `تم تشغيل إيقاع "${styleLockRes.winner.exactName}" (صفحة ${styleLockRes.winner.bankPage} · #${styleLockRes.winner.slotNumber}) وإرساله للأورج فوراً!`
+            : `Selected and started Style "${styleLockRes.winner.exactName}" (Page ${styleLockRes.winner.bankPage}).`,
+        };
       }
-    }
 
-    if (matchedStylePad && (hasStyleHint || looseNorm.length <= 14)) {
-      triggerSavedStylePad(matchedStylePad, true);
-      return {
-        handled: true,
-        shortStatusText: isAr ? `إيقاع: ${matchedStylePad.name} ✓` : `Style: ${matchedStylePad.name} ✓`,
-        replyText: isAr
-          ? `تم تشغيل إيقاع "${matchedStylePad.name}" (صفحة ${matchedStylePad.page ?? 1}) وإرساله للأورج فوراً!`
-          : `Selected and started Style "${matchedStylePad.name}" (Page ${matchedStylePad.page ?? 1}).`,
-      };
+      if ((styleLockRes.status === 'not_in_active_bank' || styleLockRes.status === 'ambiguous') && styleLockRes.choices.length > 0 && hasStyleHint) {
+        const choices = buildChoiceOptionsFromEntries(styleLockRes.choices, 'style');
+        return {
+          handled: true,
+          shortStatusText: isAr ? `قفل البنك: أختر الإيقاع من القائمة` : `Bank Lock: Pick Style`,
+          replyText: isAr
+            ? (styleLockRes.status === 'not_in_active_bank'
+              ? `الإيقاع المطلوب غير موجود في بنك الإيقاعات المفتوح حالياً (صفحة ${activeStyleBank})، ولم يتم تغيير الإيقاع تلقائياً. اختر الإيقاع المطلوب:`
+              : `تم العثور على أكثر من خيار للإيقاع عبر البنوك، اختر الإيقاع الدقيق:`)
+            : `Requested style is either outside active Style Bank ${activeStyleBank} or matches multiple banks. Choose one:`,
+          choiceOptions: choices,
+        };
+      }
     }
   }
 
-  // 14. Single Best-Matching Sound / Bank / User Selection (Strict Explicit Commands Only)
+  // 14. Strict Bank-Locked Sound / Bank / User Selection (16 Banks × 40 Sounds + User Banks)
   const hasSoundVerb =
     allowMutation &&
     !questionOrLong &&
     /(?:افتح|هات|عطيني|اعطيني|جيب|شغل|اختر|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|صوت|بنك|بانك|يوزر|برفورمانس|sound|bank|user|perf|open|load|select)/i.test(
       norm
     );
-  const bankMatch = allowMutation && !questionOrLong ? norm.match(/(?:بنك|بانك|bank)\s*(\d{1,2})/i) : null;
-  const slotMatch = allowMutation && !questionOrLong ? norm.match(/(?:يوزر|رقم|برفورمانس|زر|user|slot|perf|#)\s*(\d{1,2})/i) : null;
+  const explicitSoundBankInfo = allowMutation && !questionOrLong ? parseExplicitTargetBankFromText(norm) : {};
+  const slotMatch = allowMutation && !questionOrLong ? norm.match(/(?:رقم|برفورمانس|زر|slot|perf|#)\s*(\d{1,2})/i) : null;
   const savedPads = allowMutation && !questionOrLong ? loadSavedStageSoundPads() : [];
+  const activeSoundBank = getActiveOpenBankPage('sound');
 
-  if (bankMatch || slotMatch) {
-    const requestedBank = bankMatch ? Math.max(0, Math.min(7, Number(bankMatch[1]))) : 0;
-    const requestedSlot = slotMatch ? Math.max(1, Math.min(8, Number(slotMatch[1]))) : 1;
+  if (typeof explicitSoundBankInfo.bankPage === 'number' && slotMatch) {
+    const requestedBankPage = Math.max(1, Math.min(16, explicitSoundBankInfo.bankPage));
+    const requestedSlot = Math.max(1, Math.min(40, Number(slotMatch[1])));
 
     const matchedPad = savedPads.find(
       (p) =>
-        (p.bankNumber ?? (p.page ? p.page - 1 : 0)) === requestedBank &&
-        (p.performanceNumber ?? p.slotIndex + 1) === requestedSlot
+        Math.max(1, Math.min(16, Number(p.page) || (p.bankNumber ?? 0) + 1)) === requestedBankPage &&
+        (p.performanceNumber ?? (p.slotIndex ?? 0) + 1) === requestedSlot
     );
 
     if (matchedPad) {
@@ -1923,82 +2495,51 @@ export function runBuiltInSmartCopilot(
         handled: true,
         shortStatusText: isAr ? `صوت: ${matchedPad.name} ✓` : `Sound: ${matchedPad.name} ✓`,
         replyText: isAr
-          ? `تم فتح صوت "${matchedPad.name}" (بنك ${info.bankNumber} · رقم ${info.performanceNumber}) وإرساله إلى ${info.modelLabel} عبر قنواته المعتمدة. تفضل بالعزف!`
-          : `Loaded "${matchedPad.name}" (Bank ${info.bankNumber} · #${info.performanceNumber}) on ${info.modelLabel}. Ready to play!`,
+          ? `تم فتح صوت "${matchedPad.name}" (${info.bankLabelAr} · رقم ${info.performanceNumber}) وإرساله إلى ${info.modelLabel}.`
+          : `Loaded "${matchedPad.name}" (${info.bankLabelAr} · #${info.performanceNumber}) on ${info.modelLabel}.`,
       };
     }
   }
 
-  let matchedByKeyword: CustomPadButton | undefined;
   const rawTokens = norm
-    .replace(/(?:افتح|هات|عطيني|اعطيني|جيب|شغل\s*لي|شغل|اختر|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|صوت|من|فضلك|لو|سمحت|على|في|الاورج|open|load|select|sound|please)/gi, ' ')
+    .replace(/(?:افتح|هات|عطيني|اعطيني|جيب|شغل\s*لي|شغل|اختر|حط|بدل|غير|اقلب|حول|نبي|ابغي|عايز|نحب|بدي|صوت|من|في|بنك\s*\d+|بانك\s*\d+|يوزر\s*[1-3]?|bank\s*\d+|user\s*[1-3]?|فضلك|لو|سمحت|على|الاورج|open|load|select|sound|please)/gi, ' ')
     .trim()
     .split(/\s+/)
     .filter((t) => t.length >= 2);
   const isBareShortCommand = !questionOrLong && rawTokens.length >= 1 && rawTokens.length <= 3;
 
   if (rawTokens.length > 0 && (hasSoundVerb || isBareShortCommand)) {
-    const fuzzyHit = fuzzyFindBestPad(rawTokens, 'sound', 0.62);
-    if (fuzzyHit) {
-      matchedByKeyword = fuzzyHit.pad;
+    const bankLockRes = searchPadsWithBankLock(rawTokens, 'sound', {
+      explicitBankPage: explicitSoundBankInfo.bankPage,
+      isUserGroup: explicitSoundBankInfo.isUserGroup,
+      activeBankPage: activeSoundBank,
+      minThreshold: 0.62,
+    });
+
+    if (bankLockRes.status === 'matched' && bankLockRes.winner) {
+      const info = triggerSavedPad(bankLockRes.winner.pad, actions.activeBrand, actions.keyboardMode);
+      return {
+        handled: true,
+        shortStatusText: isAr ? `صوت: ${bankLockRes.winner.exactName} ✓` : `Sound: ${bankLockRes.winner.exactName} ✓`,
+        replyText: isAr
+          ? `تم فتح صوت "${bankLockRes.winner.exactName}" (${info.bankLabelAr} · رقم ${info.performanceNumber}) وإرساله إلى ${info.modelLabel}.`
+          : `Opened "${bankLockRes.winner.exactName}" (${info.bankLabelAr} · #${info.performanceNumber}) on ${info.modelLabel}.`,
+      };
     }
-  }
 
-  if (!matchedByKeyword && (hasSoundVerb || isBareShortCommand)) {
-    for (const entry of SOUND_KEYWORD_MAP) {
-      if (entry.regex.test(norm)) {
-        matchedByKeyword = savedPads.find((p) => {
-          const pName = normalizeAr(p.name);
-          return entry.tokens.some((t) => pName.includes(t));
-        });
-        if (matchedByKeyword) break;
-      }
-    }
-  }
-
-  if (matchedByKeyword) {
-    const info = triggerSavedPad(matchedByKeyword, actions.activeBrand, actions.keyboardMode);
-    return {
-      handled: true,
-      shortStatusText: isAr ? `صوت: ${matchedByKeyword.name} ✓` : `Sound: ${matchedByKeyword.name} ✓`,
-      replyText: isAr
-        ? `تم فتح صوت "${matchedByKeyword.name}" (بنك ${info.bankNumber} · رقم ${info.performanceNumber}) وإرسال أمر التحويل إلى ${info.modelLabel} فوراً. تفضل بالعزف!`
-        : `Opened "${matchedByKeyword.name}" (Bank ${info.bankNumber} · #${info.performanceNumber}) and sent it to ${info.modelLabel}.`,
-    };
-  }
-
-  if (hasSoundVerb || isBareShortCommand) {
-    for (const entry of SOUND_KEYWORD_MAP) {
-      if (entry.regex.test(norm)) {
-        const libMatch = KORG_SOUND_LIBRARY.find((s) => {
-          const sEn = normalizeAr(s.nameEn);
-          const sAr = normalizeAr(s.nameAr);
-          return entry.tokens.some((t) => sEn.includes(t)) || entry.regex.test(sAr);
-        });
-        if (libMatch) {
-          const routing = resolveUnifiedSoundRouting(
-            loadSavedSmartModelId(),
-            actions.activeBrand,
-            actions.keyboardMode
-          );
-          const safeBank = libMatch.lsb & 0x0f;
-          const safePerf = (libMatch.pc % 8) + 1;
-          midiEngine.sendUnifiedSoundBurst({
-            mode: routing.mode,
-            modelLabel: routing.modelLabel,
-            bankNumber: safeBank,
-            performanceNumber: safePerf,
-            soundName: libMatch.nameEn,
-          });
-          return {
-            handled: true,
-            shortStatusText: isAr ? `صوت: ${libMatch.nameAr} ✓` : `Sound: ${libMatch.nameEn} ✓`,
-            replyText: isAr
-              ? `تم إرسال صوت "${libMatch.nameAr}" (${libMatch.nameEn} · Bank ${safeBank} #${safePerf}) إلى الأورج بنجاح!`
-              : `Sent "${libMatch.nameEn}" (Bank ${safeBank} #${safePerf}) to the keyboard!`,
-          };
-        }
-      }
+    if ((bankLockRes.status === 'not_in_active_bank' || bankLockRes.status === 'ambiguous') && bankLockRes.choices.length > 0) {
+      const choices = buildChoiceOptionsFromEntries(bankLockRes.choices, 'sound');
+      const activeBankTitle = getSoundBankDisplayName(activeSoundBank, true);
+      return {
+        handled: true,
+        shortStatusText: isAr ? `قفل البنك (${activeBankTitle})` : `Bank Lock (Bank ${activeSoundBank})`,
+        replyText: isAr
+          ? (bankLockRes.status === 'not_in_active_bank'
+            ? `لم أجد هذا الصوت داخل البنك المفتوح حالياً (${activeBankTitle})، وبحسب قفل البنك لم أقم بتبديل أي صوت أو بنك تلقائياً. اختر الصوت المطلوب من القائمة:`
+            : `هذا الصوت متكرر في أكثر من بنك، وبحسب قفل البنك لم أغير الصوت تلقائياً. اختر الصوت المطلوب بدقة:`)
+          : `Sound not found in active Bank ${activeSoundBank} or duplicated across banks. No MIDI sent. Pick exact sound:`,
+        choiceOptions: choices,
+      };
     }
   }
   }
@@ -2062,6 +2603,8 @@ export function buildHybridAiContextPayload(
   const savedStyles = loadSavedStageStylePads();
   const smartSpec = getSmartModelSpec(loadSavedSmartModelId());
   const liveSnapshot = collectLiveAppStateSnapshot(activeTab);
+  const loadedSet = getActiveLoadedKorgSet();
+  const setCatalog = loadedSet ? indexLoadedKorgSetCatalog(loadedSet) : null;
 
   return {
     soundsCatalog: savedSounds.map((p) => ({
@@ -2082,6 +2625,17 @@ export function buildHybridAiContextPayload(
       activeBrand,
       activeQuarterNotes,
       liveSnapshot,
+      activeSetSummary: setCatalog
+        ? {
+            setName: setCatalog.setName,
+            totalFiles: setCatalog.totalFiles,
+            soundsCount: setCatalog.sounds.length,
+            combisCount: setCatalog.combis.length,
+            stylesCount: setCatalog.stylesCount,
+            sampleSounds: setCatalog.sounds.slice(0, 35).map((s) => `${s.name} (${s.bankLabel})`),
+            sampleCombis: setCatalog.combis.slice(0, 25).map((c) => `${c.name} (${c.bankLabel})`),
+          }
+        : null,
     },
   };
 }
@@ -2243,72 +2797,65 @@ export function executeUnifiedAppCommand(
           handled: true,
           shortStatusText: isAr ? `صوت: ${nextPad.name} ✓` : `Sound: ${nextPad.name} ✓`,
           summaryText: isAr
-            ? `تم فتح الصوت "${nextPad.name}" (بنك ${info.bankNumber} · #${info.performanceNumber}).`
-            : `Loaded sound "${nextPad.name}" (Bank ${info.bankNumber} · #${info.performanceNumber}).`,
+            ? `تم فتح الصوت "${nextPad.name}" (${info.bankLabelAr} · #${info.performanceNumber}).`
+            : `Loaded sound "${nextPad.name}" (${info.bankLabelAr} · #${info.performanceNumber}).`,
         };
       }
     }
     const savedPads = loadSavedStageSoundPads();
-    let matched: CustomPadButton | undefined;
-    if (typeof bankNum === 'number') {
-      const safeB = Math.max(0, Math.min(7, Math.round(bankNum)));
-      const safeP = Math.max(1, Math.min(8, Math.round(perfNum || 1)));
-      matched = savedPads.find(
-        (p) => (p.bankNumber ?? (p.page ? p.page - 1 : 0)) === safeB && (p.performanceNumber ?? p.slotIndex + 1) === safeP
+    const normSrc = sourceUserMessage ? normalizeAr(phoneticCorrectArabic(sourceUserMessage)) : '';
+    const explicitBankInfo = normSrc ? parseExplicitTargetBankFromText(normSrc) : {};
+    const explicitFromArgs =
+      typeof bankNum === 'number'
+        ? Math.max(1, Math.min(16, bankNum === 0 ? 1 : bankNum <= 16 ? bankNum : 1))
+        : undefined;
+    const explicitTargetBank = explicitBankInfo.bankPage ?? explicitFromArgs;
+    const activeSoundBank = getActiveOpenBankPage('sound');
+
+    if (typeof explicitTargetBank === 'number' && typeof perfNum === 'number') {
+      const safeP = Math.max(1, Math.min(40, Math.round(perfNum)));
+      const matched = savedPads.find(
+        (p) =>
+          Math.max(1, Math.min(16, Number(p.page) || (p.bankNumber ?? 0) + 1)) === explicitTargetBank &&
+          (p.performanceNumber ?? (p.slotIndex ?? 0) + 1) === safeP
       );
-    }
-    if (!matched && query) {
-      const tokens = normalizeAr(phoneticCorrectArabic(query)).split(/\s+/).filter((t) => t.length >= 2);
-      const hit = fuzzyFindBestPad(tokens.length ? tokens : [query], 'sound', 0.56);
-      matched = hit?.pad;
-    }
-    if (matched) {
-      const info = triggerSavedPad(matched, actions.activeBrand, actions.keyboardMode);
-      return {
-        handled: true,
-        shortStatusText: isAr ? `صوت: ${matched.name} ✓` : `Sound: ${matched.name} ✓`,
-        summaryText: isAr
-          ? `تم فتح صوت "${matched.name}" (Bank ${info.bankNumber} · #${info.performanceNumber}) وإرساله للأورج.`
-          : `Opened "${matched.name}" (Bank ${info.bankNumber} · #${info.performanceNumber}).`,
-      };
-    }
-    if (typeof bankNum === 'number') {
-      const routing = resolveUnifiedSoundRouting(loadSavedSmartModelId(), actions.activeBrand, actions.keyboardMode);
-      const safeB = Math.max(0, Math.min(15, Math.round(bankNum)));
-      const safeP = Math.max(1, Math.min(32, Math.round(perfNum || 1)));
-      midiEngine.sendUnifiedSoundBurst({
-        mode: routing.mode,
-        modelLabel: routing.modelLabel,
-        bankNumber: safeB,
-        performanceNumber: safeP,
-        soundName: query || `Bank ${safeB} #${safeP}`,
-      });
-      return {
-        handled: true,
-        shortStatusText: `Bank ${safeB} #${safeP} ✓`,
-        summaryText: isAr ? `تم إرسال أمر الصوت (Bank ${safeB} · #${safeP}) للأورج.` : `Sent Bank ${safeB} · #${safeP}.`,
-      };
-    }
-    if (query) {
-      const qLoose = normalizeLooseAr(phoneticCorrectArabic(query));
-      const libMatch = KORG_SOUND_LIBRARY.find(
-        (s) => normalizeLooseAr(s.nameAr).includes(qLoose) || normalizeLooseAr(s.nameEn).includes(qLoose)
-      );
-      if (libMatch) {
-        const routing = resolveUnifiedSoundRouting(loadSavedSmartModelId(), actions.activeBrand, actions.keyboardMode);
-        const safeB = libMatch.lsb & 0x0f;
-        const safeP = (libMatch.pc % 8) + 1;
-        midiEngine.sendUnifiedSoundBurst({
-          mode: routing.mode,
-          modelLabel: routing.modelLabel,
-          bankNumber: safeB,
-          performanceNumber: safeP,
-          soundName: libMatch.nameEn,
-        });
+      if (matched) {
+        const info = triggerSavedPad(matched, actions.activeBrand, actions.keyboardMode);
         return {
           handled: true,
-          shortStatusText: isAr ? `صوت: ${libMatch.nameAr} ✓` : `Sound: ${libMatch.nameEn} ✓`,
-          summaryText: isAr ? `تم اختيار صوت "${libMatch.nameAr}" وإرساله للأورج.` : `Selected "${libMatch.nameEn}".`,
+          shortStatusText: isAr ? `صوت: ${matched.name} ✓` : `Sound: ${matched.name} ✓`,
+          summaryText: isAr
+            ? `تم فتح صوت "${matched.name}" (${info.bankLabelAr} · #${info.performanceNumber}) وإرساله للأورج.`
+            : `Opened "${matched.name}" (${info.bankLabelAr} · #${info.performanceNumber}).`,
+        };
+      }
+    }
+
+    if (query) {
+      const tokens = normalizeAr(phoneticCorrectArabic(query)).split(/\s+/).filter((t) => t.length >= 2);
+      const bankLockRes = searchPadsWithBankLock(tokens.length ? tokens : [query], 'sound', {
+        explicitBankPage: explicitTargetBank,
+        isUserGroup: explicitBankInfo.isUserGroup,
+        activeBankPage: activeSoundBank,
+        minThreshold: 0.58,
+      });
+      if (bankLockRes.status === 'matched' && bankLockRes.winner) {
+        const info = triggerSavedPad(bankLockRes.winner.pad, actions.activeBrand, actions.keyboardMode);
+        return {
+          handled: true,
+          shortStatusText: isAr ? `صوت: ${bankLockRes.winner.exactName} ✓` : `Sound: ${bankLockRes.winner.exactName} ✓`,
+          summaryText: isAr
+            ? `تم فتح صوت "${bankLockRes.winner.exactName}" (${info.bankLabelAr} · #${info.performanceNumber}) وإرساله للأورج.`
+            : `Opened "${bankLockRes.winner.exactName}" (${info.bankLabelAr} · #${info.performanceNumber}).`,
+        };
+      }
+      if ((bankLockRes.status === 'not_in_active_bank' || bankLockRes.status === 'ambiguous') && bankLockRes.choices.length > 0) {
+        return {
+          handled: true,
+          shortStatusText: isAr ? `قفل البنك: يرجى التحديد` : `Bank Lock: Clarify`,
+          summaryText: isAr
+            ? `بحسب قفل البنك، لم يتم تغيير الصوت تلقائياً. الخيارات المتاحة: ${bankLockRes.choices.map((c) => `[${c.exactName} — ${c.bankLabelAr}]`).join(' · ')}`
+            : `Bank Lock prevented auto-switching across banks. Options: ${bankLockRes.choices.map((c) => `[${c.exactName} — ${c.bankLabelAr}]`).join(' · ')}`,
         };
       }
     }
@@ -2316,23 +2863,53 @@ export function executeUnifiedAppCommand(
 
   if (category === 'style') {
     const savedStyles = loadSavedStageStylePads();
-    let matched: CustomPadButton | undefined;
+    const normSrc = sourceUserMessage ? normalizeAr(phoneticCorrectArabic(sourceUserMessage)) : '';
+    const explicitBankInfo = normSrc ? parseExplicitTargetBankFromText(normSrc) : {};
+    const explicitStyleBank =
+      explicitBankInfo.bankPage && explicitBankInfo.bankPage <= 8
+        ? explicitBankInfo.bankPage
+        : typeof bankNum === 'number'
+        ? Math.max(1, Math.min(8, Math.round(bankNum === 0 ? 1 : bankNum)))
+        : undefined;
+    const activeStyleBank = getActiveOpenBankPage('style');
+
+    if (typeof explicitStyleBank === 'number' && typeof perfNum === 'number') {
+      const slotNum = Math.max(1, Math.min(8, Math.round(perfNum)));
+      const matched = savedStyles.find((p) => (p.page ?? 1) === explicitStyleBank && (p.slotIndex ?? 0) + 1 === slotNum);
+      if (matched) {
+        triggerSavedStylePad(matched, true);
+        return {
+          handled: true,
+          shortStatusText: isAr ? `إيقاع: ${matched.name} ✓` : `Style: ${matched.name} ✓`,
+          summaryText: isAr ? `تم تشغيل إيقاع "${matched.name}".` : `Started style "${matched.name}".`,
+        };
+      }
+    }
+
     if (query) {
       const tokens = normalizeAr(phoneticCorrectArabic(query)).split(/\s+/).filter((t) => t.length >= 2);
-      matched = fuzzyFindBestPad(tokens.length ? tokens : [query], 'style', 0.56)?.pad;
-    }
-    if (!matched && typeof bankNum === 'number') {
-      const pageNum = Math.max(1, Math.min(8, Math.round(bankNum <= 7 ? bankNum + 1 : bankNum)));
-      const slotNum = Math.max(1, Math.min(8, Math.round(perfNum || 1)));
-      matched = savedStyles.find((p) => (p.page ?? 1) === pageNum && (p.slotIndex ?? 0) + 1 === slotNum);
-    }
-    if (matched) {
-      triggerSavedStylePad(matched, true);
-      return {
-        handled: true,
-        shortStatusText: isAr ? `إيقاع: ${matched.name} ✓` : `Style: ${matched.name} ✓`,
-        summaryText: isAr ? `تم تشغيل إيقاع "${matched.name}".` : `Started style "${matched.name}".`,
-      };
+      const styleLockRes = searchPadsWithBankLock(tokens.length ? tokens : [query], 'style', {
+        explicitBankPage: explicitStyleBank,
+        activeBankPage: activeStyleBank,
+        minThreshold: 0.58,
+      });
+      if (styleLockRes.status === 'matched' && styleLockRes.winner) {
+        triggerSavedStylePad(styleLockRes.winner.pad, true);
+        return {
+          handled: true,
+          shortStatusText: isAr ? `إيقاع: ${styleLockRes.winner.exactName} ✓` : `Style: ${styleLockRes.winner.exactName} ✓`,
+          summaryText: isAr ? `تم تشغيل إيقاع "${styleLockRes.winner.exactName}".` : `Started style "${styleLockRes.winner.exactName}".`,
+        };
+      }
+      if ((styleLockRes.status === 'not_in_active_bank' || styleLockRes.status === 'ambiguous') && styleLockRes.choices.length > 0) {
+        return {
+          handled: true,
+          shortStatusText: isAr ? `قفل البنك: يرجى تحديد الإيقاع` : `Bank Lock: Clarify Style`,
+          summaryText: isAr
+            ? `بحسب قفل البنك، لم يتم تبديل الإيقاع تلقائياً. الخيارات المتاحة: ${styleLockRes.choices.map((c) => `[${c.exactName} — ${c.bankLabelAr}]`).join(' · ')}`
+            : `Bank Lock prevented auto-switching style bank. Options: ${styleLockRes.choices.map((c) => `[${c.exactName} — ${c.bankLabelAr}]`).join(' · ')}`,
+        };
+      }
     }
   }
 
@@ -2618,37 +3195,57 @@ export async function queryFreePublicGeneralAi(
     }
   } catch {}
 
-  // 3. Tertiary fallback: Wikipedia public CORS API
-  try {
-    const wikiLang = isAr && /[\u0600-\u06FF]/.test(userQuestion) ? 'ar' : 'en';
-    const searchUrl = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+  // Guard: never hit random Wikipedia pages for short/conversational messages.
+  // Return a contextual Set/Music reply instead if Pollinations is unreachable.
+  const convFallback = matchShortConversationalMessage(userQuestion);
+  if (convFallback?.replyText) {
+    return convFallback.replyText;
+  }
+
+  const trimmedTokens = userQuestion
+    .replace(/[؟?!.,،"'()[\]{}:/\\]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+  const looksExplicitEncyclopedia =
+    trimmedTokens.length >= 3 &&
+    /(?:ما\s*هو|ما\s*هي|من\s*هو|من\s*هي|تعريف|تاريخ|ويكيبيديا|wikipedia|what\s+is|who\s+is|history\s+of)/i.test(
       userQuestion
-    )}&srlimit=1&utf8=1&format=json&origin=*`;
+    );
 
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
-    const searchRes = await fetch(searchUrl, { signal: controller.signal });
-    window.clearTimeout(timer);
+  // 3. Tertiary fallback: Wikipedia ONLY for explicit encyclopedic knowledge questions
+  if (looksExplicitEncyclopedia) {
+    try {
+      const wikiLang = isAr && /[\u0600-\u06FF]/.test(userQuestion) ? 'ar' : 'en';
+      const searchUrl = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+        userQuestion
+      )}&srlimit=1&utf8=1&format=json&origin=*`;
 
-    if (searchRes.ok) {
-      const searchData = (await searchRes.json()) as {
-        query?: { search?: Array<{ title?: string; snippet?: string }> };
-      };
-      const topTitle = searchData.query?.search?.[0]?.title;
-      if (topTitle) {
-        const summaryUrl = `https://${wikiLang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topTitle)}`;
-        const sumRes = await fetch(summaryUrl);
-        if (sumRes.ok) {
-          const sumData = (await sumRes.json()) as { title?: string; extract?: string };
-          if (sumData.extract && sumData.extract.trim()) {
-            return isAr
-              ? `حسب موسوعة ويكيبيديا (${sumData.title || topTitle}):\n${sumData.extract.trim()}`
-              : `Wikipedia (${sumData.title || topTitle}):\n${sumData.extract.trim()}`;
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 8000);
+      const searchRes = await fetch(searchUrl, { signal: controller.signal });
+      window.clearTimeout(timer);
+
+      if (searchRes.ok) {
+        const searchData = (await searchRes.json()) as {
+          query?: { search?: Array<{ title?: string; snippet?: string }> };
+        };
+        const topTitle = searchData.query?.search?.[0]?.title;
+        if (topTitle) {
+          const summaryUrl = `https://${wikiLang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topTitle)}`;
+          const sumRes = await fetch(summaryUrl);
+          if (sumRes.ok) {
+            const sumData = (await sumRes.json()) as { title?: string; extract?: string };
+            if (sumData.extract && sumData.extract.trim()) {
+              return isAr
+                ? `حسب موسوعة ويكيبيديا (${sumData.title || topTitle}):\n${sumData.extract.trim()}`
+                : `Wikipedia (${sumData.title || topTitle}):\n${sumData.extract.trim()}`;
+            }
           }
         }
       }
-    }
-  } catch {}
+    } catch {}
+  }
 
   return null;
 }
@@ -2693,7 +3290,7 @@ export const copilotTools: any[] = [
         },
         performanceNumber: {
           type: 'NUMBER',
-          description: 'Performance or slot number (1-32 or 1-8).',
+          description: 'Performance or slot number (1-40 or 1-8).',
         },
         value: {
           type: 'NUMBER',

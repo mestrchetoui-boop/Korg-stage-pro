@@ -1234,13 +1234,8 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
         <div>
           <h2 className="text-sm sm:text-base font-black text-[#BAE6FD] flex items-center gap-2">
             <FileAudio className="w-4 h-4 text-[#38BDF8]" />
-            <span>{isAr ? 'استوديو الكاريوكي وعزل الصوت (Karaoke)' : 'Karaoke Studio & Vocal Remover'}</span>
+            <span>{isAr ? 'الكاريوكي وعزل الصوت' : 'Karaoke Studio'}</span>
           </h2>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            {isAr
-              ? 'تشغيل MP3, WAV, M4A, MP4 مع الحفظ التلقائي وعزل المغني (L - R)'
-              : 'Play MP3, WAV, M4A, MP4 with IndexedDB persistence & live L - R Vocal Remover'}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

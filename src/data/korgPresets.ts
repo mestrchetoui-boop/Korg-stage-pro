@@ -1,4 +1,4 @@
-import { KorgModelProfile, MaqamPreset, KorgSound, KorgStyle, NoteName } from '../types';
+import { KorgModelProfile, MaqamPreset, KorgSound, KorgStyle, NoteName, CustomPadButton } from '../types';
 
 export const NOTE_NAMES: NoteName[] = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -689,3 +689,315 @@ export const KORG_STYLE_LIBRARY: KorgStyle[] = [
     },
   },
 ];
+
+export interface SoundBankMeta {
+  page: number;        // 1..16
+  bankNumber: number;  // 0..15 (LSB)
+  shortCode: string;   // B1..B16
+  nameAr: string;
+  nameEn: string;
+  isUserBank?: boolean;
+  sounds: string[];    // Exactly 40 distinct sounds (P1..P5 x 8)
+}
+
+const PAD_COLORS_CYCLE: CustomPadButton['color'][] = [
+  'purple', 'blue', 'cyan', 'emerald', 'orange', 'red', 'pink', 'amber', 'green',
+];
+
+export const SOUND_BANK_CATALOG_META: SoundBankMeta[] = [
+  {
+    page: 1,
+    bankNumber: 0,
+    shortCode: 'B1',
+    nameAr: 'بنك 1 · الشرقي الرئيسي',
+    nameEn: 'Bank 1 · Oriental Main',
+    sounds: [
+      // P1 (1-8) - preserved default Stage Bank 1 names
+      'STRING 1', 'STRING 2', 'STRING 3', 'STRING 4', 'NAY 1', 'TRITON LEAD', 'OUD 1', 'kamala',
+      // P2 (9-16)
+      'STRING OR 5', 'NAY SOLO 2', 'KAWALA SOLO', 'OUD TARAB 1', 'KANUN SOLO', 'VIOLIN SOLO 1', 'BOUZOUK 1', 'ZOURNA SHAMI',
+      // P3 (17-24)
+      'ACCORD OR 1', 'MEJWEZ LIVE', 'RABABA DESERT', 'TAKSIM OUD', 'TAKSIM NAY', 'STRING OCT 1', 'KAMANCHA', 'SANTUR PERS',
+      // P4 (25-32)
+      'OUD TRML 1', 'KANUN TRML', 'NAY BREATH', 'KAWALA WARM', 'ORCH STR OR', 'TRITON OR 2', 'LEAD HIJAZ', 'YAYLI TAMBUR',
+      // P5 (33-40)
+      'SAX ARABIC 1', 'CLARINET OR', 'ACCORD BALADI', 'MEJWEZ DUAL', 'OUD + STR', 'NAY + STR', 'KANUN + OUD', 'TARAB FULL',
+    ],
+  },
+  {
+    page: 2,
+    bankNumber: 1,
+    shortCode: 'B2',
+    nameAr: 'بنك 2 · وتريات وشرقيات',
+    nameEn: 'Bank 2 · Oriental Strings',
+    sounds: [
+      // P1 (1-8) - preserved Bank 2 defaults
+      'KANUN 1', 'BOUZOUK', 'ZOURNA', 'ACCORD 1', 'KAWALA 2', 'MEJWEZ', 'VIOLIN OR', 'OUD trml',
+      // P2 (9-16)
+      'KANUN 2 DNC', 'KANUN OCT', 'BOUZOUK 2', 'BAGLAMA TR', 'SAZ ELEC 1', 'SAZ ACOUSTIC', 'ZOURNA FOLK', 'ZOURNA HIGH',
+      // P3 (17-24)
+      'VIOLIN TRIO', 'VIOLIN GLISS', 'EGYPT STRINGS', 'LEBANON STR', 'WARM STR OR', 'SOLO CELLO OR', 'VIOLA ARABIC', 'ENSEMBLE OR',
+      // P4 (25-32)
+      'OUD EGYPTIAN', 'OUD IRAQI', 'OUD SYRIAN', 'OUD BASS', 'TAR PERSIAN', 'SETAR SOLO', 'KEMENCE BLACK', 'CUMBUSH 1',
+      // P5 (33-40)
+      'KAWALA EGYPT', 'NAY HUSSEINI', 'ARGHUL FOLK', 'SHABBABA', 'MIZMAR SAIDI', 'MIZMAR BALADI', 'ACCORD MUSETTE', 'STRINGS WIDE',
+    ],
+  },
+  {
+    page: 3,
+    bankNumber: 2,
+    shortCode: 'B3',
+    nameAr: 'بنك 3 · نحاسيات ونفخ',
+    nameEn: 'Bank 3 · Brass & Wind',
+    sounds: [
+      // P1 (1-8) - preserved Bank 3 defaults
+      'BRASS 1', 'BRASS 2', 'TRUMPET 1', 'SAX 1', 'SAX 2', 'ETHNIC 1', 'ETHNIC 2', 'ETHNIC 3',
+      // P2 (9-16)
+      'BRASS STAB', 'BRASS OCT', 'BIG BAND BR', 'SYNTH BRASS', 'TRUMPET MUTE', 'TRUMPET DUET', 'FLUGELHORN', 'CORNET SOLO',
+      // P3 (17-24)
+      'ALTO SAX OR', 'TENOR SAX 1', 'SOPRANO SAX', 'BARITONE SAX', 'SAX SECTION', 'CLARINET G', 'CLARINET TURK', 'OBOE SOLO',
+      // P4 (25-32)
+      'FLUTE ORCH', 'PAN FLUTE 1', 'PAN FLUTE OR', 'DUDUK ARMEN', 'DUDUK WARM', 'SHAKUHACHI', 'BANSURI OR', 'PICCOLO 1',
+      // P5 (33-40)
+      'FRENCH HORN', 'TROMBONE 1', 'TUBA BASS', 'BRASS FALL', 'MIZMAR BRASS', 'FANFARE OR', 'WOODWIND ENS', 'HORN SWELL',
+    ],
+  },
+  {
+    page: 4,
+    bankNumber: 3,
+    shortCode: 'B4',
+    nameAr: 'بنك 4 · بيانو وكيز',
+    nameEn: 'Bank 4 · Piano & Keys',
+    sounds: [
+      // P1 (1-8) - preserved Bank 4 defaults
+      'PIANO 1', 'PIANO 2', 'E.PIANO 1', 'E.PIANO 2', 'ORGAN 1', 'SYN PAD 1', 'SYN LEAD 1', 'BELL 1',
+      // P2 (9-16)
+      'GRAND PIANO', 'CONCERT PNO', 'M1 PIANO', 'BRIGHT PIANO', 'WARM PIANO', 'HONKY TONK', 'OCT PIANO', 'PIANO + STR',
+      // P3 (17-24)
+      'DX7 E.PIANO', 'RHODES 1', 'RHODES TREM', 'WURLI 1', 'CLAVINET 1', 'HARPSICHORD', 'CELESTA 1', 'GLOCKENSPIEL',
+      // P4 (25-32)
+      'HAMMOND B3', 'ROCK ORGAN', 'JAZZ ORGAN', 'CHURCH ORG', 'ORIENTAL ORG', 'FARFISA OR', 'VOX ORGAN', 'ROTARY ORG',
+      // P5 (33-40)
+      'FM BELLS', 'CRYSTAL KEY', 'KALIMBA KEY', 'MARIMBA OR', 'VIBRAPHONE', 'STEEL DRUM', 'HARP SOLO', 'PIANO + PAD',
+    ],
+  },
+  {
+    page: 5,
+    bankNumber: 4,
+    shortCode: 'B5',
+    nameAr: 'بنك 5 · جيتار ومشتركات',
+    nameEn: 'Bank 5 · Guitar & Pluck',
+    sounds: [
+      // P1 (1-8) - preserved Bank 5 defaults
+      'STRING 5', 'STRING 7', 'OUD elec 2', 'GUITAR 1', 'GUITAR 2', 'ACCORD F1', 'LEAD U2', 'STRINGS U2',
+      // P2 (9-16)
+      'NYLON GTR 1', 'SPANISH GTR', 'STEEL GTR 1', '12-STR GTR', 'FLAMENCO GT', 'JAZZ GUITAR', 'CLEAN GTR 1', 'CHORUS GTR',
+      // P3 (17-24)
+      'DISTORT GTR', 'OVERDRIVE GT', 'LEAD GUITAR', 'WAH GUITAR', 'MUTE GUITAR', 'FUNK GTR', 'SLIDE GTR', 'PEDAL STEEL',
+      // P4 (25-32)
+      'MANDOLIN 1', 'MANDOLIN TR', 'BANJO 1', 'BANJO OR', 'UKULELE 1', 'HARP PLUCK', 'SITAR INDIA', 'SHAMISEN',
+      // P5 (33-40)
+      'OUD CLEAN 2', 'BOUZOUK ELEC', 'SAZ CHORUS', 'TANBUR PLUCK', 'BASS ACOUSTIC', 'FINGER BASS', 'SLAP BASS 1', 'FRETLESS BS',
+    ],
+  },
+  {
+    page: 6,
+    bankNumber: 5,
+    shortCode: 'B6',
+    nameAr: 'بنك 6 · سولو وليدات',
+    nameEn: 'Bank 6 · Synth Leads',
+    sounds: [
+      'TRITON PORT 1', 'TRITON SOLO 2', 'ANALOG LEAD 1', 'SAW LEAD OR', 'SQUARE TURK', 'MINI MOOG LD', 'MONOSYNTH OR', 'SYNC LEAD 1',
+      'RAI LEAD 1', 'RAI LEAD 2', 'ZOURNA SYN', 'MEJWEZ SYN', 'POLY LEAD 1', 'BRIGHT SAW', 'FAT ANALOG', 'PORTA SAW 2',
+      'GLIDE LEAD 1', 'DETUNE LEAD', 'RESO LEAD 1', 'ACID LEAD', 'WHISTLE LEAD', 'VOX LEAD OR', 'FLUTE LEAD', 'CHIP LEAD',
+      'KRONOS LEAD', 'M3 SOLO LD', 'PA4X LEAD 1', 'PA5X LEAD 1', 'ARAB SYN 1', 'ARAB SYN 2', 'TURKISH LD 1', 'CHALGA LEAD',
+      'DABKE LEAD 1', 'SAIDI LEAD', 'BALKAN LEAD', 'EURO LEAD 1', 'SILK LEAD', 'SOFT SQUARE', 'OCTAVE LEAD', 'SUPER SAW LD',
+    ],
+  },
+  {
+    page: 7,
+    bankNumber: 6,
+    shortCode: 'B7',
+    nameAr: 'بنك 7 · باد وكورال',
+    nameEn: 'Bank 7 · Pads & Choir',
+    sounds: [
+      'WARM PAD 1', 'ANALOG PAD', 'SWEEP PAD 1', 'AIR CHOIR 1', 'VOICE AAH', 'VOICE OOH', 'GOSPEL CHOIR', 'ORIENTAL VOX',
+      'FANTASIA PAD', 'HALO PAD', 'POLYSYNTH 1', 'BOWED GLASS', 'NEW AGE PAD', 'SPACE CHOIR', 'STAR THEME', 'HEAVEN PAD',
+      'SOFT STR PAD', 'SILK PAD 1', 'DARK ATMOS', 'CRYSTAL PAD', 'SHIMMER PAD', 'DREAM VOX', 'SYNTH VOX', 'ARAB CHOIR',
+      'CELLO PAD', 'ORCH PAD 1', 'BRASS PAD', 'BELL PAD 1', 'DEEP DRONE', 'TAQASIM PAD', 'MAQAM DRONE', 'SUNSET PAD',
+      'OCEAN WAVE', 'RAIN DROP', 'ICE CHIME', 'MOTION PAD', 'SUB PAD 1', 'LOUNGE PAD', 'CELESTIAL', 'STAGE PAD 40',
+    ],
+  },
+  {
+    page: 8,
+    bankNumber: 7,
+    shortCode: 'B8',
+    nameAr: 'بنك 8 · أكورديون وأورغ',
+    nameEn: 'Bank 8 · Accordion & Organ',
+    sounds: [
+      'ACCORD BALADI', 'ACCORD SHAABI', 'FRENCH ACCORD', 'TANGO ACCORD', 'BASS ACCORD', 'MUSETTE 2', 'BANDONEON 1', 'CONCERTINA',
+      'ACCORD OCT 1', 'ACCORD + STR', 'FARFISA RAI', 'FARFISA OR 2', 'ARAB ORGAN 1', 'ALGERIAN ORG', 'EGYPT ORGAN', 'DRAWBAR 888',
+      'GOSPEL ORG 1', 'PERC ORGAN', 'JAZZ ORG 2', 'PIPE ORGAN', 'THEATER ORG', 'REED ORGAN', 'HARMONIUM OR', 'MELODICA 1',
+      'CALIOPE ORG', 'WHIRLY ORG', 'CHORUS ORG', 'OVERDRIVE ORG', 'SLOW LESLIE', 'FAST LESLIE', 'CLICK ORGAN', 'SUB ORGAN',
+      'ACCORD TUNIS', 'ACCORD MAROC', 'ACCORD IRAQ', 'ACCORD GULF', 'ACCORD SYRIA', 'MUSETTE SOLO', 'ACCORD DNC', 'ORGAN STAGE',
+    ],
+  },
+  {
+    page: 9,
+    bankNumber: 8,
+    shortCode: 'B9',
+    nameAr: 'بنك 9 · مغاربي وراي',
+    nameEn: 'Bank 9 · Maghreb & Rai',
+    sounds: [
+      'RAI LEAD OR', 'RAI STRINGS', 'RAI ACCORD', 'RAI BRASS', 'STAIFI ZOURNA', 'STAIFI LEAD', 'MEZOUED TUN', 'MEZOUED 2',
+      'GNAWA GUEMBRI', 'GUEMBRI BASS', 'REGGADA HORN', 'GHAYTA MAROC', 'GASBA ALGER', 'ALAOUI LEAD', 'CHAOUI GASBA', 'CHAOUI LEAD',
+      'KABYLE MANDOL', 'KABYLE FLUTE', 'CHEB HASNI LD', 'KHALED ACCORD', 'MAMI LEAD 1', 'ORAN SYNTH', 'SETIF BRASS', 'CHLEUH RIBAB',
+      'LOUTAR MAROC', 'OUD ANDALOUS', 'VIOLIN MALOUF', 'KANUN MALOUF', 'NAY MALOUF', 'BENDIER + SYN', 'DARBUKA HIT', 'KARKABOU HIT',
+      'MAGHREB STR', 'MAGHREB LEAD', 'TARAB MAGHR', 'ATLAS FLUTE', 'SAHARA WIND', 'RAII SAX 1', 'MAGHREB PNO', 'RAI STAGE 40',
+    ],
+  },
+  {
+    page: 10,
+    bankNumber: 9,
+    shortCode: 'B10',
+    nameAr: 'بنك 10 · شامي ودبكة',
+    nameEn: 'Bank 10 · Levantine & Dabke',
+    sounds: [
+      'MEJWEZ SHAMI', 'ZOURNA DABKE', 'YARGHUL SHAM', 'BOUZOUK LEB', 'BOUZOUK SYR', 'NAY SHAMI 1', 'KAWALA SHAM', 'SHABABAH 1',
+      'DABKE LEAD 1', 'DABKE LEAD 2', 'DABKE BRASS', 'DABKE STR', 'MAWWAL NAY', 'MAWWAL OUD', 'ATABA RABAB', 'MAJOUZ HIGH',
+      'KANUN HALABI', 'OUD HALABI', 'VIOLIN SHAMI', 'ACCORD SHAMI', 'BAALBEK HORN', 'HORAN FLUTE', 'PALESTINE MZ', 'JORDAN RABAB',
+      'RAHABANI STR', 'FAIROUZ PNO', 'WADIH BOUZ', 'TABLA DABKE', 'DARBUKA ROLL', 'DEFF SHAMI', 'SHAMI ORGAN', 'TRITON SHAM',
+      'ZOURNA DUO', 'MEJWEZ + LD', 'BOUZOUK TRML', 'SYRIAN VIOL', 'LEBANON LEAD', 'CHOBI BRASS', 'IRAQI JOZA', 'DABKE FULL',
+    ],
+  },
+  {
+    page: 11,
+    bankNumber: 10,
+    shortCode: 'B11',
+    nameAr: 'بنك 11 · عود وطرب',
+    nameEn: 'Bank 11 · Oud & Tarab',
+    sounds: [
+      // P1 (1-8)
+      'OUD SOLTAN 1', 'OUD BAGHDAD', 'OUD CAIRO', 'OUD TRML B11', 'OUD ACOUSTIC', 'OUD WARM B11', 'OUD DAMASCUS', 'OUD RIYADH',
+      // P2 (9-16)
+      'KANUN TARAB', 'KANUN TRML 2', 'KANUN MANDAL', 'NAY TARAB 1', 'NAY KAWALA 11', 'NAY BALADI', 'VIOLIN TARAB', 'VIOLIN KALTHM',
+      // P3 (17-24)
+      'STRINGS KALTHM', 'STRINGS WAHAB', 'STRINGS HALIM', 'CELLO TARAB', 'ACCORD TARAB', 'BUZUK TARAB', 'TAMBUR B11', 'KEMENCE B11',
+      // P4 (25-32)
+      'TAQASIM OUD', 'TAQASIM NAY', 'TAQASIM QANUN', 'TAQASIM VIOL', 'OUD + KANUN', 'OUD + NAY 11', 'VIOLIN + STR', 'SAX SAMIR',
+      // P5 (33-40)
+      'CLARINET TRB', 'RIQ + TABLA', 'DEF + KATIM', 'PIANO TARAB', 'ORG TARAB 11', 'SANTUR B11', 'RABABA B11', 'TARAB ENSEMB',
+    ],
+  },
+  {
+    page: 12,
+    bankNumber: 11,
+    shortCode: 'B12',
+    nameAr: 'بنك 12 · خليجي وسامري',
+    nameEn: 'Bank 12 · Khaleeji & Gulf',
+    sounds: [
+      'OUD KHALIJI', 'OUD KOWEITI', 'OUD YEMENI', 'OUD ADANI', 'KANUN GULF', 'VIOLIN GULF', 'NAY KHALIJI', 'MIRWAS + OUD',
+      'SAMRI LEAD', 'KHUBAITI LD', 'KHUBAITI BR', 'ARDHA BRASS', 'DOSSARI STR', 'BANDARI LEAD', 'BANDARI ORG', 'BAGPIPE GULF',
+      'HABBAN KWT', 'JIRBA GULF', 'SEMAISMIA', 'RABABA GULF', 'SHAILA VOX', 'SHAILA PAD', 'SHAILA STR', 'SAUDI PIANO',
+      'ABDU OUD 1', 'RASHID STR', 'MAJID ACCORD', 'RABAHA DUO', 'ZEER & TAR', 'KHALIJI SAX', 'GULF BRASS 2', 'GULF LEAD 2',
+      'TARAB KHALIJ', 'OMAN OUD 1', 'BAHRAIN OUD', 'QATAR STR', 'EMIRATI OUD', 'HIJAZI OUD', 'GULF ORGAN', 'KHALIJI FULL',
+    ],
+  },
+  {
+    page: 13,
+    bankNumber: 12,
+    shortCode: 'B13',
+    nameAr: 'بنك 13 · تونسي وفلكلور',
+    nameEn: 'Bank 13 · Tunisian & Folk',
+    sounds: [
+      'MEZOUED B13', 'ZOKRA TUNIS', 'FEZZANI LEAD', 'DHIL OUD TUN', 'MAZMOUM STR', 'ISBAEIN NAY', 'RAST TOUNSI', 'MALOUF VIOL',
+      'MALOUF KANUN', 'MALOUF NAY', 'RIBAB TUNIS', 'GASBA SAHARA', 'BENDIER TUN', 'TABBAL FOLK', 'ZENDALI LD', 'SALHI LEAD 1',
+      'STAMBOULI', 'HADRAT TUNIS', 'SULAMIYA', 'CHAOUI TUN', 'GABES LEAD', 'SFAX ORGAN', 'SOUSSE STR', 'TUNIS ACCORD',
+      'MEJWEZ FOLK', 'MIZMAR FOLK', 'SAIDI HORN', 'NUBIAN OUD', 'SUDAN KISSAR', 'TAMAZIGHT LD', 'ANATOLIA SAZ', 'GREEK BOUZ',
+      'BALKAN CLAR', 'PERSIAN TAR', 'AZERI KAMANC', 'GYPSY VIOLIN', 'SPANISH STR', 'MEDITER OUD', 'FOLK ENSEMB', 'TUNIS STAGE',
+    ],
+  },
+  {
+    page: 14,
+    bankNumber: 13,
+    shortCode: 'U1',
+    nameAr: 'User 1 · بنك المستخدم 1',
+    nameEn: 'User 1 · Custom Bank 14',
+    isUserBank: true,
+    sounds: [
+      'USER1 STR 1', 'USER1 STR 2', 'USER1 OUD 1', 'USER1 NAY 1', 'USER1 QANUN', 'USER1 VIOLIN', 'USER1 LEAD 1', 'USER1 ACCORD',
+      'USER1 ZOURNA', 'USER1 MEJWEZ', 'USER1 KAWALA', 'USER1 BOUZUK', 'USER1 BRASS', 'USER1 SAX 1', 'USER1 CLAR', 'USER1 PIANO',
+      'USER1 EP 1', 'USER1 ORGAN', 'USER1 GTR 1', 'USER1 PAD 1', 'USER1 CHOIR', 'USER1 SAZ 1', 'USER1 RABAB', 'USER1 TRITON',
+      'USER1 SAW', 'USER1 SQUARE', 'USER1 RAI LD', 'USER1 DABKE', 'USER1 KHALIJ', 'USER1 TUNIS', 'USER1 TARAB', 'USER1 SOLO 1',
+      'USER1 SOLO 2', 'USER1 LAYER1', 'USER1 LAYER2', 'USER1 BELLS', 'USER1 HARP', 'USER1 BASS', 'USER1 FX', 'USER1 LIVE',
+    ],
+  },
+  {
+    page: 15,
+    bankNumber: 14,
+    shortCode: 'U2',
+    nameAr: 'User 2 · بنك المستخدم 2',
+    nameEn: 'User 2 · Custom Bank 15',
+    isUserBank: true,
+    sounds: [
+      'USER2 STR 1', 'USER2 STR 2', 'USER2 OUD 1', 'USER2 NAY 1', 'USER2 QANUN', 'USER2 VIOLIN', 'USER2 LEAD 1', 'USER2 ACCORD',
+      'USER2 ZOURNA', 'USER2 MEJWEZ', 'USER2 KAWALA', 'USER2 BOUZUK', 'USER2 BRASS', 'USER2 SAX 1', 'USER2 CLAR', 'USER2 PIANO',
+      'USER2 EP 1', 'USER2 ORGAN', 'USER2 GTR 1', 'USER2 PAD 1', 'USER2 CHOIR', 'USER2 SAZ 1', 'USER2 RABAB', 'USER2 TRITON',
+      'USER2 SAW', 'USER2 SQUARE', 'USER2 RAI LD', 'USER2 DABKE', 'USER2 KHALIJ', 'USER2 TUNIS', 'USER2 TARAB', 'USER2 SOLO 1',
+      'USER2 SOLO 2', 'USER2 LAYER1', 'USER2 LAYER2', 'USER2 BELLS', 'USER2 HARP', 'USER2 BASS', 'USER2 FX', 'USER2 LIVE',
+    ],
+  },
+  {
+    page: 16,
+    bankNumber: 15,
+    shortCode: 'U3',
+    nameAr: 'User 3 · بنك المستخدم 3',
+    nameEn: 'User 3 · Custom Bank 16',
+    isUserBank: true,
+    sounds: [
+      'USER3 STR 1', 'USER3 STR 2', 'USER3 OUD 1', 'USER3 NAY 1', 'USER3 QANUN', 'USER3 VIOLIN', 'USER3 LEAD 1', 'USER3 ACCORD',
+      'USER3 ZOURNA', 'USER3 MEJWEZ', 'USER3 KAWALA', 'USER3 BOUZUK', 'USER3 BRASS', 'USER3 SAX 1', 'USER3 CLAR', 'USER3 PIANO',
+      'USER3 EP 1', 'USER3 ORGAN', 'USER3 GTR 1', 'USER3 PAD 1', 'USER3 CHOIR', 'USER3 SAZ 1', 'USER3 RABAB', 'USER3 TRITON',
+      'USER3 SAW', 'USER3 SQUARE', 'USER3 RAI LD', 'USER3 DABKE', 'USER3 KHALIJ', 'USER3 TUNIS', 'USER3 TARAB', 'USER3 SOLO 1',
+      'USER3 SOLO 2', 'USER3 LAYER1', 'USER3 LAYER2', 'USER3 BELLS', 'USER3 HARP', 'USER3 BASS', 'USER3 FX', 'USER3 LIVE',
+    ],
+  },
+];
+
+export function getSoundBankDisplayName(pageOrBank1To16: number, isAr: boolean = true): string {
+  const safePage = Math.max(1, Math.min(16, Math.round(Number(pageOrBank1To16) || 1)));
+  const meta = SOUND_BANK_CATALOG_META.find((b) => b.page === safePage);
+  if (!meta) return isAr ? `بنك ${safePage}` : `Bank ${safePage}`;
+  return isAr ? meta.nameAr : meta.nameEn;
+}
+
+export function buildAll16x40SoundBankDefaults(): CustomPadButton[] {
+  const out: CustomPadButton[] = [];
+  SOUND_BANK_CATALOG_META.forEach((meta) => {
+    meta.sounds.forEach((name, idx) => {
+      const slotIndex = idx; // 0..39
+      const subPage = Math.floor(slotIndex / 8) + 1; // 1..5
+      const id =
+        meta.page === 1 && slotIndex < 8
+          ? `snd_${slotIndex}`
+          : `snd_b${meta.page}_${slotIndex}`;
+      out.push({
+        id,
+        slotIndex,
+        page: meta.page,
+        subPage,
+        type: 'sound',
+        name,
+        bankName: meta.nameAr,
+        msb: 1,
+        lsb: meta.bankNumber,
+        pc: slotIndex, // 0..39
+        bankNumber: meta.bankNumber, // 0..15
+        performanceNumber: slotIndex + 1, // 1..40
+        color: PAD_COLORS_CYCLE[(slotIndex + meta.page) % PAD_COLORS_CYCLE.length],
+        channel: 'ch16',
+      });
+    });
+  });
+  return out;
+}

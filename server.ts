@@ -100,11 +100,11 @@ const copilotTools: FunctionDeclaration[] = [
         },
         bankNumber: {
           type: Type.INTEGER,
-          description: 'Optional 0-based bank number (0..7) for sounds or 1-based page number (1..8) for stage banks.',
+          description: 'Optional 1-based bank number (1..16 for sounds including B11 and User U1=14..U3=16, or 1..8 for styles). Only set if user explicitly specifies a bank.',
         },
         performanceNumber: {
           type: Type.INTEGER,
-          description: 'Optional 1-based slot/user number inside the bank (1..8).',
+          description: 'Optional 1-based slot/performance number inside the bank (1..40 for sounds, 1..8 for styles).',
         },
         notes: {
           type: Type.ARRAY,
@@ -233,12 +233,16 @@ interface CopilotRequestBody {
     activeBrand?: string;
     activeQuarterNotes?: string[];
     liveSnapshot?: LiveAppStateSnapshot;
+    activeSetSummary?: Record<string, unknown> | null;
+    activeContext?: {
+      activeSetSummary?: Record<string, unknown> | null;
+    };
   };
 }
 
 function buildSilentAppStateJson(body: CopilotRequestBody): Record<string, unknown> {
   const snapshot = body.activeContext?.liveSnapshot;
-  const soundsCatalog = Array.isArray(body.soundsCatalog) ? body.soundsCatalog.slice(0, 96) : [];
+  const soundsCatalog = Array.isArray(body.soundsCatalog) ? body.soundsCatalog.slice(0, 640) : [];
   const stylesCatalog = Array.isArray(body.stylesCatalog) ? body.stylesCatalog.slice(0, 96) : [];
   const activeQuarterNotes = Array.isArray(body.activeContext?.activeQuarterNotes)
     ? body.activeContext.activeQuarterNotes.slice(0, 12).map((n) => String(n).slice(0, 4))
@@ -300,6 +304,10 @@ function buildSilentAppStateJson(body: CopilotRequestBody): Record<string, unkno
     },
     mixer: Array.isArray(snapshot?.mixerTracks) ? snapshot.mixerTracks : [],
     mastering: snapshot?.mastering || null,
+    activeSetSummary:
+      body.activeContext?.activeContext?.activeSetSummary ||
+      body.activeContext?.activeSetSummary ||
+      null,
     savedPads: {
       sounds: soundsCatalog.map((s) => ({
         name: String(s.name || '').slice(0, 48),
@@ -491,6 +499,7 @@ async function startServer() {
       `When live musical listening or video pitch telemetry is provided (detected Tonic, Maqam/Tubu match, quarter-tones -50c, Tempo, note sequence), combine BOTH what you actually hear in the attached audio clip AND the measured frequency telemetry to identify the Maqam/playing accurately and give specific feedback.`,
       `Silent context: appState=${appStateJson}`,
       reportJson ? `Attached synth/audio inspection JSON=${reportJson}` : '',
+      `Set Manager rule: When "activeSetSummary" is present in appState, refer to its exact "sampleSounds" and "sampleCombis" lists rather than guessing, and tell the user they can ask to export any Sound or Combi as a .SET.zip.`,
       `Tool policy: Call "executeAppCommand" ONLY when the user gives an explicit imperative command to change a setting inside Maqam Stage Pro. Never call tools on questions, explanations, live music feedback, or media/file analysis, and never alter MIDI channel routing (Ch 1..16).`,
     ]
       .filter(Boolean)

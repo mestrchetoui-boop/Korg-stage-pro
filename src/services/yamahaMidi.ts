@@ -79,7 +79,7 @@ export function sendYamahaRegistrationBurst(
   midiEngine.clearPendingSoundQueues();
   const modelName = getYamahaModelSpec(modelId).shortLabel;
   const safeBank = Math.max(0, Math.min(15, Math.round(Number(bankNumber) || 0)));
-  const safePerf = Math.max(1, Math.min(32, Math.round(Number(performanceNumber) || 1)));
+  const safePerf = Math.max(1, Math.min(40, Math.round(Number(performanceNumber) || 1)));
   const safePc = safePerf - 1;
 
   midiEngine.sendRaw([0xbf, 0x00, 0x01], `[Ch 16 Control · ${modelName} Reg/Voice] Bank MSB = 1`, 'cc', 16);

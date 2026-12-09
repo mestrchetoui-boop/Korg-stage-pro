@@ -148,7 +148,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <Sliders className="w-5 h-5 text-[#38BDF8]" />
-              <span>{isAr ? 'التشريق' : 'Quarter-Tone Scale Tuning'}</span>
+              <span>{isAr ? 'التشريق' : 'Scale Tuning'}</span>
             </h2>
           </div>
 

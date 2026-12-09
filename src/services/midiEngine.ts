@@ -1966,7 +1966,7 @@ class MidiEngine {
     const safeCh = this.clampChannel(targetChannel, 16);
     const chIdx = safeCh - 1;
     const safeBank = Math.max(0, Math.min(15, Math.round(Number(bankNumber) || 0)));
-    const safePerf = Math.max(1, Math.min(32, Math.round(Number(performanceNumber) || 1)));
+    const safePerf = Math.max(1, Math.min(40, Math.round(Number(performanceNumber) || 1)));
     const safePc = safePerf - 1;
 
     this.sendRaw(
@@ -2030,7 +2030,7 @@ class MidiEngine {
     this.clearPendingSoundQueues();
 
     const safeBank = Math.max(0, Math.min(15, Math.round(Number(options.bankNumber) || 0)));
-    const safePerf = Math.max(1, Math.min(32, Math.round(Number(options.performanceNumber) || 1)));
+    const safePerf = Math.max(1, Math.min(40, Math.round(Number(options.performanceNumber) || 1)));
     const safePc = safePerf - 1;
     const soundName = options.soundName || 'Sound';
     const modelLabel = options.modelLabel || 'Keyboard';
@@ -2217,7 +2217,7 @@ class MidiEngine {
 
     if (isStagePadOnUpper1) {
       const safeBank = Math.max(0, Math.min(15, Math.round(Number(lockedSound.bankNumber ?? safeLsb) || 0)));
-      const safePerf = Math.max(1, Math.min(32, Math.round(Number(lockedSound.performanceNumber) || safePc + 1)));
+      const safePerf = Math.max(1, Math.min(40, Math.round(Number(lockedSound.performanceNumber) || safePc + 1)));
       const perfPc = safePerf - 1;
       this.sendRaw([0xBF, 0x00, 0x01], `[Locked Solo Stage] Bank MSB = 1 (${label})`, 'cc', 16);
       this.sendRaw([0xBF, 0x20, safeBank], `[Locked Solo Stage] Bank LSB = ${safeBank} (${label})`, 'cc', 16);

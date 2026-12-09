@@ -2,6 +2,12 @@ import {
   analyzeAudioSamplesForMaqam,
   encodeMonoFloat32ToWavBase64,
 } from './musicalScaleAnalyzer';
+import {
+  readSetFromZip,
+  setActiveLoadedKorgSet,
+  indexLoadedKorgSetCatalog,
+  IndexedSetCatalog,
+} from './korgSetEngine';
 
 export type AttachmentKind = 'image' | 'video' | 'audio' | 'synth' | 'other';
 
@@ -37,6 +43,7 @@ export interface AnalyzedAttachment {
   additionalInlineData?: MediaInlineData[];
   fileAnalysisReport?: SynthAnalysisReport;
   technicalSummaryText?: string;
+  indexedCatalog?: IndexedSetCatalog;
   badgeText: string;
 }
 
@@ -1035,7 +1042,83 @@ export async function analyzeSelectedFileForCopilot(
     };
   }
 
-  // 2. SYNTH / MIDI / SET / BINARY FILE -> Run Browser-Side Binary & Header Inspector
+  // 2. SYNTH / MIDI / SET / BINARY FILE -> Check for KORG .SET.zip first for full Set Manager indexing
+  const probeHead = new Uint8Array(await file.slice(0, Math.min(file.size, 8)).arrayBuffer());
+  const probeSig2 = readAscii(probeHead, 0, 2);
+  if (ext === 'zip' || file.name.toLowerCase().endsWith('.set.zip') || probeSig2 === 'PK') {
+    try {
+      const loadedSet = await readSetFromZip(file);
+      setActiveLoadedKorgSet(loadedSet);
+      const catalog = indexLoadedKorgSetCatalog(loadedSet);
+      const sampleSoundNames = catalog.sounds.slice(0, 35).map((s) => s.name);
+      const sampleCombiNames = catalog.combis.slice(0, 25).map((c) => c.name);
+
+      const setReport: SynthAnalysisReport = {
+        fileName: file.name,
+        extension: ext || 'zip',
+        sizeBytes: file.size,
+        sizeLabel,
+        category: 'korg_set_zip',
+        brandGuess: 'Korg',
+        headerSignature: 'KORG_SET_ZIP',
+        details: {
+          setName: catalog.setName,
+          totalFiles: catalog.totalFiles,
+          individualSoundsCount: catalog.sounds.length,
+          combisPerformancesCount: catalog.combis.length,
+          stylesCount: catalog.stylesCount,
+          kmpCount: catalog.kmpCount,
+          pcmCount: catalog.pcmCount,
+          soundBanks: catalog.soundBankFiles,
+          performBanks: catalog.performFiles,
+          availableSoundsPreview: sampleSoundNames,
+          availableCombisPreview: sampleCombiNames,
+        },
+        extractedNames: [
+          ...sampleSoundNames.map((n) => `Sound: ${n}`),
+          ...sampleCombiNames.map((n) => `Combi: ${n}`),
+        ].slice(0, 30),
+        summaryLinesAr: [
+          `تم ربط السيت "${catalog.setName}" بمحرك Set Manager (${catalog.totalFiles} ملف · ${sizeLabel})`,
+          `الأصوات المفردة (Programs): ${catalog.sounds.length} صوت · الكومبي والأداء (Combi/Perform): ${catalog.combis.length} · الإيقاعات: ${catalog.stylesCount} · العينات: ${catalog.kmpCount} KMP / ${catalog.pcmCount} PCM`,
+          sampleSoundNames.length > 0 ? `أبرز الأصوات: ${sampleSoundNames.slice(0, 8).join('، ')}` : '',
+          sampleCombiNames.length > 0 ? `أبرز الكومبي/STS: ${sampleCombiNames.slice(0, 6).join('، ')}` : '',
+        ].filter(Boolean),
+        summaryLinesEn: [
+          `Linked SET "${catalog.setName}" via Set Manager (${catalog.totalFiles} files · ${sizeLabel})`,
+          `Programs/Sounds: ${catalog.sounds.length} · Combis/Performs: ${catalog.combis.length} · Styles: ${catalog.stylesCount} · Samples: ${catalog.kmpCount} KMP / ${catalog.pcmCount} PCM`,
+        ],
+      };
+
+      const techSummaryLines = [
+        `[Set Manager Real .SET Index: ${catalog.setName}]`,
+        `Total Files: ${catalog.totalFiles} (${sizeLabel}) | Sounds/Programs: ${catalog.sounds.length} | Combis/Performs: ${catalog.combis.length} | Styles: ${catalog.stylesCount} | KMP: ${catalog.kmpCount} | PCM: ${catalog.pcmCount}`,
+        sampleSoundNames.length > 0
+          ? `Indexed Individual Sounds (${catalog.sounds.length}): ${sampleSoundNames.join(', ')}`
+          : '',
+        sampleCombiNames.length > 0
+          ? `Indexed Combis / Performances (${catalog.combis.length}): ${sampleCombiNames.join(', ')}`
+          : '',
+      ].filter(Boolean);
+
+      return {
+        id,
+        kind: 'synth',
+        fileName: file.name,
+        extension: ext || 'zip',
+        mimeType,
+        sizeBytes: file.size,
+        sizeLabel,
+        fileAnalysisReport: setReport,
+        technicalSummaryText: techSummaryLines.join('\n'),
+        indexedCatalog: catalog,
+        badgeText: `🎹 ${catalog.setName} · ${catalog.sounds.length} صوت · ${catalog.combis.length} كومبي`,
+      };
+    } catch {
+      // Fallback to light binary ZIP inspection if the archive is not a Korg .SET structure
+    }
+  }
+
   let bytes: Uint8Array;
   if (file.size <= MAX_SYNTH_DIRECT_READ_BYTES) {
     bytes = new Uint8Array(await file.arrayBuffer());

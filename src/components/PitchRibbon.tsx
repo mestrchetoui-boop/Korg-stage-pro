@@ -7,7 +7,7 @@ import {
   sendPitchBendSensitivityRpn,
 } from '../services/korgExtraMidi';
 import { PITCH_MOD_RESET_EVENT } from '../services/midiControlSuite';
-import { Waves, MoveHorizontal, RotateCcw } from 'lucide-react';
+import { Waves, MoveHorizontal, RotateCcw, Maximize2, Minimize2 } from 'lucide-react';
 
 interface PitchRibbonProps {
   channel?: number;
@@ -16,6 +16,7 @@ interface PitchRibbonProps {
 }
 
 type ReturnSpeedMode = 'fast' | 'medium' | 'slow';
+type RibbonHoldMode = 'spring' | 'hold';
 
 const RETURN_SPEED_MS: Record<ReturnSpeedMode, number> = {
   fast: 75,
@@ -24,6 +25,14 @@ const RETURN_SPEED_MS: Record<ReturnSpeedMode, number> = {
 };
 
 const PITCH_BEND_RANGES: PitchBendRangeSemitones[] = [2, 5, 12];
+
+const CENT_JUMP_BUTTONS: { cents: number; label: string }[] = [
+  { cents: -200, label: '-200¢' },
+  { cents: -100, label: '-100¢' },
+  { cents: -50, label: '-50¢' },
+  { cents: 100, label: '+100¢' },
+  { cents: 200, label: '+200¢' },
+];
 
 const clampValue = (v: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, v));
@@ -42,64 +51,84 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   const [modulation, setModulation] = useState<number>(0); // 0 to 127
   const [isPitchDragging, setIsPitchDragging] = useState<boolean>(false);
   const [isModDragging, setIsModDragging] = useState<boolean>(false);
+  const [activeCentJump, setActiveCentJump] = useState<number | null>(null);
+  const [isFullscreenRibbon, setIsFullscreenRibbon] = useState<boolean>(false);
 
-  const [wheelMode, setWheelMode] = useState<'pitch' | 'ribbon'>(() => {
+  const [ribbonMode, setRibbonMode] = useState<RibbonHoldMode>(() => {
     try {
       const s = localStorage.getItem('korg_pitch_wheel_mode');
-      return s === 'ribbon' ? 'ribbon' : 'pitch';
-    } catch { return 'pitch'; }
+      if (s === 'hold' || s === 'ribbon') return 'hold';
+      return 'spring';
+    } catch {
+      return 'spring';
+    }
   });
 
   const [pbRange, setPbRange] = useState<PitchBendRangeSemitones>(() => {
     try {
       const raw = Number(localStorage.getItem(PITCH_BEND_RANGE_STORAGE_KEY));
       return raw === 5 || raw === 12 ? raw : 2;
-    } catch { return 2; }
+    } catch {
+      return 2;
+    }
   });
 
   const [returnSpeed, setReturnSpeed] = useState<ReturnSpeedMode>(() => {
     try {
       const s = localStorage.getItem('korg_pitch_return_speed');
       return s === 'medium' || s === 'slow' ? s : 'fast';
-    } catch { return 'fast'; }
+    } catch {
+      return 'fast';
+    }
   });
 
   const [sendAllUpper, setSendAllUpper] = useState<boolean>(() => {
     try {
       const s = localStorage.getItem('korg_pitch_all_upper');
       return s !== null ? s === 'true' : true;
-    } catch { return true; }
+    } catch {
+      return true;
+    }
   });
 
   useEffect(() => {
-    try { localStorage.setItem('korg_pitch_wheel_mode', wheelMode); } catch {}
-  }, [wheelMode]);
+    try {
+      localStorage.setItem('korg_pitch_wheel_mode', ribbonMode);
+    } catch {}
+  }, [ribbonMode]);
 
   useEffect(() => {
-    try { localStorage.setItem(PITCH_BEND_RANGE_STORAGE_KEY, String(pbRange)); } catch {}
+    try {
+      localStorage.setItem(PITCH_BEND_RANGE_STORAGE_KEY, String(pbRange));
+    } catch {}
   }, [pbRange]);
 
   useEffect(() => {
-    try { localStorage.setItem('korg_pitch_return_speed', returnSpeed); } catch {}
+    try {
+      localStorage.setItem('korg_pitch_return_speed', returnSpeed);
+    } catch {}
   }, [returnSpeed]);
 
   useEffect(() => {
-    try { localStorage.setItem('korg_pitch_all_upper', String(sendAllUpper)); } catch {}
+    try {
+      localStorage.setItem('korg_pitch_all_upper', String(sendAllUpper));
+    } catch {}
   }, [sendAllUpper]);
 
-  const pitchRef = useRef<HTMLDivElement>(null);
+  const xyPadRef = useRef<HTMLDivElement>(null);
   const modRef = useRef<HTMLDivElement>(null);
   const lastPitchStepRef = useRef<number>(8192);
   const lastModStepRef = useRef<number>(0);
   const currentPitchRef = useRef<number>(0);
   const returnRafRef = useRef<number | null>(null);
-  const activePitchPointerIdRef = useRef<number | null>(null);
-  const wheelModeRef = useRef(wheelMode);
+  const activeXyPointerIdRef = useRef<number | null>(null);
+  const activeCentPointerIdRef = useRef<number | null>(null);
+  const ribbonModeRef = useRef(ribbonMode);
   const channelRef = useRef(channel);
   const sendAllUpperRef = useRef(sendAllUpper);
   const pbRangeRef = useRef(pbRange);
 
-  wheelModeRef.current = wheelMode;
+  ribbonModeRef.current = ribbonMode;
   channelRef.current = channel;
   sendAllUpperRef.current = sendAllUpper;
   pbRangeRef.current = pbRange;
@@ -114,7 +143,9 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   useEffect(() => {
     const onExternalReset = () => {
       cancelReturnAnim();
-      activePitchPointerIdRef.current = null;
+      activeXyPointerIdRef.current = null;
+      activeCentPointerIdRef.current = null;
+      setActiveCentJump(null);
       setIsPitchDragging(false);
       setIsModDragging(false);
       currentPitchRef.current = 0;
@@ -123,11 +154,18 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
       setModulation(0);
       lastModStepRef.current = 0;
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreenRibbon(false);
+      }
+    };
     window.addEventListener(PITCH_MOD_RESET_EVENT, onExternalReset);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener(PITCH_MOD_RESET_EVENT, onExternalReset);
+      window.removeEventListener('keydown', onKeyDown);
       cancelReturnAnim();
-      if (wheelModeRef.current === 'pitch' && currentPitchRef.current !== 0) {
+      if (ribbonModeRef.current === 'spring' && currentPitchRef.current !== 0) {
         currentPitchRef.current = 0;
         lastPitchStepRef.current = 8192;
         midiEngine.sendPitchBend(0, channelRef.current, sendAllUpperRef.current, 8192);
@@ -136,26 +174,55 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
     };
   }, [cancelReturnAnim]);
 
-  const updatePitchFromClientX = useCallback((clientX: number, forceSend: boolean = false) => {
-    if (!pitchRef.current) return;
-    const rect = pitchRef.current.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = clampValue((clientX - rect.left) / rect.width, 0, 1);
-    const normalized = ratio * 2 - 1;
-    const raw14 = normalizedToRaw14(normalized);
+  const applyPitchNormalized = useCallback(
+    (normalized: number, forceSend: boolean = false) => {
+      const clamped = clampValue(normalized, -1, 1);
+      const raw14 = normalizedToRaw14(clamped);
+      currentPitchRef.current = clamped;
+      setPitchBend(clamped);
+      audioEngine.setPitchBend(clamped, pbRange);
+      if (forceSend || raw14 !== lastPitchStepRef.current) {
+        lastPitchStepRef.current = raw14;
+        midiEngine.sendPitchBend(clamped, channel, sendAllUpper, raw14);
+      }
+    },
+    [channel, sendAllUpper, pbRange]
+  );
 
-    currentPitchRef.current = normalized;
-    setPitchBend(normalized);
-    audioEngine.setPitchBend(normalized, pbRange);
+  const applyModulationValue = useCallback(
+    (val: number, forceSend: boolean = false) => {
+      const clampedMod = Math.max(0, Math.min(127, Math.round(val)));
+      setModulation(clampedMod);
+      if (forceSend || clampedMod !== lastModStepRef.current) {
+        lastModStepRef.current = clampedMod;
+        midiEngine.sendModulation(clampedMod, channel, sendAllUpper);
+      }
+    },
+    [channel, sendAllUpper]
+  );
 
-    if (forceSend || raw14 !== lastPitchStepRef.current) {
-      lastPitchStepRef.current = raw14;
-      midiEngine.sendPitchBend(normalized, channel, sendAllUpper, raw14);
-    }
-  }, [channel, sendAllUpper, pbRange]);
+  // X = Pitch Bend (-1..+1), Y (bottom to top) = Modulation CC#1 (0..127)
+  const updateXyFromClient = useCallback(
+    (clientX: number, clientY: number, forceSend: boolean = false) => {
+      if (!xyPadRef.current) return;
+      const rect = xyPadRef.current.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const xRatio = clampValue((clientX - rect.left) / rect.width, 0, 1);
+      const yRatio = clampValue(1 - (clientY - rect.top) / rect.height, 0, 1);
+
+      const normalizedPitch = xRatio * 2 - 1;
+      const modVal = Math.round(yRatio * 127);
+
+      applyPitchNormalized(normalizedPitch, forceSend);
+      applyModulationValue(modVal, forceSend);
+    },
+    [applyPitchNormalized, applyModulationValue]
+  );
 
   const snapPitchToZero = useCallback(() => {
     cancelReturnAnim();
+    setActiveCentJump(null);
     currentPitchRef.current = 0;
     setPitchBend(0);
     lastPitchStepRef.current = 8192;
@@ -163,10 +230,17 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
     audioEngine.setPitchBend(0, pbRange);
   }, [cancelReturnAnim, channel, sendAllUpper, pbRange]);
 
+  const snapModToZero = useCallback(() => {
+    applyModulationValue(0, true);
+  }, [applyModulationValue]);
+
   const releasePitch = useCallback(() => {
-    activePitchPointerIdRef.current = null;
+    activeXyPointerIdRef.current = null;
+    activeCentPointerIdRef.current = null;
     setIsPitchDragging(false);
-    if (wheelMode === 'ribbon') {
+    setActiveCentJump(null);
+
+    if (ribbonMode === 'hold') {
       return;
     }
 
@@ -201,7 +275,19 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
       returnRafRef.current = requestAnimationFrame(step);
     };
     returnRafRef.current = requestAnimationFrame(step);
-  }, [wheelMode, returnSpeed, snapPitchToZero, cancelReturnAnim, channel, sendAllUpper, pbRange]);
+  }, [ribbonMode, returnSpeed, snapPitchToZero, cancelReturnAnim, channel, sendAllUpper, pbRange]);
+
+  const triggerCentJumpDown = (cents: number, pointerId: number, el: HTMLButtonElement) => {
+    cancelReturnAnim();
+    activeCentPointerIdRef.current = pointerId;
+    try {
+      el.setPointerCapture(pointerId);
+    } catch (_) {}
+    setActiveCentJump(cents);
+    const semitoneShift = cents / 100;
+    const normalized = clampValue(semitoneShift / pbRange, -1, 1);
+    applyPitchNormalized(normalized, true);
+  };
 
   const cycleReturnSpeed = () => {
     setReturnSpeed((prev) => (prev === 'fast' ? 'medium' : prev === 'medium' ? 'slow' : 'fast'));
@@ -212,296 +298,390 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
     sendPitchBendSensitivityRpn(nextRange);
   };
 
-  const updateModFromClientX = useCallback((clientX: number, forceSend: boolean = false) => {
-    if (!modRef.current) return;
-    const rect = modRef.current.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const relativeX = clientX - rect.left;
-    const clampedX = Math.max(0, Math.min(rect.width, relativeX));
-    const val = Math.round((clampedX / rect.width) * 127);
-
-    setModulation(val);
-    if (forceSend || val !== lastModStepRef.current) {
-      lastModStepRef.current = val;
-      midiEngine.sendModulation(val, channel, sendAllUpper);
-    }
-  }, [channel, sendAllUpper]);
+  const updateModFromClientX = useCallback(
+    (clientX: number, forceSend: boolean = false) => {
+      if (!modRef.current) return;
+      const rect = modRef.current.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const relativeX = clientX - rect.left;
+      const clampedX = Math.max(0, Math.min(rect.width, relativeX));
+      const val = Math.round((clampedX / rect.width) * 127);
+      applyModulationValue(val, forceSend);
+    },
+    [applyModulationValue]
+  );
 
   const returnSpeedLabel =
     returnSpeed === 'fast'
-      ? (isAr ? 'الرجوع: سريع' : 'Return: Fast')
+      ? isAr
+        ? 'الرجوع: سريع'
+        : 'Return: Fast'
       : returnSpeed === 'medium'
-      ? (isAr ? 'الرجوع: وسط' : 'Return: Med')
-      : (isAr ? 'الرجوع: بطيء' : 'Return: Slow');
+      ? isAr
+        ? 'الرجوع: وسط'
+        : 'Return: Med'
+      : isAr
+      ? 'الرجوع: بطيء'
+      : 'Return: Slow';
 
   const semitoneSteps = Array.from({ length: pbRange * 2 + 1 }, (_, i) => i - pbRange);
   const currentSemitones = pitchBend * pbRange;
   const currentRaw14 = normalizedToRaw14(pitchBend);
+  const pitchPercent = ((pitchBend + 1) / 2) * 100;
+  const modPercent = (modulation / 127) * 100;
 
   return (
-    <div dir="ltr" className={`w-full bg-gradient-to-b from-[#09090D] to-[#050507] rounded-[14px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.82)] select-none ${compact ? 'px-2.5 py-2 space-y-1.5' : 'px-3.5 py-3 space-y-2.5'}`}>
-
-      {/* 1. Upgraded Machined-Metal Crystal Pitch Bend / Ribbon Controller */}
-      <div className={compact ? 'space-y-1' : 'space-y-2'}>
-        <div className="flex flex-wrap items-center justify-between text-xs gap-1.5">
-          <span className="font-bold text-[#BAE6FD] flex items-center gap-1.5">
-            <span className={`w-1.5 h-1.5 rounded-full ${currentRaw14 !== 8192 ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]' : 'bg-[#7DD3FC] shadow-[0_0_6px_rgba(56,189,248,0.65)]'}`} />
-            <MoveHorizontal className="w-3.5 h-3.5" />
-            <span>
-              {wheelMode === 'ribbon'
-                ? (isAr ? 'بيتش ريبون' : 'Ribbon')
-                : (isAr ? 'بيتش بند' : 'Pitch Bend')}
-            </span>
-          </span>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Pitch Bend Range Selector (±2, ±5, ±12 semitones) via MIDI RPN */}
-            <div
-              dir="ltr"
-              className="inline-flex items-center rounded-lg overflow-hidden bg-[#050507] text-[10px] font-mono font-black shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)]"
-            >
-              <span className="px-1.5 py-0.5 text-slate-500">RNG</span>
-              {PITCH_BEND_RANGES.map((rng) => (
-                <button
-                  key={rng}
-                  type="button"
-                  onClick={() => handleSelectPbRange(rng)}
-                  className={`px-2 py-0.5 transition-colors ${
-                    pbRange === rng
-                      ? 'crystal-sapphire-jewel-active text-[#0B0D12]'
-                      : 'text-slate-300 hover:text-white hover:bg-[#141418]'
-                  }`}
-                >
-                  ±{rng}
-                </button>
-              ))}
-            </div>
-
-            {/* Spring / Ribbon Mode Toggle */}
-            <div dir="ltr" className="inline-flex rounded-lg overflow-hidden bg-[#050507] text-[10px] font-mono font-black shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)]">
-              <button
-                type="button"
-                onClick={() => {
-                  setWheelMode('pitch');
-                  snapPitchToZero();
-                }}
-                className={`px-2.5 py-0.5 transition-colors ${
-                  wheelMode === 'pitch'
-                    ? 'hardware-keycap-gold text-[#0B0D12]'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Spring
-              </button>
-              <button
-                type="button"
-                onClick={() => setWheelMode('ribbon')}
-                className={`px-2.5 py-0.5 transition-colors ${
-                  wheelMode === 'ribbon'
-                    ? 'crystal-sapphire-jewel-active text-[#0B0D12]'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Ribbon
-              </button>
-            </div>
-
-            {/* Reset 0 button */}
-            <button
-              type="button"
-              onClick={snapPitchToZero}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono font-black flex items-center gap-1 active-press ${
-                wheelMode === 'ribbon' || currentRaw14 !== 8192
-                  ? 'bg-sky-500/20 hover:bg-sky-500/30 text-[#38BDF8] shadow-[0_0_10px_rgba(56,189,248,0.28)]'
-                  : 'hardware-keycap-dark text-slate-300 hover:text-white'
-              }`}
-            >
-              <RotateCcw className="w-2.5 h-2.5" />
-              <span>Reset 0</span>
-            </button>
-
-            {/* Return Speed Control (for Spring mode) */}
-            <button
-              type="button"
-              onClick={cycleReturnSpeed}
-              disabled={wheelMode === 'ribbon'}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
-                wheelMode === 'ribbon'
-                  ? 'bg-[#050507] text-slate-600 cursor-not-allowed'
-                  : returnSpeed === 'fast'
-                  ? 'bg-[#0D0E14] text-[#38BDF8] shadow-sm'
-                  : 'bg-[#38BDF8]/15 text-[#BAE6FD] shadow-sm'
-              }`}
-            >
-              {returnSpeedLabel}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSendAllUpper(!sendAllUpper)}
-              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
-                sendAllUpper
-                  ? 'bg-[#38BDF8]/15 text-[#BAE6FD] shadow-sm'
-                  : 'bg-[#0D0E14] text-neutral-400'
-              }`}
-            >
-              {sendAllUpper ? 'ALL' : `Ch ${channel}`}
-            </button>
-
-            <span dir="ltr" className="font-mono text-[11px] font-black text-[#BAE6FD] bg-[#050507] px-2 py-0.5 rounded min-w-[66px] text-center shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] tabular-nums">
-              {currentRaw14 === 8192 || Math.abs(currentSemitones) < 0.05
-                ? '0.0 ST'
-                : currentSemitones > 0
-                ? `+${currentSemitones.toFixed(1)} ST`
-                : `${currentSemitones.toFixed(1)} ST`}
-            </span>
-          </div>
-        </div>
-
-        {/* Machined-Metal Crystal Wheel Track with Illuminated Position Strip */}
-        <div
-          ref={pitchRef}
-          dir="ltr"
-          data-no-taptic="true"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            cancelReturnAnim();
-            activePitchPointerIdRef.current = e.pointerId;
-            try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
-            setIsPitchDragging(true);
-            updatePitchFromClientX(e.clientX, true);
-          }}
-          onPointerMove={(e) => {
-            if (!isPitchDragging || activePitchPointerIdRef.current !== e.pointerId) return;
-            e.preventDefault();
-            updatePitchFromClientX(e.clientX, false);
-          }}
-          onPointerUp={(e) => {
-            if (!isPitchDragging || activePitchPointerIdRef.current !== e.pointerId) return;
-            try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
-            releasePitch();
-          }}
-          onPointerCancel={(e) => {
-            if (!isPitchDragging || activePitchPointerIdRef.current !== e.pointerId) return;
-            releasePitch();
-          }}
-          className={`relative w-full ${compact ? 'h-14 sm:h-16' : 'h-28 sm:h-32'} oled-subpanel rounded-[12px] cursor-ew-resize overflow-hidden flex items-center touch-none`}
-        >
-          {/* Top Crystal-Glass Specular Reflection */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 via-white/[0.03] to-transparent z-10" />
-
-          {/* Illuminated LED Track Bar from Center (0) to current deflection */}
-          <div
-            style={{
-              left: pitchBend >= 0 ? '50%' : `${((pitchBend + 1) / 2) * 100}%`,
-              width: `${Math.abs(pitchBend) * 50}%`,
-            }}
-            className={`absolute top-0 bottom-0 pointer-events-none ${
-              wheelMode === 'ribbon'
-                ? 'bg-gradient-to-r from-[#38BDF8]/30 via-[#0EA5E9]/20 to-[#38BDF8]/35'
-                : 'bg-gradient-to-r from-[#BAE6FD]/22 via-[#38BDF8]/20 to-[#0284C7]/30'
+    <div
+      dir="ltr"
+      className={
+        isFullscreenRibbon
+          ? 'fixed inset-0 z-[9990] bg-[#050507] p-3 sm:p-5 flex flex-col justify-between gap-3 select-none overflow-hidden'
+          : `w-full bg-gradient-to-b from-[#09090D] to-[#050507] rounded-[14px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.82)] select-none ${
+              compact ? 'px-2.5 py-2 space-y-2' : 'px-3.5 py-3 space-y-3'
+            }`
+      }
+    >
+      {/* Top Control Bar: Title + Range + Spring/Hold + Reset 0 + Full Screen Ribbon */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <div className="flex items-center gap-2">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              currentRaw14 !== 8192 || modulation > 0
+                ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]'
+                : 'bg-[#7DD3FC] shadow-[0_0_6px_rgba(56,189,248,0.65)]'
             }`}
           />
+          <MoveHorizontal className="w-4 h-4 text-[#BAE6FD]" />
+          <span className="font-black text-[#BAE6FD] tracking-wide">
+            {isAr ? 'بيتش & مودوليشن (X / Y)' : 'X / Y Pitch & Mod Ribbon'}
+          </span>
+        </div>
 
-          {/* Metallic Center Axis & Illuminated Horizontal Fiber Track */}
-          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[2px] bg-gradient-to-r from-slate-800 via-[#38BDF8]/65 to-slate-800 pointer-events-none" />
-
-          {/* Clear Semitone Step Tick Marks & Center (0) Marker */}
-          <div className="absolute inset-0 pointer-events-none">
-            {semitoneSteps.map((step) => {
-              const pct = ((step + pbRange) / (pbRange * 2)) * 100;
-              const isCenter = step === 0;
-              const isEdge = Math.abs(step) === pbRange;
-              const showLabel =
-                isCenter ||
-                isEdge ||
-                (!compact && pbRange <= 5) ||
-                (pbRange === 12 && step % (compact ? 6 : 3) === 0);
-
-              return (
-                <div
-                  key={step}
-                  style={{ left: `${pct}%` }}
-                  className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-between py-0.5"
-                >
-                  <div
-                    className={
-                      isCenter
-                        ? 'w-0.5 h-full bg-[#38BDF8]/80 shadow-[0_0_8px_rgba(56,189,248,0.65)]'
-                        : isEdge
-                        ? 'w-px h-full bg-slate-600/80'
-                        : pbRange === 12 && step % 3 !== 0
-                        ? `w-px ${compact ? 'h-1.5' : 'h-2.5'} bg-slate-700/80`
-                        : `w-px ${compact ? 'h-2.5' : 'h-4'} bg-slate-500/80`
-                    }
-                  />
-                  {showLabel && (
-                    <span
-                      className={`px-1 rounded font-mono leading-none ${compact ? 'text-[8px]' : 'text-[9px] sm:text-[10px]'} ${
-                        isCenter
-                          ? 'bg-[#050507] text-[#BAE6FD] font-black shadow-[0_0_8px_rgba(56,189,248,0.28)] py-0.5'
-                          : 'bg-[#050507]/90 text-slate-400 font-bold'
-                      }`}
-                    >
-                      {step > 0 ? `+${step}` : step}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Pitch Bend Range Selector (±2, ±5, ±12) */}
+          <div className="inline-flex items-center rounded-lg overflow-hidden bg-[#050507] text-[10px] font-mono font-black shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)]">
+            <span className="px-1.5 py-1 text-slate-500">RNG</span>
+            {PITCH_BEND_RANGES.map((rng) => (
+              <button
+                key={rng}
+                type="button"
+                onClick={() => handleSelectPbRange(rng)}
+                className={`px-2 py-1 transition-colors ${
+                  pbRange === rng
+                    ? 'crystal-sapphire-jewel-active text-[#0B0D12]'
+                    : 'text-slate-300 hover:text-white hover:bg-[#141418]'
+                }`}
+              >
+                ±{rng}
+              </button>
+            ))}
           </div>
 
-          {/* Machined-Metal Knurled Wheel Thumb Barrel with Illuminated Position Strip */}
-          <div
-            style={{ left: `${((pitchBend + 1) / 2) * 100}%` }}
-            className={`absolute ${compact ? 'top-1.5 bottom-1.5 w-11 sm:w-14 rounded-lg' : 'top-2 bottom-2 w-14 sm:w-16 rounded-xl'} -translate-x-1/2 z-20 flex items-center justify-center pointer-events-none hardware-wheel-knurl transition-shadow ${
-              isPitchDragging
-                ? 'ring-2 ring-[#38BDF8]/75 shadow-[0_0_20px_rgba(56,189,248,0.65),inset_0_1px_1px_rgba(255,255,255,0.4)]'
-                : wheelMode === 'ribbon'
-                ? 'ring-1 ring-[#38BDF8]/70 shadow-[0_0_18px_rgba(56,189,248,0.55),inset_0_1px_1px_rgba(255,255,255,0.35)]'
-                : 'shadow-[0_4px_14px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.3)]'
-            }`}
-          >
-            {/* Illuminated Center Position LED Needle */}
-            <div
-              className={`w-1.5 ${compact ? 'h-7' : 'h-12'} rounded-full ${
-                wheelMode === 'ribbon'
-                  ? 'bg-[#38BDF8] shadow-[0_0_12px_#38BDF8]'
-                  : isPitchDragging
-                  ? 'bg-[#BAE6FD] shadow-[0_0_12px_rgba(56,189,248,0.85)]'
-                  : 'bg-[#7DD3FC] shadow-[0_0_8px_rgba(56,189,248,0.65)]'
-              }`}
-            />
-          </div>
-
-          {/* Floating Reset 0 inside Ribbon strip when deflected */}
-          {wheelMode === 'ribbon' && currentRaw14 !== 8192 && (
+          {/* Spring / Hold Toggle */}
+          <div className="inline-flex rounded-lg overflow-hidden bg-[#050507] text-[11px] font-mono font-black shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)]">
             <button
               type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
+              onClick={() => {
+                setRibbonMode('spring');
                 snapPitchToZero();
               }}
-              className="absolute top-2 right-2 z-30 px-2.5 py-1 rounded-lg bg-[#09090D]/95 hover:bg-[#141418] text-[#38BDF8] font-mono font-black text-[10px] shadow-[0_0_14px_rgba(56,189,248,0.35)] pointer-events-auto"
+              className={`px-3 py-1 transition-colors ${
+                ribbonMode === 'spring'
+                  ? 'hardware-keycap-gold text-[#0B0D12]'
+                  : 'text-slate-400 hover:text-white'
+              }`}
             >
-              Reset 0
+              Spring
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setRibbonMode('hold')}
+              className={`px-3 py-1 transition-colors ${
+                ribbonMode === 'hold'
+                  ? 'crystal-sapphire-jewel-active text-[#0B0D12]'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Hold
+            </button>
+          </div>
+
+          {/* Prominent Reset 0 Button */}
+          <button
+            type="button"
+            onClick={() => {
+              snapPitchToZero();
+              snapModToZero();
+            }}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-black flex items-center gap-1.5 active-press transition-all ${
+              currentRaw14 !== 8192 || modulation > 0
+                ? 'hardware-keycap-gold text-[#0B0D12] shadow-[0_0_16px_rgba(245,208,97,0.45)]'
+                : 'bg-[#0D0E14] text-[#BAE6FD] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.2),0_2px_8px_rgba(0,0,0,0.75)]'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset 0</span>
+          </button>
+
+          {/* Return Speed */}
+          <button
+            type="button"
+            onClick={cycleReturnSpeed}
+            disabled={ribbonMode === 'hold'}
+            className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all ${
+              ribbonMode === 'hold'
+                ? 'bg-[#050507] text-slate-600 cursor-not-allowed'
+                : returnSpeed === 'fast'
+                ? 'bg-[#0D0E14] text-[#38BDF8]'
+                : 'bg-[#38BDF8]/15 text-[#BAE6FD]'
+            }`}
+          >
+            {returnSpeedLabel}
+          </button>
+
+          {/* Channel Mode */}
+          <button
+            type="button"
+            onClick={() => setSendAllUpper(!sendAllUpper)}
+            className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all ${
+              sendAllUpper
+                ? 'bg-[#38BDF8]/15 text-[#BAE6FD]'
+                : 'bg-[#0D0E14] text-neutral-400'
+            }`}
+          >
+            {sendAllUpper ? 'ALL' : `Ch ${channel}`}
+          </button>
+
+          {/* Live Readout Badges */}
+          <span className="font-mono text-[11px] font-black text-[#BAE6FD] bg-[#050507] px-2 py-1 rounded-lg min-w-[70px] text-center shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] tabular-nums">
+            {currentRaw14 === 8192 || Math.abs(currentSemitones) < 0.05
+              ? '0.0 ST'
+              : currentSemitones > 0
+              ? `+${currentSemitones.toFixed(1)} ST`
+              : `${currentSemitones.toFixed(1)} ST`}
+          </span>
+
+          {/* Full Screen Ribbon Button */}
+          <button
+            type="button"
+            onClick={() => setIsFullscreenRibbon((v) => !v)}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-mono font-black flex items-center gap-1.5 active-press transition-all ${
+              isFullscreenRibbon
+                ? 'crystal-ruby-jewel-active text-white'
+                : 'crystal-sapphire-jewel text-white'
+            }`}
+          >
+            {isFullscreenRibbon ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>{isAr ? 'إغلاق الشاشة الكاملة' : 'Exit Full Screen'}</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Full Screen Ribbon</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
-      {/* 2. Machined-Metal Crystal Modulation Wheel (CC#1) */}
-      <div className="space-y-1">
+      {/* 2D Interactive X/Y Ribbon Pad: X = Pitch Bend, Y = Modulation */}
+      <div
+        ref={xyPadRef}
+        dir="ltr"
+        data-no-taptic="true"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          cancelReturnAnim();
+          activeXyPointerIdRef.current = e.pointerId;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch (_) {}
+          setIsPitchDragging(true);
+          updateXyFromClient(e.clientX, e.clientY, true);
+        }}
+        onPointerMove={(e) => {
+          if (!isPitchDragging || activeXyPointerIdRef.current !== e.pointerId) return;
+          e.preventDefault();
+          updateXyFromClient(e.clientX, e.clientY, false);
+        }}
+        onPointerUp={(e) => {
+          if (!isPitchDragging || activeXyPointerIdRef.current !== e.pointerId) return;
+          try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          } catch (_) {}
+          releasePitch();
+        }}
+        onPointerCancel={(e) => {
+          if (!isPitchDragging || activeXyPointerIdRef.current !== e.pointerId) return;
+          releasePitch();
+        }}
+        className={`relative w-full ${
+          isFullscreenRibbon ? 'flex-1 min-h-[260px]' : compact ? 'h-36 sm:h-44' : 'h-60 sm:h-72 md:h-80'
+        } oled-subpanel rounded-[14px] cursor-crosshair overflow-hidden touch-none`}
+      >
+        {/* Top Crystal-Glass Specular Reflection */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/3 bg-gradient-to-b from-white/10 via-white/[0.02] to-transparent z-10" />
+
+        {/* Subtle Horizontal Modulation Gradient Glow (Bottom to Current Y) */}
+        <div
+          style={{ height: `${modPercent}%` }}
+          className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#38BDF8]/25 via-[#0EA5E9]/10 to-transparent pointer-events-none"
+        />
+
+        {/* Horizontal Pitch Deflection Glow Band (Center to Current X) */}
+        <div
+          style={{
+            left: pitchBend >= 0 ? '50%' : `${pitchPercent}%`,
+            width: `${Math.abs(pitchBend) * 50}%`,
+          }}
+          className="absolute top-0 bottom-0 bg-gradient-to-r from-[#BAE6FD]/22 via-[#38BDF8]/20 to-[#0284C7]/28 pointer-events-none"
+        />
+
+        {/* Subtle 2D Axis Grid */}
+        <div className="absolute inset-x-0 top-1/4 h-px bg-white/[0.05] pointer-events-none" />
+        <div className="absolute inset-x-0 top-1/2 h-px bg-[#38BDF8]/25 pointer-events-none" />
+        <div className="absolute inset-x-0 top-3/4 h-px bg-white/[0.05] pointer-events-none" />
+
+        {/* Semitone Vertical Markers & Center 0 Axis */}
+        <div className="absolute inset-0 pointer-events-none">
+          {semitoneSteps.map((step) => {
+            const pct = ((step + pbRange) / (pbRange * 2)) * 100;
+            const isCenter = step === 0;
+            const isEdge = Math.abs(step) === pbRange;
+            const showLabel =
+              isCenter || isEdge || pbRange <= 5 || (pbRange === 12 && step % 3 === 0);
+
+            return (
+              <div
+                key={step}
+                style={{ left: `${pct}%` }}
+                className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-between py-1"
+              >
+                <div
+                  className={
+                    isCenter
+                      ? 'w-0.5 h-full bg-[#38BDF8]/75 shadow-[0_0_10px_rgba(56,189,248,0.65)]'
+                      : isEdge
+                      ? 'w-px h-full bg-slate-700/70'
+                      : 'w-px h-full bg-white/[0.04]'
+                  }
+                />
+                {showLabel && (
+                  <span
+                    className={`px-1 rounded font-mono leading-none text-[9px] sm:text-[10px] ${
+                      isCenter
+                        ? 'bg-[#050507] text-[#BAE6FD] font-black shadow-[0_0_8px_rgba(56,189,248,0.28)] py-0.5'
+                        : 'bg-[#050507]/85 text-slate-400 font-bold'
+                    }`}
+                  >
+                    {step > 0 ? `+${step}` : step}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Live Vertical & Horizontal Crosshair Lines following finger */}
+        <div
+          style={{ left: `${pitchPercent}%` }}
+          className="absolute top-0 bottom-0 w-px bg-[#38BDF8]/65 pointer-events-none z-10"
+        />
+        <div
+          style={{ bottom: `${modPercent}%` }}
+          className="absolute inset-x-0 h-px bg-[#F5D061]/55 pointer-events-none z-10"
+        />
+
+        {/* Corner Axis Telemetry Labels */}
+        <div className="pointer-events-none absolute top-2 left-2.5 z-20 flex items-center gap-2 text-[10px] font-mono font-bold">
+          <span className="px-2 py-0.5 rounded bg-[#050507]/85 text-[#BAE6FD] shadow-sm">
+            X: PITCH ({currentSemitones >= 0 ? `+${currentSemitones.toFixed(1)}` : currentSemitones.toFixed(1)} ST)
+          </span>
+          <span className="px-2 py-0.5 rounded bg-[#050507]/85 text-[#F5D061] shadow-sm">
+            Y: MOD ({modulation})
+          </span>
+        </div>
+
+        {/* Machined Luminous Circular X/Y Puck */}
+        <div
+          style={{
+            left: `${pitchPercent}%`,
+            bottom: `${modPercent}%`,
+          }}
+          className={`absolute -translate-x-1/2 translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center pointer-events-none hardware-wheel-knurl transition-shadow ${
+            isPitchDragging
+              ? 'ring-2 ring-[#38BDF8] shadow-[0_0_24px_rgba(56,189,248,0.85),inset_0_1px_2px_rgba(255,255,255,0.45)] scale-110'
+              : ribbonMode === 'hold'
+              ? 'ring-2 ring-[#38BDF8]/80 shadow-[0_0_18px_rgba(56,189,248,0.55)]'
+              : 'ring-1 ring-[#7DD3FC]/60 shadow-[0_4px_14px_rgba(0,0,0,0.85)]'
+          }`}
+        >
+          <div className="w-3.5 h-3.5 rounded-full bg-[#38BDF8] shadow-[0_0_12px_#38BDF8]" />
+        </div>
+      </div>
+
+      {/* Momentary Cent-Jump Pitch Buttons (-200¢, -100¢, -50¢, +100¢, +200¢) */}
+      <div className="grid grid-cols-5 gap-2 shrink-0 touch-none">
+        {CENT_JUMP_BUTTONS.map((btn) => {
+          const isLit = activeCentJump === btn.cents;
+          return (
+            <button
+              key={btn.cents}
+              type="button"
+              data-no-taptic="true"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                triggerCentJumpDown(btn.cents, e.pointerId, e.currentTarget);
+              }}
+              onPointerUp={(e) => {
+                if (activeCentPointerIdRef.current !== e.pointerId) return;
+                try {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                } catch (_) {}
+                releasePitch();
+              }}
+              onPointerCancel={(e) => {
+                if (activeCentPointerIdRef.current !== e.pointerId) return;
+                releasePitch();
+              }}
+              className={`py-2.5 sm:py-3 rounded-xl font-mono font-black text-xs sm:text-sm text-center active-press touch-none transition-all ${
+                isLit
+                  ? 'crystal-sapphire-jewel-active text-white ring-2 ring-[#38BDF8] shadow-[0_0_18px_rgba(56,189,248,0.65)]'
+                  : 'hardware-keycap-dark text-[#BAE6FD] hover:text-white'
+              }`}
+            >
+              {btn.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Dedicated Modulation Wheel Track (CC#1) + Reset Mod */}
+      <div className="space-y-1 shrink-0">
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold text-[#38BDF8] flex items-center gap-1.5">
-            <span className={`w-1.5 h-1.5 rounded-full ${modulation > 0 ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]' : 'bg-slate-600'}`} />
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                modulation > 0 ? 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8]' : 'bg-slate-600'
+              }`}
+            />
             <Waves className="w-3.5 h-3.5" />
-            <span>{isAr ? 'مودوليشن' : 'Modulation'}</span>
+            <span>{isAr ? 'مودوليشن (CC#1)' : 'Modulation (CC#1)'}</span>
           </span>
-          <span className="font-mono text-[11px] font-bold text-[#38BDF8] bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] px-1.5 py-0.5 rounded">
-            {modulation} / 127
-          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={snapModToZero}
+              className="text-[10px] font-mono font-bold text-slate-300 hover:text-white bg-[#0D0E14] px-2 py-0.5 rounded shadow-sm"
+            >
+              Mod 0
+            </button>
+            <span className="font-mono text-[11px] font-bold text-[#38BDF8] bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] px-2 py-0.5 rounded">
+              {modulation} / 127
+            </span>
+          </div>
         </div>
 
         <div
@@ -510,7 +690,9 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           data-no-taptic="true"
           onPointerDown={(e) => {
             e.preventDefault();
-            try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch (_) {}
             setIsModDragging(true);
             updateModFromClientX(e.clientX, true);
           }}
@@ -521,7 +703,9 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           }}
           onPointerUp={(e) => {
             if (!isModDragging) return;
-            try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch (_) {}
             setIsModDragging(false);
           }}
           onPointerCancel={() => {
@@ -529,18 +713,13 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           }}
           className="relative h-8 oled-subpanel rounded-[12px] cursor-ew-resize overflow-hidden flex items-center touch-none"
         >
-          {/* Top Crystal-Glass Specular Reflection */}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent z-10" />
-
-          {/* Illuminated Cyan Track Bar */}
           <div
-            style={{ width: `${(modulation / 127) * 100}%` }}
+            style={{ width: `${modPercent}%` }}
             className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-[#0284C7]/30 to-[#38BDF8]/45 pointer-events-none"
           />
-
-          {/* Knurled Metal Modulation Wheel */}
           <div
-            style={{ left: `${(modulation / 127) * 100}%` }}
+            style={{ left: `${modPercent}%` }}
             className={`absolute top-0.5 bottom-0.5 w-8 -translate-x-1/2 rounded-md flex items-center justify-center pointer-events-none hardware-wheel-knurl ${
               isModDragging
                 ? 'ring-2 ring-[#38BDF8]/75 led-glow-cyan'
@@ -549,27 +728,8 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           >
             <div className="w-1 h-4 bg-[#38BDF8] rounded-full shadow-[0_0_8px_#38BDF8]" />
           </div>
-
-          <div className="w-full flex justify-between px-3 text-[9px] font-mono text-neutral-400 pointer-events-none relative z-20">
-            <span>0</span>
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                setModulation(0);
-                lastModStepRef.current = 0;
-                midiEngine.sendModulation(0, channel, sendAllUpper);
-              }}
-              className="text-[10px] font-bold text-slate-300 hover:text-white bg-[#09090D]/90 px-2 rounded shadow-sm pointer-events-auto"
-            >
-              Reset
-            </button>
-            <span>MAX</span>
-          </div>
         </div>
       </div>
-
     </div>
   );
 };

@@ -177,20 +177,10 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-black text-[#BAE6FD] truncate">
-              {isAr
-                ? 'عازف الباز التفاعلي الحيّ (Live Bass Looper)'
-                : 'Live Interactive Bass Looper'}
+              {isAr ? 'الباز التفاعلي' : 'Live Bass Looper'}
             </h2>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-neutral-400 mt-0.5">
-              <span className="text-emerald-400 font-bold">
-                DRIFT-FREE BEAT GRID · ZERO OVERLAP
-              </span>
-              <span>•</span>
-              <span className="text-[#BAE6FD]">
-                {isAr
-                  ? `Ch ${bassState.channel} مستقلة (Ch 1–4 & 16 محمية)`
-                  : `Independent Ch ${bassState.channel} (Ch 1–4 & 16 Protected)`}
-              </span>
+            <div className="text-[11px] font-mono text-[#BAE6FD] mt-0.5">
+              Ch {bassState.channel}
             </div>
           </div>
         </div>

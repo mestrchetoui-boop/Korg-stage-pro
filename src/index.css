@@ -57,6 +57,7 @@
     font-variant-numeric: tabular-nums;
     -webkit-user-select: text !important;
     user-select: text !important;
+    pointer-events: auto !important;
   }
 
   .font-mono,

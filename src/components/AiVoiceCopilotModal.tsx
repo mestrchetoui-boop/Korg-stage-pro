@@ -9,15 +9,15 @@ import {
   User,
   X,
   Loader2,
-  Film,
   FileAudio,
   FileCode2,
   ArrowRight,
   ArrowDown,
-  Camera,
-  Image as ImageIcon,
   Music2,
   Square,
+  Sliders,
+  Download,
+  FileArchive,
 } from 'lucide-react';
 import { NoteName } from '../types';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
@@ -26,10 +26,16 @@ import {
   buildLocalFallbackHelpReply,
   buildHybridAiContextPayload,
   executeUnifiedAppCommand,
+  executeChoiceOption,
+  executeSetChoiceOption,
+  tryHandleSetManagerCopilotIntent,
   queryHybridGeminiBrain,
   matchOfflineEncyclopediaOnly,
   detectMessageLanguage,
   hasExplicitExecutionCommand,
+  CopilotChoiceOption,
+  ApplyMaqamActionPayload,
+  CopilotDownloadPackPayload,
   HybridFunctionCall,
   HybridAttachmentPayload,
 } from '../services/localCopilotEngine';
@@ -42,7 +48,16 @@ import {
   startLiveMusicalListening,
   LiveMusicalListenSession,
   LiveMusicalListenProgress,
+  UNCLEAR_PLAYING_MESSAGE_AR,
 } from '../services/musicalScaleAnalyzer';
+import {
+  getActiveLoadedKorgSet,
+  indexLoadedKorgSetCatalog,
+  subscribeActiveKorgSet,
+  formatFileSize,
+  saveOrShareBlobCrossPlatform,
+  IndexedSetCatalog,
+} from '../services/korgSetEngine';
 
 export interface ProactiveGuideSeed {
   id: string;
@@ -78,6 +93,9 @@ interface ChatMessage {
   text: string;
   timestamp: string;
   attachment?: ChatMessageAttachment;
+  choiceOptions?: CopilotChoiceOption[];
+  applyMaqamAction?: ApplyMaqamActionPayload;
+  downloadPack?: CopilotDownloadPackPayload;
 }
 
 interface SpeechRecognitionInstance {
@@ -116,7 +134,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     {
       id: 'welcome',
       sender: 'assistant',
-      text: 'أهلاً بك في Maqam Stage Pro. يمكنك سؤالي عن أي موضوع أو مقام موسيقي، رفع صورة أو تصوير بالكاميرا، إرسال فيديو أو ملف أورج، أو استخدام زر الاستماع للعزف لتحليل المقام والتشريق مباشرة.',
+      text: 'أهلاً بك في Maqam Stage Pro. يمكنك سؤالي عن أي مقام أو مسألة موسيقية، إرسال ملف أو مقطع صوتي (SET / MIDI / Audio)، أو الضغط على "عزف حي (12ث)" لتحليل عزفك وتطبيق التشريق على الأورج مباشرة.',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -134,13 +152,16 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   const [isPreparingAttachment, setIsPreparingAttachment] = useState<boolean>(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [showScrollBottomBtn, setShowScrollBottomBtn] = useState<boolean>(false);
+  const [viewportBox, setViewportBox] = useState<{ height: number; top: number } | null>(null);
+  const [activeSetCatalog, setActiveSetCatalog] = useState<IndexedSetCatalog | null>(() => {
+    const existing = getActiveLoadedKorgSet();
+    return existing ? indexLoadedKorgSetCatalog(existing) : null;
+  });
+  const [downloadingPackId, setDownloadingPackId] = useState<string | null>(null);
 
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const isUserScrolledUpRef = useRef<boolean>(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement | null>(null);
-  const imageInputRef = useRef<HTMLInputElement | null>(null);
-  const videoInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const objectUrlsRef = useRef<string[]>([]);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -206,6 +227,39 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       window.removeEventListener('offline', syncOnline);
     };
   }, []);
+
+  useEffect(() => {
+    const initial = getActiveLoadedKorgSet();
+    setActiveSetCatalog(initial ? indexLoadedKorgSetCatalog(initial) : null);
+    return subscribeActiveKorgSet((loaded) => {
+      setActiveSetCatalog(loaded ? indexLoadedKorgSetCatalog(loaded) : null);
+    });
+  }, [isOpen]);
+
+  // Android WebView & iOS VisualViewport sync so soft keyboard never hides input/Send
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined' || !window.visualViewport) {
+      setViewportBox(null);
+      return;
+    }
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      setViewportBox({
+        height: Math.max(260, Math.round(vv.height)),
+        top: Math.max(0, Math.round(vv.offsetTop)),
+      });
+      if (!isUserScrolledUpRef.current) {
+        window.setTimeout(() => scrollToBottom(false), 35);
+      }
+    };
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+    };
+  }, [isOpen]);
 
   const stopSpeechAndListening = () => {
     if (silenceTimerRef.current !== null) {
@@ -469,13 +523,48 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       setInputText('');
     }
 
+    if (!telemetry.hasMusicalSignal) {
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}_mic_u`,
+          sender: 'user',
+          text: typedHint ? `${typedHint}\n🎵 استماع مباشر للعزف (${telemetry.durationSec.toFixed(1)}ث)` : `🎵 استماع مباشر للعزف (${telemetry.durationSec.toFixed(1)}ث)`,
+          timestamp: nowTime,
+        },
+        {
+          id: `${Date.now() + 1}_mic_empty`,
+          sender: 'assistant',
+          text: UNCLEAR_PLAYING_MESSAGE_AR,
+          timestamp: nowTime,
+        },
+      ]);
+      speakText(UNCLEAR_PLAYING_MESSAGE_AR);
+      return;
+    }
+
+    const detectedSeqText = telemetry.bilingualSequenceText || telemetry.noteSequencePreview.join(' ← ');
+    const measuredReadoutLines = [
+      detectedSeqText ? `• تتابع النوتات الملتقطة: ${detectedSeqText}` : '',
+      telemetry.tonicLabelAr ? `• نغمة الركوز (Tonic): ${telemetry.tonicLabelAr}` : '',
+      telemetry.detectedQuarterTones.length > 0
+        ? `• علامات التشريق (-50¢): ${telemetry.detectedQuarterTones.join('، ')}`
+        : '• علامات التشريق (-50¢): بدون ربع تون (0¢)',
+      telemetry.topMaqam
+        ? `• المقام / الطبع المطابق: ${telemetry.topMaqam.nameAr} (نسبة التطابق ${telemetry.topMaqam.confidencePct}%)`
+        : '',
+      telemetry.estimatedTempoBpm ? `• الإيقاع التقريبي: ~${telemetry.estimatedTempoBpm} BPM` : '',
+    ].filter(Boolean);
+    const livePitchSummaryText = measuredReadoutLines.join('\n');
+
     const userBubbleText = typedHint
       ? `${typedHint}\n🎵 ${telemetry.uiSummaryAr}`
       : `🎵 استماع مباشر للعزف (${telemetry.durationSec.toFixed(1)}ث) — ${telemetry.uiSummaryAr}`;
 
     const promptForGemini = [
       typedHint ||
-        'استمعت الآن إلى عزفي الحي من الميكروفون/الأورج. حلّل النوتات والمقطع الصوتي المرفق وحدد المقام، نغمة الركوز، التشريق (-50 سنت)، والـ Tempo مع نصائح لتحسين الأداء.',
+        'استمعت الآن إلى عزفي الحي من الميكروفون/الأورج. قدّم تعليقاً موسيقياً موجزاً ومفيداً بناءً على النوتات والمقام والتشريق والـ Tempo المقاسة، مع نصائح عملية للأداء.',
       '',
       telemetry.summaryTextForGemini,
     ].join('\n');
@@ -487,6 +576,8 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         ? [{ mimeType: audioInlineData.mimeType, data: audioInlineData.data, fileName: 'live_capture.wav', kind: 'audio' }]
         : undefined,
       technicalSummaryText: telemetry.summaryTextForGemini,
+      livePitchSummaryText,
+      liveApplyMaqamAction: telemetry.applyMaqamAction,
       msgLang: typedHint ? detectMessageLanguage(typedHint) : 'ar',
     });
   };
@@ -580,6 +671,10 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     mediaAttachments?: Array<MediaInlineData & { fileName?: string; kind?: string }>;
     fileAnalysisReport?: Record<string, unknown>;
     technicalSummaryText?: string;
+    livePitchSummaryText?: string;
+    liveApplyMaqamAction?: ApplyMaqamActionPayload;
+    hasIndexedSetAttachment?: boolean;
+    hasEmptyPromptOnSetUpload?: boolean;
     msgLang: 'ar' | 'en';
   }) => {
     const {
@@ -589,6 +684,10 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       mediaAttachments,
       fileAnalysisReport,
       technicalSummaryText,
+      livePitchSummaryText,
+      liveApplyMaqamAction,
+      hasIndexedSetAttachment,
+      hasEmptyPromptOnSetUpload,
       msgLang,
     } = params;
 
@@ -613,7 +712,91 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     const currentlyOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
     const hasMedia = Boolean(mediaAttachments && mediaAttachments.length > 0);
 
+    // Run Set Manager & Combi Engine handler FIRST (works both offline & online for .SET.zip browsing/exporting)
+    if (!hasMedia && !livePitchSummaryText) {
+      const setQuery = hasIndexedSetAttachment && hasEmptyPromptOnSetUpload
+        ? 'اعطيني قائمة محتوى السيت'
+        : promptForModel;
+      if (hasIndexedSetAttachment || !fileAnalysisReport) {
+        try {
+          const setIntentRes = await tryHandleSetManagerCopilotIntent(setQuery, msgLang);
+          if (setIntentRes?.handled && setIntentRes.replyText) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `${Date.now()}_set_mgr`,
+                sender: 'assistant',
+                text: setIntentRes.replyText!,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                choiceOptions: setIntentRes.choiceOptions,
+                downloadPack: setIntentRes.downloadPack,
+              },
+            ]);
+            speakText(setIntentRes.replyText);
+            return;
+          }
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : 'تعذر استخراج الملف من السيت.';
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}_set_err`,
+              sender: 'assistant',
+              text: errMsg,
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            },
+          ]);
+          return;
+        }
+      }
+    }
+
+    // Run deterministic Stage/Bank-Lock & Maqam Engine BEFORE calling remote AI when no media/file is attached
+    if (!hasMedia && !fileAnalysisReport && !livePitchSummaryText) {
+      const localPrecheck = runBuiltInSmartCopilot(promptForModel, {
+        lang: msgLang,
+        activeBrand,
+        keyboardMode,
+        activeQuarterNotes,
+        activeTab,
+        skipEncyclopediaWhenOnline: currentlyOnline,
+        onApplyMaqam,
+        onResetTashreeq,
+        onPanic,
+      });
+      if (localPrecheck.handled && localPrecheck.replyText) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}_local`,
+            sender: 'assistant',
+            text: localPrecheck.replyText!,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            choiceOptions: localPrecheck.choiceOptions,
+            applyMaqamAction: localPrecheck.applyMaqamAction,
+            downloadPack: localPrecheck.downloadPack,
+          },
+        ]);
+        speakText(localPrecheck.replyText);
+        return;
+      }
+    }
+
     if (!currentlyOnline) {
+      if (livePitchSummaryText) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}_offline_pitch`,
+            sender: 'assistant',
+            text: livePitchSummaryText,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            applyMaqamAction: liveApplyMaqamAction,
+          },
+        ]);
+        return;
+      }
+
       if (fileAnalysisReport) {
         const localSummary = technicalSummaryText || (msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
         setMessages((prev) => [
@@ -666,6 +849,8 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           sender: 'assistant',
           text: offlineMsg,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          choiceOptions: localResult.choiceOptions,
+          applyMaqamAction: localResult.applyMaqamAction,
         },
       ]);
       speakText(offlineMsg);
@@ -698,6 +883,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         if (
           !hasMedia &&
           !fileAnalysisReport &&
+          !livePitchSummaryText &&
           hybridReply.source === 'gemini' &&
           hybridReply.functionCalls.length > 0 &&
           hasExplicitExecutionCommand(promptForModel)
@@ -706,14 +892,19 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         }
 
         const replyParts = [...toolSummaries];
-        if (hybridReply.text && hybridReply.text.trim()) {
-          if (toolSummaries.length === 0 || !toolSummaries.some((s) => hybridReply.text.includes(s))) {
-            replyParts.push(hybridReply.text.trim());
+        if (livePitchSummaryText) {
+          replyParts.push(livePitchSummaryText);
+        }
+        const rawAiText = hybridReply.text?.trim() || '';
+        const isGenericBusy = rawAiText === BUSY_ASSISTANT_AR || rawAiText === BUSY_ASSISTANT_EN;
+        if (rawAiText && !(livePitchSummaryText && isGenericBusy)) {
+          if (toolSummaries.length === 0 || !toolSummaries.some((s) => rawAiText.includes(s))) {
+            replyParts.push(rawAiText);
           }
         }
 
         const assistantReplyText =
-          replyParts.join('\n') || (msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
+          replyParts.join('\n\n') || (msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
 
         setMessages((prev) => [
           ...prev,
@@ -722,13 +913,14 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
             sender: 'assistant',
             text: assistantReplyText,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            applyMaqamAction: liveApplyMaqamAction,
           },
         ]);
         speakText(assistantReplyText);
         return;
       }
 
-      const fallbackMsg = msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN;
+      const fallbackMsg = livePitchSummaryText || (msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
       setMessages((prev) => [
         ...prev,
         {
@@ -736,10 +928,11 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           sender: 'assistant',
           text: fallbackMsg,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          applyMaqamAction: liveApplyMaqamAction,
         },
       ]);
     } catch {
-      const errorText = msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN;
+      const errorText = livePitchSummaryText || (msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
       setMessages((prev) => [
         ...prev,
         {
@@ -747,6 +940,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           sender: 'assistant',
           text: errorText,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          applyMaqamAction: liveApplyMaqamAction,
         },
       ]);
     } finally {
@@ -815,6 +1009,8 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         ? (attached.fileAnalysisReport as unknown as Record<string, unknown>)
         : undefined,
       technicalSummaryText: attached?.technicalSummaryText,
+      hasIndexedSetAttachment: Boolean(attached?.indexedCatalog),
+      hasEmptyPromptOnSetUpload: Boolean(attached?.indexedCatalog && !rawTypedText),
       msgLang,
     });
   };
@@ -824,6 +1020,112 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     onClose();
   };
 
+  const handleDownloadPack = async (messageId: string, pack: CopilotDownloadPackPayload) => {
+    setDownloadingPackId(messageId);
+    try {
+      await saveOrShareBlobCrossPlatform(
+        pack.blob,
+        pack.filename,
+        isAr ? `تحميل / مشاركة ${pack.filename}` : `Save / Share ${pack.filename}`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!/cancel|abort/i.test(msg)) {
+        setAttachmentError(msg || (isAr ? 'تعذر تنزيل ملف .SET.zip.' : 'Failed downloading .SET.zip.'));
+      }
+    } finally {
+      setDownloadingPackId(null);
+    }
+  };
+
+  const handleChoiceSelect = async (opt: CopilotChoiceOption) => {
+    if (opt.kind === 'set_item') {
+      if (isLoading) return;
+      setIsLoading(true);
+      try {
+        const res = await executeSetChoiceOption(opt, lang);
+        if (res.handled && res.replyText) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}_set_choice_ok`,
+              sender: 'assistant',
+              text: res.replyText!,
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              downloadPack: res.downloadPack,
+            },
+          ]);
+          speakText(res.replyText);
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : 'تعذر استخراج الملف المختار.';
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}_set_choice_err`,
+            sender: 'assistant',
+            text: errMsg,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    const res = executeChoiceOption(opt, {
+      lang,
+      activeBrand,
+      keyboardMode,
+      activeQuarterNotes,
+      activeTab,
+      onApplyMaqam,
+      onResetTashreeq,
+      onPanic,
+    });
+    if (res.handled && res.replyText) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}_choice_ok`,
+          sender: 'assistant',
+          text: res.replyText!,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+      speakText(res.replyText);
+    }
+  };
+
+  const handleApplyMaqamButton = (action: ApplyMaqamActionPayload) => {
+    if (action.isNatural || action.quarterNotes.length === 0) {
+      onResetTashreeq();
+      const confirmTxt = `تم إعادة ضبط التشريق إلى الوضع الطبيعي (0¢) — ${action.nameAr} على الأورج.`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}_maqam_reset`,
+          sender: 'assistant',
+          text: confirmTxt,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+      return;
+    }
+    onApplyMaqam(action.quarterNotes, action.nameAr);
+    const confirmTxt = `تم تطبيق تشريق ${action.nameAr} (${action.quarterNotes.map((n) => `${n} -50¢`).join(' · ')}) على الأورج بنجاح.`;
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `${Date.now()}_maqam_applied`,
+        sender: 'assistant',
+        text: confirmTxt,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+    ]);
+  };
+
   const listenPct = musicProgress
     ? Math.min(100, Math.round((musicProgress.elapsedMs / Math.max(1, musicProgress.totalMs)) * 100))
     : 0;
@@ -831,8 +1133,11 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   return (
     <div
       dir="rtl"
-      style={{ unicodeBidi: 'plaintext' }}
-      className="fixed inset-0 z-[10050] bg-[#05060A] text-white flex flex-col w-full h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] overflow-hidden"
+      style={{
+        unicodeBidi: 'plaintext',
+        ...(viewportBox ? { top: `${viewportBox.top}px`, height: `${viewportBox.height}px` } : {}),
+      }}
+      className="fixed inset-x-0 top-0 z-[10050] bg-[#05060A] text-white flex flex-col w-full h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] overflow-hidden"
     >
       {/* Dedicated Full-Screen Page Top Navigation Bar */}
       <header className="px-3 sm:px-5 py-2.5 bg-[#0B0D14]/95 border-b border-[#F5D061]/25 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
@@ -856,13 +1161,17 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                 {isAr ? 'المساعد الذكي' : 'Smart Copilot'}
               </h1>
               <p className="text-[11px] text-neutral-400 truncate leading-tight">
-                {isOnline
+                {activeSetCatalog
                   ? isAr
-                    ? 'متصل · تحليل العزف والصور والفيديو'
-                    : 'Online · Live Musical & Media AI'
-                  : isAr
-                    ? 'وضع الأوفلاين · أوامر المسرح'
-                    : 'Offline · Stage Controls'}
+                    ? `السيت المتصل: ${activeSetCatalog.setName} (${activeSetCatalog.sounds.length} صوت · ${activeSetCatalog.combis.length} كومبي)`
+                    : `SET: ${activeSetCatalog.setName} (${activeSetCatalog.sounds.length} sounds · ${activeSetCatalog.combis.length} combis)`
+                  : isOnline
+                    ? isAr
+                      ? 'متصل · تحليل العزف والملفات والمقامات'
+                      : 'Online · Live Musical & Files AI'
+                    : isAr
+                      ? 'وضع الأوفلاين · أوامر المسرح'
+                      : 'Offline · Stage Controls'}
               </p>
             </div>
           </div>
@@ -957,6 +1266,95 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                     <p className="whitespace-pre-wrap break-words" style={{ unicodeBidi: 'plaintext' }}>
                       {m.text}
                     </p>
+
+                    {!isUser && m.choiceOptions && m.choiceOptions.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {m.choiceOptions.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => void handleChoiceSelect(opt)}
+                            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#161E31] hover:bg-[#1E2942] border border-[#38BDF8]/50 text-[#BAE6FD] text-xs font-bold active:scale-95 transition-all cursor-pointer text-start"
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {!isUser && m.downloadPack && (
+                      <div className="mt-3 rounded-xl bg-[#090F1B] border border-[#F5D061]/55 p-3 space-y-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.45)]">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-[#F5D061]/20 border border-[#F5D061]/45 flex items-center justify-center text-[#F5D061] shrink-0">
+                              <FileArchive className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-black text-white truncate" dir="ltr">
+                                {m.downloadPack.filename}
+                              </div>
+                              <div className="text-[11px] text-amber-200/85 truncate">
+                                {m.downloadPack.itemType === 'combi'
+                                  ? isAr
+                                    ? 'كومبي / أداء كامل (Combi / Perform)'
+                                    : 'Combi / Performance Pack'
+                                  : isAr
+                                    ? 'صوت مفرد كامل (Program / Sound)'
+                                    : 'Single Program / Sound Pack'}{' '}
+                                · {formatFileSize(m.downloadPack.sizeBytes)}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold shrink-0">
+                            .SET.zip
+                          </span>
+                        </div>
+
+                        <div className="text-[11px] text-neutral-300 font-mono flex flex-wrap gap-x-3 gap-y-1" dir="ltr">
+                          {m.downloadPack.soundFilesCount > 0 && <span>{m.downloadPack.soundFilesCount} PCG</span>}
+                          {m.downloadPack.performFilesCount > 0 && <span>{m.downloadPack.performFilesCount} PRF/KST</span>}
+                          <span>{m.downloadPack.kmpFilesCount} KMP</span>
+                          <span>{m.downloadPack.pcmFilesCount} PCM</span>
+                          <span>{m.downloadPack.totalFiles} files</span>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={downloadingPackId === m.id}
+                          onClick={() => void handleDownloadPack(m.id, m.downloadPack!)}
+                          className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F5D061] hover:bg-amber-300 text-[#0B0D12] font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer disabled:opacity-50 shadow-[0_0_14px_rgba(245,208,97,0.3)]"
+                        >
+                          {downloadingPackId === m.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                          ) : (
+                            <Download className="w-4 h-4 shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {isAr
+                              ? `تحميل ${m.downloadPack.filename}`
+                              : `Download ${m.downloadPack.filename}`}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
+                    {!isUser && m.applyMaqamAction && (
+                      <div className="mt-3">
+                        <button
+                          type="button"
+                          onClick={() => handleApplyMaqamButton(m.applyMaqamAction!)}
+                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#16281E] hover:bg-[#1E3829] border border-emerald-400/60 text-emerald-200 text-xs font-extrabold flex items-center gap-2 active:scale-95 transition-all cursor-pointer shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+                        >
+                          <Sliders className="w-4 h-4 text-emerald-300 shrink-0" />
+                          <span>
+                            {m.applyMaqamAction.isNatural || m.applyMaqamAction.quarterNotes.length === 0
+                              ? `تطبيق ${m.applyMaqamAction.nameAr} (0¢) على الأورج`
+                              : `تطبيق تشريق ${m.applyMaqamAction.nameAr} على الأورج`}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
                     <span className="text-[10px] text-neutral-500 mt-1.5 block text-start">{m.timestamp}</span>
                   </div>
                 </div>
@@ -990,29 +1388,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         )}
       </div>
 
-      {/* Hidden Native Camera, Media & File Pickers */}
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(e) => void handleFilePicked(e, 'image')}
-      />
-      <input
-        ref={imageInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => void handleFilePicked(e, 'image')}
-      />
-      <input
-        ref={videoInputRef}
-        type="file"
-        accept="video/*"
-        className="hidden"
-        onChange={(e) => void handleFilePicked(e, 'video')}
-      />
+      {/* Hidden File Picker (SET / MIDI / PDF / TXT / Audio) */}
       <input
         ref={fileInputRef}
         type="file"
@@ -1101,7 +1477,6 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                         playsInline
                         className="w-full h-full object-cover opacity-80"
                       />
-                      <Film className="w-4 h-4 absolute text-white drop-shadow" />
                     </div>
                   ) : pendingAttachment.kind === 'audio' ? (
                     <div className="w-11 h-11 rounded-lg bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
@@ -1138,49 +1513,19 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         </div>
       )}
 
-      {/* Thumb-Zone Bottom Bar: Media Pickers + Spacious Two-Row Composer */}
+      {/* Thumb-Zone Bottom Bar: File Picker + Android-Safe Input & Send + Spacious Voice/Live Music Buttons */}
       <footer className="bg-[#08090E] border-t border-[#F5D061]/25 shrink-0">
         <div className="max-w-3xl mx-auto w-full px-3 sm:px-5 pt-2.5 pb-3.5 space-y-3">
-          {/* Media / Camera / Synth Pickers */}
-          <div className="grid grid-cols-4 gap-2 text-xs">
-            <button
-              type="button"
-              disabled={isLoading || isPreparingAttachment || isMusicListening}
-              onClick={() => cameraInputRef.current?.click()}
-              className="min-h-[44px] flex items-center justify-center gap-1.5 px-2 rounded-xl bg-[#101B28] hover:bg-[#16273B] text-sky-200 border border-sky-400/35 font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
-            >
-              <Camera className="w-4 h-4 shrink-0" />
-              <span>كاميرا</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isLoading || isPreparingAttachment || isMusicListening}
-              onClick={() => imageInputRef.current?.click()}
-              className="min-h-[44px] flex items-center justify-center gap-1.5 px-2 rounded-xl bg-[#111625] hover:bg-[#192238] text-[#BAE6FD] border border-[#38BDF8]/35 font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
-            >
-              <ImageIcon className="w-4 h-4 shrink-0" />
-              <span>صورة</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isLoading || isPreparingAttachment || isMusicListening}
-              onClick={() => videoInputRef.current?.click()}
-              className="min-h-[44px] flex items-center justify-center gap-1.5 px-2 rounded-xl bg-[#151326] hover:bg-[#201C3B] text-purple-200 border border-purple-400/35 font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
-            >
-              <Film className="w-4 h-4 shrink-0" />
-              <span>فيديو</span>
-            </button>
-
+          {/* File Attachment Bar (SET / MIDI / PDF / TXT / Audio only — no Camera/Image/Video) */}
+          <div className="flex items-center">
             <button
               type="button"
               disabled={isLoading || isPreparingAttachment || isMusicListening}
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] flex items-center justify-center gap-1.5 px-2 rounded-xl bg-[#19150B] hover:bg-[#261F10] text-[#FDE68A] border border-[#F5D061]/40 font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+              className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 rounded-xl bg-[#19150B] hover:bg-[#261F10] text-[#FDE68A] border border-[#F5D061]/40 text-xs font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
             >
               <FileCode2 className="w-4 h-4 shrink-0" />
-              <span>ملف</span>
+              <span>ملف (SET / MIDI / صوت / مستند)</span>
             </button>
           </div>
 
@@ -1195,14 +1540,24 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
             <input
               ref={inputRef}
               type="text"
+              inputMode="text"
               dir="auto"
               enterKeyHint="send"
               autoComplete="off"
               data-no-taptic="true"
-              style={{ unicodeBidi: 'plaintext' }}
+              style={{
+                unicodeBidi: 'plaintext',
+                userSelect: 'text',
+                WebkitUserSelect: 'text',
+                pointerEvents: 'auto',
+              }}
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
+              onTouchStart={(e) => e.stopPropagation()}
               onClick={() => inputRef.current?.focus()}
+              onFocus={() => {
+                window.setTimeout(() => scrollToBottom(true), 120);
+              }}
               placeholder="اكتب رسالتك أو اسأل عن أي شيء..."
               className="flex-1 min-w-0 h-11 bg-[#000000] text-white text-sm font-medium placeholder:text-neutral-400 border border-[#F5D061]/70 focus:border-[#FDE047] rounded-xl px-4 outline-none transition-all select-text"
             />

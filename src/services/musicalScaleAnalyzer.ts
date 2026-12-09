@@ -1,6 +1,7 @@
+import { NoteName } from '../types';
 import { midiEngine } from './midiEngine';
 
-const NOTE_NAMES_12 = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
+const NOTE_NAMES_12: readonly NoteName[] = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const NOTE_NAMES_AR_12 = [
   'دو (C)',
   'دو# (C#)',
@@ -22,6 +23,7 @@ export interface DetectedNoteEvent {
   qStep: number; // 0..23 in 24-TET
   label: string;
   labelAr: string;
+  bilingualLabel: string;
   isQuarterTone: boolean;
   quarterBaseNote?: string;
   centsOffset: number;
@@ -38,6 +40,7 @@ export interface MaqamMatchCandidate {
   tonicLabelAr: string;
   confidencePct: number;
   quarterNotes: string[];
+  quarterNoteNames: NoteName[];
 }
 
 export interface MusicalAnalysisTelemetry {
@@ -51,6 +54,12 @@ export interface MusicalAnalysisTelemetry {
   detectedQuarterTones: string[];
   estimatedTempoBpm: number | null;
   noteSequencePreview: string[];
+  bilingualSequenceText: string;
+  applyMaqamAction?: {
+    nameAr: string;
+    quarterNotes: NoteName[];
+    isNatural?: boolean;
+  };
   sourcesUsed: Array<'mic' | 'midi' | 'audio_track'>;
   summaryTextForGemini: string;
   uiSummaryAr: string;
@@ -81,8 +90,10 @@ const MAQAM_TEMPLATES: MaqamTemplate[] = [
 export function formatQStepLabel(qStep: number): {
   label: string;
   labelAr: string;
+  bilingualLabel: string;
   isQuarterTone: boolean;
   quarterBaseNote?: string;
+  quarterNoteName?: NoteName;
 } {
   const norm = ((Math.round(qStep) % 24) + 24) % 24;
   if (norm % 2 === 0) {
@@ -90,18 +101,21 @@ export function formatQStepLabel(qStep: number): {
     return {
       label: NOTE_NAMES_12[idx12],
       labelAr: NOTE_NAMES_AR_12[idx12],
+      bilingualLabel: NOTE_NAMES_AR_12[idx12],
       isQuarterTone: false,
     };
   }
   // Odd 24-TET step: represent as -50 cents below the upper semitone (Oriental convention, e.g., E -50c, B -50c)
   const upperIdx12 = ((norm + 1) / 2) % 12;
-  const baseName = NOTE_NAMES_12[upperIdx12];
+  const baseNoteName = NOTE_NAMES_12[upperIdx12];
   const baseAr = NOTE_NAMES_AR_12[upperIdx12].split(' ')[0];
   return {
-    label: `${baseName} -50¢`,
-    labelAr: `${baseAr} نصف بيمول (${baseName} -50¢)`,
+    label: `${baseNoteName} -50¢`,
+    labelAr: `${baseAr} نصف بيمول (${baseNoteName} -50¢)`,
+    bilingualLabel: `${baseAr} -50¢ (${baseNoteName} -50¢)`,
     isQuarterTone: true,
-    quarterBaseNote: `${baseName} (-50¢)`,
+    quarterBaseNote: `${baseNoteName} (-50¢)`,
+    quarterNoteName: baseNoteName,
   };
 }
 
@@ -226,13 +240,16 @@ function estimateTempoFromEnvelope(envelope: number[], hopSec: number): number |
   return bpm >= 60 && bpm <= 185 ? bpm : null;
 }
 
+export const UNCLEAR_PLAYING_MESSAGE_AR =
+  'لم أسمع عزفاً واضحاً من الميكروفون، قرّب الهاتف من سماعة الأورج وأعد المحاولة';
+
 export function classifyNoteEventsToMaqam(
   events: DetectedNoteEvent[],
   durationSec: number,
   estimatedTempoBpm: number | null,
   sourcesUsed: Array<'mic' | 'midi' | 'audio_track'>
 ): MusicalAnalysisTelemetry {
-  if (events.length < 3) {
+  if (events.length < 4) {
     return {
       hasMusicalSignal: false,
       durationSec,
@@ -244,11 +261,12 @@ export function classifyNoteEventsToMaqam(
       detectedQuarterTones: [],
       estimatedTempoBpm,
       noteSequencePreview: [],
+      bilingualSequenceText: '',
       sourcesUsed,
       summaryTextForGemini:
         '[Musical Pitch Telemetry]: No clear melodic pitch or MIDI note sequence was detected (signal too quiet, noisy, or purely percussive).',
-      uiSummaryAr: 'لم يُلتقط عزف لحني واضح — تأكد من الصوت أو أعد المحاولة.',
-      uiSummaryEn: 'No clear melodic notes detected — check audio level and retry.',
+      uiSummaryAr: UNCLEAR_PLAYING_MESSAGE_AR,
+      uiSummaryEn: 'No clear melodic notes detected — bring phone closer to keyboard speakers and retry.',
     };
   }
 
@@ -258,6 +276,7 @@ export function classifyNoteEventsToMaqam(
   const totalCount = events.length;
 
   const compressedSeq: string[] = [];
+  const compressedBilingualSeq: string[] = [];
   let lastAdded = '';
 
   events.forEach((ev, idx) => {
@@ -272,11 +291,13 @@ export function classifyNoteEventsToMaqam(
 
     if (ev.label !== lastAdded && compressedSeq.length < 28) {
       compressedSeq.push(ev.label);
+      compressedBilingualSeq.push(ev.bilingualLabel || ev.labelAr || ev.label);
       lastAdded = ev.label;
     }
   });
 
   const quarterNotesDetected: string[] = [];
+  const detectedQuarterNoteNames: NoteName[] = [];
   for (let s = 1; s < 24; s += 2) {
     if (hist[s] > 0) {
       const totalWeight = hist.reduce((a, b) => a + b, 0);
@@ -284,6 +305,9 @@ export function classifyNoteEventsToMaqam(
         const info = formatQStepLabel(s);
         if (info.quarterBaseNote && !quarterNotesDetected.includes(info.quarterBaseNote)) {
           quarterNotesDetected.push(info.quarterBaseNote);
+        }
+        if (info.quarterNoteName && !detectedQuarterNoteNames.includes(info.quarterNoteName)) {
+          detectedQuarterNoteNames.push(info.quarterNoteName);
         }
       }
     }
@@ -331,10 +355,17 @@ export function classifyNoteEventsToMaqam(
 
       const confidencePct = Math.max(15, Math.min(99, Math.round(rawScore * 100)));
       const tonicInfo = formatQStepLabel(tonic);
-      const tmplQuarterNotes = tmpl.intervals24
+      const quarterSteps = tmpl.intervals24
         .map((iv) => (tonic + iv) % 24)
-        .filter((s) => s % 2 === 1)
-        .map((s) => formatQStepLabel(s).quarterBaseNote || formatQStepLabel(s).label);
+        .filter((s) => s % 2 === 1);
+      const tmplQuarterNotes = quarterSteps.map((s) => formatQStepLabel(s).quarterBaseNote || formatQStepLabel(s).label);
+      const tmplQuarterNoteNames = Array.from(
+        new Set(
+          quarterSteps
+            .map((s) => formatQStepLabel(s).quarterNoteName)
+            .filter((n): n is NoteName => Boolean(n))
+        )
+      );
 
       candidates.push({
         id: tmpl.id,
@@ -345,6 +376,7 @@ export function classifyNoteEventsToMaqam(
         tonicLabelAr: tonicInfo.labelAr,
         confidencePct,
         quarterNotes: tmplQuarterNotes,
+        quarterNoteNames: tmplQuarterNoteNames,
       });
     }
   }
@@ -355,6 +387,26 @@ export function classifyNoteEventsToMaqam(
 
   const tonicLabel = topMaqam?.tonicLabel || compressedSeq[compressedSeq.length - 1] || null;
   const tonicLabelAr = topMaqam?.tonicLabelAr || tonicLabel;
+  const bilingualSequenceText = compressedBilingualSeq.join(' ← ');
+
+  const resolvedQuarterNotesForApply: NoteName[] =
+    topMaqam && topMaqam.quarterNoteNames.length > 0
+      ? topMaqam.quarterNoteNames
+      : detectedQuarterNoteNames;
+
+  const applyMaqamAction = topMaqam
+    ? {
+        nameAr: topMaqam.nameAr,
+        quarterNotes: resolvedQuarterNotesForApply,
+        isNatural: resolvedQuarterNotesForApply.length === 0,
+      }
+    : detectedQuarterNoteNames.length > 0
+      ? {
+          nameAr: `تشريق العزف (${detectedQuarterNoteNames.join(' + ')})`,
+          quarterNotes: detectedQuarterNoteNames,
+          isNatural: false,
+        }
+      : undefined;
 
   const summaryLines = [
     `[Measured Musical Pitch, Scale & Tempo Telemetry]`,
@@ -370,7 +422,7 @@ export function classifyNoteEventsToMaqam(
       ? `Detected Quarter-Tones (-50¢): ${quarterNotesDetected.join(', ')}`
       : `Detected Quarter-Tones (-50¢): None (0¢ Equal Temperament)`,
     estimatedTempoBpm ? `Estimated Tempo: ~${estimatedTempoBpm} BPM` : '',
-    compressedSeq.length > 0 ? `Played Note Sequence: ${compressedSeq.join(' -> ')}` : '',
+    bilingualSequenceText ? `Played Note Sequence: ${bilingualSequenceText}` : '',
   ].filter(Boolean);
 
   const uiSummaryAr = topMaqam
@@ -392,6 +444,8 @@ export function classifyNoteEventsToMaqam(
     detectedQuarterTones: quarterNotesDetected,
     estimatedTempoBpm,
     noteSequencePreview: compressedSeq,
+    bilingualSequenceText,
+    applyMaqamAction,
     sourcesUsed,
     summaryTextForGemini: summaryLines.join('\n'),
     uiSummaryAr,
@@ -449,6 +503,7 @@ export function analyzeAudioSamplesForMaqam(
       qStep,
       label: info.label,
       labelAr: info.labelAr,
+      bilingualLabel: info.bilingualLabel,
       isQuarterTone: info.isQuarterTone,
       quarterBaseNote: info.quarterBaseNote,
       centsOffset,
@@ -705,13 +760,14 @@ export function startLiveMusicalListening(options: {
     sourcesSet.add('midi');
     const qStep = ((note * 2) % 24 + 24) % 24;
     const info = formatQStepLabel(qStep);
-    lastNoteLabel = info.label;
+    lastNoteLabel = info.bilingualLabel;
     events.push({
       timeSec: (Date.now() - startedAt) / 1000,
       midiFloat: note,
       qStep,
       label: info.label,
       labelAr: info.labelAr,
+      bilingualLabel: info.bilingualLabel,
       isQuarterTone: info.isQuarterTone,
       quarterBaseNote: info.quarterBaseNote,
       centsOffset: 0,
@@ -779,20 +835,21 @@ export function startLiveMusicalListening(options: {
             rms = Math.sqrt(rms / timeBuf.length);
             envelope.push(rms);
 
-            const pitch = detectPitchYinWide(timeBuf, capturedSampleRate, 0.006);
-            if (pitch && pitch.clarity >= 0.62) {
+            const pitch = detectPitchYinWide(timeBuf, capturedSampleRate, 0.007);
+            if (pitch && pitch.clarity >= 0.65) {
               sourcesSet.add('mic');
               const midiFloat = 69 + 12 * Math.log2(pitch.hz / 440);
               const qStepRaw = Math.round(midiFloat * 2);
               const qStep = ((qStepRaw % 24) + 24) % 24;
               const info = formatQStepLabel(qStep);
-              lastNoteLabel = info.label;
+              lastNoteLabel = info.bilingualLabel;
               events.push({
                 timeSec: (Date.now() - startedAt) / 1000,
                 midiFloat,
                 qStep,
                 label: info.label,
                 labelAr: info.labelAr,
+                bilingualLabel: info.bilingualLabel,
                 isQuarterTone: info.isQuarterTone,
                 quarterBaseNote: info.quarterBaseNote,
                 centsOffset: Math.round((midiFloat * 2 - qStepRaw) * 50),

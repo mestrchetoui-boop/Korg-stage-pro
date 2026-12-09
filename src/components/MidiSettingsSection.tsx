@@ -636,13 +636,8 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
               <Cpu className="w-5 h-5 text-[#38BDF8]" />
-              <span>{isAr ? 'إعدادات أجهزة MIDI وأورغات KORG' : 'KORG & Web MIDI Hardware Setup'}</span>
+              <span>{isAr ? 'إعدادات MIDI والأورج' : 'MIDI Hardware Setup'}</span>
             </h2>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              {isAr
-                ? 'تُحفظ الإعدادات تلقائياً (الطراز، التشريق، الأصوات، والقنوات) مع إمكانية النسخ الاحتياطي.'
-                : 'Settings auto-save continuously with full JSON backup export and restore.'}
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
@@ -915,13 +910,8 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         <div className="space-y-2">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Terminal className="w-4 h-4 text-[#38BDF8]" />
-            <span>{isAr ? 'مختبر أوامر MIDI / SysEx المخصصة' : 'Manual MIDI / SysEx Command Sender'}</span>
+            <span>{isAr ? 'أوامر SysEx' : 'SysEx Sender'}</span>
           </h3>
-          <p className="text-xs text-neutral-400">
-            {isAr
-              ? 'أرسل رسائل Hex مخصصة أو راقب أوامر SysEx الواردة من الأورغ.'
-              : 'Send custom Hex bytes or inspect incoming SysEx streams.'}
-          </p>
 
           <div className="flex gap-2">
             <input
@@ -958,11 +948,6 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               </button>
             )}
           </div>
-          <p className="text-[11px] text-neutral-400 leading-relaxed">
-            {isAr
-              ? 'تُعرض هنا رسائل SysEx المستقبلة للمعاينة وإعادة الإرسال.'
-              : 'Received SysEx messages appear here for inspection or replay.'}
-          </p>
 
           {capturedSysEx.length === 0 ? (
             <div className="text-[11px] text-neutral-600 font-mono py-2 text-center bg-[#09090D] rounded">

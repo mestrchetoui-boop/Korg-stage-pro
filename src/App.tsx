@@ -64,7 +64,6 @@ import {
   HelpCircle,
   Usb,
   Bluetooth,
-  Pin,
   Minus,
   Plus,
   Maximize2,
@@ -849,7 +848,6 @@ export default function App() {
   };
 
   const isAr = lang === 'ar';
-  const activeSmartModel = getSmartModelSpec(smartModelId);
   const activeQuarterNotes = NOTE_NAMES.filter(n => tunings[n].isQuarterTone);
   const activeTheme = UI_THEME_PRESETS[uiSettings.theme] || UI_THEME_PRESETS.gold;
 
@@ -858,9 +856,6 @@ export default function App() {
 
   const showBassPip = activeTab !== 'bass' && (bassPipEnabled || bassIsActive) && !bassPipDismissed;
   const showKaraokePip = activeTab !== 'karaoke' && (karaokePipEnabled || karaokeIsActive) && !karaokePipDismissed;
-
-  const canRestoreBassPip = activeTab !== 'bass' && bassPipDismissed && (bassIsActive || bassDismissedRestorable);
-  const canRestoreKaraokePip = activeTab !== 'karaoke' && karaokePipDismissed && (karaokeIsActive || karaokeDismissedRestorable);
 
   const handleToggleBassPip = () => {
     if (bassPipEnabled) {
@@ -899,20 +894,6 @@ export default function App() {
       setKaraokePipDismissed(true);
       setKaraokeDismissedRestorable(true);
     }
-  };
-
-  const handleRestoreFloatingPip = () => {
-    if (canRestoreBassPip) {
-      setBassPipEnabled(true);
-      setBassPipDismissed(false);
-      setBassDismissedRestorable(false);
-    }
-    if (canRestoreKaraokePip) {
-      setKaraokePipEnabled(true);
-      setKaraokePipDismissed(false);
-      setKaraokeDismissedRestorable(false);
-    }
-    setIsPipMinimized(false);
   };
 
   const computeTabWinScale = (w: number, h: number, maximized: boolean, minimized: boolean) => {
@@ -1219,106 +1200,6 @@ export default function App() {
           });
         }}
       />
-
-      {/* Slim Pro Studio Hardware Status Strip */}
-      <section dir="ltr" className="bg-[#050507] px-1.5 sm:px-2.5 py-1 shadow-[0_6px_18px_rgba(0,0,0,0.65)]">
-        <div className="w-full flex flex-wrap items-center justify-between gap-2 text-xs">
-          
-          {/* Active Model & Scale */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex items-center gap-1.5 text-neutral-300 font-mono min-w-0">
-              <Cpu className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-              <span className="font-bold text-[#F8FAFC] leading-tight truncate">
-                {activeSmartModel.label}
-              </span>
-            </div>
-            <span className="text-[#1F2937] hidden sm:inline">|</span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-neutral-500">{isAr ? 'التشريق:' : 'Scale:'}</span>
-              <span className="font-mono font-bold text-[#BAE6FD]">
-                {activeQuarterNotes.length > 0
-                  ? `${activeQuarterNotes.map(n => NOTE_ARABIC_NAMES[n].ar).join(' · ')} (-50¢)`
-                  : (isAr ? 'طبيعي (0¢)' : 'Natural (0¢)')}
-              </span>
-            </div>
-          </div>
-
-          {/* Quick Arranger, USB/BLE Status & Quick Connection Guide (?) */}
-          <div className="flex items-center gap-2.5 text-neutral-400 font-mono text-[11px]">
-            <span className="hidden md:inline">
-              {isAr ? 'العزف:' : 'Upper 1:'} <strong className="text-[#F8FAFC]">Ch {channels.upper1}</strong>
-            </span>
-            <span className="hidden md:inline">
-              {isAr ? 'الباز:' : 'Bass:'} <strong className="text-[#BAE6FD]">Ch 5</strong>
-            </span>
-            <span className="hidden md:inline">
-              {isAr ? 'الإيقاع:' : 'Arr:'} <strong className="text-[#F8FAFC]">Ch {channels.arranger}</strong>
-            </span>
-
-            <div className="inline-flex items-center gap-1.5">
-              {activeTab !== 'stage' && (
-                <button
-                  type="button"
-                  onClick={() => setIsTabFloating((f) => !f)}
-                  title={isAr ? 'تشغيل أو إيقاف النافذة العائمة للصفحة الحالية' : 'Toggle floating window for current page'}
-                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-mono font-bold text-[10px] transition-all active:scale-95 ${
-                    isTabFloating
-                      ? 'hardware-keycap-gold text-[#0B0D12] shadow-[0_0_12px_rgba(245,208,97,0.45)]'
-                      : 'bg-[#0C0D12] text-[#BAE6FD] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_8px_rgba(0,0,0,0.7)] hover:bg-[#12141C]'
-                  }`}
-                >
-                  <Pin className="w-3 h-3 text-[#F5D061]" />
-                  <span>{isTabFloating ? (isAr ? 'Float: تشغيل' : 'Float: ON') : (isAr ? 'Float: إيقاف' : 'Float: OFF')}</span>
-                </button>
-              )}
-
-              {(canRestoreBassPip || canRestoreKaraokePip) && (
-                <button
-                  type="button"
-                  onClick={handleRestoreFloatingPip}
-                  title={isAr ? 'استعادة النافذة العائمة' : 'Restore Floating PiP'}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0C0D12] hover:bg-[#14151C] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_2px_8px_rgba(0,0,0,0.7)] text-[#BAE6FD] font-bold text-[10px] active:scale-95"
-                >
-                  <Pin className="w-3 h-3 text-[#38BDF8]" />
-                  <span>{isAr ? 'استعادة النافذة' : 'Restore PiP'}</span>
-                </button>
-              )}
-
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-bold text-[10px] ${
-                  isMidiConnected
-                    ? 'bg-emerald-950/60 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(16,185,129,0.2)]'
-                    : 'bg-[#0C0D12] text-neutral-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isMidiConnected
-                      ? 'bg-emerald-400 shadow-[0_0_6px_#10B981]'
-                      : 'bg-neutral-500'
-                  }`}
-                />
-                <span>
-                  {isMidiConnected
-                    ? `USB/BLE · ${activeSmartModel.shortLabel}`
-                    : 'USB / BLE'}
-                </span>
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setIsConnectionGuideOpen(true)}
-                aria-label={isAr ? 'دليل التوصيل السريع' : 'Quick Connection Guide'}
-                title={isAr ? 'دليل التوصيل السريع (USB / BLE)' : 'Quick Connection Guide (USB / BLE)'}
-                className="w-5 h-5 rounded-full bg-[#0C0D12] hover:bg-[#14151C] shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_2px_8px_rgba(0,0,0,0.75)] text-[#F5D061] font-black text-[11px] inline-flex items-center justify-center active:scale-95"
-              >
-                ?
-              </button>
-            </div>
-          </div>
-
-        </div>
-      </section>
 
       {/* Permanent Background Stage Workspace (Always Active & Ready) */}
       <main dir="ltr" key={restoreRevision} className="flex-1 w-full px-0.5 sm:px-1 py-1 flex flex-col min-h-0">

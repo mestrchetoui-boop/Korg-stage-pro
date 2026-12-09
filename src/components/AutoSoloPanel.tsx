@@ -600,22 +600,12 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                 }`}
               />
               <h3 className="text-xs sm:text-sm font-black text-white tracking-wide truncate">
-                {isAr
-                  ? 'مسجّل ومشغّل السولو MIDI الصافي'
-                  : 'Pure MIDI Solo Recorder & Player'}
+                {isAr ? 'السولو MIDI' : 'MIDI Solo'}
               </h3>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-neutral-400 mt-0.5">
+            <div className="text-[10px] font-mono text-neutral-400 mt-0.5">
               <span className="text-emerald-400 font-bold">
-                PURE MIDI · CH {selectedSoloChannel} · NOTE/PB/PC/FX · OCT {octLabel}
-              </span>
-              <span>•</span>
-              <span className="text-[#F5D061]">
-                {engineState.isPlaying
-                  ? `${engineState.activePresetName} [Ch ${engineState.activeChannel}]${engineState.activeLockedSoundName ? ` 🔒 ${engineState.activeLockedSoundName}` : ''}`
-                  : isAr
-                  ? `تشريق محمي · بدون CC121`
-                  : `Scale Safe · No CC121`}
+                CH {selectedSoloChannel} · OCT {octLabel}
               </span>
             </div>
           </div>
@@ -981,17 +971,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               </div>
             </div>
           ) : (
-            <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)] rounded-xl py-5 px-4 text-center space-y-1.5">
+            <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)] rounded-xl py-4 px-4 text-center">
               <div className="text-xs sm:text-sm font-black text-[#F5D061]">
-                {isAr
-                  ? 'مسجّل السولو MIDI الصافي جاهز لعزفك'
-                  : 'Pure MIDI Solo Recorder Ready'}
+                {isAr ? `سولو MIDI جاهز · Ch ${selectedSoloChannel}` : `MIDI Solo Ready · Ch ${selectedSoloChannel}`}
               </div>
-              <p className="text-[11px] text-neutral-400">
-                {isAr
-                  ? `اضغط "تسجيل MIDI" للعزف على القناة Ch ${selectedSoloChannel} مع حفظ الصوت والتأثيرات والبيتش باند والتشريق بالكامل.`
-                  : `Tap "Record MIDI" on Ch ${selectedSoloChannel} to capture notes, Pitch Bend, Bank/PC & FX cleanly.`}
-              </p>
             </div>
           )}
 

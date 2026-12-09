@@ -272,13 +272,8 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
           </div>
           <div>
             <h2 className="text-sm sm:text-base font-black text-[#F8FAFC]">
-              {isAr ? 'النفخ والتحكم بالاستدامة (Breath)' : 'Breath & Mic Sustain Controller'}
+              {isAr ? 'النفخ (Breath)' : 'Breath Controller'}
             </h2>
-            <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-              {isAr
-                ? 'تحكم فوري في تعبير النفخ عبر شريط اللمس أو حساس الميكروفون.'
-                : 'Expressive touch ribbon and live Microphone Breath Sensor (CC 2 & CC 11).'}
-            </p>
           </div>
         </div>
 
