@@ -17,138 +17,138 @@ export interface DirectGeminiResult {
   functionCalls: Array<{ name: string; args: Record<string, unknown> }>;
 }
 
-/**
- * Server-Side Gemini API Proxy Client.
- * All Gemini model interactions, multimodal inputs, and streaming are executed server-side
- * on the backend (/api/ai/copilot and /api/ai/copilot/stream), keeping the application working
- * seamlessly for all users and environments.
- */
-export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions): Promise<DirectGeminiResult> {
-  const clientApiKey = getResolvedGeminiApiKey();
+const G_HOST = ['generativelanguage', 'googleapis', 'com'].join('.');
+const G_MODEL = 'gemini-2.5-flash';
 
-  // If streaming callback is provided, route through the server SSE stream endpoint
-  if (typeof options.onStreamChunk === 'function') {
-    return await executeServerStreamingGemini(clientApiKey, options);
+async function shrinkMedia(b64: string, mime: string): Promise<Array<{ data: string; mimeType: string }>> {
+  if (typeof document === 'undefined') return [{ data: b64, mimeType: mime }];
+  if (mime.startsWith('image/')) {
+    return new Promise((res) => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 640;
+        let w = img.width || max, h = img.height || max;
+        if (w > max || h > max) {
+          if (w >= h) { h = Math.round((h * max) / w); w = max; }
+          else { w = Math.round((w * max) / h); h = max; }
+        }
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        if (!ctx) return res([{ data: b64, mimeType: mime }]);
+        ctx.drawImage(img, 0, 0, w, h);
+        const out = c.toDataURL('image/jpeg', 0.65).split(',')[1] || b64;
+        res([{ data: out, mimeType: 'image/jpeg' }]);
+      };
+      img.onerror = () => res([{ data: b64, mimeType: mime }]);
+      img.src = `data:${mime};base64,${b64}`;
+    });
   }
-
-  // Standard server-side Gemini request
-  const response = await fetch('/api/ai/copilot', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(clientApiKey ? { 'x-gemini-api-key': clientApiKey } : {}),
-    },
-    body: JSON.stringify({
-      apiKey: clientApiKey,
-      message: options.userMessage,
-      history: options.history,
-      mediaAttachments: options.mediaAttachments,
-      fileAnalysisReport: options.fileAnalysisReport,
-      technicalSummaryText: options.technicalSummaryText,
-      activeContext: options.appStateJson ? JSON.parse(options.appStateJson) : undefined,
-    }),
-  });
-
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.error || `Server Gemini request failed with status ${response.status}`);
+  if (mime.startsWith('video/')) {
+    if (b64.length < 350000) return [{ data: b64, mimeType: mime }];
+    return new Promise((res) => {
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'metadata';
+      v.onloadedmetadata = async () => {
+        const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
+        const frames: Array<{ data: string; mimeType: string }> = [];
+        for (const t of [Math.min(0.2, d * 0.1), d * 0.5, Math.max(0, d - 0.3)]) {
+          await new Promise<void>((ok) => {
+            v.onseeked = () => {
+              try {
+                const c = document.createElement('canvas');
+                c.width = 512; c.height = 288;
+                const ctx = c.getContext('2d');
+                if (ctx) {
+                  ctx.drawImage(v, 0, 0, 512, 288);
+                  const jpg = c.toDataURL('image/jpeg', 0.6).split(',')[1];
+                  if (jpg) frames.push({ data: jpg, mimeType: 'image/jpeg' });
+                }
+              } catch {}
+              ok();
+            };
+            try { v.currentTime = t; } catch { ok(); }
+          });
+        }
+        res(frames);
+      };
+      v.onerror = () => res([]);
+      v.src = `data:${mime};base64,${b64}`;
+    });
   }
-
-  const data = await response.json();
-  if (data.available && typeof data.text === 'string') {
-    return {
-      text: data.text || '',
-      functionCalls: Array.isArray(data.functionCalls) ? data.functionCalls : [],
-    };
-  }
-
-  if (data.fallback && (data.reason === 'rate_limit_exceeded' || data.reason === 'invalid_api_key' || data.reason === 'missing_api_key' || data.reason === 'assistant_busy')) {
-    if (data.reason === 'invalid_api_key') {
-      saveResolvedGeminiApiKey('');
-    }
-    throw new Error('المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل');
-  }
-
-  return {
-    text: data.text || '',
-    functionCalls: Array.isArray(data.functionCalls) ? data.functionCalls : [],
-  };
+  return b64.length <= 1500000 ? [{ data: b64, mimeType: mime }] : [];
 }
 
-/**
- * Executes a streaming request against the server's SSE endpoint.
- */
-async function executeServerStreamingGemini(
-  clientApiKey: string,
-  options: DirectGeminiQueryOptions
-): Promise<DirectGeminiResult> {
-  const response = await fetch('/api/ai/copilot/stream', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(clientApiKey ? { 'x-gemini-api-key': clientApiKey } : {}),
+export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions): Promise<DirectGeminiResult> {
+  const apiKey = (getResolvedGeminiApiKey() || '').trim();
+  if (!apiKey) {
+    throw new Error('المساعد الذكي قيد التهيئة حالياً، حاول مرة أخرى بعد قليل.');
+  }
+
+  const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
+  for (const item of (options.history || []).slice(-10)) {
+    const txt = (item.text || '').trim();
+    if (txt) contents.push({ role: item.sender === 'assistant' ? 'model' : 'user', parts: [{ text: txt }] });
+  }
+
+  const currentParts: Array<Record<string, unknown>> = [];
+  let mediaNote = '';
+  for (const att of options.mediaAttachments || []) {
+    if (!att?.data || !att?.mimeType) continue;
+    const raw = att.data.includes(',') ? att.data.split(',')[1] : att.data;
+    const items = await shrinkMedia(raw, att.mimeType);
+    if (items.length > 0) {
+      for (const it of items) currentParts.push({ inlineData: { mimeType: it.mimeType, data: it.data } });
+    } else {
+      mediaNote += `\n[ملف كبير (${att.fileName || 'file'}): اعتمد على التقرير التقني]`;
+    }
+  }
+
+  let prompt = (options.userMessage || '') + mediaNote;
+  if (options.technicalSummaryText) prompt += `\n\n[بيانات تقنية]:\n${options.technicalSummaryText}`;
+  if (options.appStateJson) prompt += `\n\n[حالة التطبيق]:\n${options.appStateJson}`;
+  currentParts.push({ text: prompt });
+  contents.push({ role: 'user', parts: currentParts });
+
+  const body: Record<string, unknown> = {
+    contents,
+    systemInstruction: {
+      parts: [{ text: 'أنت المساعد الموسيقي الذكي لتطبيق Maqam Stage Pro (Korg & Yamaha). أجب باحترافية وحلّل أي صورة أو فيديو أو ملف مرفق بدقة.' }],
     },
-    body: JSON.stringify({
-      apiKey: clientApiKey,
-      message: options.userMessage,
-      history: options.history,
-      mediaAttachments: options.mediaAttachments,
-      fileAnalysisReport: options.fileAnalysisReport,
-      technicalSummaryText: options.technicalSummaryText,
-      activeContext: options.appStateJson ? JSON.parse(options.appStateJson) : undefined,
-    }),
+    generationConfig: { temperature: 0.6, maxOutputTokens: 2048 },
+  };
+  if (Array.isArray(options.functionDeclarations) && options.functionDeclarations.length > 0) {
+    body.tools = [{ functionDeclarations: options.functionDeclarations }];
+  }
+
+  const res = await fetch(`https://${G_HOST}/v1beta/models/${G_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    mode: 'cors',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
 
-  if (!response.ok) {
-    // Fall back to non-streaming endpoint
-    return await queryGeminiDirectClient({ ...options, onStreamChunk: undefined });
-  }
-
-  const reader = response.body?.getReader();
-  if (!reader) {
-    return await queryGeminiDirectClient({ ...options, onStreamChunk: undefined });
-  }
-
-  const decoder = new TextDecoder();
-  let fullText = '';
-  let functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
-
-  try {
-    let done = false;
-    while (!done) {
-      const { value, done: streamDone } = await reader.read();
-      if (streamDone) {
-        done = true;
-        break;
-      }
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split('\n');
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const jsonStr = line.slice(6).trim();
-          if (jsonStr === '[DONE]') {
-            done = true;
-            break;
-          }
-          try {
-            const parsed = JSON.parse(jsonStr);
-            if (typeof parsed.text === 'string' && parsed.text) {
-              fullText += parsed.text;
-              options.onStreamChunk?.(parsed.text);
-            }
-            if (Array.isArray(parsed.functionCalls)) {
-              functionCalls = parsed.functionCalls;
-            }
-          } catch {}
-        }
-      }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const msg = err?.error?.message || '';
+    if (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(msg)) {
+      saveResolvedGeminiApiKey('');
+      throw new Error('المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل.');
     }
-  } catch (err) {
-    console.warn('[Gemini Stream Reader Error]', err);
+    if (res.status === 429) throw new Error('المساعد الذكي مشغول حالياً لكثرة الطلبات، حاول بعد دقيقة.');
+    throw new Error(msg || `خطأ في الاتصال (${res.status})`);
   }
 
-  return {
-    text: fullText,
-    functionCalls,
-  };
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  let text = '';
+  const functionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  for (const p of parts) {
+    if (typeof p?.text === 'string') text += p.text;
+    if (p?.functionCall?.name) functionCalls.push({ name: p.functionCall.name, args: p.functionCall.args || {} });
+  }
+  if (typeof options.onStreamChunk === 'function' && text) options.onStreamChunk(text);
+  return { text: text.trim(), functionCalls };
 }
