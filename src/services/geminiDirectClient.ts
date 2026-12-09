@@ -126,7 +126,10 @@ export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions)
     mode: 'cors',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
     body: JSON.stringify(body),
   });
 
