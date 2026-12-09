@@ -105,6 +105,9 @@ const SYNTH_EXTENSIONS = new Set([
   'pat',
   'sng',
   'zip',
+  'prf',
+  'kst',
+  'cmb',
   'uvn',
   'ppf',
   'cpi',
@@ -449,30 +452,53 @@ function readUInt16LE(bytes: Uint8Array, offset: number): number {
   return bytes[offset] | (bytes[offset + 1] << 8);
 }
 
-function extractReadableStrings(bytes: Uint8Array, minLen = 4, maxCount = 36): string[] {
+const BINARY_HEADER_NOISE_REGEX =
+  /^(?:KORG|KORF|PCG1|PRG1|PBK1|MBK1|CMB1|CBK1|DKT1|DBK1|WSQ1|WBK1|GLB1|SLS1|MSP1|SMP1|SMD1|RLP1|ISM1|KSC1|SNG1|SQT1|TRK1|KMP1|KSF1|PRF1|PCM1|STY1|PAD1|KST1|OC31|OC32|MThd|MTrk|CASM|OTSc|SFF1|SFF2|INIT|EMPTY|NONE|DEFAULT|HEADER|DATA|VERSION|MONO|STEREO|LEFT|RIGHT|KRONOS|NAUTILUS|PA3X|PA4X|PA5X|PA600|PA700|PA900|PA1000)$/i;
+
+function extractReadableStrings(bytes: Uint8Array, minLen = 4, maxCount = 48): string[] {
   const results: string[] = [];
   const seen = new Set<string>();
-  let current = '';
-  const limit = Math.min(bytes.length, 512 * 1024);
+  const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }) : null;
+  const limit = Math.min(bytes.length, 1024 * 1024);
+
+  const tryPush = (rawStr: string) => {
+    const cleaned = rawStr.replace(/\uFFFD+/g, ' ').trim().replace(/\s+/g, ' ');
+    if (cleaned.length < minLen || cleaned.length > 24) return;
+    if (!/^[\p{L}\p{N}]/u.test(cleaned)) return;
+    const letters = cleaned.match(/\p{L}/gu);
+    if (!letters || letters.length < 2) return;
+    if (letters.length / cleaned.length < 0.35) return;
+    if (/[^\p{L}\p{N}\s_\-.+&()/#'!]/u.test(cleaned)) return;
+    if (BINARY_HEADER_NOISE_REGEX.test(cleaned)) return;
+    if (/^(.)\1{2,}$/u.test(cleaned)) return;
+    if (!seen.has(cleaned)) {
+      seen.add(cleaned);
+      results.push(cleaned);
+    }
+  };
+
+  let byteStart = -1;
   for (let i = 0; i < limit; i++) {
     const b = bytes[i];
-    if ((b >= 32 && b <= 126) || b === 9) {
-      current += String.fromCharCode(b);
-    } else {
-      const cleaned = current.trim().replace(/\s+/g, ' ');
-      if (
-        cleaned.length >= minLen &&
-        cleaned.length <= 40 &&
-        /[A-Za-z]{2,}/.test(cleaned) &&
-        !/^(KORG|PCG1|PRG1|CMB1|DKT1|GLB1|SLS1|MThd|MTrk|CASM|OTSc|SFF1|SFF2)$/i.test(cleaned)
-      ) {
-        if (!seen.has(cleaned)) {
-          seen.add(cleaned);
-          results.push(cleaned);
-          if (results.length >= maxCount) break;
-        }
+    const isAscii = (b >= 32 && b <= 126) || b === 9;
+    const isUtf8 = b >= 0x80 && b <= 0xf4;
+    if (isAscii || isUtf8) {
+      if (byteStart === -1) byteStart = i;
+    } else if (byteStart !== -1) {
+      const slice = bytes.subarray(byteStart, i);
+      if (slice.length >= minLen && slice.length <= 48) {
+        const str = decoder ? decoder.decode(slice) : readAscii(bytes, byteStart, i - byteStart);
+        tryPush(str);
+        if (results.length >= maxCount) break;
       }
-      current = '';
+      byteStart = -1;
+    }
+  }
+  if (byteStart !== -1 && results.length < maxCount) {
+    const slice = bytes.subarray(byteStart, limit);
+    if (slice.length >= minLen && slice.length <= 48) {
+      const str = decoder ? decoder.decode(slice) : readAscii(bytes, byteStart, limit - byteStart);
+      tryPush(str);
     }
   }
   return results;
@@ -741,18 +767,49 @@ export function inspectKorgBinary(bytes: Uint8Array, fileName: string, sizeBytes
   const ext = getFileExtension(fileName);
   const sig = readAscii(bytes, 0, 8).replace(/\.+$/, '');
   const korgChunks: string[] = [];
-  const markerCandidates = ['KORG', 'PCG1', 'PRG1', 'PBK1', 'CMB1', 'CBK1', 'DKT1', 'GLB1', 'SLS1', 'KMP1', 'MSP1', 'KSC1'];
+  const markerCandidates = [
+    'KORG', 'KORF', 'PCG1', 'PRG1', 'PBK1', 'MBK1', 'CMB1', 'CBK1', 'DKT1', 'DBK1',
+    'GLB1', 'SLS1', 'WSQ1', 'KMP1', 'MSP1', 'SMP1', 'SMD1', 'RLP1', 'ISM1', 'KSC1',
+    'SNG1', 'SQT1', 'TRK1', 'PRF1', 'KST1',
+  ];
 
-  const scanLen = Math.min(bytes.length, 512 * 1024);
-  for (let i = 0; i + 4 <= scanLen; i += 4) {
+  const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }) : null;
+  const explicitHeaderNames: string[] = [];
+
+  const scanLen = Math.min(bytes.length, 1024 * 1024);
+  for (let i = 0; i + 4 <= scanLen; i++) {
+    const b3 = bytes[i + 3];
+    if (b3 !== 0x31 && b3 !== 0x47 && b3 !== 0x46) continue;
     const tag = readAscii(bytes, i, 4);
-    if (markerCandidates.includes(tag) && !korgChunks.includes(tag)) {
-      korgChunks.push(tag);
+    if (markerCandidates.includes(tag)) {
+      if (!korgChunks.includes(tag)) korgChunks.push(tag);
+      if ((tag === 'MSP1' || tag === 'SMP1') && i + 8 < bytes.length) {
+        let end = i + 8;
+        const maxEnd = Math.min(bytes.length, i + 32);
+        while (end < maxEnd && bytes[end] !== 0x00 && bytes[end] >= 0x20) end++;
+        if (end > i + 8) {
+          const slice = bytes.subarray(i + 8, end);
+          const nm = (decoder ? decoder.decode(slice) : readAscii(bytes, i + 8, end - (i + 8)))
+            .replace(/\uFFFD+/g, '')
+            .trim()
+            .replace(/\s+/g, ' ');
+          if (nm.length >= 3 && nm.length <= 24 && !explicitHeaderNames.includes(nm)) {
+            explicitHeaderNames.push(nm);
+          }
+        }
+      }
     }
   }
 
-  const extractedNames = extractReadableStrings(bytes, 4, 30);
+  const extractedRaw = extractReadableStrings(bytes, 4, 48);
+  const extractedNames = Array.from(new Set([...explicitHeaderNames, ...extractedRaw])).slice(0, 48);
   const isSample = ext === 'kmp' || ext === 'ksc' || ext === 'ksf' || ext === 'pcm';
+  const isSongOrCombi = ext === 'sng' || ext === 'prf' || ext === 'kst' || ext === 'cmb' || korgChunks.includes('CMB1');
+  const isKronos =
+    korgChunks.some((c) => ['MSP1', 'SMP1', 'KSC1', 'SNG1', 'PBK1', 'CBK1', 'WSQ1'].includes(c)) ||
+    ext === 'ksc' ||
+    ext === 'ksf' ||
+    ext === 'sng';
 
   return {
     fileName,
@@ -763,23 +820,25 @@ export function inspectKorgBinary(bytes: Uint8Array, fileName: string, sizeBytes
     brandGuess: 'Korg',
     headerSignature: sig,
     details: {
+      modelFamily: isKronos ? 'Korg Kronos / Nautilus / OASYS' : 'Korg Pa / Workstation',
       detectedChunks: korgChunks,
+      isCombiCapable: isSongOrCombi,
       extractedProgramNamesCount: extractedNames.length,
     },
     extractedNames,
     summaryLinesAr: [
-      `النوع: ملف ${isSample ? 'عينات وسامبلر كورج (Korg Multisample/KSC)' : 'أصوات وكومبي كورج (Korg PCG/Program)'}`,
-      `الترويسة: "${sig}" | البلوكات المكتشفة: ${korgChunks.length ? korgChunks.join(', ') : 'قياسية/مشفرة'}`,
+      `النوع: ملف ${isSample ? 'عينات وسامبلر كورج (Korg Multisample / Sample)' : isSongOrCombi ? 'أصوات وكومبي كورج (Korg Program / Combi / Song)' : 'برامج وأصوات كورج (Korg PCG / Program)'}${isKronos ? ' [بنية Korg Kronos]' : ''}`,
+      `الترويسة: "${sig}" | البلوكات المكتشفة: ${korgChunks.length ? korgChunks.join(', ') : 'قياسية/ثنائية'}`,
       extractedNames.length > 0
-        ? `عينات من الأسماء الداخلية: ${extractedNames.slice(0, 10).join('، ')}`
-        : 'لم يُعثر على أسماء نصية واضحة في البداية.',
+        ? `الأسماء والعينات المستخرجة (${extractedNames.length}): ${extractedNames.slice(0, 12).join('، ')}`
+        : 'لم يُعثر على أسماء نصية واضحة في الترويسة.',
     ],
     summaryLinesEn: [
-      `Type: Korg ${isSample ? 'Multisample/KSC' : 'PCG/Program/Combi'} File`,
+      `Type: Korg ${isSample ? 'Multisample / Sample' : isSongOrCombi ? 'Program / Combi / Song' : 'PCG / Program'} File${isKronos ? ' [Kronos]' : ''}`,
       `Header: "${sig}" | Detected Chunks: ${korgChunks.length ? korgChunks.join(', ') : 'Proprietary/Binary'}`,
       extractedNames.length > 0
-        ? `Sample internal names: ${extractedNames.slice(0, 10).join(', ')}`
-        : 'No clear ASCII patch names found in header slice.',
+        ? `Extracted names (${extractedNames.length}): ${extractedNames.slice(0, 12).join(', ')}`
+        : 'No clear patch/sample names found in binary header slice.',
     ],
   };
 }
@@ -1042,17 +1101,24 @@ export async function analyzeSelectedFileForCopilot(
     };
   }
 
-  // 2. SYNTH / MIDI / SET / BINARY FILE -> Check for KORG .SET.zip first for full Set Manager indexing
+  // 2. SYNTH / MIDI / SET / BINARY FILE -> Check for KORG .SET.zip / .KST.SET / .SET first for full Set Manager indexing
   const probeHead = new Uint8Array(await file.slice(0, Math.min(file.size, 8)).arrayBuffer());
   const probeSig2 = readAscii(probeHead, 0, 2);
-  if (ext === 'zip' || file.name.toLowerCase().endsWith('.set.zip') || probeSig2 === 'PK') {
+  if (
+    ext === 'zip' ||
+    ext === 'set' ||
+    file.name.toLowerCase().endsWith('.set.zip') ||
+    probeSig2 === 'PK'
+  ) {
     try {
       const loadedSet = await readSetFromZip(file);
       setActiveLoadedKorgSet(loadedSet);
       const catalog = indexLoadedKorgSetCatalog(loadedSet);
       const sampleSoundNames = catalog.sounds.slice(0, 35).map((s) => s.name);
       const sampleCombiNames = catalog.combis.slice(0, 25).map((c) => c.name);
+      const sampleWavesNames = catalog.sampleNamesPreview.slice(0, 30);
 
+      const archLabelAr = catalog.isKronosStructure ? 'Korg Kronos / Set Manager' : 'Set Manager';
       const setReport: SynthAnalysisReport = {
         fileName: file.name,
         extension: ext || 'zip',
@@ -1060,44 +1126,55 @@ export async function analyzeSelectedFileForCopilot(
         sizeLabel,
         category: 'korg_set_zip',
         brandGuess: 'Korg',
-        headerSignature: 'KORG_SET_ZIP',
+        headerSignature: catalog.isKronosStructure ? 'KORG_KRONOS_SET' : 'KORG_SET_ZIP',
         details: {
           setName: catalog.setName,
+          isKronosStructure: catalog.isKronosStructure,
           totalFiles: catalog.totalFiles,
           individualSoundsCount: catalog.sounds.length,
           combisPerformancesCount: catalog.combis.length,
           stylesCount: catalog.stylesCount,
-          kmpCount: catalog.kmpCount,
+          kscCount: catalog.kscCount,
+          kmpCount: catalog.kmpOnlyCount,
+          ksfCount: catalog.ksfCount,
+          wavCount: catalog.wavCount,
+          sngCount: catalog.sngCount,
           pcmCount: catalog.pcmCount,
           soundBanks: catalog.soundBankFiles,
           performBanks: catalog.performFiles,
           availableSoundsPreview: sampleSoundNames,
           availableCombisPreview: sampleCombiNames,
+          availableSamplesPreview: sampleWavesNames,
         },
         extractedNames: [
-          ...sampleSoundNames.map((n) => `Sound: ${n}`),
-          ...sampleCombiNames.map((n) => `Combi: ${n}`),
-        ].slice(0, 30),
+          ...sampleSoundNames.map((n) => `Sound/Program: ${n}`),
+          ...sampleCombiNames.map((n) => `Combi/Collection: ${n}`),
+          ...sampleWavesNames.map((n) => `Sample: ${n}`),
+        ].slice(0, 40),
         summaryLinesAr: [
-          `تم ربط السيت "${catalog.setName}" بمحرك Set Manager (${catalog.totalFiles} ملف · ${sizeLabel})`,
-          `الأصوات المفردة (Programs): ${catalog.sounds.length} صوت · الكومبي والأداء (Combi/Perform): ${catalog.combis.length} · الإيقاعات: ${catalog.stylesCount} · العينات: ${catalog.kmpCount} KMP / ${catalog.pcmCount} PCM`,
-          sampleSoundNames.length > 0 ? `أبرز الأصوات: ${sampleSoundNames.slice(0, 8).join('، ')}` : '',
-          sampleCombiNames.length > 0 ? `أبرز الكومبي/STS: ${sampleCombiNames.slice(0, 6).join('، ')}` : '',
+          `تم تحليل السيت "${catalog.setName}" عبر محرك ${archLabelAr} (${catalog.totalFiles} ملف · ${sizeLabel})`,
+          `الأصوات/البرامج (Programs): ${catalog.sounds.length} صوت · الكومبي/المجموعات (Combi/KSC): ${catalog.combis.length} · Multisamples (.KMP): ${catalog.kmpOnlyCount} · عينات (.KSF/.WAV/.PCM): ${catalog.ksfCount + catalog.wavCount + catalog.pcmCount} · إيقاعات: ${catalog.stylesCount}`,
+          sampleSoundNames.length > 0 ? `أبرز الأصوات: ${sampleSoundNames.slice(0, 10).join('، ')}` : '',
+          sampleCombiNames.length > 0 ? `أبرز الكومبي/المجموعات: ${sampleCombiNames.slice(0, 8).join('، ')}` : '',
+          sampleWavesNames.length > 0 ? `أبرز العينات المستخرجة: ${sampleWavesNames.slice(0, 10).join('، ')}` : '',
         ].filter(Boolean),
         summaryLinesEn: [
-          `Linked SET "${catalog.setName}" via Set Manager (${catalog.totalFiles} files · ${sizeLabel})`,
-          `Programs/Sounds: ${catalog.sounds.length} · Combis/Performs: ${catalog.combis.length} · Styles: ${catalog.stylesCount} · Samples: ${catalog.kmpCount} KMP / ${catalog.pcmCount} PCM`,
+          `Indexed SET "${catalog.setName}" (${catalog.totalFiles} files · ${sizeLabel}${catalog.isKronosStructure ? ' · Korg Kronos' : ''})`,
+          `Programs/Sounds: ${catalog.sounds.length} · Combis/Collections: ${catalog.combis.length} · .KMP: ${catalog.kmpOnlyCount} · Samples (.KSF/.WAV/.PCM): ${catalog.ksfCount + catalog.wavCount + catalog.pcmCount} · Styles: ${catalog.stylesCount}`,
         ],
       };
 
       const techSummaryLines = [
-        `[Set Manager Real .SET Index: ${catalog.setName}]`,
-        `Total Files: ${catalog.totalFiles} (${sizeLabel}) | Sounds/Programs: ${catalog.sounds.length} | Combis/Performs: ${catalog.combis.length} | Styles: ${catalog.stylesCount} | KMP: ${catalog.kmpCount} | PCM: ${catalog.pcmCount}`,
+        `[Set Manager Real .SET Index: ${catalog.setName}${catalog.isKronosStructure ? ' (Korg Kronos Format)' : ''}]`,
+        `Total Files: ${catalog.totalFiles} (${sizeLabel}) | Sounds/Programs: ${catalog.sounds.length} | Combis/Collections: ${catalog.combis.length} | .KSC: ${catalog.kscCount} | .KMP: ${catalog.kmpOnlyCount} | .KSF: ${catalog.ksfCount} | .SNG: ${catalog.sngCount} | .WAV: ${catalog.wavCount} | .PCM: ${catalog.pcmCount} | Styles: ${catalog.stylesCount}`,
         sampleSoundNames.length > 0
-          ? `Indexed Individual Sounds (${catalog.sounds.length}): ${sampleSoundNames.join(', ')}`
+          ? `Indexed Programs / Sounds (${catalog.sounds.length}): ${sampleSoundNames.join(', ')}`
           : '',
         sampleCombiNames.length > 0
-          ? `Indexed Combis / Performances (${catalog.combis.length}): ${sampleCombiNames.join(', ')}`
+          ? `Indexed Combis / Performances / Collections (${catalog.combis.length}): ${sampleCombiNames.join(', ')}`
+          : '',
+        sampleWavesNames.length > 0
+          ? `Extracted Binary Sample Names (.KMP/.KSF/.WAV): ${sampleWavesNames.join(', ')}`
           : '',
       ].filter(Boolean);
 
@@ -1145,11 +1222,16 @@ export async function analyzeSelectedFileForCopilot(
     ext === 'pcg' ||
     ext === 'combi' ||
     ext === 'prg' ||
+    ext === 'prf' ||
+    ext === 'kst' ||
+    ext === 'cmb' ||
     ext === 'kmp' ||
     ext === 'ksc' ||
     ext === 'ksf' ||
+    ext === 'sng' ||
     ext === 'pcm' ||
-    sig4 === 'KORG'
+    sig4 === 'KORG' ||
+    sig4 === 'KORF'
   ) {
     report = inspectKorgBinary(bytes, file.name, file.size);
   } else if (ext === 'txt' || ext === 'json' || ext === 'xml' || ext === 'csv') {

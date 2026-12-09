@@ -1319,25 +1319,38 @@ function matchShortConversationalMessage(rawInput: string): LocalCopilotResult |
   };
 }
 
+function normalizeLatinSearchFold(str: string): string {
+  return str
+    .replace(/İ/g, 'I')
+    .replace(/ı/g, 'i')
+    .toLocaleLowerCase('en')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
 function buildSearchTermsForSetQuery(rawQuery: string): string[] {
   const norm = normalizeAr(phoneticCorrectArabic(rawQuery));
   const terms = new Set<string>();
 
   for (const kw of SOUND_KEYWORD_MAP) {
     if (kw.regex.test(norm)) {
-      kw.tokens.forEach((t) => terms.add(t.toLowerCase()));
+      kw.tokens.forEach((t) => terms.add(normalizeLatinSearchFold(t)));
     }
   }
 
   const extraKeywords: Array<{ regex: RegExp; tokens: string[] }> = [
     { regex: /(?:كلارينيت|كلارنيت|clarinet)/i, tokens: ['clari', 'clarinet'] },
-    { regex: /(?:شعبي|مزود|ربوخ|mezoued|chaabi)/i, tokens: ['mezoued', 'zourna', 'gasba', 'mijwez', 'chaabi'] },
+    { regex: /(?:شعبي|مزود|ربوخ|mezoued|chaabi)/i, tokens: ['mezoued', 'zourna', 'zurna', 'gasba', 'mijwez', 'chaabi'] },
+    { regex: /(?:زورنا|زرنا|زورنه|zurna|zourna)/i, tokens: ['zurna', 'zourna', 'sorna'] },
+    { regex: /(?:بغلاما|باغلاما|ساز|طنبور|baglama|saz)/i, tokens: ['baglama', 'saz', 'tanbur', 'tembur'] },
+    { regex: /(?:كردي|كردش|كرد|kurd|kurdi|kurdich)/i, tokens: ['kurd', 'kurdi', 'kurdich'] },
+    { regex: /(?:ماي|مي|mey)/i, tokens: ['mey', 'duduk', 'balaban'] },
     { regex: /(?:قصبه|قصبة|gasba)/i, tokens: ['gasba', 'qasba', 'nay'] },
     { regex: /(?:راي|rai|ray)/i, tokens: ['rai', 'ray', 'lead', 'brass'] },
-    { regex: /(?:كمان|كمنجه|فيولين|violin|string)/i, tokens: ['violin', 'kaman', 'string', 'str'] },
+    { regex: /(?:كمان|كمنجه|فيولين|كمنجا|violin|string|kemence)/i, tokens: ['violin', 'kaman', 'kemence', 'string', 'str'] },
     { regex: /(?:اكورديون|الاكورديون|اكورديان|musette|accord)/i, tokens: ['accord', 'acc', 'musette', 'fisa'] },
     { regex: /(?:برس|براس|brass)/i, tokens: ['brass', 'brs'] },
-    { regex: /(?:درامز|درمز|drum|perc|طبله|دربوكه)/i, tokens: ['drum', 'dk', 'perc', 'darbuka', 'tabla'] },
+    { regex: /(?:درامز|درمز|drum|perc|طبله|دربوكه|دهول|davul|dahol)/i, tokens: ['drum', 'dk', 'perc', 'darbuka', 'tabla', 'davul', 'dahol'] },
   ];
   for (const ek of extraKeywords) {
     if (ek.regex.test(norm)) {
@@ -1350,17 +1363,18 @@ function buildSearchTermsForSetQuery(rawQuery: string): string[] {
     'اعطيني', 'عطيني', 'هات', 'جيب', 'نزل', 'حمل', 'تحميل', 'جهزلي', 'جهز', 'ابعتلي',
     'صوت', 'اصوات', 'الأصوات', 'الاصوات', 'صوتا', 'برنامج', 'بروجرام', 'برامج',
     'كومبي', 'الكومبي', 'كومبيات', 'برفورمانس', 'بيرفورمانس', 'اداء', 'الأداء',
+    'عينه', 'عينة', 'عينات', 'العينات', 'سامبل', 'سامبلز', 'ملتي',
     'بصيغه', 'بصيغة', 'صيغه', 'صيغة', 'ملف', 'سيت', 'السيت', 'من', 'في', 'الى', 'على',
     'عن', 'اللي', 'موجود', 'موجوده', 'موجودة', 'قائمه', 'قائمة', 'محتوي', 'محتوى',
     'هذا', 'هذه', 'هدا', 'اي', 'أي', 'واحد', 'نجربه', 'تجربه', 'للتجربه', 'للاورج', 'الاورج',
-    'zip', 'set', 'pcg', 'prf', 'kst', 'combi', 'sound', 'sounds', 'program', 'programs',
+    'كرونوس', 'kronos', 'zip', 'set', 'pcg', 'prf', 'kst', 'ksc', 'kmp', 'ksf', 'sng',
+    'combi', 'sound', 'sounds', 'program', 'programs', 'sample', 'samples',
     'export', 'extract', 'give', 'me', 'please', 'file', 'any', 'test', 'list', 'show', 'what',
     'فما', 'شنوه', 'شنو', 'وش', 'ايش', 'ماهي', 'ما', 'هي', 'كم', 'عندك', 'كامل',
     'الفلاني', 'معين', 'جاهز', 'اريد', 'بغيت', 'نحب',
   ]);
 
-  const rawWords = rawQuery
-    .toLowerCase()
+  const rawWords = normalizeLatinSearchFold(rawQuery)
     .replace(/[؟?!.,،"'()[\]{}:/\\]+/g, ' ')
     .split(/\s+/)
     .map((w) => w.trim())
@@ -1385,13 +1399,13 @@ function buildSearchTermsForSetQuery(rawQuery: string): string[] {
 
 function scoreSetItemMatch(item: IndexedCopilotSetItem, terms: string[]): number {
   if (terms.length === 0) return 0;
-  const nameLower = item.name.toLowerCase();
-  const bankLower = item.bankLabel.toLowerCase();
-  const fileLower = item.sourceFileName.toLowerCase();
+  const nameLower = normalizeLatinSearchFold(item.name);
+  const bankLower = normalizeLatinSearchFold(item.bankLabel);
+  const fileLower = normalizeLatinSearchFold(item.sourceFileName);
   let best = 0;
 
   for (const term of terms) {
-    const t = term.toLowerCase();
+    const t = normalizeLatinSearchFold(term);
     if (nameLower === t) {
       best = Math.max(best, 100);
     } else if (nameLower.startsWith(t)) {
@@ -1420,15 +1434,15 @@ function formatSetExportSuccessResult(
   alternatives?: CopilotChoiceOption[]
 ): LocalCopilotResult {
   const isAr = lang === 'ar';
-  const typeLabelAr = exp.itemType === 'combi' ? 'كومبي / أداء (Combi / Perform)' : 'صوت مفرد (Program / Sound)';
-  const typeLabelEn = exp.itemType === 'combi' ? 'Combi / Performance' : 'Single Program / Sound';
+  const typeLabelAr = exp.itemType === 'combi' ? 'كومبي / أداء / مجموعة (Combi / Perform / KSC)' : 'صوت / عينة (Program / Multisample)';
+  const typeLabelEn = exp.itemType === 'combi' ? 'Combi / Performance / Collection' : 'Program / Multisample';
   const sizeStr = formatFileSize(exp.sizeBytes);
 
   const detailsLineAr = [
     exp.soundFilesCount > 0 ? `${exp.soundFilesCount} SOUND (.PCG)` : '',
-    exp.performFilesCount > 0 ? `${exp.performFilesCount} PERFORM (.PRF/.KST)` : '',
-    `${exp.kmpFilesCount} MULTISMP (.KMP)`,
-    `${exp.pcmFilesCount} PCM`,
+    exp.performFilesCount > 0 ? `${exp.performFilesCount} PERFORM (.PRF/.KST/.KSC/.SNG)` : '',
+    `${exp.kmpFilesCount} MULTISMP (.KMP/.KSF)`,
+    `${exp.pcmFilesCount} PCM/WAV`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -1437,7 +1451,7 @@ function formatSetExportSuccessResult(
     handled: true,
     shortStatusText: isAr ? `جاهز للتحميل: ${exp.filename} ✓` : `Ready: ${exp.filename} ✓`,
     replyText: isAr
-      ? `تم استخراج وتجميع ${typeLabelAr} "${exp.itemName}" بنجاح عبر محرك Set Manager بصيغة .SET.zip الرسمية للأورج:\n• الملف: ${exp.filename} (${sizeStr})\n• المسار الأصلي: ${exp.locationLabel}\n• المحتويات المرتبطة: ${detailsLineAr}\n\nاضغط زر التحميل بالأسفل لتنزيل الملف ونسخه مباشرة إلى ذاكرة USB للأورج.${
+      ? `تم استخراج وتجميع ${typeLabelAr} "${exp.itemName}" بنجاح عبر محرك Set Manager بصيغة .SET.zip الرسمية للأورج:\n• الملف: ${exp.filename} (${sizeStr})\n• المسار الأصلي: ${exp.locationLabel}\n• المحتويات المرتبطة: ${detailsLineAr}\n\nاضغط زر التحميل بالأسفل لتنزيل الحزمة وجاهزيتها للاستيراد على الأورج.${
           alternatives && alternatives.length > 0
             ? '\n\n(إذا أردت إصداراً آخر مطابقاً، اختر من الخيارات بالأسفل):'
             : ''
@@ -1478,18 +1492,18 @@ export async function tryHandleSetManagerCopilotIntent(
   const loadedSet = getActiveLoadedKorgSet();
 
   const mentionsZipOrSetDomain =
-    /(?:سيت|السيت|كومبي|الكومبي|برفورمانس|بيرفورمانس|بروجرام|البروجرام|\bzip\b|\.set\b|set\s*manager|مدير\s*السيت|\bsts\b|\bcombi\b|\bpcg\b)/i.test(
+    /(?:سيت|السيت|كرونوس|كومبي|الكومبي|برفورمانس|بيرفورمانس|بروجرام|البروجرام|عينات|العينات|سامبل|\bzip\b|\.set\b|set\s*manager|مدير\s*السيت|kronos|\bsts\b|\bcombi\b|\bpcg\b|\bksc\b|\bkmp\b|\bksf\b|\bsng\b)/i.test(
       norm
     );
 
   const hasListOrExistencePhrase =
-    /(?:شنو(?:ه)?|ما\s*هي|ماهي|وش|ايش|اعطيني|عرض|اعرض|اظهر|وريني|قائمه|قائمة|فما|موجود|يوجد|توجد|هل\s*يوجد|كم|محتوي|محتوى|list|show|what(?:'s|\s+is|\s+are)|inside|contents?|is\s+there|are\s+there)/i.test(
+    /(?:شنو(?:ه)?|ما\s*هي|ماهي|وش|ايش|اعطيني|عرض|اعرض|اظهر|وريني|قائمه|قائمة|فما|موجود|يوجد|توجد|هل\s*يوجد|كم|محتوي|محتوى|اسماء|أسماء|list|show|what(?:'s|\s+is|\s+are)|inside|contents?|is\s+there|are\s+there)/i.test(
       norm
     );
 
   const mentionsSetItemsWhenLoaded =
     Boolean(loadedSet) &&
-    /(?:صوت|اصوات|الاصوات|كومبي|برفورمانس|اكورديون|عود|ناي|كمان|قصبه|مزود|ربابه|قانون|كلارينيت|ساكس|براس|بيانو|اورج|sound|sounds|combi|accord|oud|nay|violin|brass|piano)/i.test(
+    /(?:صوت|اصوات|الاصوات|كومبي|برفورمانس|عينه|عينة|عينات|العينات|زورنا|بغلاما|ساز|اكورديون|عود|ناي|كمان|قصبه|مزود|ربابه|قانون|كلارينيت|ساكس|براس|بيانو|اورج|sound|sounds|combi|sample|samples|accord|oud|nay|violin|brass|piano|zurna|baglama|kurd)/i.test(
       norm
     ) &&
     !/(?:مقام|تشريق|ربع\s*تون|شغل|افتح\s*على\s*الاورج|اعزف)/i.test(norm);
@@ -1501,7 +1515,7 @@ export async function tryHandleSetManagerCopilotIntent(
     return null;
   }
 
-  if (!mentionsZipOrSetDomain && !mentionsSetItemsWhenLoaded && !/(?:صوت|كومبي|combi|sound|program|نجربه)/i.test(norm)) {
+  if (!mentionsZipOrSetDomain && !mentionsSetItemsWhenLoaded && !/(?:صوت|كومبي|عينات|combi|sound|program|sample|نجربه)/i.test(norm)) {
     return null;
   }
 
@@ -1510,18 +1524,18 @@ export async function tryHandleSetManagerCopilotIntent(
       handled: true,
       shortStatusText: isAr ? 'لا يوجد سيت محمّل حالياً' : 'No SET loaded',
       replyText: isAr
-        ? 'لم يتم فتح أي ملف .SET.zip بعد. اضغط على زر "ملف (SET / MIDI / صوت / مستند)" بالأسفل لرفع ملف .SET.zip، أو افتح السيت من تبويب "مدير السيت"، وسأستخرج لك فوراً أي صوت أو كومبي بصيغة .SET.zip جاهزة للأورج.'
-        : 'No .SET.zip is currently loaded. Attach a .SET.zip file below or load one in Set Manager, and I will list and extract any Sound or Combi as a ready .SET.zip.',
+        ? 'لم يتم فتح أي ملف .SET.zip بعد. اضغط على زر "ملف (SET / MIDI / صوت / مستند)" بالأسفل لرفع ملف .SET.zip أو سيت Korg Kronos، أو افتح السيت من تبويب "مدير السيت"، وسأستخرج لك فوراً أي صوت أو كومبي بصيغة .SET.zip جاهزة للاستيراد.'
+        : 'No .SET.zip is currently loaded. Attach a .SET.zip or Korg Kronos SET archive below or load one in Set Manager, and I will list and extract any Sound or Combi as a ready .SET.zip.',
     };
   }
 
   const catalog: IndexedSetCatalog = indexLoadedKorgSetCatalog(loadedSet);
   const wantsCombiOnly =
-    /(?:كومبي|الكومبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b|kbd\s*set)/i.test(norm) &&
-    !/(?:صوت|اصوات|الاصوات|sound|program)/i.test(norm);
+    /(?:كومبي|الكومبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b|\bksc\b|\bsng\b|kbd\s*set)/i.test(norm) &&
+    !/(?:صوت|اصوات|الاصوات|sound|program|\bkmp\b)/i.test(norm);
   const wantsSoundOnly =
-    /(?:صوت|اصوات|الاصوات|بروجرام|البروجرام|sound|program)/i.test(norm) &&
-    !/(?:كومبي|الكومبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b)/i.test(norm);
+    /(?:صوت|اصوات|الاصوات|بروجرام|البروجرام|sound|program|\bkmp\b)/i.test(norm) &&
+    !/(?:كومبي|الكومبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b|\bksc\b|\bsng\b)/i.test(norm);
 
   const pool: IndexedCopilotSetItem[] = wantsCombiOnly
     ? catalog.combis.length > 0
@@ -1545,8 +1559,8 @@ export async function tryHandleSetManagerCopilotIntent(
         handled: true,
         shortStatusText: isAr ? 'لا توجد أصوات أو كومبي مقروءة' : 'No readable sounds/combis',
         replyText: isAr
-          ? `السيت "${catalog.setName}" مفتوح (${catalog.totalFiles} ملف)، لكنه لا يحتوي على ملفات SOUND (.PCG) أو PERFORM (.PRF/.KST) غير مشفرة قابلة للاستخراج.`
-          : `SET "${catalog.setName}" is loaded (${catalog.totalFiles} files), but no extractable unencrypted SOUND/PERFORM banks were detected.`,
+          ? `السيت "${catalog.setName}" مفتوح (${catalog.totalFiles} ملف)، لكن لم يتم العثور بداخله على ملفات .PCG أو .PRF/.KST أو .KSC/.KMP/.KSF/.SNG غير مشفرة قابلة للاستخراج.`
+          : `SET "${catalog.setName}" is loaded (${catalog.totalFiles} files), but no extractable unencrypted .PCG, .PRF/.KST, .KSC, .KMP, .KSF, or .SNG files were detected.`,
       };
     }
 
@@ -1631,8 +1645,8 @@ export async function tryHandleSetManagerCopilotIntent(
         shortStatusText: isAr ? `تم العثور على ${filtered.length} نتيجة في السيت` : `Found ${filtered.length} in SET`,
         replyText: isAr
           ? `تم العثور على ${filtered.length} نتيجة مطابقة داخل السيت "${catalog.setName}":\n${topList
-              .map((i, idx) => `${idx + 1}. ${i.name} — [${i.bankLabel} · ${i.linkedKmpPaths.length} KMP / ${i.linkedPcmPaths.length} PCM]`)
-              .join('\n')}\n\nاضغط على أي خيار بالأسفل لاستخراجه فوراً بصيغة .SET.zip:`
+              .map((i, idx) => `${idx + 1}. ${i.name} — [${i.bankLabel} · ${i.linkedKmpPaths.length} KMP/KSF · ${i.linkedPcmPaths.length} PCM/WAV]`)
+              .join('\n')}\n\nاضغط على أي خيار بالأسفل لتجهيز واستخراج حزمة الاستيراد فوراً بصيغة .SET.zip:`
           : `Found ${filtered.length} matches in "${catalog.setName}":\n${topList
               .map((i, idx) => `${idx + 1}. ${i.name} (${i.bankLabel})`)
               .join('\n')}`,
@@ -1643,6 +1657,7 @@ export async function tryHandleSetManagerCopilotIntent(
 
   const soundsPreview = catalog.sounds.slice(0, 16);
   const combisPreview = catalog.combis.slice(0, 14);
+  const samplesPreview = catalog.sampleNamesPreview.slice(0, 14);
   const featuredChoices: CopilotChoiceOption[] = [
     ...soundsPreview.slice(0, 3),
     ...combisPreview.slice(0, 3),
@@ -1653,22 +1668,38 @@ export async function tryHandleSetManagerCopilotIntent(
     setItem: i,
   }));
 
+  const kronosBreakdownLineAr = [
+    catalog.kscCount > 0 ? `${catalog.kscCount} .KSC` : '',
+    catalog.kmpOnlyCount > 0 ? `${catalog.kmpOnlyCount} .KMP` : '',
+    catalog.ksfCount > 0 ? `${catalog.ksfCount} .KSF` : '',
+    catalog.sngCount > 0 ? `${catalog.sngCount} .SNG` : '',
+    catalog.wavCount > 0 ? `${catalog.wavCount} .WAV` : '',
+    catalog.pcmCount > 0 ? `${catalog.pcmCount} .PCM` : '',
+    catalog.stylesCount > 0 ? `${catalog.stylesCount} .STY` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return {
     handled: true,
     shortStatusText: isAr
       ? `${catalog.setName}: ${catalog.sounds.length} صوت · ${catalog.combis.length} كومبي`
       : `${catalog.setName}: ${catalog.sounds.length} sounds · ${catalog.combis.length} combis`,
     replyText: isAr
-      ? `محتويات السيت المفتوح "${catalog.setName}" (${catalog.totalFiles} ملف · ${formatFileSize(catalog.totalBytes)}):\n• الأصوات المفردة (Programs): ${catalog.sounds.length} صوت (${catalog.soundBankFiles.join(', ') || 'لا يوجد'})\n• الكومبي والأداء (Combi / Perform / STS): ${catalog.combis.length} عنصر (${catalog.performFiles.join(', ') || 'لا يوجد'})\n• الإيقاعات (Styles): ${catalog.stylesCount} · العينات: ${catalog.kmpCount} KMP / ${catalog.pcmCount} PCM\n\n${
+      ? `تم فحص السيت "${catalog.setName}"${catalog.isKronosStructure ? ' (بنية Korg Kronos)' : ''} بالكامل (${catalog.totalFiles} ملف · ${formatFileSize(catalog.totalBytes)}):\n• البرامج والأصوات (Programs / Sounds): ${catalog.sounds.length} صوت (${catalog.soundBankFiles.join(', ') || `${catalog.kmpOnlyCount} .KMP`})\n• الكومبي والمجموعات (Combi / Perform / KSC / SNG): ${catalog.combis.length} عنصر (${catalog.performFiles.join(', ') || 'مضمنة'})\n• ملفات العينات والتركيب: ${kronosBreakdownLineAr || `${catalog.kmpCount} KMP / ${catalog.pcmCount} PCM`}\n\n${
           soundsPreview.length > 0
-            ? `🎹 أبرز الأصوات المفردة:\n${soundsPreview.map((s) => `• ${s.name} (${s.bankLabel})`).join('\n')}\n\n`
+            ? `🎹 قائمة البرامج والأصوات المستخرجة:\n${soundsPreview.map((s, idx) => `${idx + 1}. ${s.name} (${s.bankLabel})`).join('\n')}\n\n`
             : ''
         }${
           combisPreview.length > 0
-            ? `🎛️ أبرز الكومبي / Performances:\n${combisPreview.map((c) => `• ${c.name} (${c.bankLabel})`).join('\n')}\n\n`
+            ? `🎛️ قائمة الكومبي والمجموعات (Combi / KSC / SNG):\n${combisPreview.map((c, idx) => `${idx + 1}. ${c.name} (${c.bankLabel})`).join('\n')}\n\n`
             : ''
-        }قل لي مثلاً: "خرجلي صوت ${soundsPreview[0]?.name || 'أكورديون'} بصيغة zip" أو اضغط على أي زر بالأسفل لاستخراجه فوراً:`
-      : `Loaded SET "${catalog.setName}" (${catalog.totalFiles} files · ${formatFileSize(catalog.totalBytes)}):\n• Programs/Sounds: ${catalog.sounds.length}\n• Combis/Performs: ${catalog.combis.length}\n• Styles: ${catalog.stylesCount}\n\nTap any item below to export it as .SET.zip:`,
+        }${
+          samplesPreview.length > 0
+            ? `🔊 أسماء العينات المستخرجة (.KMP / .KSF / .WAV):\n${samplesPreview.map((n, idx) => `${idx + 1}. ${n}`).join('\n')}\n\n`
+            : ''
+        }الحزمة جاهزة للاستيراد! قل لي مثلاً: "خرجلي صوت ${soundsPreview[0]?.name || 'أكورديون'} بصيغة zip" أو اضغط على أي زر بالأسفل لتنزيل حزمة الاستيراد:`
+      : `Loaded SET "${catalog.setName}"${catalog.isKronosStructure ? ' (Korg Kronos)' : ''} (${catalog.totalFiles} files · ${formatFileSize(catalog.totalBytes)}):\n• Programs/Sounds: ${catalog.sounds.length}\n• Combis/Collections: ${catalog.combis.length}\n• Files: ${kronosBreakdownLineAr || `${catalog.kmpCount} KMP / ${catalog.pcmCount} PCM`}\n\nTap any item below to export it as .SET.zip:`,
     choiceOptions: featuredChoices.length > 0 ? featuredChoices : undefined,
   };
 }
@@ -2628,12 +2659,19 @@ export function buildHybridAiContextPayload(
       activeSetSummary: setCatalog
         ? {
             setName: setCatalog.setName,
+            isKronosStructure: setCatalog.isKronosStructure,
             totalFiles: setCatalog.totalFiles,
             soundsCount: setCatalog.sounds.length,
             combisCount: setCatalog.combis.length,
             stylesCount: setCatalog.stylesCount,
+            kscCount: setCatalog.kscCount,
+            kmpCount: setCatalog.kmpOnlyCount,
+            ksfCount: setCatalog.ksfCount,
+            wavCount: setCatalog.wavCount,
+            sngCount: setCatalog.sngCount,
             sampleSounds: setCatalog.sounds.slice(0, 35).map((s) => `${s.name} (${s.bankLabel})`),
             sampleCombis: setCatalog.combis.slice(0, 25).map((c) => `${c.name} (${c.bankLabel})`),
+            sampleNamesPreview: setCatalog.sampleNamesPreview.slice(0, 25),
           }
         : null,
     },
@@ -3330,9 +3368,6 @@ export async function queryHybridGeminiBrain(
     return null;
   }
 
-  const hasMedia = Boolean(attachmentPayload?.mediaAttachments && attachmentPayload.mediaAttachments.length > 0);
-  let geminiDiagnosticError: string | null = null;
-
   try {
     const appStateJson = JSON.stringify(buildSilentAppStateJson({
       soundsCatalog: contextPayload.soundsCatalog,
@@ -3350,49 +3385,27 @@ export async function queryHybridGeminiBrain(
       functionDeclarations: copilotTools,
     });
 
-    return {
-      source: 'gemini',
-      text: (directRes.text || '').trim(),
-      functionCalls: Array.isArray(directRes.functionCalls) ? directRes.functionCalls : [],
-    };
-    } catch (err) {
-    const rawMsg = err instanceof Error ? err.message : String(err || '');
-    geminiDiagnosticError = rawMsg || (
-      lang === 'ar'
-        ? 'المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل'
-        : 'The smart assistant is currently busy, please try again shortly.'
-    );
+    if (directRes.text && directRes.text.trim().length > 0) {
+      return {
+        source: 'public_ai',
+        text: directRes.text.trim(),
+        functionCalls: Array.isArray(directRes.functionCalls) ? directRes.functionCalls : [],
+      };
+    }
+  } catch {
+    // Continue to fallback
   }
 
-  if (hasMedia) {
-    return {
-      source: 'gemini',
-      text:
-        geminiDiagnosticError ||
-        (lang === 'ar'
-          ? 'المساعد الذكي مشغول حالياً، حاول مرة أخرى بعد قليل'
-          : 'The smart assistant is currently busy, please try again shortly.'),
-      functionCalls: [],
-    };
-  }
-
-  // Fallback ONLY for text/binary-summary when direct client call fails or key is missing
+  // Fallback for general text or binary file summaries
   const fallbackPrompt = attachmentPayload?.technicalSummaryText
     ? `${userMessage}\n\n${attachmentPayload.technicalSummaryText}`
     : userMessage;
+
   const publicText = await queryFreePublicGeneralAi(fallbackPrompt, lang, recentHistory, contextPayload);
-  if (publicText) {
+  if (publicText && publicText.trim().length > 0) {
     return {
       source: 'public_ai',
-      text: publicText,
-      functionCalls: [],
-    };
-  }
-
-  if (geminiDiagnosticError) {
-    return {
-      source: 'gemini',
-      text: geminiDiagnosticError,
+      text: publicText.trim(),
       functionCalls: [],
     };
   }
@@ -3402,9 +3415,9 @@ export async function queryHybridGeminiBrain(
 
 export function buildOfflineNonMusicMessage(lang: 'ar' | 'en'): string {
   if (lang === 'ar') {
-    return 'أنت الآن في وضع الأوفلاين (بدون إنترنت): أنفّذ فوراً جميع أوامر المسرح والأورج والمقامات والطبوع التونسية. للأسئلة العامة المتصلة، فعّل الإنترنت للاتصال بمحرك Google Gemini الذكي.';
+    return 'أنت الآن في وضع الأوفلاين (بدون إنترنت): أنفّذ فوراً جميع أوامر المسرح والأورج والمقامات والطبوع التونسية. للأسئلة العامة المتصلة، اتصل بالإنترنت للتواصل مع المساعد الذكي المفتوح.';
   }
-  return 'Offline Stage Mode active: all keyboard, MIDI, and Maqam/Tubu commands work instantly. Connect to the internet to ask Google Gemini any general question.';
+  return 'Offline Stage Mode active: all keyboard, MIDI, and Maqam/Tubu commands work instantly. Connect to the internet to ask the online AI assistant general questions.';
 }
 
 export function buildLocalFallbackHelpReply(lang: 'ar' | 'en'): string {
