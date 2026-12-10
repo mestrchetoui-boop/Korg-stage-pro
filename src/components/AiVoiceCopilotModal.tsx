@@ -58,6 +58,10 @@ import {
   saveOrShareBlobCrossPlatform,
   IndexedSetCatalog,
 } from '../services/korgSetEngine';
+import {
+  createAndUnlockAudioContext,
+  ensureNativeAudioPermission,
+} from '../utils/microphonePermission';
 
 export interface ProactiveGuideSeed {
   id: string;
@@ -374,6 +378,10 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       return;
     }
 
+    // Instantly unlock Web AudioContext in user gesture for iOS WKWebView
+    createAndUnlockAudioContext();
+    void ensureNativeAudioPermission();
+
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionInstance;
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
@@ -480,6 +488,10 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
 
   const handleToggleMusicListening = async () => {
     if (isLoading || isPreparingAttachment) return;
+
+    // Instantly unlock Web AudioContext in user gesture for iOS WKWebView
+    createAndUnlockAudioContext();
+    void ensureNativeAudioPermission();
 
     if (isListening && recognitionRef.current) {
       try {

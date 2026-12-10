@@ -61,6 +61,8 @@ export interface OrganMultiPadConfig {
   mode: 'note' | 'pc';
   note: number;     // 0 to 127
   pc: number;       // 0 to 127
+  msb?: number;     // 0 to 127
+  lsb?: number;     // 0 to 127
   channel: number;  // 1 to 16
 }
 

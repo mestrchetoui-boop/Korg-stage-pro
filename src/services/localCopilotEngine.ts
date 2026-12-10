@@ -51,6 +51,7 @@ import {
   getActiveOpenBankPage,
   parseExplicitTargetBankFromText,
   searchPadsWithBankLock,
+  findBestSoundPadGlobally,
   IndexedStageEntry,
 } from './smartVoiceIndex';
 import { midiSentinelService, DISMISS_SENTINEL_EVENT } from './midiSentinelService';
@@ -2302,8 +2303,8 @@ export function runBuiltInSmartCopilot(
       } else if (/(?:ماستر|ماسترينغ|eq|mastering)/i.test(norm)) {
         targetTab = 'effects';
         mixerSubTab = 'maxx_eq';
-      } else if (/(?:تشريق|المقامات)/i.test(norm)) {
-        targetTab = 'tashreeq';
+      } else if (/(?:كاريوكي|karaoke)/i.test(norm)) {
+        targetTab = 'karaoke';
       } else if (/(?:اعدادات|الميدي|midi)/i.test(norm)) {
         targetTab = 'settings';
       } else if (/(?:بيتش|pitch)/i.test(norm)) {
@@ -2326,6 +2327,53 @@ export function runBuiltInSmartCopilot(
           replyText: isAr ? 'تم الانتقال إلى الصفحة المطلوبة بنجاح.' : `Navigated to requested view (${targetTab}).`,
         };
       }
+    }
+
+    // Full App Settings Control (Transpose, Tempo, Brand, Octave, Panic)
+    const transposeMatch = norm.match(/(?:ترانسبوز|نقل|transpose)\s*([+-]?\d+)/i);
+    if (transposeMatch) {
+      const semitones = Math.max(-12, Math.min(12, Number(transposeMatch[1])));
+      midiEngine.sendTranspose(semitones);
+      return {
+        handled: true,
+        shortStatusText: isAr ? `ترانسبوز: ${semitones >= 0 ? `+${semitones}` : semitones} ✓` : `Transpose: ${semitones} ✓`,
+        replyText: isAr ? `تم ضبط الترانسبوز على ${semitones >= 0 ? `+${semitones}` : semitones} نصف تون.` : `Set Transpose to ${semitones} semitones.`,
+      };
+    }
+
+    const tempoMatch = norm.match(/(?:سرعه|سرعة|tempo|bpm)\s*(\d{2,3})/i);
+    if (tempoMatch) {
+      const bpm = Math.max(40, Math.min(280, Number(tempoMatch[1])));
+      try {
+        window.dispatchEvent(new CustomEvent('korg-stage-tempo', { detail: { bpm } }));
+      } catch {}
+      return {
+        handled: true,
+        shortStatusText: isAr ? `السرعة: ${bpm} BPM ✓` : `Tempo: ${bpm} BPM ✓`,
+        replyText: isAr ? `تم ضبط سرعة الإيقاع على ${bpm} BPM.` : `Set Tempo to ${bpm} BPM.`,
+      };
+    }
+
+    if (/(?:اورج\s*ياماها|موديل\s*ياماها|yamaha)/i.test(norm)) {
+      try {
+        window.dispatchEvent(new CustomEvent('korg-app-brand', { detail: { brand: 'yamaha' } }));
+      } catch {}
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تم التحويل إلى ياماها (Yamaha) ✓' : 'Switched to Yamaha ✓',
+        replyText: isAr ? 'تم تحويل النظام إلى موديلات Yamaha Pro.' : 'Switched engine to Yamaha Pro.',
+      };
+    }
+
+    if (/(?:اورج\s*كورج|موديل\s*كورج|korg)/i.test(norm)) {
+      try {
+        window.dispatchEvent(new CustomEvent('korg-app-brand', { detail: { brand: 'korg' } }));
+      } catch {}
+      return {
+        handled: true,
+        shortStatusText: isAr ? 'تم التحويل إلى كورج (Korg) ✓' : 'Switched to Korg ✓',
+        replyText: isAr ? 'تم تحويل النظام إلى موديلات Korg Pa.' : 'Switched engine to Korg Pa.',
+      };
     }
 
     // 9B. Next / Previous Sound Switcher (Never repeats currently active sound)
@@ -2540,36 +2588,21 @@ export function runBuiltInSmartCopilot(
   const isBareShortCommand = !questionOrLong && rawTokens.length >= 1 && rawTokens.length <= 3;
 
   if (rawTokens.length > 0 && (hasSoundVerb || isBareShortCommand)) {
-    const bankLockRes = searchPadsWithBankLock(rawTokens, 'sound', {
-      explicitBankPage: explicitSoundBankInfo.bankPage,
-      isUserGroup: explicitSoundBankInfo.isUserGroup,
-      activeBankPage: activeSoundBank,
-      minThreshold: 0.62,
-    });
+    const globalMatchedPad = findBestSoundPadGlobally(
+      rawTokens,
+      explicitSoundBankInfo.bankPage ?? activeSoundBank,
+      0.45
+    );
 
-    if (bankLockRes.status === 'matched' && bankLockRes.winner) {
-      const info = triggerSavedPad(bankLockRes.winner.pad, actions.activeBrand, actions.keyboardMode);
+    if (globalMatchedPad) {
+      const info = triggerSavedPad(globalMatchedPad, actions.activeBrand, actions.keyboardMode);
+      const bankNameAr = globalMatchedPad.bankName || getSoundBankDisplayName(info.bankPage, true);
       return {
         handled: true,
-        shortStatusText: isAr ? `صوت: ${bankLockRes.winner.exactName} ✓` : `Sound: ${bankLockRes.winner.exactName} ✓`,
+        shortStatusText: isAr ? `صوت: ${globalMatchedPad.name} ✓` : `Sound: ${globalMatchedPad.name} ✓`,
         replyText: isAr
-          ? `تم فتح صوت "${bankLockRes.winner.exactName}" (${info.bankLabelAr} · رقم ${info.performanceNumber}) وإرساله إلى ${info.modelLabel}.`
-          : `Opened "${bankLockRes.winner.exactName}" (${info.bankLabelAr} · #${info.performanceNumber}) on ${info.modelLabel}.`,
-      };
-    }
-
-    if ((bankLockRes.status === 'not_in_active_bank' || bankLockRes.status === 'ambiguous') && bankLockRes.choices.length > 0) {
-      const choices = buildChoiceOptionsFromEntries(bankLockRes.choices, 'sound');
-      const activeBankTitle = getSoundBankDisplayName(activeSoundBank, true);
-      return {
-        handled: true,
-        shortStatusText: isAr ? `قفل البنك (${activeBankTitle})` : `Bank Lock (Bank ${activeSoundBank})`,
-        replyText: isAr
-          ? (bankLockRes.status === 'not_in_active_bank'
-            ? `لم أجد هذا الصوت داخل البنك المفتوح حالياً (${activeBankTitle})، وبحسب قفل البنك لم أقم بتبديل أي صوت أو بنك تلقائياً. اختر الصوت المطلوب من القائمة:`
-            : `هذا الصوت متكرر في أكثر من بنك، وبحسب قفل البنك لم أغير الصوت تلقائياً. اختر الصوت المطلوب بدقة:`)
-          : `Sound not found in active Bank ${activeSoundBank} or duplicated across banks. No MIDI sent. Pick exact sound:`,
-        choiceOptions: choices,
+          ? `تم التبديل الفوري إلى صوت "${globalMatchedPad.name}" (${bankNameAr} · رقم ${info.performanceNumber}) وإرساله إلى ${info.modelLabel}.`
+          : `Switched immediately to sound "${globalMatchedPad.name}" (${bankNameAr} · #${info.performanceNumber}) on ${info.modelLabel}.`,
       };
     }
   }

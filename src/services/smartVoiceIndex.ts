@@ -62,9 +62,14 @@ export function normalizeLooseAr(text: string): string {
 }
 
 export function stripArabicDefiniteArticle(word: string): string {
-  const clean = normalizeLooseAr(word);
+  let clean = normalizeLooseAr(word);
+  if (clean.length > 4 && clean.startsWith('لل')) {
+    clean = clean.slice(2);
+  }
   if (clean.length > 3 && clean.startsWith('ال')) {
-    return clean.slice(2);
+    clean = clean.slice(2);
+  } else if (clean.length > 3 && clean.startsWith('ل')) {
+    clean = clean.slice(1);
   }
   return clean;
 }
@@ -207,7 +212,7 @@ function loadRawPads(key: string): CustomPadButton[] {
   return [];
 }
 
-function getAllSoundsWith16x40Fallback(): CustomPadButton[] {
+export function getAllSoundsWith16x40Fallback(): CustomPadButton[] {
   const defaults = buildAll16x40SoundBankDefaults();
   const saved = loadRawPads('korg_arabscale_sounds');
   if (saved.length === 0) return defaults;
@@ -625,6 +630,55 @@ export function fuzzyFindBestPad(
     return { pad: res.winner.pad, score: 1 };
   }
   return null;
+}
+
+/**
+ * Searches across all 16 Sound Banks + User Banks to find the best matching sound pad.
+ * Prioritizes active bank if it has a match, otherwise selects the top global match across all banks.
+ */
+export function findBestSoundPadGlobally(
+  rawQueryTokens: string[],
+  activeBankPage?: number,
+  minThreshold = 0.55
+): CustomPadButton | null {
+  const cleanQueryTokens = rawQueryTokens
+    .map((t) => stripArabicDefiniteArticle(t))
+    .filter((t) => t.length >= 2);
+
+  if (cleanQueryTokens.length === 0) return null;
+
+  const index = getSmartVoiceIndex();
+  const allEntries = index.sounds;
+  if (allEntries.length === 0) return null;
+
+  const fullQueryLoose = cleanQueryTokens.join('');
+  const scoredAll: ScoredBankEntry[] = [];
+
+  for (const entry of allEntries) {
+    const { score, isExactLoose } = scoreEntry(entry, cleanQueryTokens, fullQueryLoose);
+    if (score >= minThreshold) {
+      scoredAll.push({ entry, score, isExactLoose });
+    }
+  }
+
+  if (scoredAll.length === 0) {
+    for (const entry of allEntries) {
+      const { score, isExactLoose } = scoreEntry(entry, cleanQueryTokens, fullQueryLoose);
+      if (score >= 0.35) {
+        scoredAll.push({ entry, score, isExactLoose });
+      }
+    }
+  }
+
+  if (scoredAll.length === 0) return null;
+
+  scoredAll.sort((a, b) => {
+    const aActive = typeof activeBankPage === 'number' && a.entry.bankPage === activeBankPage ? 0.35 : 0;
+    const bActive = typeof activeBankPage === 'number' && b.entry.bankPage === activeBankPage ? 0.35 : 0;
+    return (b.score + bActive) - (a.score + aActive);
+  });
+
+  return scoredAll[0].entry.pad;
 }
 
 /**

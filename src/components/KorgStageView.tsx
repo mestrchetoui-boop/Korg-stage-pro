@@ -1316,8 +1316,16 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const handleTriggerOrganMultiPad = (pad: OrganMultiPadConfig) => {
     const safeCh = Math.max(1, Math.min(16, Math.round(pad.channel || 16)));
     const chIdx = safeCh - 1;
+
+    // Trigger hardware style pad or note/PC across Korg and Yamaha arrangers
     if (pad.mode === 'pc') {
       const safePc = clampMidi(pad.pc, 0);
+      if (typeof pad.msb === 'number' && Number.isFinite(pad.msb)) {
+        midiEngine.sendRaw([0xB0 | chIdx, 0, clampMidi(pad.msb, 0)], `Pad ${pad.id} MSB ${pad.msb}`, 'cc', safeCh);
+      }
+      if (typeof pad.lsb === 'number' && Number.isFinite(pad.lsb)) {
+        midiEngine.sendRaw([0xB0 | chIdx, 32, clampMidi(pad.lsb, 0)], `Pad ${pad.id} LSB ${pad.lsb}`, 'cc', safeCh);
+      }
       midiEngine.sendRaw(
         [0xC0 | chIdx, safePc],
         `Multi-Pad ${pad.name} · PC ${safePc} [Ch ${safeCh}]`,
@@ -1337,6 +1345,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       }
       showToast(`${pad.name} · Note ${safeNote} · Ch ${safeCh}`);
     }
+
+    // Also trigger hardware style pad trigger for Korg Arranger if pad id is 1..4
+    try {
+      if (pad.id >= 1 && pad.id <= 4) {
+        midiEngine.sendPadTrigger(pad.id as 1 | 2 | 3 | 4, true);
+      }
+    } catch {}
+
     setActiveMultiPadIds((prev) => (prev.includes(pad.id) ? prev : [...prev, pad.id]));
   };
 
@@ -1403,7 +1419,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       )}
 
       {/* 7 Natural Keys (Crystal Piano Blue -> Active Ice Cyan -50¢) */}
-      <div className="flex h-full w-full gap-1">
+      <div className="flex h-full w-full gap-1 sm:gap-1.5">
         {tunerKeys.filter(k => !k.isBlack).map(k => {
           const isTuned = tunings[k.note]?.isQuarterTone;
           const ptrKey = `scale_${k.note}`;
@@ -1411,25 +1427,25 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             <button
               key={k.note}
               {...getPressProps(ptrKey, () => toggleQuarterNote(k.note))}
-              className={`relative flex-1 h-full rounded-b-lg rounded-t-sm flex flex-col justify-end pb-1.5 items-center active-press touch-pan-y ${
+              className={`relative flex-1 h-full rounded-b-xl rounded-t-sm flex flex-col justify-end pb-2 sm:pb-2.5 items-center active-press touch-pan-y ${
                 !isPro
                   ? 'crystal-piano-blue opacity-70 text-blue-100/80'
                   : isTuned
-                  ? 'crystal-piano-gold ring-1 ring-[#38BDF8] text-[#070B14]'
+                  ? 'crystal-piano-gold ring-2 ring-[#38BDF8] text-[#070B14]'
                   : 'crystal-piano-blue text-white'
               }`}
             >
               {isTuned && (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#10B981] mb-auto mt-1" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] mb-auto mt-1.5" />
               )}
               {!isPro ? (
-                <Lock className="w-2.5 h-2.5 text-[#BAE6FD] mb-0.5" />
+                <Lock className="w-3 h-3 text-[#BAE6FD] mb-1" />
               ) : isTuned ? (
-                <span className="text-[9px] font-mono font-black bg-[#050507] text-[#BAE6FD] px-1 rounded mb-0.5">
+                <span className="text-[10px] sm:text-xs font-mono font-black bg-[#050507] text-[#BAE6FD] px-1.5 py-0.5 rounded shadow-sm mb-1">
                   -50
                 </span>
               ) : null}
-              <span className={`font-black text-[10px] sm:text-xs font-mono block leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-white'}`}>
+              <span className={`font-black text-xs sm:text-sm font-mono block leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-white'}`}>
                 {k.label}
               </span>
             </button>
@@ -1452,23 +1468,23 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             <button
               key={bk.note}
               {...getPressProps(ptrKey, () => toggleQuarterNote(bk.note))}
-              style={{ left: `${(bk.boundary / 7) * 100}%`, width: '10.5%' }}
-              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-md flex flex-col justify-end pb-1 items-center z-10 active-press touch-pan-y ${
+              style={{ left: `${(bk.boundary / 7) * 100}%`, width: '11.5%' }}
+              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end pb-1.5 sm:pb-2 items-center z-10 active-press touch-pan-y ${
                 !isPro
                   ? 'crystal-piano-obsidian text-slate-400'
                   : isTuned
-                  ? 'crystal-piano-gold text-[#070B14] ring-1 ring-[#38BDF8]'
+                  ? 'crystal-piano-gold text-[#070B14] ring-2 ring-[#38BDF8]'
                   : 'crystal-piano-obsidian hover:brightness-125 text-slate-100'
               }`}
             >
               {!isPro ? (
-                <Lock className="w-2 h-2 text-[#BAE6FD] mb-0.5" />
+                <Lock className="w-2.5 h-2.5 text-[#BAE6FD] mb-1" />
               ) : isTuned ? (
-                <span className="text-[8px] font-mono font-black bg-[#050507] text-[#BAE6FD] px-0.5 rounded mb-0.5">
+                <span className="text-[9px] sm:text-[10px] font-mono font-black bg-[#050507] text-[#BAE6FD] px-1 py-0.5 rounded mb-1">
                   -50
                 </span>
               ) : null}
-              <span className={`text-[8px] sm:text-[9px] font-mono font-black leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-slate-100'}`}>
+              <span className={`text-[9px] sm:text-[11px] font-mono font-black leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-slate-100'}`}>
                 {bk.label}
               </span>
             </button>
@@ -1908,8 +1924,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            {/* 12-Key Blue & Black Scale Box (Slightly Raised & Compact Height) */}
-            {renderBlueBlackScaleKeys('h-24 sm:h-28', 'h-14 sm:h-16')}
+            {/* 12-Key Blue & Black Scale Box (Enlarged +25-30% for Expressive Touch) */}
+            {renderBlueBlackScaleKeys('h-32 sm:h-36', 'h-20 sm:h-22')}
 
             {/* Ready Maqam Combos */}
             <div dir="ltr" className="grid grid-cols-5 gap-1 touch-pan-y">
@@ -2545,8 +2561,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            {/* Vertical Mode Blue & Black Scale Box (Compact & Proportionate) */}
-            {renderBlueBlackScaleKeys('h-24 sm:h-28', 'h-14 sm:h-16')}
+            {/* Vertical Mode Blue & Black Scale Box (Enlarged +25-30% for Expressive Touch) */}
+            {renderBlueBlackScaleKeys('h-32 sm:h-36', 'h-20 sm:h-22')}
 
             {/* Combos */}
             <div dir="ltr" className="grid grid-cols-5 gap-1 touch-pan-y">
@@ -3266,7 +3282,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       {/* Custom Multi-Pad Edit Modal */}
       {editingMultiPad && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2.5 sm:p-4">
-          <div className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full shadow-[0_24px_60px_rgba(0,0,0,0.96)] space-y-3.5 text-xs">
+          <div className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[85vh] overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.96)] space-y-3.5 text-xs">
             <div className="flex items-center justify-between pb-2">
               <h3 className="font-bold text-[#F0F6FC] text-base flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-[#38BDF8]" />
@@ -3373,48 +3389,89 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   </div>
                 </div>
               ) : (
-                <div>
-                  <label className="text-neutral-300 font-bold block mb-1">
-                    {isAr ? 'رقم Program Change (0–127):' : 'Program Change (0–127):'}
-                  </label>
-                  <div dir="ltr" className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingMultiPad({
-                          ...editingMultiPad,
-                          pc: clampMidi(editingMultiPad.pc - 1, 0),
-                        })
-                      }
-                      className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={0}
-                      max={127}
-                      value={editingMultiPad.pc}
-                      onChange={(e) =>
-                        setEditingMultiPad({
-                          ...editingMultiPad,
-                          pc: clampMidi(e.target.value, 0),
-                        })
-                      }
-                      className="flex-1 h-10 bg-[#050507] text-[#BAE6FD] font-mono font-black text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingMultiPad({
-                          ...editingMultiPad,
-                          pc: clampMidi(editingMultiPad.pc + 1, 0),
-                        })
-                      }
-                      className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
-                    >
-                      +
-                    </button>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-neutral-300 font-bold block mb-1">
+                      {isAr ? 'رقم Program Change (0–127):' : 'Program Change (0–127):'}
+                    </label>
+                    <div dir="ltr" className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingMultiPad({
+                            ...editingMultiPad,
+                            pc: clampMidi(editingMultiPad.pc - 1, 0),
+                          })
+                        }
+                        className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        min={0}
+                        max={127}
+                        value={editingMultiPad.pc}
+                        onChange={(e) =>
+                          setEditingMultiPad({
+                            ...editingMultiPad,
+                            pc: clampMidi(e.target.value, 0),
+                          })
+                        }
+                        className="flex-1 h-10 bg-[#050507] text-[#BAE6FD] font-mono font-black text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingMultiPad({
+                            ...editingMultiPad,
+                            pc: clampMidi(editingMultiPad.pc + 1, 0),
+                          })
+                        }
+                        className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-neutral-300 font-bold block mb-1 text-[11px]">
+                        {isAr ? 'بنك MSB (0–127):' : 'Bank MSB (0–127):'}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={127}
+                        value={editingMultiPad.msb ?? 0}
+                        onChange={(e) =>
+                          setEditingMultiPad({
+                            ...editingMultiPad,
+                            msb: clampMidi(e.target.value, 0),
+                          })
+                        }
+                        className="w-full h-9 bg-[#050507] text-[#38BDF8] font-mono font-bold text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-neutral-300 font-bold block mb-1 text-[11px]">
+                        {isAr ? 'بنك LSB (0–127):' : 'Bank LSB (0–127):'}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={127}
+                        value={editingMultiPad.lsb ?? 0}
+                        onChange={(e) =>
+                          setEditingMultiPad({
+                            ...editingMultiPad,
+                            lsb: clampMidi(e.target.value, 0),
+                          })
+                        }
+                        className="w-full h-9 bg-[#050507] text-[#38BDF8] font-mono font-bold text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -3467,6 +3524,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       name: editingMultiPad.name.trim() || `PAD ${editingMultiPad.id}`,
                       note: clampMidi(editingMultiPad.note, 36),
                       pc: clampMidi(editingMultiPad.pc, 0),
+                      msb: typeof editingMultiPad.msb === 'number' ? clampMidi(editingMultiPad.msb, 0) : undefined,
+                      lsb: typeof editingMultiPad.lsb === 'number' ? clampMidi(editingMultiPad.lsb, 0) : undefined,
                       channel: Math.max(1, Math.min(16, Math.round(editingMultiPad.channel || 16))),
                     };
                     saveOrganMultiPads(organMultiPads.map((m) => (m.id === cleaned.id ? cleaned : m)));

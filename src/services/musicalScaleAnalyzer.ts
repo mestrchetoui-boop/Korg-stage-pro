@@ -780,13 +780,18 @@ export function startLiveMusicalListening(options: {
   void (async () => {
     try {
       if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false,
-          },
-        });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+            },
+          });
+        } catch {
+          // iOS WKWebView fallback with simple audio: true
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
         if (finished) {
           cleanup();
           return;
@@ -796,6 +801,9 @@ export function startLiveMusicalListening(options: {
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (AudioCtx) {
           audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') {
+            void audioCtx.resume().catch(() => {});
+          }
           capturedSampleRate = audioCtx.sampleRate || 44100;
           sourceNode = audioCtx.createMediaStreamSource(stream);
           micGainNode = audioCtx.createGain();

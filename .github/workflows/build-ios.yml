@@ -34,6 +34,9 @@ jobs:
           npx cap add ios --packagemanager cocoapods
           mkdir -p ios/App/App
           cp -f ios-templates/AppDelegate.swift ios/App/App/AppDelegate.swift
+          if [ -f ios-templates/Info.plist ]; then
+            cp -f ios-templates/Info.plist ios/App/App/Info.plist
+          fi
 
           python3 -c '
           import glob, os, re
@@ -109,11 +112,10 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :${key} string \"${val}\"" "$PLIST"
           }
 
-          set_plist_str "NSMicrophoneUsageDescription" "Maqam Stage Pro needs microphone access for Karaoke recording, Auto-Sync Doum beat detection, Live Musical Listening, and Breath MIDI control."
-          set_plist_str "NSCameraUsageDescription" "Maqam Stage Pro uses the camera so musicians can capture photos of keyboard screens or cables for the AI Copilot."
-          set_plist_str "NSPhotoLibraryUsageDescription" "Maqam Stage Pro accesses your photo and video library to inspect keyboard setups and performances in the AI Copilot."
-          set_plist_str "NSBluetoothAlwaysUsageDescription" "Maqam Stage Pro connects directly to Bluetooth MIDI instruments and CoreMIDI arrangers."
-          set_plist_str "NSBluetoothPeripheralUsageDescription" "Maqam Stage Pro connects directly to Bluetooth MIDI instruments and CoreMIDI keyboards."
+          set_plist_str "NSMicrophoneUsageDescription" "يحتاج تطبيق Maqam Stage Pro إلى الميكروفون للاستماع إلى صوت الأورج والتفاعل الصوتي مع المساعد الذكي."
+          set_plist_str "NSSpeechRecognitionUsageDescription" "يحتاج تطبيق Maqam Stage Pro إلى التعرف على الصوت لتحويل أوامرك الصوتية إلى أوامر MIDI ومقامات."
+          set_plist_str "NSBluetoothAlwaysUsageDescription" "يتصل تطبيق Maqam Stage Pro مباشرة بأجهزة الـ MIDI عبر البلوتوث و CoreMIDI."
+          set_plist_str "NSBluetoothPeripheralUsageDescription" "يتصل تطبيق Maqam Stage Pro مباشرة بأجهزة الـ MIDI عبر البلوتوث و CoreMIDI."
           set_plist_str "CFBundleShortVersionString" "1.0.${{ github.run_number }}"
           set_plist_str "CFBundleVersion" "${{ github.run_number }}"
           set_plist_str "CFBundleDisplayName" "Maqam Stage Pro"

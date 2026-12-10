@@ -10,6 +10,10 @@ import {
   matchOfflineEncyclopediaOnly,
   detectMessageLanguage,
 } from '../services/localCopilotEngine';
+import {
+  createAndUnlockAudioContext,
+  ensureNativeAudioPermission,
+} from '../utils/microphonePermission';
 
 const MIC_BTN_POS_KEY = 'korg_ai_mic_btn_pos';
 const MIC_BTN_SIZE = 44;
@@ -339,6 +343,10 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
       commitVoiceCapture();
       return;
     }
+
+    // Instantly unlock Web AudioContext in user gesture for iOS WKWebView
+    createAndUnlockAudioContext();
+    void ensureNativeAudioPermission();
 
     const win = window as unknown as {
       SpeechRecognition?: new () => StageSpeechRecognition;
