@@ -1584,7 +1584,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   type="button"
                   data-no-taptic="true"
                   {...getPressProps(ptrKey, () => handleTriggerOrganMultiPad(mp))}
-                  className={`relative w-full ${compact ? 'min-h-[26px] py-0.5 px-1.5' : 'min-h-[34px] py-1 px-2'} rounded-lg flex items-center justify-center text-center active-press touch-pan-y ${
+                  className={`relative w-full ${compact ? 'min-h-[26px] py-0.5 px-1.5' : 'min-h-[34px] md:min-h-[44px] py-1 px-2'} rounded-lg flex items-center justify-center text-center active-press touch-pan-y ${
                     isLit
                       ? 'hardware-keycap-gold-active text-[#070B14]'
                       : 'crystal-sapphire-jewel text-white'
@@ -1657,7 +1657,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   onLongPress: () => triggerPadLongPressEdit(pad),
                 })}
                 onContextMenu={(e) => e.preventDefault()}
-                className={`relative ${padSizeClass} ${compactPad ? 'min-h-[32px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
+                className={`relative ${padSizeClass} ${compactPad ? 'min-h-[32px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] md:min-h-[56px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
               >
                 <span
                   className={`absolute ${compactPad ? 'top-1 start-1 w-1 h-1' : 'top-1.5 start-1.5 w-1.5 h-1.5'} rounded-full ${
@@ -1713,7 +1713,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       onLongPress: () => triggerPadLongPressEdit(pad),
                     })}
                     onContextMenu={(e) => e.preventDefault()}
-                    className={`relative ${padSizeClass} ${compactPad ? 'min-h-[32px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
+                    className={`relative ${padSizeClass} ${compactPad ? 'min-h-[32px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] md:min-h-[56px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
                   >
                     <span
                       className={`absolute ${compactPad ? 'top-1 start-1 w-1 h-1' : 'top-1.5 start-1.5 w-1.5 h-1.5'} rounded-full ${
@@ -1950,10 +1950,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            {/* 12-Key Blue & Black Scale Box (Responsive Height: Compact on Phone Landscape, Enlarged on iPad) */}
+            {/* 12-Key Blue & Black Scale Box (Responsive Height: Compact on Phone Landscape, Stretches Cleanly on iPad) */}
             {renderBlueBlackScaleKeys(
-              isCompactLandscape ? 'h-[74px]' : 'h-32 sm:h-36 lg:h-44',
-              isCompactLandscape ? 'h-[42px]' : 'h-20 sm:h-22 lg:h-26',
+              isCompactLandscape ? 'h-[74px]' : 'flex-1 min-h-[144px] max-h-[340px]',
+              isCompactLandscape ? 'h-[42px]' : 'h-[60%]',
               isCompactLandscape
             )}
 
