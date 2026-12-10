@@ -151,6 +151,7 @@ export default function App() {
     appAutoUpdater.getState()
   );
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const autoFullscreenAttemptedRef = React.useRef<boolean>(false);
   const wakeLockRef = React.useRef<{ release: () => Promise<void> } | null>(null);
   const [activeBrand, setActiveBrand] = useState<'korg' | 'yamaha'>(() => {
     try {
@@ -547,18 +548,49 @@ export default function App() {
     };
   }, []);
 
-  // Sync browser Fullscreen state
+  // Sync browser Fullscreen state & auto-request Fullscreen on launch / first user interaction
   useEffect(() => {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+
     const syncFullscreen = () => {
-      const doc = document as Document & { webkitFullscreenElement?: Element | null };
       setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
     };
+
+    const tryEnterFullscreen = () => {
+      if (document.fullscreenElement || doc.webkitFullscreenElement) return;
+      try {
+        if (el.requestFullscreen) {
+          void el.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions).catch(() => {});
+        } else if (el.webkitRequestFullscreen) {
+          void Promise.resolve(el.webkitRequestFullscreen()).catch(() => {});
+        }
+      } catch {}
+    };
+
+    const handleFirstUserGesture = () => {
+      if (autoFullscreenAttemptedRef.current) return;
+      autoFullscreenAttemptedRef.current = true;
+      window.removeEventListener('touchend', handleFirstUserGesture, true);
+      window.removeEventListener('click', handleFirstUserGesture, true);
+      tryEnterFullscreen();
+    };
+
     document.addEventListener('fullscreenchange', syncFullscreen);
     document.addEventListener('webkitfullscreenchange', syncFullscreen);
     syncFullscreen();
+    tryEnterFullscreen();
+
+    window.addEventListener('touchend', handleFirstUserGesture, { capture: true, passive: true });
+    window.addEventListener('click', handleFirstUserGesture, { capture: true, passive: true });
+
     return () => {
       document.removeEventListener('fullscreenchange', syncFullscreen);
       document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+      window.removeEventListener('touchend', handleFirstUserGesture, true);
+      window.removeEventListener('click', handleFirstUserGesture, true);
     };
   }, []);
 
@@ -1143,9 +1175,9 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
+      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto md:h-[100dvh] md:overflow-hidden [@media(orientation:landscape)]:h-[100dvh] [@media(orientation:landscape)]:overflow-hidden w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
-      <div dir="ltr" className="flex-1 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507]">
+      <div dir="ltr" className="flex-1 min-h-0 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] md:overflow-hidden [@media(orientation:landscape)]:overflow-hidden">
       
       {/* Top Header */}
       <Header
@@ -1203,9 +1235,17 @@ export default function App() {
       />
 
       {/* Permanent Background Stage Workspace (Always Active & Ready) */}
-      <main dir="ltr" key={restoreRevision} className="flex-1 w-full px-0.5 sm:px-1 py-1 flex flex-col min-h-0">
+      <main
+        dir="ltr"
+        key={restoreRevision}
+        className={`flex-1 w-full px-0.5 sm:px-1 py-0.5 sm:py-1 flex flex-col min-h-0 ${
+          activeTab === 'stage' || isTabFloating
+            ? 'md:overflow-hidden [@media(orientation:landscape)]:overflow-hidden'
+            : 'md:overflow-y-auto [@media(orientation:landscape)]:overflow-y-auto stage-smooth-surface'
+        }`}
+      >
         <ErrorBoundary lang={lang} sectionName={activeTab}>
-          <div className={activeTab === 'stage' || isTabFloating ? 'block flex-1 min-h-0' : 'hidden'}>
+          <div className={activeTab === 'stage' || isTabFloating ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
             <KorgStageView
               tunings={tunings}
               setTunings={setTunings}
@@ -1654,9 +1694,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Subtle Hardware Footer (hidden in fullscreen Stage mode for clean screen lock) */}
+      {/* Subtle Hardware Footer (visible in Portrait scroll mode; hidden in Landscape/Tablet No-Scroll mode) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer dir="ltr" className="bg-[#050507] py-4 px-2 sm:px-4 mt-auto shadow-[0_-10px_28px_rgba(0,0,0,0.8)]">
+        <footer dir="ltr" className="bg-[#050507] py-4 px-2 sm:px-4 mt-auto shadow-[0_-10px_28px_rgba(0,0,0,0.8)] md:hidden [@media(orientation:landscape)]:hidden">
           <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
             <div>
               <span className="font-extrabold text-[#F5D061]">Korg &amp; Yamaha Pro</span>

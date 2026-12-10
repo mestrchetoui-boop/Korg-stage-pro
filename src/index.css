@@ -89,6 +89,25 @@
   background-color: #050507;
 }
 
+/* No-Scroll 100dvh Lock on Mobile Landscape & iPad/Tablet (Mobile Portrait keeps natural scroll) */
+@media (orientation: landscape), (min-width: 768px) {
+  html,
+  body,
+  #root {
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+  }
+
+  .safe-area-fullscreen {
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+  }
+}
+
 /* Global stage brightness adjustment without breaking modals/fixed backdrops */
 .ui-brightness-target {
   filter: brightness(var(--ui-brightness, 100%));

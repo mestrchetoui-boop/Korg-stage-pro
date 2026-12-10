@@ -119,6 +119,24 @@ export const Header: React.FC<HeaderProps> = ({
     }
   });
 
+  const [isCompactLandscape, setIsCompactLandscape] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth > window.innerHeight && window.innerHeight < 520 : false
+  );
+
+  useEffect(() => {
+    const syncViewportMetrics = () => {
+      if (typeof window === 'undefined') return;
+      setIsCompactLandscape(window.innerWidth > window.innerHeight && window.innerHeight < 520);
+    };
+    syncViewportMetrics();
+    window.addEventListener('resize', syncViewportMetrics);
+    window.addEventListener('orientationchange', syncViewportMetrics);
+    return () => {
+      window.removeEventListener('resize', syncViewportMetrics);
+      window.removeEventListener('orientationchange', syncViewportMetrics);
+    };
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem('korg_header_nav_expanded', String(isNavExpanded));
@@ -471,9 +489,28 @@ export const Header: React.FC<HeaderProps> = ({
       className="w-full bg-gradient-to-b from-[#09090D] to-[#050507] relative z-40 select-none touch-pan-y shadow-[0_10px_28px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)]"
     >
       {/* Row 1: Model Selector + Mode Switcher -> Centered Gold Brand & PRO -> Action Controls */}
-      <div dir="ltr" className="w-full px-1.5 sm:px-2.5 py-1.5 flex flex-col items-center gap-1.5">
+      <div
+        dir="ltr"
+        className={`w-full flex flex-col items-center ${
+          isCompactLandscape ? 'px-1.5 py-0.5 gap-0.5' : 'px-1.5 sm:px-2.5 py-1.5 gap-1.5'
+        }`}
+      >
+        {/* Top + Middle Rows (merged onto 1 slim bar in Mobile Landscape <520px; stacked on iPad & Portrait) */}
+        <div
+          dir="ltr"
+          className={`w-full flex ${
+            isCompactLandscape
+              ? 'flex-wrap items-center justify-between gap-1'
+              : 'flex-col items-center gap-1.5'
+          }`}
+        >
         {/* Top Row: Model Selector (KORG Pa3X / Pa600) + ? button + [KORG PA | Synth | YAMAHA] */}
-        <div dir="ltr" className="w-full flex flex-wrap items-center justify-center gap-1.5 min-w-0">
+        <div
+          dir="ltr"
+          className={`flex flex-wrap items-center justify-center min-w-0 ${
+            isCompactLandscape ? 'gap-1' : 'w-full gap-1.5'
+          }`}
+        >
           {/* Unified Smart Model Selector + Quick ? Setup Guide */}
           <div dir="ltr" className="inline-flex items-center gap-1 shrink-0">
             <select
@@ -483,7 +520,11 @@ export const Header: React.FC<HeaderProps> = ({
                 onChangeSmartModel(nextId);
               }}
               aria-label={isAr ? 'اختيار موديل الأورج (المبدل الذكي)' : 'Keyboard Model Auto-Protocol Switcher'}
-              className="px-2.5 py-1 rounded-xl bg-[#0D0E13] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_4px_12px_rgba(0,0,0,0.7)] text-white text-[11px] font-mono font-bold outline-none transition-all cursor-pointer max-w-[155px] sm:max-w-[210px]"
+              className={`rounded-xl bg-[#0D0E13] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_4px_12px_rgba(0,0,0,0.7)] text-white font-mono font-bold outline-none transition-all cursor-pointer ${
+                isCompactLandscape
+                  ? 'px-1.5 py-0.5 text-[10px] max-w-[125px]'
+                  : 'px-2.5 py-1 text-[11px] max-w-[155px] sm:max-w-[210px]'
+              }`}
             >
               <optgroup label="── KORG PA Series ──" className="bg-[#0B0B0E] text-[#F5D061]">
                 {SMART_MODELS.filter((m) => m.category === 'korg_pa').map((m) => (
@@ -514,7 +555,9 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onOpenSetupGuide}
                 aria-label={isAr ? 'دليل الربط السريع' : 'Setup Guide'}
                 title={isAr ? 'دليل الربط السريع حسب الموديل (? Setup Guide)' : 'Quick Setup Guide (?)'}
-                className="w-6 h-6 rounded-full bg-[#0D0E13] hover:bg-[#14161E] shadow-[inset_0_1px_0_rgba(245,208,97,0.2),0_4px_10px_rgba(0,0,0,0.75)] text-[#F5D061] font-black text-[11px] inline-flex items-center justify-center transition-all active:scale-95 shrink-0"
+                className={`${
+                  isCompactLandscape ? 'w-5 h-5 text-[10px]' : 'w-6 h-6 text-[11px]'
+                } rounded-full bg-[#0D0E13] hover:bg-[#14161E] shadow-[inset_0_1px_0_rgba(245,208,97,0.2),0_4px_10px_rgba(0,0,0,0.75)] text-[#F5D061] font-black inline-flex items-center justify-center transition-all active:scale-95 shrink-0`}
               >
                 ?
               </button>
@@ -535,7 +578,9 @@ export const Header: React.FC<HeaderProps> = ({
                 }
               }}
               aria-pressed={activeBrand === 'korg' && keyboardMode === 'pa_series'}
-              className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-black tracking-wide transition-all active-press flex items-center gap-1.5 whitespace-nowrap ${
+              className={`${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px] gap-1' : 'px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] gap-1.5'
+              } rounded-lg font-mono font-black tracking-wide transition-all active-press flex items-center whitespace-nowrap ${
                 activeBrand === 'korg' && keyboardMode === 'pa_series'
                   ? 'hardware-keycap-gold text-[#0B0D12] shadow-[0_0_12px_rgba(245,208,97,0.35)]'
                   : 'text-slate-400 hover:text-white'
@@ -562,7 +607,9 @@ export const Header: React.FC<HeaderProps> = ({
                 }
               }}
               aria-pressed={activeBrand === 'korg' && keyboardMode === 'kronos'}
-              className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-black tracking-wide transition-all active-press flex items-center gap-1 whitespace-nowrap ${
+              className={`${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2 py-1 text-[10px] sm:text-[11px]'
+              } rounded-lg font-mono font-black tracking-wide transition-all active-press flex items-center gap-1 whitespace-nowrap ${
                 activeBrand === 'korg' && keyboardMode === 'kronos'
                   ? 'crystal-sapphire-jewel-active text-[#030508] shadow-[0_0_16px_rgba(56,189,248,0.65)]'
                   : 'text-slate-400 hover:text-white'
@@ -590,7 +637,9 @@ export const Header: React.FC<HeaderProps> = ({
                 }
               }}
               aria-pressed={activeBrand === 'yamaha'}
-              className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-mono font-black tracking-wide transition-all active-press flex items-center gap-1.5 whitespace-nowrap ${
+              className={`${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px] gap-1' : 'px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] gap-1.5'
+              } rounded-lg font-mono font-black tracking-wide transition-all active-press flex items-center whitespace-nowrap ${
                 activeBrand === 'yamaha'
                   ? 'hardware-keycap-gold text-[#0B0D12] shadow-[0_0_12px_rgba(245,208,97,0.35)]'
                   : 'text-slate-400 hover:text-white'
@@ -609,27 +658,43 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Middle Row: Gold PRO Button + Centered Solid Gold App Name / WAEL CHETOUI + 54px Gold Profile/Logo Circle on Right */}
-        <div dir="ltr" className="w-full flex flex-wrap items-center justify-center gap-2.5 text-center py-0.5">
+        {/* Middle Row: Gold PRO Button + Centered Solid Gold App Name / WAEL CHETOUI + Gold Profile/Logo Circle on Right */}
+        <div
+          dir="ltr"
+          className={`flex flex-wrap items-center justify-center text-center ${
+            isCompactLandscape ? 'gap-1.5 py-0' : 'w-full gap-2.5 py-0.5'
+          }`}
+        >
           {isPro ? (
-            <span className="px-2.5 py-1 rounded-lg hardware-keycap-gold-active royal-gold-pulse text-[#0B0D12] text-[10px] font-black tracking-wider inline-flex items-center gap-1 shrink-0 leading-none shadow-[0_0_12px_rgba(245,208,97,0.35)]">
-              <Crown className="w-3 h-3 text-[#0B0D12]" />
+            <span
+              className={`${
+                isCompactLandscape ? 'px-2 py-0.5 text-[9px]' : 'px-2.5 py-1 text-[10px]'
+              } rounded-lg hardware-keycap-gold-active royal-gold-pulse text-[#0B0D12] font-black tracking-wider inline-flex items-center gap-1 shrink-0 leading-none shadow-[0_0_12px_rgba(245,208,97,0.35)]`}
+            >
+              <Crown className={isCompactLandscape ? 'w-2.5 h-2.5 text-[#0B0D12]' : 'w-3 h-3 text-[#0B0D12]'} />
               PRO
             </span>
           ) : (
             <button
               type="button"
               onClick={onOpenPro}
-              className="px-2.5 py-1 rounded-lg hardware-keycap-gold royal-gold-pulse text-[#0B0D12] text-[10px] font-black inline-flex items-center gap-1 transition-all shrink-0 leading-none shadow-[0_0_10px_rgba(245,208,97,0.28)] hover:brightness-105"
+              className={`${
+                isCompactLandscape ? 'px-2 py-0.5 text-[9px]' : 'px-2.5 py-1 text-[10px]'
+              } rounded-lg hardware-keycap-gold royal-gold-pulse text-[#0B0D12] font-black inline-flex items-center gap-1 transition-all shrink-0 leading-none shadow-[0_0_10px_rgba(245,208,97,0.28)] hover:brightness-105`}
             >
-              <Lock className="w-3 h-3 text-[#0B0D12]" />
+              <Lock className={isCompactLandscape ? 'w-2.5 h-2.5 text-[#0B0D12]' : 'w-3 h-3 text-[#0B0D12]'} />
               <span>{isAr ? 'تفعيل PRO' : 'PRO'}</span>
             </button>
           )}
 
           <div className="flex flex-col items-center justify-center text-center">
             <h1
-              style={{ color: '#F5D061', fontSize: '16px', fontWeight: 800, lineHeight: 1.3 }}
+              style={{
+                color: '#F5D061',
+                fontSize: isCompactLandscape ? '12.5px' : '16px',
+                fontWeight: 800,
+                lineHeight: isCompactLandscape ? 1.1 : 1.3,
+              }}
               className="header-brand-gold whitespace-nowrap"
             >
               Korg &amp; Yamaha Pro
@@ -637,22 +702,30 @@ export const Header: React.FC<HeaderProps> = ({
             <span
               onClick={onSignatureTap}
               onContextMenu={(e) => e.preventDefault()}
-              style={{ color: '#D4AF37', fontSize: '11px', letterSpacing: '2px', fontWeight: 700, lineHeight: 1.25 }}
+              style={{
+                color: '#D4AF37',
+                fontSize: isCompactLandscape ? '9px' : '11px',
+                letterSpacing: isCompactLandscape ? '1.5px' : '2px',
+                fontWeight: 700,
+                lineHeight: isCompactLandscape ? 1.1 : 1.25,
+              }}
               className="header-dev-gold uppercase select-none cursor-default whitespace-nowrap mt-0.5"
             >
               WAEL CHETOUI
             </span>
 
-            {/* Smart Reactive ECG / Heartbeat Pulse Line (14px height, auto-reactive, battery-saver paused when hidden) */}
+            {/* Smart Reactive ECG / Heartbeat Pulse Line (14px height normal, 10px compact landscape) */}
             <div
               dir="ltr"
               aria-hidden="true"
-              className="w-[154px] sm:w-[172px] h-[14px] flex items-center justify-center overflow-hidden pointer-events-none select-none mt-0.5"
+              className={`${
+                isCompactLandscape ? 'w-[116px] h-[10px] mt-0' : 'w-[154px] sm:w-[172px] h-[14px] mt-0.5'
+              } flex items-center justify-center overflow-hidden pointer-events-none select-none`}
             >
               <svg
                 viewBox="0 0 180 16"
                 preserveAspectRatio="none"
-                className="w-full h-[14px] overflow-visible transition-transform duration-150"
+                className={`w-full ${isCompactLandscape ? 'h-[10px]' : 'h-[14px]'} overflow-visible transition-transform duration-150`}
                 style={{
                   transform: !isPageHidden && isEcgLivePlaying ? 'scaleY(1.12)' : 'scaleY(1)',
                   filter: !isPageHidden && isEcgLivePlaying
@@ -700,7 +773,9 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => avatarInputRef.current?.click()}
             aria-label={isAr ? 'اختيار صورة شخصية أو شعار' : 'Choose profile or logo photo'}
             title={isAr ? 'اضغط لاختيار صورة من المعرض' : 'Tap to choose photo from gallery'}
-            className="w-[54px] h-[54px] rounded-full border-2 border-amber-400 royal-gold-pulse bg-[#0D0E13] shadow-[0_0_14px_rgba(245,208,97,0.35)] flex items-center justify-center overflow-hidden shrink-0 transition-transform active:scale-95 hover:brightness-110 cursor-pointer p-0"
+            className={`${
+              isCompactLandscape ? 'w-[34px] h-[34px]' : 'w-[54px] h-[54px]'
+            } rounded-full border-2 border-amber-400 royal-gold-pulse bg-[#0D0E13] shadow-[0_0_14px_rgba(245,208,97,0.35)] flex items-center justify-center overflow-hidden shrink-0 transition-transform active:scale-95 hover:brightness-110 cursor-pointer p-0`}
           >
             {headerAvatar ? (
               <img
@@ -709,17 +784,25 @@ export const Header: React.FC<HeaderProps> = ({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <Camera className="w-5 h-5 text-amber-400" />
+              <Camera className={isCompactLandscape ? 'w-3.5 h-3.5 text-amber-400' : 'w-5 h-5 text-amber-400'} />
             )}
           </button>
         </div>
+        </div>
 
-        {/* Bottom Action Row: Language (عربي/EN) / PANIC / Update / Fullscreen / Sound + MIDI Pulse LED */}
-        <div dir="ltr" className="w-full flex flex-wrap items-center justify-center gap-1.5">
+        {/* Bottom Action Row: Language (عربي/EN) / PANIC / Update / Fullscreen / Sound + MIDI Pulse LED + Active Voice */}
+        <div
+          dir="ltr"
+          className={`w-full flex flex-wrap items-center justify-center ${
+            isCompactLandscape ? 'gap-1' : 'gap-1.5'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-            className="px-2.5 py-1 text-[11px] font-bold text-white crystal-sapphire-jewel hover:brightness-110 rounded-lg transition-all active:scale-95 whitespace-nowrap"
+            className={`${
+              isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2.5 py-1 text-[11px]'
+            } font-bold text-white crystal-sapphire-jewel hover:brightness-110 rounded-lg transition-all active:scale-95 whitespace-nowrap`}
             title="Switch Language / تغيير اللغة"
           >
             {lang === 'ar' ? 'EN' : 'عربي'}
@@ -728,10 +811,12 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onPanic}
-            className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-black text-white crystal-ruby-jewel hover:brightness-110 rounded-lg transition-all active:scale-95 whitespace-nowrap"
+            className={`flex items-center gap-1 ${
+              isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2.5 py-1 text-[11px]'
+            } font-black text-white crystal-ruby-jewel hover:brightness-110 rounded-lg transition-all active:scale-95 whitespace-nowrap`}
             title={isAr ? 'كتم فوري لجميع الأصوات (Panic)' : 'Mute all sounds immediately (Panic)'}
           >
-            <ShieldAlert className="w-3.5 h-3.5 text-rose-100" />
+            <ShieldAlert className={isCompactLandscape ? 'w-3 h-3 text-rose-100' : 'w-3.5 h-3.5 text-rose-100'} />
             <span>PANIC</span>
           </button>
 
@@ -739,7 +824,9 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAppUpdate}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-black rounded-lg transition-all active:scale-95 whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-1 ${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2.5 py-1 text-[11px]'
+              } font-black rounded-lg transition-all active:scale-95 whitespace-nowrap cursor-pointer ${
                 hasAppUpdate
                   ? 'bg-gradient-to-r from-rose-600 via-[#0EA5E9] to-[#38BDF8] text-[#FFFFFF] shadow-[0_0_16px_rgba(244,63,94,0.72),inset_0_1px_0_rgba(255,255,255,0.45)] animate-pulse'
                   : 'crystal-emerald-jewel text-white hover:brightness-110'
@@ -770,14 +857,20 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onToggleFullscreen}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all active:scale-95 whitespace-nowrap ${
+              className={`flex items-center gap-1 ${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2.5 py-1 text-[11px]'
+              } font-bold rounded-lg transition-all active:scale-95 whitespace-nowrap ${
                 isFullscreen
                   ? 'crystal-sapphire-jewel-active text-white'
                   : 'crystal-orange-jewel text-white hover:brightness-110'
               }`}
               title={isAr ? 'تثبيت ملء الشاشة وإخفاء شريط المتصفح' : 'Lock Fullscreen Mode'}
             >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              {isFullscreen ? (
+                <Minimize2 className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+              ) : (
+                <Maximize2 className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+              )}
               <span>{isFullscreen ? (isAr ? 'خروج' : 'EXIT') : (isAr ? 'تكبير' : 'FULL')}</span>
             </button>
           )}
@@ -786,14 +879,20 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onToggleTaptic}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all active:scale-95 whitespace-nowrap ${
+              className={`flex items-center gap-1 ${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2.5 py-1 text-[11px]'
+              } font-bold rounded-lg transition-all active:scale-95 whitespace-nowrap ${
                 tapticEnabled
                   ? 'crystal-cyan-jewel text-white hover:brightness-110'
                   : 'bg-[#0D0E13] text-slate-400 hover:text-white'
               }`}
               title={isAr ? 'تفعيل أو كتم صوت نقرات الواجهة' : 'Toggle UI click sound'}
             >
-              {tapticEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              {tapticEnabled ? (
+                <Volume2 className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+              ) : (
+                <VolumeX className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+              )}
               <span>{isAr ? 'الصوت' : 'SFX'}</span>
             </button>
           )}
@@ -803,10 +902,12 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAiAssistant}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#0E2A47] via-[#153E75] to-[#0E2A47] hover:brightness-110 border border-[#38BDF8]/40 text-[#BAE6FD] font-black text-[11px] shadow-[0_0_12px_rgba(56,189,248,0.3)] transition-all active:scale-95 whitespace-nowrap cursor-pointer"
+              className={`flex items-center gap-1 ${
+                isCompactLandscape ? 'px-1.5 py-0.5 text-[9.5px]' : 'px-2.5 py-1 text-[11px]'
+              } rounded-lg bg-gradient-to-r from-[#0E2A47] via-[#153E75] to-[#0E2A47] hover:brightness-110 border border-[#38BDF8]/40 text-[#BAE6FD] font-black shadow-[0_0_12px_rgba(56,189,248,0.3)] transition-all active:scale-95 whitespace-nowrap cursor-pointer`}
               title={isAr ? 'المساعد الذكي (حل المشاكل والشراء والتفعيل)' : 'AI Assistant (Troubleshooting & Activation)'}
             >
-              <Bot className="w-3.5 h-3.5 text-[#38BDF8]" />
+              <Bot className={isCompactLandscape ? 'w-3 h-3 text-[#38BDF8]' : 'w-3.5 h-3.5 text-[#38BDF8]'} />
               <span>{isAr ? 'مساعد AI' : 'AI Help'}</span>
             </button>
           )}
@@ -821,7 +922,9 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'MIDI غير متصل'
                 : 'MIDI Disconnected'
             }
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition-all duration-150 ${
+            className={`inline-flex items-center gap-1 ${
+              isCompactLandscape ? 'px-1.5 py-0.5' : 'px-2 py-1'
+            } rounded-lg transition-all duration-150 ${
               isMidiConnected
                 ? midiPulseActive
                   ? 'bg-emerald-950/90 shadow-[0_0_14px_rgba(16,185,129,0.58),inset_0_1px_0_rgba(167,243,208,0.3)]'
@@ -837,14 +940,20 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             />
             <span
-              className={`text-[10px] font-mono font-black tracking-wider ${
+              className={`${
+                isCompactLandscape ? 'text-[9px]' : 'text-[10px]'
+              } font-mono font-black tracking-wider ${
                 isMidiConnected ? 'text-emerald-300' : 'text-slate-400'
               }`}
             >
               MIDI
             </span>
             {isMidiConnected && selectedOutputName && (
-              <span className="text-[10px] font-mono font-bold text-emerald-200/95 max-w-[115px] sm:max-w-[160px] truncate">
+              <span
+                className={`${
+                  isCompactLandscape ? 'text-[9px] max-w-[90px]' : 'text-[10px] max-w-[115px] sm:max-w-[160px]'
+                } font-mono font-bold text-emerald-200/95 truncate`}
+              >
                 · {selectedOutputName}
               </span>
             )}
@@ -854,9 +963,15 @@ export const Header: React.FC<HeaderProps> = ({
           <div
             dir="ltr"
             title={isAr ? `الصوت النشط حالياً: ${activeSoundName}` : `Active Voice: ${activeSoundName}`}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0D0E13] shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_0_10px_rgba(245,208,97,0.12)] max-w-[155px] sm:max-w-[205px]"
+            className={`inline-flex items-center gap-1 ${
+              isCompactLandscape ? 'px-1.5 py-0.5 max-w-[125px]' : 'px-2 py-1 max-w-[155px] sm:max-w-[205px]'
+            } rounded-lg bg-[#0D0E13] shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_0_10px_rgba(245,208,97,0.12)]`}
           >
-            <span className="text-[10px] font-mono font-bold text-[#F5D061] truncate">
+            <span
+              className={`${
+                isCompactLandscape ? 'text-[9px]' : 'text-[10px]'
+              } font-mono font-bold text-[#F5D061] truncate`}
+            >
               Active: {activeSoundName}
             </span>
           </div>
@@ -869,7 +984,9 @@ export const Header: React.FC<HeaderProps> = ({
         aria-hidden={!isNavExpanded}
         className={`w-full bg-[#050507] transition-all duration-200 ease-out will-change-[max-height,transform,opacity] ${
           isNavExpanded
-            ? 'max-h-[84px] opacity-100 translate-y-0 overflow-visible'
+            ? isCompactLandscape
+              ? 'max-h-[42px] opacity-100 translate-y-0 overflow-visible'
+              : 'max-h-[84px] opacity-100 translate-y-0 overflow-visible'
             : 'max-h-0 opacity-0 -translate-y-3 pointer-events-none overflow-hidden'
         }`}
       >
@@ -895,7 +1012,9 @@ export const Header: React.FC<HeaderProps> = ({
             ref={navScrollRef}
             dir="ltr"
             onScroll={updateNavScrollHints}
-            className="nav-tabs-scroll flex flex-nowrap gap-2 py-2 pl-2 pr-10 w-full items-center"
+            className={`nav-tabs-scroll flex flex-nowrap pl-2 pr-10 w-full items-center ${
+              isCompactLandscape ? 'gap-1.5 py-0.5' : 'gap-2 py-2'
+            }`}
           >
             {navItems.map((item) => (
               <button
@@ -904,16 +1023,18 @@ export const Header: React.FC<HeaderProps> = ({
                 tabIndex={isNavExpanded ? 0 : -1}
                 onClick={item.onClick}
                 title={item.tooltip || (isAr ? item.labelAr : item.labelEn)}
-                className={`px-3 py-1.5 rounded-lg whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-all active:scale-95 focus:outline-none relative ${
+                className={`${
+                  isCompactLandscape ? 'px-2 py-1 gap-1' : 'px-3 py-1.5 gap-1.5'
+                } rounded-lg whitespace-nowrap flex items-center shrink-0 transition-all active:scale-95 focus:outline-none relative ${
                   item.isActive
                     ? 'crystal-sapphire-jewel-active text-white font-extrabold'
                     : 'bg-[#0D0E13] text-slate-200 hover:text-white hover:bg-[#14161E] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.7)]'
                 }`}
               >
-                <span className="w-4 h-4 shrink-0 flex items-center justify-center">
+                <span className={`${isCompactLandscape ? 'w-3.5 h-3.5' : 'w-4 h-4'} shrink-0 flex items-center justify-center`}>
                   {item.icon}
                 </span>
-                <span className="text-xs font-bold">
+                <span className={`${isCompactLandscape ? 'text-[10px]' : 'text-xs'} font-bold`}>
                   {isAr ? item.labelAr : item.labelEn}
                 </span>
                 {item.badge}
@@ -962,7 +1083,9 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'اضغط أو اسحب للأسفل لإظهار القائمة'
                 : 'Tap or swipe down to show menu'
           }
-          className="touch-pan-y group flex items-center justify-center gap-1.5 px-6 py-0.5 my-[2px] rounded-full bg-[#0D0E13] hover:bg-[#14161E] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_3px_10px_rgba(0,0,0,0.8)] transition-all active:scale-95 cursor-pointer select-none"
+          className={`touch-pan-y group flex items-center justify-center gap-1.5 px-6 rounded-full bg-[#0D0E13] hover:bg-[#14161E] shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_3px_10px_rgba(0,0,0,0.8)] transition-all active:scale-95 cursor-pointer select-none ${
+            isCompactLandscape ? 'py-0 my-[1px]' : 'py-0.5 my-[2px]'
+          }`}
         >
           <span className="w-7 h-1 rounded-full bg-slate-500/70 group-hover:bg-slate-300 transition-colors" />
           {isNavExpanded ? (

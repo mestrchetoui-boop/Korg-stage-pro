@@ -592,6 +592,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const [layoutMode, setLayoutMode] = useState<'portrait' | 'landscape'>(() =>
     typeof window !== 'undefined' && window.innerWidth > window.innerHeight ? 'landscape' : 'portrait'
   );
+  const [isCompactLandscape, setIsCompactLandscape] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight < 520
+  );
 
   const [activeMemorySlot, setActiveMemorySlot] = useState<string>(() => {
     try {
@@ -993,13 +996,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   useEffect(() => {
     const handleOrientation = () => {
       // Automatically switch layout when the phone is flipped/rotated
-      if (window.innerWidth > window.innerHeight) {
-        setLayoutMode('landscape');
-      } else {
-        setLayoutMode('portrait');
-      }
+      const isLand = window.innerWidth > window.innerHeight;
+      setLayoutMode(isLand ? 'landscape' : 'portrait');
+      setIsCompactLandscape(isLand && window.innerHeight < 520);
     };
 
+    handleOrientation();
     window.addEventListener('resize', handleOrientation);
     window.addEventListener('orientationchange', handleOrientation);
     
@@ -1418,11 +1420,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   ];
 
   // Reusable 12-Key 8K+ OLED Scale Box (Blue Crystal Naturals + Obsidian-Black Sharps, Active Ice Cyan -50¢)
-  const renderBlueBlackScaleKeys = (heightClass: string, blackHeightClass: string) => (
+  const renderBlueBlackScaleKeys = (heightClass: string, blackHeightClass: string, compact: boolean = false) => (
     <div
       dir="ltr"
       data-no-taptic="true"
-      className={`relative ${heightClass} w-full select-none touch-pan-y bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)] rounded-[14px] p-1.5 overflow-hidden`}
+      className={`relative ${heightClass} w-full shrink-0 select-none touch-pan-y bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)] rounded-[14px] ${compact ? 'p-1' : 'p-1.5'} overflow-hidden`}
     >
       {!isPro && (
         <button
@@ -1446,7 +1448,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             <button
               key={k.note}
               {...getPressProps(ptrKey, () => toggleQuarterNote(k.note))}
-              className={`relative flex-1 h-full rounded-b-xl rounded-t-sm flex flex-col justify-end pb-2 sm:pb-2.5 items-center active-press touch-pan-y ${
+              className={`relative flex-1 h-full rounded-b-xl rounded-t-sm flex flex-col justify-end ${compact ? 'pb-1' : 'pb-2 sm:pb-2.5'} items-center active-press touch-pan-y ${
                 !isPro
                   ? 'crystal-piano-blue opacity-70 text-blue-100/80'
                   : isTuned
@@ -1455,16 +1457,16 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               }`}
             >
               {isTuned && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] mb-auto mt-1.5" />
+                <span className={`${compact ? 'w-1.5 h-1.5 mt-1' : 'w-2 h-2 mt-1.5'} rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] mb-auto`} />
               )}
               {!isPro ? (
-                <Lock className="w-3 h-3 text-[#BAE6FD] mb-1" />
+                <Lock className={`${compact ? 'w-2.5 h-2.5 mb-0.5' : 'w-3 h-3 mb-1'} text-[#BAE6FD]`} />
               ) : isTuned ? (
-                <span className="text-[10px] sm:text-xs font-mono font-black bg-[#050507] text-[#BAE6FD] px-1.5 py-0.5 rounded shadow-sm mb-1">
+                <span className={`${compact ? 'text-[8px] px-1 py-0 mb-0.5' : 'text-[10px] sm:text-xs px-1.5 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded shadow-sm`}>
                   -50
                 </span>
               ) : null}
-              <span className={`font-black text-xs sm:text-sm font-mono block leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-white'}`}>
+              <span className={`font-black ${compact ? 'text-[10px]' : 'text-xs sm:text-sm'} font-mono block leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-white'}`}>
                 {k.label}
               </span>
             </button>
@@ -1473,7 +1475,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       </div>
 
       {/* 5 Sharp / Flat Keys overlapping at top (Obsidian Crystal -> Active Ice Cyan -50¢) */}
-      <div className={`absolute inset-x-1.5 top-1.5 ${blackHeightClass} pointer-events-none`}>
+      <div className={`absolute ${compact ? 'inset-x-1 top-1' : 'inset-x-1.5 top-1.5'} ${blackHeightClass} pointer-events-none`}>
         {[
           { note: 'C#' as NoteName, label: 'DO#', boundary: 1 },
           { note: 'D#' as NoteName, label: 'RE#', boundary: 2 },
@@ -1488,7 +1490,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               key={bk.note}
               {...getPressProps(ptrKey, () => toggleQuarterNote(bk.note))}
               style={{ left: `${(bk.boundary / 7) * 100}%`, width: '11.5%' }}
-              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end pb-1.5 sm:pb-2 items-center z-10 active-press touch-pan-y ${
+              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end ${compact ? 'pb-1' : 'pb-1.5 sm:pb-2'} items-center z-10 active-press touch-pan-y ${
                 !isPro
                   ? 'crystal-piano-obsidian text-slate-400'
                   : isTuned
@@ -1497,13 +1499,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               }`}
             >
               {!isPro ? (
-                <Lock className="w-2.5 h-2.5 text-[#BAE6FD] mb-1" />
+                <Lock className={`${compact ? 'w-2 h-2 mb-0.5' : 'w-2.5 h-2.5 mb-1'} text-[#BAE6FD]`} />
               ) : isTuned ? (
-                <span className="text-[9px] sm:text-[10px] font-mono font-black bg-[#050507] text-[#BAE6FD] px-1 py-0.5 rounded mb-1">
+                <span className={`${compact ? 'text-[7.5px] px-0.5 py-0 mb-0.5' : 'text-[9px] sm:text-[10px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded`}>
                   -50
                 </span>
               ) : null}
-              <span className={`text-[9px] sm:text-[11px] font-mono font-black leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-slate-100'}`}>
+              <span className={`${compact ? 'text-[8.5px]' : 'text-[9px] sm:text-[11px]'} font-mono font-black leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-slate-100'}`}>
                 {bk.label}
               </span>
             </button>
@@ -1554,73 +1556,75 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     );
   };
 
-  const renderCustomPadsStrip = (colsClass: string = 'grid-cols-2') => (
-    <div className="pt-1 border-t border-white/5 space-y-1 touch-pan-y">
-      <div className="flex items-center justify-between gap-1.5">
-        <span className={`text-[9px] font-mono font-black ${theme.accentText} uppercase tracking-wider`}>
-          {isAr ? 'البادات (PADS)' : 'CUSTOM PADS'}
-        </span>
-        <button
-          type="button"
-          {...getPressProps('mp_stop', handleStopOrganMultiPads)}
-          className="px-2 py-0.5 rounded-md crystal-ruby-jewel text-white font-black text-[9px] flex items-center gap-1 active-press touch-pan-y"
-        >
-          <Square className="w-2.5 h-2.5 fill-current" />
-          <span>STOP</span>
-        </button>
-      </div>
+  const renderCustomPadsStrip = (colsClass: string = 'grid-cols-2') => {
+    const compact = effectiveIsLandscape && isCompactLandscape;
+    return (
+      <div className={`${compact ? 'pt-0.5 space-y-0.5' : 'pt-1 space-y-1'} border-t border-white/5 shrink-0 touch-pan-y`}>
+        <div className="flex items-center justify-between gap-1.5">
+          <span className={`${compact ? 'text-[8.5px]' : 'text-[9px]'} font-mono font-black ${theme.accentText} uppercase tracking-wider`}>
+            {isAr ? 'البادات (PADS)' : 'CUSTOM PADS'}
+          </span>
+          <button
+            type="button"
+            {...getPressProps('mp_stop', handleStopOrganMultiPads)}
+            className="px-2 py-0.5 rounded-md crystal-ruby-jewel text-white font-black text-[9px] flex items-center gap-1 active-press touch-pan-y"
+          >
+            <Square className="w-2.5 h-2.5 fill-current" />
+            <span>STOP</span>
+          </button>
+        </div>
 
-      <div dir="ltr" className={`grid ${colsClass} gap-1.5 touch-pan-y`}>
-        {organMultiPads.map((mp) => {
-          const isLit = activeMultiPadIds.includes(mp.id);
-          const ptrKey = `mp_${mp.id}`;
-          return (
-            <div key={mp.id} className="relative flex items-stretch">
-              <button
-                type="button"
-                data-no-taptic="true"
-                {...getPressProps(ptrKey, () => handleTriggerOrganMultiPad(mp))}
-                className={`relative w-full min-h-[34px] rounded-lg px-2 py-1 flex items-center justify-center text-center active-press touch-pan-y ${
-                  isLit
-                    ? 'hardware-keycap-gold-active text-[#070B14]'
-                    : 'crystal-sapphire-jewel text-white'
-                }`}
-              >
-                <span
-                  className={`absolute top-1 start-1 w-1.5 h-1.5 rounded-full ${
-                    isLit ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]' : 'bg-white/30'
+        <div dir="ltr" className={`grid ${colsClass} ${compact ? 'gap-1' : 'gap-1.5'} touch-pan-y`}>
+          {organMultiPads.map((mp) => {
+            const isLit = activeMultiPadIds.includes(mp.id);
+            const ptrKey = `mp_${mp.id}`;
+            return (
+              <div key={mp.id} className="relative flex items-stretch">
+                <button
+                  type="button"
+                  data-no-taptic="true"
+                  {...getPressProps(ptrKey, () => handleTriggerOrganMultiPad(mp))}
+                  className={`relative w-full ${compact ? 'min-h-[26px] py-0.5 px-1.5' : 'min-h-[34px] py-1 px-2'} rounded-lg flex items-center justify-center text-center active-press touch-pan-y ${
+                    isLit
+                      ? 'hardware-keycap-gold-active text-[#070B14]'
+                      : 'crystal-sapphire-jewel text-white'
                   }`}
-                />
-                <span className="font-black text-[10px] sm:text-[11px] leading-tight line-clamp-2 break-words px-3">
-                  {mp.name}
-                </span>
-              </button>
-              <button
-                type="button"
-                {...getPressProps(`mp_edit_${mp.id}`, () => setEditingMultiPad({ ...mp }), {
-                  stopPropagation: true,
-                })}
-                title={isAr ? `تعديل ${mp.name}` : `Edit ${mp.name}`}
-                className={`absolute top-0.5 end-0.5 p-0.5 rounded bg-[#050507]/80 shadow-sm active-press touch-pan-y ${
-                  isLit ? 'text-[#BAE6FD]' : 'text-slate-300'
-                }`}
-              >
-                <Edit3 className="w-2.5 h-2.5" />
-              </button>
-            </div>
-          );
-        })}
+                >
+                  <span
+                    className={`absolute top-1 start-1 w-1.5 h-1.5 rounded-full ${
+                      isLit ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]' : 'bg-white/30'
+                    }`}
+                  />
+                  <span className={`font-black ${compact ? 'text-[9.5px] px-2.5' : 'text-[10px] sm:text-[11px] px-3'} leading-tight line-clamp-2 break-words`}>
+                    {mp.name}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  {...getPressProps(`mp_edit_${mp.id}`, () => setEditingMultiPad({ ...mp }), {
+                    stopPropagation: true,
+                  })}
+                  title={isAr ? `تعديل ${mp.name}` : `Edit ${mp.name}`}
+                  className={`absolute top-0.5 end-0.5 p-0.5 rounded bg-[#050507]/80 shadow-sm active-press touch-pan-y ${
+                    isLit ? 'text-[#BAE6FD]' : 'text-slate-300'
+                  }`}
+                >
+                  <Edit3 className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const render64SoundsScrollGrid = (mode: 'landscape' | 'portrait', extraWide: boolean = false) => {
     const heightClass =
       mode === 'portrait'
-        ? 'h-[300px] sm:h-[350px] md:h-[390px]'
-        : extraWide
-        ? 'h-[310px] sm:h-[350px] md:h-[385px] lg:h-[415px]'
-        : 'h-[285px] sm:h-[320px] md:h-[355px] lg:h-[385px]';
+        ? 'h-[300px] sm:h-[350px] md:flex-1 md:min-h-0 md:h-auto'
+        : 'flex-1 min-h-0';
+    const compactPad = mode === 'landscape' && isCompactLandscape;
     const padSizeClass = mode === 'portrait' ? portraitBtnSize : landscapeBtnSize;
     const keyPrefix = mode === 'portrait' ? 'p_snd' : 'l_snd';
 
@@ -1637,7 +1641,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           ref={(el) => {
             soundBankRefs.current[activeSoundBank] = el;
           }}
-          className="grid grid-cols-4 gap-1.5 touch-pan-y"
+          className={`grid grid-cols-4 ${compactPad ? 'gap-1' : 'gap-1.5'} touch-pan-y`}
         >
           {activeBankPads.map((pad) => {
             const slotNum = (pad.slotIndex ?? 0) + 1;
@@ -1653,17 +1657,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   onLongPress: () => triggerPadLongPressEdit(pad),
                 })}
                 onContextMenu={(e) => e.preventDefault()}
-                className={`relative ${padSizeClass} min-h-[46px] sm:min-h-[50px] py-1 rounded-[12px] flex items-center justify-center text-center px-1.5 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
+                className={`relative ${padSizeClass} ${compactPad ? 'min-h-[32px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
               >
                 <span
-                  className={`absolute top-1.5 start-1.5 w-1.5 h-1.5 rounded-full ${
+                  className={`absolute ${compactPad ? 'top-1 start-1 w-1 h-1' : 'top-1.5 start-1.5 w-1.5 h-1.5'} rounded-full ${
                     isActive ? 'bg-emerald-400 shadow-[0_0_6px_#10B981]' : 'bg-[#0B0D12]/45'
                   }`}
                 />
                 {isLocked && (
                   <Lock className="w-2.5 h-2.5 text-[#BAE6FD] shrink-0 me-0.5" />
                 )}
-                <span className={`font-black ${extraWide ? 'text-[11px] sm:text-xs' : btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal text-center ${txtColor}`}>
+                <span className={`font-black ${compactPad ? 'text-[9.5px]' : extraWide ? 'text-[11px] sm:text-xs' : btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal text-center ${txtColor}`}>
                   {pad.name}
                 </span>
               </button>
@@ -1677,17 +1681,16 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const render64StylesScrollGrid = (mode: 'landscape' | 'portrait', extraWide: boolean = false) => {
     const heightClass =
       mode === 'portrait'
-        ? 'h-[300px] sm:h-[350px] md:h-[390px]'
-        : extraWide
-        ? 'h-[310px] sm:h-[350px] md:h-[385px] lg:h-[415px]'
-        : 'h-[285px] sm:h-[320px] md:h-[355px] lg:h-[385px]';
+        ? 'h-[300px] sm:h-[350px] md:flex-1 md:min-h-0 md:h-auto'
+        : 'flex-1 min-h-0';
+    const compactPad = mode === 'landscape' && isCompactLandscape;
     const padSizeClass = mode === 'portrait' ? portraitBtnSize : landscapeBtnSize;
     const keyPrefix = mode === 'portrait' ? 'p_sty' : 'l_sty';
 
     return (
       <div
         ref={styleScrollRef}
-        className={`overflow-y-auto touch-pan-y stage-smooth-surface ${heightClass} pr-0.5 space-y-1.5`}
+        className={`overflow-y-auto touch-pan-y stage-smooth-surface ${heightClass} pr-0.5 ${compactPad ? 'space-y-1' : 'space-y-1.5'}`}
       >
         {STYLE_BANK_NUMBERS.map((bankNum) => {
           const bankPads = stylesPads.filter((p) => (p.page ?? 1) === bankNum);
@@ -1697,7 +1700,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               ref={(el) => {
                 styleBankRefs.current[bankNum] = el;
               }}
-              className="grid grid-cols-4 gap-1.5 touch-pan-y"
+              className={`grid grid-cols-4 ${compactPad ? 'gap-1' : 'gap-1.5'} touch-pan-y`}
             >
               {bankPads.map((pad) => {
                 const isActive = activeStyleId === pad.id;
@@ -1710,14 +1713,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       onLongPress: () => triggerPadLongPressEdit(pad),
                     })}
                     onContextMenu={(e) => e.preventDefault()}
-                    className={`relative ${padSizeClass} min-h-[46px] sm:min-h-[50px] py-1 rounded-[12px] flex items-center justify-center text-center px-1.5 active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
+                    className={`relative ${padSizeClass} ${compactPad ? 'min-h-[32px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
                   >
                     <span
-                      className={`absolute top-1.5 start-1.5 w-1.5 h-1.5 rounded-full ${
+                      className={`absolute ${compactPad ? 'top-1 start-1 w-1 h-1' : 'top-1.5 start-1.5 w-1.5 h-1.5'} rounded-full ${
                         isActive ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]' : 'bg-[#07090E]/55'
                       }`}
                     />
-                    <span className={`font-bold ${extraWide ? 'text-[11px] sm:text-xs' : btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal w-full text-center ${txtColor}`}>
+                    <span className={`font-bold ${compactPad ? 'text-[9.5px]' : extraWide ? 'text-[11px] sm:text-xs' : btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal w-full text-center ${txtColor}`}>
                       {pad.name}
                     </span>
                   </button>
@@ -1738,46 +1741,50 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           e.preventDefault();
         }
       }}
-      className="stage-smooth-surface touch-pan-y space-y-2 w-full select-none font-sans text-[#F8FAFC] antialiased tabular-nums"
+      className={`stage-smooth-surface touch-pan-y w-full select-none font-sans text-[#F8FAFC] antialiased tabular-nums ${
+        effectiveIsLandscape
+          ? `flex-1 min-h-0 h-full flex flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5 sm:gap-2'}`
+          : 'space-y-2 md:space-y-0 md:gap-2 md:flex-1 md:min-h-0 md:h-full md:flex md:flex-col'
+      }`}
     >
       {/* Compact Single-Row Stage View Mode Switcher */}
-      <div className="grid grid-cols-3 gap-1 p-1 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md rounded-[12px] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_18px_rgba(0,0,0,0.75)] touch-pan-y">
+      <div className={`grid grid-cols-3 gap-1 ${isCompactLandscape && effectiveIsLandscape ? 'p-0.5 rounded-[10px]' : 'p-1 rounded-[12px]'} shrink-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_18px_rgba(0,0,0,0.75)] touch-pan-y`}>
         <button
           type="button"
           {...getPressProps('stage_view_all', () => setStageViewMode('all'))}
-          className={`py-1.5 px-2 rounded-[9px] font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y ${
+          className={`${isCompactLandscape && effectiveIsLandscape ? 'py-1 px-1.5 text-[10px] rounded-[8px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'all'
               ? 'crystal-emerald-jewel-active text-white font-black'
               : 'bg-[#0D0E14] text-[#6EE7B7] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(52,211,153,0.12)]'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <Sparkles className={`${isCompactLandscape && effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
           <span className="truncate">{isAr ? 'الكل (All-in-One)' : 'All-in-One'}</span>
         </button>
 
         <button
           type="button"
           {...getPressProps('stage_view_sounds', () => setStageViewMode('sounds_scale'))}
-          className={`py-1.5 px-2 rounded-[9px] font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y ${
+          className={`${isCompactLandscape && effectiveIsLandscape ? 'py-1 px-1.5 text-[10px] rounded-[8px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'sounds_scale'
               ? 'hardware-keycap-gold-active text-[#000000] font-black'
               : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(245,208,97,0.12)]'
           }`}
         >
-          <Music className="w-3.5 h-3.5 shrink-0" />
+          <Music className={`${isCompactLandscape && effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
           <span className="truncate">{isAr ? 'أصوات + تشريق' : 'Sounds + Scale'}</span>
         </button>
 
         <button
           type="button"
           {...getPressProps('stage_view_styles', () => setStageViewMode('styles_scale'))}
-          className={`py-1.5 px-2 rounded-[9px] font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 active-press touch-pan-y ${
+          className={`${isCompactLandscape && effectiveIsLandscape ? 'py-1 px-1.5 text-[10px] rounded-[8px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'styles_scale'
               ? 'crystal-sapphire-jewel-active text-white font-black'
               : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.12)]'
           }`}
         >
-          <Radio className="w-3.5 h-3.5 shrink-0" />
+          <Radio className={`${isCompactLandscape && effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
           <span className="truncate">{isAr ? 'إيقاعات + تشريق' : 'Styles + Scale'}</span>
         </button>
       </div>
@@ -1786,12 +1793,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         /* ========================================================================= */
         /* HORIZONTAL STAGE: All-in-One (4/4/4) | Sounds+Scale (7/5) | Styles+Scale (5/7) */
         /* ========================================================================= */
-        <div dir="ltr" className="grid grid-cols-12 gap-2.5 items-stretch touch-pan-y">
+        <div dir="ltr" className={`grid grid-cols-12 ${isCompactLandscape ? 'gap-1.5' : 'gap-2.5'} items-stretch flex-1 min-h-0 touch-pan-y`}>
 
           {/* SOUNDS COLUMN */}
           {stageViewMode !== 'styles_scale' && (
-          <div className={`${stageViewMode === 'sounds_scale' ? 'col-span-7 lg:col-span-8' : 'col-span-4'} bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[14px] p-2.5 flex flex-col justify-between space-y-2 touch-pan-y`}>
-            <div className="flex items-center justify-between pb-1">
+          <div className={`${stageViewMode === 'sounds_scale' ? 'col-span-7 lg:col-span-8' : 'col-span-4'} h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[14px] ${isCompactLandscape ? 'p-1.5 space-y-1' : 'p-2.5 space-y-2'} flex flex-col justify-between touch-pan-y`}>
+            <div className={`flex items-center justify-between ${isCompactLandscape ? 'pb-0' : 'pb-1'} shrink-0`}>
               <span className={`font-mono font-black text-xs ${soundTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
                 <Music className={`w-3.5 h-3.5 ${soundTheme.accentText}`} />
                 <span>{isAr ? `الأصوات · ${activeSoundBank >= 14 ? `U${activeSoundBank - 13}` : `B${activeSoundBank}`}` : `SOUNDS · ${activeSoundBank >= 14 ? `U${activeSoundBank - 13}` : `B${activeSoundBank}`}`}</span>
@@ -1867,7 +1874,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {render64SoundsScrollGrid('landscape', stageViewMode === 'sounds_scale')}
 
             {/* STS 1 - 4 */}
-            <div className="pt-1.5 flex items-center justify-between gap-1 text-[10px] font-mono touch-pan-y">
+            <div className={`${isCompactLandscape ? 'pt-0.5 text-[9px]' : 'pt-1.5 text-[10px]'} flex items-center justify-between gap-1 font-mono shrink-0 touch-pan-y`}>
               {[1, 2, 3, 4].map(sts => {
                 const ptrKey = `l_sts_${sts}`;
                 return (
@@ -1877,7 +1884,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     midiEngine.sendSTS(sts as any);
                     showToast(`STS ${sts}`);
                   })}
-                  className="flex-1 py-1 rounded-lg bg-gradient-to-b from-[#14151C] to-[#08090D] hover:brightness-110 shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_4px_10px_rgba(0,0,0,0.7)] text-[#F5D061] font-bold text-center active-press touch-pan-y"
+                  className={`flex-1 ${isCompactLandscape ? 'py-0.5 rounded-md' : 'py-1 rounded-lg'} bg-gradient-to-b from-[#14151C] to-[#08090D] hover:brightness-110 shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_4px_10px_rgba(0,0,0,0.7)] text-[#F5D061] font-bold text-center active-press touch-pan-y`}
                 >
                   STS {sts}
                 </button>
@@ -1888,10 +1895,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           )}
 
           {/* CENTER COLUMN: SCALE BOX (Top & Compact) + CUSTOM PADS (Directly Below) */}
-          <div className={`${stageViewMode === 'all' ? 'col-span-4' : 'col-span-5 lg:col-span-4'} bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] p-2.5 flex flex-col justify-start space-y-1.5`}>
+          <div className={`${stageViewMode === 'all' ? 'col-span-4' : 'col-span-5 lg:col-span-4'} h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] ${isCompactLandscape ? 'p-1.5 space-y-1' : 'p-2.5 space-y-1.5 justify-between'} flex flex-col overflow-y-auto stage-smooth-surface`}>
             {/* LCD Readout + Quick Send/Reset */}
-            <div className="bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[12px] py-1 px-2 flex items-center justify-between gap-1 text-xs">
-              <span className={`text-[11px] ${theme.accentText} font-black truncate`}>
+            <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[10px] ${isCompactLandscape ? 'py-0.5 px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
+              <span className={`${isCompactLandscape ? 'text-[10px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
                 {getActiveMaqamLabel(activeTunedNotes, isAr)}
               </span>
               <div className="flex items-center gap-1 shrink-0">
@@ -1943,11 +1950,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            {/* 12-Key Blue & Black Scale Box (Enlarged +25-30% for Expressive Touch) */}
-            {renderBlueBlackScaleKeys('h-32 sm:h-36', 'h-20 sm:h-22')}
+            {/* 12-Key Blue & Black Scale Box (Responsive Height: Compact on Phone Landscape, Enlarged on iPad) */}
+            {renderBlueBlackScaleKeys(
+              isCompactLandscape ? 'h-[74px]' : 'h-32 sm:h-36 lg:h-44',
+              isCompactLandscape ? 'h-[42px]' : 'h-20 sm:h-22 lg:h-26',
+              isCompactLandscape
+            )}
 
             {/* Ready Maqam Combos */}
-            <div dir="ltr" className="grid grid-cols-5 gap-1 touch-pan-y">
+            <div dir="ltr" className="grid grid-cols-5 gap-1 shrink-0 touch-pan-y">
               {[
                 { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
                 { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
@@ -1968,7 +1979,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       }
                       applyCombo(c.notes, c.label);
                     })}
-                    className={`relative py-1 rounded-md font-mono font-black text-[9px] flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                    className={`relative ${isCompactLandscape ? 'py-0.5 text-[8px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
                       isLocked
                         ? 'bg-[#050507] text-neutral-500 opacity-75'
                         : isComboActive
@@ -1984,7 +1995,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* Memory P0 - P7 + SAVE */}
-            <div dir="ltr" className="flex items-center gap-1 touch-pan-y">
+            <div dir="ltr" className="flex items-center gap-1 shrink-0 touch-pan-y">
               <div className="grid grid-cols-8 gap-0.5 flex-1">
                 {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
                   const isLocked = !canUseProFeature('preset_slots', isPro);
@@ -1993,7 +2004,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       key={p}
                       {...getPressProps(ptrKey, () => recallMemorySlot(p))}
-                      className={`py-1 rounded font-mono font-bold text-[9px] flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                      className={`${isCompactLandscape ? 'py-0.5 text-[8px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
                         isLocked
                           ? 'bg-[#050507] text-neutral-500'
                           : activeMemorySlot === p
@@ -2009,7 +2020,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
               <button
                 {...getPressProps('l_save_mem', saveMemorySlot)}
-                className="px-2 py-1 rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold text-[9px] flex items-center gap-0.5 shrink-0 touch-pan-y"
+                className={`${isCompactLandscape ? 'px-1.5 py-0.5 text-[8px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
                 title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
               >
                 {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
@@ -2024,8 +2035,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
           {/* STYLES COLUMN */}
           {stageViewMode !== 'sounds_scale' && (
-          <div className={`${stageViewMode === 'styles_scale' ? 'col-span-7 lg:col-span-8' : 'col-span-4'} bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] p-2.5 flex flex-col justify-between space-y-2 touch-pan-y`}>
-            <div className="flex items-center justify-between pb-1">
+          <div className={`${stageViewMode === 'styles_scale' ? 'col-span-7 lg:col-span-8' : 'col-span-4'} h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] ${isCompactLandscape ? 'p-1.5 space-y-1' : 'p-2.5 space-y-2'} flex flex-col justify-between touch-pan-y`}>
+            <div className={`flex items-center justify-between ${isCompactLandscape ? 'pb-0' : 'pb-1'} shrink-0`}>
               <span className={`font-mono font-black text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
                 <Radio className={`w-3.5 h-3.5 ${styleTheme.accentText}`} />
                 <span>{isAr ? `الإيقاعات · B${activeStyleBank}` : `STYLES · B${activeStyleBank}`}</span>
@@ -2108,7 +2119,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             )}
 
             {/* Style Banks Jump Switcher (B1 - B8) */}
-            <div className="grid grid-cols-8 gap-1 touch-pan-y">
+            <div className="grid grid-cols-8 gap-1 shrink-0 touch-pan-y">
               {STYLE_BANK_NUMBERS.map((bankNum) => {
                 const isSelected = activeStyleBank === bankNum;
                 const customStyleColor = styleBankColors[bankNum] ? BANK_COLOR_PALETTE[styleBankColors[bankNum]] : null;
@@ -2118,7 +2129,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     key={`sty_bank_l_${bankNum}`}
                     type="button"
                     {...getPressProps(ptrKey, () => jumpToStyleBank(bankNum))}
-                    className={`relative py-1 rounded-lg font-mono font-black text-[10px] active-press touch-pan-y ${
+                    className={`relative ${isCompactLandscape ? 'py-0.5 text-[9px] rounded-md' : 'py-1 text-[10px] rounded-lg'} font-mono font-black active-press touch-pan-y ${
                       customStyleColor
                         ? isSelected
                           ? customStyleColor.tabActive
@@ -2145,7 +2156,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {render64StylesScrollGrid('landscape', stageViewMode === 'styles_scale')}
 
             {/* Variations / Main A-D (Sapphire Crystal Glow) & Break (Cyan Crystal Glow) */}
-            <div className="pt-1.5 flex items-center justify-between gap-1 text-[10px] font-mono touch-pan-y">
+            <div className={`${isCompactLandscape ? 'pt-0.5 text-[9px]' : 'pt-1.5 text-[10px]'} flex items-center justify-between gap-1 font-mono shrink-0 touch-pan-y`}>
               {([1, 2, 3, 4] as const).map(v => {
                 const isVarActive = activeVariation === v;
                 const varLabel = activeBrand === 'yamaha' ? ['A', 'B', 'C', 'D'][v - 1] : `V${v}`;
@@ -2163,7 +2174,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         showToast(`Variation ${v}`);
                       }
                     })}
-                    className={`relative flex-1 py-1 rounded-lg font-black text-center active-press touch-pan-y ${
+                    className={`relative flex-1 ${isCompactLandscape ? 'py-0.5 rounded-md' : 'py-1 rounded-lg'} font-black text-center active-press touch-pan-y ${
                       isVarActive
                         ? 'crystal-sapphire-jewel-active text-[#FFFFFF]'
                         : 'crystal-sapphire-jewel text-sky-100'
@@ -2182,7 +2193,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   }
                   showToast('Break');
                 })}
-                className="px-2.5 py-1 rounded-lg crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y"
+                className={`px-2.5 ${isCompactLandscape ? 'py-0.5 rounded-md' : 'py-1 rounded-lg'} crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y`}
               >
                 BRK
               </button>
@@ -2195,10 +2206,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         /* ========================================================================= */
         /* VERTICAL PORTRAIT VIEW: Controlled cleanly by the unified Top Switcher    */
         /* ========================================================================= */
-        <div className="space-y-2.5 w-full touch-pan-y">
+        <div className="space-y-2.5 md:space-y-0 md:gap-2.5 md:flex-1 md:min-h-0 md:flex md:flex-col w-full touch-pan-y">
 
           {/* Sound / Style Button Matrix */}
-          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[14px] p-2.5 sm:p-3 space-y-2 touch-pan-y">
+          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[14px] p-2.5 sm:p-3 space-y-2 md:flex-1 md:min-h-0 md:flex md:flex-col touch-pan-y">
 
             <div className="flex items-center justify-between text-xs pb-1">
               <span className="font-bold text-[#F8FAFC] flex items-center gap-1.5">
@@ -2437,7 +2448,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {stageViewMode === 'all' && (
               <div
                 ref={soundScrollRef}
-                className="overflow-y-auto touch-pan-y stage-smooth-surface h-[290px] sm:h-[340px] md:h-[380px] pr-0.5 space-y-2.5"
+                className="overflow-y-auto touch-pan-y stage-smooth-surface h-[290px] sm:h-[340px] md:flex-1 md:min-h-0 md:h-auto pr-0.5 space-y-2.5"
               >
                 <div
                   ref={(el) => {
@@ -2525,7 +2536,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
 
           {/* Blue/Black Scale Box + Custom Pads Directly Under It (Portrait View) */}
-          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] p-2.5 space-y-1.5">
+          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] p-2.5 space-y-1.5 md:shrink-0">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-1">
               <span className={`font-black ${theme.accentText} text-xs sm:text-sm truncate`}>
                 {getActiveMaqamLabel(activeTunedNotes, isAr)}
