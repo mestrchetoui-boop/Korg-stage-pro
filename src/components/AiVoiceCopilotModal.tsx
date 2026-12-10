@@ -176,6 +176,10 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   const silenceTimerRef = useRef<number | null>(null);
   const lastTranscriptRef = useRef<string>('');
   const committedVoiceRef = useRef<boolean>(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedAudioChunksRef = useRef<BlobPart[]>([]);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const cancelledRecordingRef = useRef<boolean>(false);
 
   useEffect(() => {
     return () => {
@@ -283,6 +287,19 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       }
     } catch {}
     try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        cancelledRecordingRef.current = true;
+        mediaRecorderRef.current.stop();
+      }
+      mediaRecorderRef.current = null;
+    } catch {}
+    try {
+      if (voiceStreamRef.current) {
+        voiceStreamRef.current.getTracks().forEach((t) => t.stop());
+        voiceStreamRef.current = null;
+      }
+    } catch {}
+    try {
       if (musicSessionRef.current) {
         musicSessionRef.current.cancel();
         musicSessionRef.current = null;
@@ -347,10 +364,6 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     } catch {}
   };
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const recordedAudioChunksRef = useRef<BlobPart[]>([]);
-  const voiceStreamRef = useRef<MediaStream | null>(null);
-
   const handleStartListening = async (_silentUnsupported = false) => {
     if (typeof window === 'undefined') return;
     if (isMusicListening && musicSessionRef.current) {
@@ -403,7 +416,12 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
 
     if (!SpeechRec) {
       // Fallback for iOS WKWebView: Use MediaRecorder + getUserMedia
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        setVoiceStatusNote(isAr ? 'الميكروفون غير مدعوم هنا — اكتب طلبك مباشرة.' : 'Microphone unavailable — type your request below.');
+        return;
+      }
       try {
+        cancelledRecordingRef.current = false;
         setVoiceStatusNote(isAr ? 'جاري الاستماع... اضغط مجدداً للإرسال' : 'Listening... tap again to send');
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         voiceStreamRef.current = stream;
@@ -432,22 +450,27 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
             voiceStreamRef.current.getTracks().forEach((t) => t.stop());
             voiceStreamRef.current = null;
           }
+          mediaRecorderRef.current = null;
           setIsListening(false);
           setVoiceStatusNote(null);
+
+          if (cancelledRecordingRef.current) {
+            recordedAudioChunksRef.current = [];
+            return;
+          }
 
           const outMime = recorder.mimeType || chosenMime || 'audio/webm';
           const blob = new Blob(recordedAudioChunksRef.current, { type: outMime });
           recordedAudioChunksRef.current = [];
 
-          if (blob.size < 1000) {
+          if (blob.size < 800) {
             setVoiceStatusNote(isAr ? 'التسجيل قصير جداً، حاول مجدداً.' : 'Recording too short, try again.');
             return;
           }
 
-          // Convert blob to base64 and send to queryGeminiDirectClient
           try {
             setIsLoading(true);
-            setVoiceStatusNote(isAr ? 'جاري تحليل الصوت بالمساعد الذكي...' : 'Transcribing & analyzing audio...');
+            setVoiceStatusNote(isAr ? 'جاري تحليل الصوت بالمساعد الذكي...' : 'Transcribing audio...');
             const reader = new FileReader();
             const base64Data = await new Promise<string>((resolve, reject) => {
               reader.onloadend = () => {
@@ -459,27 +482,42 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               reader.readAsDataURL(blob);
             });
 
-            const recentHistory = messages.map((m) => ({
-              sender: m.sender,
-              text: m.text,
-            }));
-
             const directResult = await queryGeminiDirectClient({
-              userMessage: isAr ? 'استمع إلى هذا المقطع الصوتي للمستخدم وأجب على طلبه أو نفذ أمره الموسيقي بدقة.' : 'Listen to this user audio recording and fulfill their musical request accurately.',
-              mediaAttachments: [{ mimeType: outMime, data: base64Data, fileName: 'voice_command.m4a' }],
-              history: recentHistory.slice(-10),
+              userMessage: isAr
+                ? 'فرّغ الكلام المنطوق في هذا التسجيل الصوتي حرفياً فقط (بالعربية أو التونسية أو الإنجليزية) بدون أي شرح أو مقدمات أو علامات اقتباس. إذا لم تسمع كلاماً واضحاً أعد نصاً فارغاً فقط.'
+                : 'Transcribe ONLY the exact spoken words in this audio recording with no explanation, quotes, or extra commentary. If no clear speech is heard, return empty string.',
+              mediaAttachments: [
+                {
+                  mimeType: outMime.split(';')[0] || 'audio/mp4',
+                  data: base64Data,
+                  fileName: outMime.includes('mp4') ? 'voice_command.m4a' : 'voice_command.webm',
+                  kind: 'audio',
+                },
+              ],
             });
 
             setIsLoading(false);
             setVoiceStatusNote(null);
 
-            const transcribedText = (directResult.text || '').trim();
-            if (transcribedText) {
-              void handleSendMessage(transcribedText);
+            const rawTranscript = (directResult.text || '').replace(/^["'«»\s]+|["'«»\s]+$/g, '').trim();
+            const looksLikeRefusal =
+              !rawTranscript ||
+              rawTranscript === BUSY_ASSISTANT_AR ||
+              rawTranscript === BUSY_ASSISTANT_EN ||
+              /(?:لم\s*(?:يتم\s*)?(?:ترفق|ارفاق|أرفق)|لا\s*يوجد\s*(?:ملف|مقطع|صوت)|عذراً.*(?:صوت|ملف|مقطع)|cannot\s*(?:hear|access|process)\s*(?:the\s*)?audio|no\s*audio\s*attached)/i.test(
+                rawTranscript
+              );
+
+            if (!looksLikeRefusal) {
+              void handleSendMessage(rawTranscript);
             } else {
-              setVoiceStatusNote(isAr ? 'تعذر التعرف على الكلام، حاول مرة أخرى.' : 'Could not recognize speech, try again.');
+              setVoiceStatusNote(
+                isAr
+                  ? 'تعذر تفريغ الكلام صوتياً — يمكنك الكتابة مباشرة أو استخدام زر "عزف حي".'
+                  : 'Could not transcribe speech — type below or use Live Music.'
+              );
             }
-          } catch (err) {
+          } catch {
             setIsLoading(false);
             setVoiceStatusNote(isAr ? 'حدث خطأ أثناء معالجة الصوت.' : 'Error processing audio.');
           }

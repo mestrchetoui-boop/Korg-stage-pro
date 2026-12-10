@@ -25,19 +25,13 @@ const SYSTEM_PROMPT = `أنت المساعد الموسيقي والتقني ا�
 أجب بذكاء واحترافية وبشكل مفيد وطبيعي على كافة أسئلة الموسيقى، المقامات، الطبوع التونسية والمغاربية، برمجة الأورج والـ MIDI، وتحليل ملفات السيت SET و Korg Kronos (PCG, KSC, KMP) والملفات الصوتية والمستندات، وكذلك الأسئلة العامة.`;
 
 export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions): Promise<DirectGeminiResult> {
-  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
-    { role: 'system', content: SYSTEM_PROMPT },
-  ];
-
-  for (const item of (options.history || []).slice(-8)) {
-    const txt = (item.text || '').trim();
-    if (txt) {
-      messages.push({
-        role: item.sender === 'assistant' ? 'assistant' : 'user',
-        content: txt.slice(0, 1000),
-      });
-    }
-  }
+  const history = (options.history || [])
+    .slice(-8)
+    .map((item) => ({
+      sender: item.sender,
+      text: (item.text || '').trim().slice(0, 1000),
+    }))
+    .filter((item) => item.text.length > 0);
 
   let prompt = (options.userMessage || '').trim();
   if (options.technicalSummaryText) {
@@ -47,13 +41,102 @@ export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions)
     prompt += `\n\n[حالة المسرح والأورج]:\n${options.appStateJson}`;
   }
 
-  if (!prompt) {
+  const mediaAttachments = Array.isArray(options.mediaAttachments) ? options.mediaAttachments : [];
+  const hasAudioAttachment = mediaAttachments.some((m) => m.mimeType?.startsWith('audio/'));
+
+  if (!prompt && mediaAttachments.length === 0) {
     return { text: '', functionCalls: [] };
   }
 
-  messages.push({ role: 'user', content: prompt });
-
   const timeoutMs = options.timeoutMs && options.timeoutMs > 0 ? options.timeoutMs : 16000;
+
+  // 0. If running on a host with Express backend (/api/ai/copilot), use server-side Gemini (full audio/multimodal & tools)
+  const canTryServerApi =
+    typeof window !== 'undefined' &&
+    (window.location.protocol === 'http:' || window.location.protocol === 'https:') &&
+    !window.location.hostname.endsWith('github.io');
+
+  if (canTryServerApi && (mediaAttachments.length > 0 || options.fileAnalysisReport)) {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+      let parsedState: Record<string, unknown> | undefined;
+      if (options.appStateJson) {
+        try {
+          parsedState = JSON.parse(options.appStateJson) as Record<string, unknown>;
+        } catch {}
+      }
+      const res = await fetch('/api/ai/copilot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          message: options.userMessage || prompt,
+          history,
+          mediaAttachments,
+          fileAnalysisReport: options.fileAnalysisReport,
+          technicalSummaryText: options.technicalSummaryText,
+          activeContext: parsedState,
+        }),
+        signal: controller.signal,
+      });
+      window.clearTimeout(timer);
+
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        const text = typeof data?.text === 'string' ? data.text.trim() : '';
+        if (data?.available !== false && text) {
+          if (typeof options.onStreamChunk === 'function') {
+            options.onStreamChunk(text);
+          }
+          return {
+            text,
+            functionCalls: Array.isArray(data?.functionCalls) ? data.functionCalls : [],
+          };
+        }
+      }
+    } catch {
+      // Fall through to open AI client
+    }
+  }
+
+  // Build OpenAI-compatible messages
+  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: unknown }> = [
+    { role: 'system', content: SYSTEM_PROMPT },
+  ];
+
+  for (const item of history) {
+    messages.push({
+      role: item.sender === 'assistant' ? 'assistant' : 'user',
+      content: item.text,
+    });
+  }
+
+  if (mediaAttachments.length > 0) {
+    const contentParts: Array<Record<string, unknown>> = [{ type: 'text', text: prompt || 'Analyze attached media.' }];
+    for (const att of mediaAttachments) {
+      if (att.mimeType?.startsWith('image/')) {
+        contentParts.push({
+          type: 'image_url',
+          image_url: { url: `data:${att.mimeType};base64,${att.data}` },
+        });
+      } else if (att.mimeType?.startsWith('audio/')) {
+        const fmt = att.mimeType.includes('wav')
+          ? 'wav'
+          : att.mimeType.includes('mpeg') || att.mimeType.includes('mp3')
+            ? 'mp3'
+            : att.mimeType.includes('mp4') || att.mimeType.includes('m4a')
+              ? 'mp4'
+              : 'webm';
+        contentParts.push({
+          type: 'input_audio',
+          input_audio: { data: att.data, format: fmt },
+        });
+      }
+    }
+    messages.push({ role: 'user', content: contentParts });
+  } else {
+    messages.push({ role: 'user', content: prompt });
+  }
 
   // 1. Primary endpoint: Pollinations AI OpenAI chat completions endpoint (POST JSON)
   try {
@@ -69,7 +152,7 @@ export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions)
       body: JSON.stringify({
         model: 'openai',
         messages,
-        temperature: 0.6,
+        temperature: hasAudioAttachment ? 0.1 : 0.6,
       }),
       signal: controller.signal,
     });
@@ -87,6 +170,11 @@ export async function queryGeminiDirectClient(options: DirectGeminiQueryOptions)
     }
   } catch {
     // Continue to fallback
+  }
+
+  // Never fall back to text-only GET endpoint when the request relies on an audio recording
+  if (hasAudioAttachment) {
+    return { text: '', functionCalls: [] };
   }
 
   // 2. Secondary endpoint: Pollinations direct GET endpoint with full query

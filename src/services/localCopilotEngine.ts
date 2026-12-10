@@ -1191,7 +1191,7 @@ export function hasExplicitExecutionCommand(rawInput: string, normInput?: string
   }
 
   const hasArabicImperative =
-    /(?:^|\s)(?:ارفع|علي|علّي|زيد|زود|اخفض|انقص|نقص|وطي|نزل|خفف|قلل|افتح|شغل|شغّل|ابدا|ابدأ|اوقف|وقف|ايقاف|اطفي|اطفئ|اضبط|ضع|حط|خلي|اجعل|رجع|رجعلي|رجّع|رجعي|استعد|استعادة|استرجع|طبق|طبّق|فعل|فعّل|شرق|شرّق|اكتم|كتم|فك\s*كتم|الغي|الغ|صفر|صفّر|نظف|نظّف|بدل|بدّل|غير|غيّر|اقلب|حول|حوّل|اختر|اختار|هات|اعطيني|عطيني|جيب|سجل|سجّل|احفظ|انهي|انتقل|اذهب|وديني|روح|اغلق|اقفل|اخفي|امسح|شيل|نحي|صفي|تجاهل|بانيك|اسكت|سرع|بطئ)(?=\s|$)/i.test(
+    /(?:^|\s)(?:ارفع|علي|علّي|زيد|زود|اخفض|انقص|نقص|وطي|نزل|خفف|قلل|افتح|شغل|شغّل|ابدا|ابدأ|اوقف|وقف|ايقاف|اطفي|اطفئ|اضبط|ضع|حط|خلي|اجعل|رجع|رجعلي|رجّع|رجعي|استعد|استعادة|استرجع|طبق|طبّق|فعل|فعّل|شرق|شرّق|اكتم|كتم|فك\s*كتم|الغي|الغ|صفر|صفّر|نظف|نظّف|بدل|بدّل|غير|غيّر|اقلب|حول|حوّل|اختر|اختار|هات|اعطيني|عطيني|جيب|سجل|سجّل|احفظ|انهي|انتقل|اذهب|وديني|روح|ادخل|دخول|تغيير|تبديل|تحويل|تفعيل|تشغيل|اغلق|اقفل|اخفي|امسح|شيل|نحي|صفي|تجاهل|بانيك|اسكت|سرع|بطئ)(?:ها|ه|ني|لي)?(?=\s|$)/i.test(
       norm
     );
 
@@ -1203,7 +1203,20 @@ export function hasExplicitExecutionCommand(rawInput: string, normInput?: string
       norm
     );
 
-  return hasArabicImperative || hasRestoreOrPanicToken || hasEnglishImperative;
+  // Also allow short direct stage voice commands (e.g., "بياتي", "المسرح", "التشريق", "صفحة الكاريوكي", "صفحة الإعدادات", "عود")
+  const wordsCount = norm.split(/\s+/).filter(Boolean).length;
+  const isShortDirectStageVoice =
+    wordsCount >= 1 &&
+    wordsCount <= 4 &&
+    !isQuestionOrLongInquiry(rawInput, norm) &&
+    (/(?:^|\s)(?:صفحه|مسرح|رئيسيه|تشريق|مقامات|كاريوكي|كاراوكي|اعدادات|بيتش|ميكسر|ماسترينغ|ماستر|باس|مدير\s*ال?سيت|صوت|ايقاع|رتم|stage|tashreeq|karaoke|settings|pitch|mixer|mastering|bass|effects)(?=\s|$)/i.test(
+      norm
+    ) ||
+      MAQAM_DEFS.some((m) => m.keywords.test(norm)) ||
+      SOUND_KEYWORD_MAP.some((s) => s.regex.test(norm)) ||
+      STYLE_ALIAS_MAP.some((s) => s.regex.test(norm)));
+
+  return hasArabicImperative || hasRestoreOrPanicToken || hasEnglishImperative || isShortDirectStageVoice;
 }
 
 function detectMixerTrack(norm: string): MixerTrackId | null {
@@ -2294,7 +2307,21 @@ export function runBuiltInSmartCopilot(
       };
     }
 
-    if (/(?:افتح|اذهب|انتقل|وريني|شغل|وديني|روح\s*ل|اقلب|حول|هات|عطيني|نبي|ابغي|عايز|نحب|بدي)\s*(?:ال?ميكسر|ال?ماسترينغ|ال?ماستر|ال?تشريق|ال?مقامات|ال?اعدادات|ال?بيتش|ال?مسرح|ال?صفحه\s*ال?رئيسيه)|(?:ارجع|روح)\s*ل?(?:ل?مسرح|ل?تشريق|ل?ميكسر|ل?اعدادات)/i.test(norm)) {
+    const hasTabNavVerb =
+      /(?:افتح|اذهب|انتقل|وريني|شغل|وديني|روح|ادخل|اقلب|حول|غير|بدل|تغيير|تبديل|تحويل|ارجع|هات|عطيني|نبي|ابغي|عايز|نحب|بدي|صفحه|open|go\s*to|switch|navigate|show)/i.test(
+        norm
+      ) || norm.split(/\s+/).filter(Boolean).length <= 3;
+
+    const mentionsAppTab =
+      /(?:ميكسر|mixer|ماسترينغ|ماستر|mastering|كاريوكي|كاراوكي|karaoke|اعدادات|settings|بيتش|pitch|مسرح|صفحه\s*رئيسيه|stage|تشريق|tashreeq|مقامات|اوتو\s*باس|باس|bass|نفس|نفخ|breath|مدير\s*ال?سيت|pa.?manager)/i.test(
+        norm
+      );
+
+    if (
+      hasTabNavVerb &&
+      mentionsAppTab &&
+      !/(?:اعزف|نغم|سلم|مقام\s+(?:بياتي|راست|صبا|حجاز|كرد|نهاوند|عجم|سيكاه|ذيل|مزموم|اصبعين|فزاني))/i.test(norm)
+    ) {
       let targetTab: string | null = null;
       let mixerSubTab: 'maxx_eq' | 'maxx_audio' | 'midi_mixer' | null = null;
       if (/(?:ميكسر|mixer)/i.test(norm)) {
@@ -2303,16 +2330,35 @@ export function runBuiltInSmartCopilot(
       } else if (/(?:ماستر|ماسترينغ|eq|mastering)/i.test(norm)) {
         targetTab = 'effects';
         mixerSubTab = 'maxx_eq';
-      } else if (/(?:كاريوكي|karaoke)/i.test(norm)) {
+      } else if (/(?:كاريوكي|كاراوكي|karaoke)/i.test(norm)) {
         targetTab = 'karaoke';
-      } else if (/(?:اعدادات|الميدي|midi)/i.test(norm)) {
+      } else if (/(?:اعدادات|settings)/i.test(norm)) {
         targetTab = 'settings';
       } else if (/(?:بيتش|pitch)/i.test(norm)) {
         targetTab = 'pitch';
+      } else if (/(?:تشريق|tashreeq|مقامات)/i.test(norm)) {
+        targetTab = 'tashreeq';
+      } else if (/(?:باس|bass)/i.test(norm)) {
+        targetTab = 'bass';
+      } else if (/(?:نفس|نفخ|breath)/i.test(norm)) {
+        targetTab = 'breath';
+      } else if (/(?:مدير\s*ال?سيت|pa.?manager)/i.test(norm)) {
+        targetTab = 'pa_manager';
       } else if (/(?:مسرح|رئيسيه|stage)/i.test(norm)) {
         targetTab = 'stage';
       }
       if (targetTab) {
+        const tabLabelsAr: Record<string, string> = {
+          stage: 'المسرح',
+          tashreeq: 'التشريق والمقامات',
+          pitch: 'البيتش والانحناء',
+          karaoke: 'الكاريوكي',
+          bass: 'الأوتو باص',
+          breath: 'التحكم بالنفس',
+          effects: mixerSubTab === 'midi_mixer' ? 'الميكسر' : 'الماسترينغ',
+          pa_manager: 'مدير السيت',
+          settings: 'الإعدادات',
+        };
         try {
           window.dispatchEvent(new CustomEvent('korg-app-navigate-tab', { detail: { tab: targetTab } }));
           if (mixerSubTab) {
@@ -2323,8 +2369,10 @@ export function runBuiltInSmartCopilot(
         } catch {}
         return {
           handled: true,
-          shortStatusText: isAr ? `تم فتح ${targetTab === 'effects' ? (mixerSubTab === 'midi_mixer' ? 'الميكسر' : 'الماسترينغ') : targetTab} ✓` : `Opened ${targetTab} ✓`,
-          replyText: isAr ? 'تم الانتقال إلى الصفحة المطلوبة بنجاح.' : `Navigated to requested view (${targetTab}).`,
+          shortStatusText: isAr ? `تم فتح ${tabLabelsAr[targetTab] || targetTab} ✓` : `Opened ${targetTab} ✓`,
+          replyText: isAr
+            ? `تم الانتقال إلى صفحة ${tabLabelsAr[targetTab] || targetTab} بنجاح.`
+            : `Navigated to requested view (${targetTab}).`,
         };
       }
     }
@@ -2384,7 +2432,7 @@ export function runBuiltInSmartCopilot(
       /(?:بنك|بانك|يوزر|برفورمانس|bank|user|slot|perf|\d)/i.test(norm);
 
     const wantsPrevSound = /(?:ال?صوت\s*(?:ال?سابق|ال?قديم)|اللي\s*قبله|رجع\s*ال?صوت|previous\s*(?:sound)?|prev\s*(?:sound)?)/i.test(norm);
-    const wantsNextSound = /(?:(?:بدل|غير|اقلب|حول)\s*(?:لي\s*)?ال?صوت|صوت\s*(?:تاني|ثاني|اخر|جديد|غيره)|اعطيني\s*صوت\s*غيره|هات\s*صوت\s*(?:تاني|غيره)|جيب\s*صوت\s*(?:تاني|غيره)|ال?صوت\s*(?:ال?جاي|ال?تالي)|اللي\s*بعده|التالي|next\s*(?:sound)?)/i.test(norm);
+    const wantsNextSound = /(?:(?:بدل|غير|اقلب|حول)\s*(?:لي\s*)?ال?صوت|(?:بدلها|غيرها|اقلبها|حولها)|(?:تغيير|تبديل)\s*ال?صوت|صوت\s*(?:تاني|ثاني|اخر|جديد|غيره)|اعطيني\s*صوت\s*غيره|هات\s*صوت\s*(?:تاني|غيره)|جيب\s*صوت\s*(?:تاني|غيره)|ال?صوت\s*(?:ال?جاي|ال?تالي)|اللي\s*بعده|التالي|next\s*(?:sound)?)/i.test(norm);
 
     if (!hasSpecificInstrumentOrScale && (wantsPrevSound || wantsNextSound)) {
       const nextPad = getNextOrPrevSoundPad(wantsPrevSound ? 'prev' : 'next');

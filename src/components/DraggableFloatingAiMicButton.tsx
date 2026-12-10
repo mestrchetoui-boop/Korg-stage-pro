@@ -14,6 +14,7 @@ import {
   createAndUnlockAudioContext,
   ensureNativeAudioPermission,
 } from '../utils/microphonePermission';
+import { queryGeminiDirectClient } from '../services/geminiDirectClient';
 
 const MIC_BTN_POS_KEY = 'korg_ai_mic_btn_pos';
 const MIC_BTN_SIZE = 44;
@@ -117,6 +118,10 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
   const toastTimerRef = useRef<number | null>(null);
   const lastTranscriptRef = useRef<string>('');
   const committedRef = useRef<boolean>(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedAudioChunksRef = useRef<BlobPart[]>([]);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+  const cancelledRecordingRef = useRef<boolean>(false);
 
   const actionsRef = useRef({
     activeBrand,
@@ -185,6 +190,19 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
       try {
         recognitionRef.current?.stop();
       } catch {}
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          cancelledRecordingRef.current = true;
+          mediaRecorderRef.current.stop();
+        }
+        mediaRecorderRef.current = null;
+      } catch {}
+      try {
+        if (voiceStreamRef.current) {
+          voiceStreamRef.current.getTracks().forEach((t) => t.stop());
+          voiceStreamRef.current = null;
+        }
+      } catch {}
     };
   }, []);
 
@@ -233,22 +251,23 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
       onPanic: ctx.onPanic,
     };
 
+    // Always execute built-in app, tab, Maqam, Sound, and Style commands FIRST (both online and offline)
+    const result = runBuiltInSmartCopilot(trimmed, actionsObj);
+
+    if (result.handled) {
+      const compact =
+        result.shortStatusText ||
+        (result.replyText
+          ? result.replyText.split('\n')[0].slice(0, 95)
+          : msgLang === 'ar'
+          ? 'تم التنفيذ ✓'
+          : 'Done ✓');
+      showQuickToast(compact);
+      speakVoiceAnswer(compact, msgLang);
+      return;
+    }
+
     if (!currentlyOnline) {
-      const result = runBuiltInSmartCopilot(trimmed, actionsObj);
-
-      if (result.handled) {
-        const compact =
-          result.shortStatusText ||
-          (result.replyText
-            ? result.replyText.split('\n')[0].slice(0, 95)
-            : msgLang === 'ar'
-            ? 'تم التنفيذ ✓'
-            : 'Done ✓');
-        showQuickToast(compact);
-        speakVoiceAnswer(compact, msgLang);
-        return;
-      }
-
       const offlineNote = matchOfflineEncyclopediaOnly(trimmed, msgLang, ctx.activeTab, ctx.activeQuarterNotes);
       if (offlineNote) {
         const shortOffline = offlineNote.replace(/\s+/g, ' ').trim();
@@ -328,7 +347,7 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
     }
   };
 
-  const startDirectStageVoice = () => {
+  const startDirectStageVoice = async () => {
     if (typeof window === 'undefined') return;
 
     // Immediately mute any active speechSynthesis playback
@@ -338,7 +357,15 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
       }
     } catch {}
 
-    // If already listening, stop and immediately execute what was captured
+    // If already recording via MediaRecorder (iOS WKWebView), stop & transcribe now
+    if (isListening && mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+      return;
+    }
+
+    // If already listening via SpeechRecognition, stop and immediately execute what was captured
     if (isListening && recognitionRef.current) {
       commitVoiceCapture();
       return;
@@ -353,10 +380,116 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
       webkitSpeechRecognition?: new () => StageSpeechRecognition;
     };
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+
     if (!SpeechRec) {
-      showQuickToast(isAr ? 'الاستماع الفوري غير مدعوم — فتح المحادثة' : 'Voice unsupported — opening chat');
-      actionsRef.current.onOpenVoiceCopilot();
-      return;
+      // iOS WKWebView fallback: capture via getUserMedia + MediaRecorder
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        actionsRef.current.onOpenVoiceCopilot();
+        return;
+      }
+
+      try {
+        cancelledRecordingRef.current = false;
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        voiceStreamRef.current = stream;
+
+        const mimeCandidates = [
+          'audio/mp4;codecs=mp4a.40.2',
+          'audio/mp4',
+          'audio/webm;codecs=opus',
+          'audio/ogg;codecs=opus',
+          'audio/webm',
+        ];
+        const chosenMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+        const recorder = chosenMime
+          ? new MediaRecorder(stream, { mimeType: chosenMime, audioBitsPerSecond: 128000 })
+          : new MediaRecorder(stream);
+
+        recordedAudioChunksRef.current = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) {
+            recordedAudioChunksRef.current.push(ev.data);
+          }
+        };
+
+        recorder.onstop = async () => {
+          if (voiceStreamRef.current) {
+            voiceStreamRef.current.getTracks().forEach((t) => t.stop());
+            voiceStreamRef.current = null;
+          }
+          mediaRecorderRef.current = null;
+          setIsListening(false);
+          setInterimText('');
+
+          if (cancelledRecordingRef.current) {
+            recordedAudioChunksRef.current = [];
+            return;
+          }
+
+          const outMime = recorder.mimeType || chosenMime || 'audio/mp4';
+          const blob = new Blob(recordedAudioChunksRef.current, { type: outMime });
+          recordedAudioChunksRef.current = [];
+
+          if (blob.size < 800) {
+            showQuickToast(isAr ? 'التسجيل قصير جداً — حاول مجدداً' : 'Recording too short — try again');
+            return;
+          }
+
+          try {
+            showQuickToast(isAr ? 'جاري تحليل الأمر الصوتي...' : 'Analyzing voice command...');
+            const reader = new FileReader();
+            const base64Data = await new Promise<string>((resolve, reject) => {
+              reader.onloadend = () => {
+                const res = reader.result as string;
+                const b64 = res.includes(',') ? res.split(',')[1] : res;
+                resolve(b64);
+              };
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            });
+
+            const directResult = await queryGeminiDirectClient({
+              userMessage: isAr
+                ? 'فرّغ الكلام المنطوق في هذا التسجيل الصوتي حرفياً فقط (بالعربية أو التونسية أو الإنجليزية) بدون أي شرح أو مقدمات أو علامات اقتباس. إذا لم تسمع كلاماً واضحاً أعد نصاً فارغاً فقط.'
+                : 'Transcribe ONLY the exact spoken words in this audio recording with no explanation, quotes, or extra commentary. If no clear speech is heard, return empty string.',
+              mediaAttachments: [
+                {
+                  mimeType: outMime.split(';')[0] || 'audio/mp4',
+                  data: base64Data,
+                  fileName: outMime.includes('mp4') ? 'stage_voice.m4a' : 'stage_voice.webm',
+                  kind: 'audio',
+                },
+              ],
+            });
+
+            const rawTranscript = (directResult.text || '').replace(/^["'«»\s]+|["'«»\s]+$/g, '').trim();
+            const looksInvalid =
+              !rawTranscript ||
+              /(?:المساعد الذكي مشغول|currently busy|لم\s*(?:يتم\s*)?(?:ترفق|ارفاق|أرفق)|لا\s*يوجد\s*(?:ملف|مقطع|صوت)|عذراً.*(?:صوت|ملف|مقطع)|cannot\s*(?:hear|access|process)\s*(?:the\s*)?audio|no\s*audio\s*attached)/i.test(
+                rawTranscript
+              );
+
+            if (!looksInvalid) {
+              await executeSpokenCommand(rawTranscript);
+            } else {
+              actionsRef.current.onOpenVoiceCopilot();
+            }
+          } catch {
+            actionsRef.current.onOpenVoiceCopilot();
+          }
+        };
+
+        mediaRecorderRef.current = recorder;
+        recorder.start(250);
+        setIsListening(true);
+        setInterimText(isAr ? 'جاري الاستماع... اضغط مجدداً للتنفيذ' : 'Listening... tap again to run');
+        return;
+      } catch {
+        setIsListening(false);
+        setInterimText('');
+        actionsRef.current.onOpenVoiceCopilot();
+        return;
+      }
     }
 
     try {
@@ -403,7 +536,7 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
         setInterimText('');
         recognitionRef.current = null;
         if (!committedRef.current) {
-          showQuickToast(isAr ? 'تعذر التقاط الصوت — تأكد من إذن الميكروفون' : 'Mic capture failed — check permission');
+          actionsRef.current.onOpenVoiceCopilot();
         }
       };
 
@@ -425,6 +558,7 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
     } catch {
       setIsListening(false);
       recognitionRef.current = null;
+      actionsRef.current.onOpenVoiceCopilot();
     }
   };
 
@@ -489,7 +623,7 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
       suppressClickRef.current = false;
       return;
     }
-    startDirectStageVoice();
+    void startDirectStageVoice();
   };
 
   return (
