@@ -22,6 +22,7 @@ import {
   Volume2,
   VolumeX,
   Bot,
+  Camera,
 } from 'lucide-react';
 import { UiThemeId, UI_THEME_PRESETS } from '../data/uiThemes';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
@@ -69,6 +70,7 @@ interface HeaderProps {
   onToggleTaptic?: () => void;
   midiPulseActive?: boolean;
   midiPulseDir?: 'tx' | 'rx';
+  isPerformanceActive?: boolean;
   onOpenAiAssistant?: () => void;
 }
 
@@ -102,6 +104,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTaptic,
   midiPulseActive = false,
   midiPulseDir = 'tx',
+  isPerformanceActive = false,
   onOpenAiAssistant,
 }) => {
   const isAr = lang === 'ar';
@@ -124,8 +127,180 @@ export const Header: React.FC<HeaderProps> = ({
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const navScrollRef = useRef<HTMLDivElement | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [headerAvatar, setHeaderAvatar] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('maqam_stage_pro_header_avatar_v1');
+      return saved && saved.startsWith('data:image/') ? saved : '';
+    } catch {
+      return '';
+    }
+  });
+  const [activeSoundName, setActiveSoundName] = useState<string>(() => {
+    try {
+      const savedName = localStorage.getItem('korg_stage_active_sound_name');
+      if (savedName && savedName.trim()) return savedName.trim();
+      const activeId = localStorage.getItem('korg_stage_active_sound_id') || 'snd_0';
+      const rawPads = localStorage.getItem('korg_arabscale_sounds');
+      if (rawPads) {
+        const parsed = JSON.parse(rawPads);
+        if (Array.isArray(parsed)) {
+          const match = parsed.find((p: { id?: string; name?: string }) => p?.id === activeId);
+          if (match?.name?.trim()) return match.name.trim();
+        }
+      }
+    } catch {}
+    return 'STRING 1';
+  });
+
+  const [isRhythmActive, setIsRhythmActive] = useState<boolean>(false);
+  const [tapSurgeActive, setTapSurgeActive] = useState<boolean>(false);
+  const [isPageHidden, setIsPageHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+  const tapSurgeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const syncVisibility = () => {
+      const hidden = Boolean(document.hidden);
+      setIsPageHidden(hidden);
+      document.documentElement.classList.toggle('battery-saver-paused', hidden);
+      if (hidden) {
+        if (tapSurgeTimerRef.current !== null) {
+          window.clearTimeout(tapSurgeTimerRef.current);
+          tapSurgeTimerRef.current = null;
+        }
+        setTapSurgeActive(false);
+      }
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      document.documentElement.classList.remove('battery-saver-paused');
+    };
+  }, []);
+
+  const triggerTapSurge = () => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    setTapSurgeActive(true);
+    if (tapSurgeTimerRef.current !== null) {
+      window.clearTimeout(tapSurgeTimerRef.current);
+    }
+    tapSurgeTimerRef.current = window.setTimeout(() => {
+      tapSurgeTimerRef.current = null;
+      setTapSurgeActive(false);
+    }, 780);
+  };
+
+  useEffect(() => {
+    const onActiveSoundChanged = (ev: Event) => {
+      const detailName = (ev as CustomEvent<{ name?: string }>).detail?.name;
+      if (detailName && detailName.trim()) {
+        setActiveSoundName(detailName.trim());
+        triggerTapSurge();
+      }
+    };
+    const onRhythmStatus = (ev: Event) => {
+      const playing = Boolean((ev as CustomEvent<{ isPlaying?: boolean }>).detail?.isPlaying);
+      setIsRhythmActive(playing);
+      if (playing) {
+        triggerTapSurge();
+      }
+    };
+    const onMainInteraction = (ev: Event) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest?.('main button, main [role="button"], main canvas')) {
+        triggerTapSurge();
+      }
+    };
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === 'korg_stage_active_sound_name' && ev.newValue && ev.newValue.trim()) {
+        setActiveSoundName(ev.newValue.trim());
+      }
+    };
+    window.addEventListener('korg-active-sound-changed', onActiveSoundChanged as EventListener);
+    window.addEventListener('korg-ecg-rhythm-status', onRhythmStatus as EventListener);
+    window.addEventListener('pointerdown', onMainInteraction, { capture: true, passive: true });
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('korg-active-sound-changed', onActiveSoundChanged as EventListener);
+      window.removeEventListener('korg-ecg-rhythm-status', onRhythmStatus as EventListener);
+      window.removeEventListener('pointerdown', onMainInteraction, { capture: true });
+      window.removeEventListener('storage', onStorage);
+      if (tapSurgeTimerRef.current !== null) {
+        window.clearTimeout(tapSurgeTimerRef.current);
+        tapSurgeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const isEcgLivePlaying = midiPulseActive || isRhythmActive || isPerformanceActive || tapSurgeActive;
+  const ecgBaseStroke = isMidiConnected ? '#10B981' : '#D4AF37';
+  const ecgGlowStroke = isEcgLivePlaying
+    ? isMidiConnected
+      ? '#6EE7B7'
+      : '#FEF08A'
+    : isMidiConnected
+      ? '#34D399'
+      : '#F5D061';
+  const ecgTraceClass = isEcgLivePlaying
+    ? 'ecg-trace-active'
+    : isMidiConnected
+      ? 'ecg-trace-connected'
+      : 'ecg-trace-standby';
+
+  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const saveBase64 = (dataUrl: string) => {
+      if (!dataUrl || !dataUrl.startsWith('data:image/')) return;
+      setHeaderAvatar(dataUrl);
+      try {
+        localStorage.setItem('maqam_stage_pro_header_avatar_v1', dataUrl);
+      } catch {}
+    };
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) return;
+
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 256;
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round((img.width || maxDim) * scale));
+          const h = Math.max(1, Math.round((img.height || maxDim) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            saveBase64(rawDataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          const isPngLike = file.type === 'image/png' || file.type === 'image/webp';
+          const compressed = isPngLike
+            ? canvas.toDataURL('image/png')
+            : canvas.toDataURL('image/jpeg', 0.88);
+          saveBase64(compressed || rawDataUrl);
+        } catch {
+          saveBase64(rawDataUrl);
+        }
+      };
+      img.onerror = () => saveBase64(rawDataUrl);
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
 
   const updateNavScrollHints = () => {
     const el = navScrollRef.current;
@@ -434,28 +609,10 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Middle Row: Centered Solid Gold App Name / WAEL CHETOUI + Gold PRO Button */}
+        {/* Middle Row: Gold PRO Button + Centered Solid Gold App Name / WAEL CHETOUI + 54px Gold Profile/Logo Circle on Right */}
         <div dir="ltr" className="w-full flex flex-wrap items-center justify-center gap-2.5 text-center py-0.5">
-          <div className="flex flex-col items-center justify-center text-center">
-            <h1
-              style={{ color: '#F5D061', fontSize: '16px', fontWeight: 800, lineHeight: 1.3 }}
-              className="header-brand-gold whitespace-nowrap"
-            >
-              Korg &amp; Yamaha Pro
-            </h1>
-            <button
-              type="button"
-              onClick={onSignatureTap}
-              onContextMenu={(e) => e.preventDefault()}
-              style={{ color: '#D4AF37', fontSize: '11px', letterSpacing: '2px', fontWeight: 700, lineHeight: 1.25 }}
-              className="header-dev-gold uppercase select-none touch-manipulation cursor-default whitespace-nowrap mt-0.5"
-            >
-              WAEL CHETOUI
-            </button>
-          </div>
-
           {isPro ? (
-            <span className="px-2.5 py-1 rounded-lg hardware-keycap-gold-active text-[#0B0D12] text-[10px] font-black tracking-wider inline-flex items-center gap-1 shrink-0 leading-none shadow-[0_0_12px_rgba(245,208,97,0.35)]">
+            <span className="px-2.5 py-1 rounded-lg hardware-keycap-gold-active royal-gold-pulse text-[#0B0D12] text-[10px] font-black tracking-wider inline-flex items-center gap-1 shrink-0 leading-none shadow-[0_0_12px_rgba(245,208,97,0.35)]">
               <Crown className="w-3 h-3 text-[#0B0D12]" />
               PRO
             </span>
@@ -463,12 +620,98 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={onOpenPro}
-              className="px-2.5 py-1 rounded-lg hardware-keycap-gold text-[#0B0D12] text-[10px] font-black inline-flex items-center gap-1 transition-all shrink-0 leading-none shadow-[0_0_10px_rgba(245,208,97,0.28)] hover:brightness-105"
+              className="px-2.5 py-1 rounded-lg hardware-keycap-gold royal-gold-pulse text-[#0B0D12] text-[10px] font-black inline-flex items-center gap-1 transition-all shrink-0 leading-none shadow-[0_0_10px_rgba(245,208,97,0.28)] hover:brightness-105"
             >
               <Lock className="w-3 h-3 text-[#0B0D12]" />
               <span>{isAr ? 'تفعيل PRO' : 'PRO'}</span>
             </button>
           )}
+
+          <div className="flex flex-col items-center justify-center text-center">
+            <h1
+              style={{ color: '#F5D061', fontSize: '16px', fontWeight: 800, lineHeight: 1.3 }}
+              className="header-brand-gold whitespace-nowrap"
+            >
+              Korg &amp; Yamaha Pro
+            </h1>
+            <span
+              onClick={onSignatureTap}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{ color: '#D4AF37', fontSize: '11px', letterSpacing: '2px', fontWeight: 700, lineHeight: 1.25 }}
+              className="header-dev-gold uppercase select-none cursor-default whitespace-nowrap mt-0.5"
+            >
+              WAEL CHETOUI
+            </span>
+
+            {/* Smart Reactive ECG / Heartbeat Pulse Line (14px height, auto-reactive, battery-saver paused when hidden) */}
+            <div
+              dir="ltr"
+              aria-hidden="true"
+              className="w-[154px] sm:w-[172px] h-[14px] flex items-center justify-center overflow-hidden pointer-events-none select-none mt-0.5"
+            >
+              <svg
+                viewBox="0 0 180 16"
+                preserveAspectRatio="none"
+                className="w-full h-[14px] overflow-visible transition-transform duration-150"
+                style={{
+                  transform: !isPageHidden && isEcgLivePlaying ? 'scaleY(1.12)' : 'scaleY(1)',
+                  filter: !isPageHidden && isEcgLivePlaying
+                    ? isMidiConnected
+                      ? 'drop-shadow(0 0 6px rgba(52, 211, 153, 0.95))'
+                      : 'drop-shadow(0 0 6px rgba(245, 208, 97, 0.95))'
+                    : undefined,
+                }}
+              >
+                <path
+                  d="M0 8 L54 8 L60 8 L64 6 L68 8 L75 8 L79 10.5 L84 1.5 L89 14.5 L94 5 L98 8 L106 8 L112 5.5 L118 8 L180 8"
+                  fill="none"
+                  stroke={ecgBaseStroke}
+                  strokeOpacity={isEcgLivePlaying ? 0.48 : 0.26}
+                  strokeWidth="1.15"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M0 8 L54 8 L60 8 L64 6 L68 8 L75 8 L79 10.5 L84 1.5 L89 14.5 L94 5 L98 8 L106 8 L112 5.5 L118 8 L180 8"
+                  pathLength={100}
+                  fill="none"
+                  stroke={ecgGlowStroke}
+                  strokeWidth={isEcgLivePlaying ? 2.1 : 1.55}
+                  strokeDasharray="36 64"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  style={{ animationPlayState: isPageHidden ? 'paused' : 'running' }}
+                  className={ecgTraceClass}
+                />
+              </svg>
+            </div>
+          </div>
+
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleAvatarFileChange}
+            className="hidden"
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            onClick={() => avatarInputRef.current?.click()}
+            aria-label={isAr ? 'اختيار صورة شخصية أو شعار' : 'Choose profile or logo photo'}
+            title={isAr ? 'اضغط لاختيار صورة من المعرض' : 'Tap to choose photo from gallery'}
+            className="w-[54px] h-[54px] rounded-full border-2 border-amber-400 royal-gold-pulse bg-[#0D0E13] shadow-[0_0_14px_rgba(245,208,97,0.35)] flex items-center justify-center overflow-hidden shrink-0 transition-transform active:scale-95 hover:brightness-110 cursor-pointer p-0"
+          >
+            {headerAvatar ? (
+              <img
+                src={headerAvatar}
+                alt="Profile"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <Camera className="w-5 h-5 text-amber-400" />
+            )}
+          </button>
         </div>
 
         {/* Bottom Action Row: Language (عربي/EN) / PANIC / Update / Fullscreen / Sound + MIDI Pulse LED */}
@@ -568,35 +811,53 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Live MIDI TX/RX Pulse LED */}
+          {/* Live MIDI Connection & TX/RX Pulse LED */}
           <div
             dir="ltr"
             title={
-              isAr
-                ? `مؤشر نبض الـ MIDI المباشر (${midiPulseDir.toUpperCase()})`
-                : `Live MIDI Activity Pulse (${midiPulseDir.toUpperCase()})`
+              isMidiConnected
+                ? `${selectedOutputName} (${midiPulseDir.toUpperCase()})`
+                : isAr
+                ? 'MIDI غير متصل'
+                : 'MIDI Disconnected'
             }
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition-all duration-75 ${
-              midiPulseActive
-                ? 'bg-[#082F49]/90 shadow-[0_0_14px_rgba(56,189,248,0.6),inset_0_1px_0_rgba(186,230,253,0.25)]'
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition-all duration-150 ${
+              isMidiConnected
+                ? midiPulseActive
+                  ? 'bg-emerald-950/90 shadow-[0_0_14px_rgba(16,185,129,0.58),inset_0_1px_0_rgba(167,243,208,0.3)]'
+                  : 'bg-[#081F17]/90 shadow-[0_0_10px_rgba(16,185,129,0.28),inset_0_1px_0_rgba(167,243,208,0.18)]'
                 : 'bg-[#0D0E13] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
             }`}
           >
             <span
-              className={`w-2 h-2 rounded-full transition-transform duration-75 ${
-                midiPulseActive
-                  ? midiPulseDir === 'rx'
-                    ? 'bg-emerald-400 shadow-[0_0_8px_#34D399] scale-125'
-                    : 'bg-[#38BDF8] shadow-[0_0_8px_#38BDF8] scale-125'
-                  : 'bg-slate-600'
+              className={`w-2 h-2 rounded-full transition-transform duration-75 shrink-0 ${
+                isMidiConnected
+                  ? `bg-emerald-400 shadow-[0_0_8px_#10B981] ${midiPulseActive ? 'scale-125' : 'animate-pulse'}`
+                  : 'bg-slate-500'
               }`}
             />
             <span
               className={`text-[10px] font-mono font-black tracking-wider ${
-                midiPulseActive ? 'text-[#BAE6FD]' : 'text-slate-400'
+                isMidiConnected ? 'text-emerald-300' : 'text-slate-400'
               }`}
             >
               MIDI
+            </span>
+            {isMidiConnected && selectedOutputName && (
+              <span className="text-[10px] font-mono font-bold text-emerald-200/95 max-w-[115px] sm:max-w-[160px] truncate">
+                · {selectedOutputName}
+              </span>
+            )}
+          </div>
+
+          {/* Active Voice Badge */}
+          <div
+            dir="ltr"
+            title={isAr ? `الصوت النشط حالياً: ${activeSoundName}` : `Active Voice: ${activeSoundName}`}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0D0E13] shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_0_10px_rgba(245,208,97,0.12)] max-w-[155px] sm:max-w-[205px]"
+          >
+            <span className="text-[10px] font-mono font-bold text-[#F5D061] truncate">
+              Active: {activeSoundName}
             </span>
           </div>
         </div>

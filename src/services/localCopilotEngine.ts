@@ -1506,18 +1506,18 @@ export async function tryHandleSetManagerCopilotIntent(
   const loadedSet = getActiveLoadedKorgSet();
 
   const mentionsZipOrSetDomain =
-    /(?:سيت|السيت|كرونوس|كومبي|الكومبي|برفورمانس|بيرفورمانس|بروجرام|البروجرام|عينات|العينات|سامبل|\bzip\b|\.set\b|set\s*manager|مدير\s*السيت|kronos|\bsts\b|\bcombi\b|\bpcg\b|\bksc\b|\bkmp\b|\bksf\b|\bsng\b)/i.test(
+    /(?:سيت|السيت|كرونوس|كومبي|الكومبي|كانبي|كمبي|برفورمانس|بيرفورمانس|بروجرام|البروجرام|عينات|العينات|سامبل|\bzip\b|\.set\b|set\s*manager|مدير\s*السيت|kronos|\bsts\b|\bcombi\b|\bpcg\b|\bksc\b|\bkmp\b|\bksf\b|\bsng\b)/i.test(
       norm
     );
 
   const hasListOrExistencePhrase =
-    /(?:شنو(?:ه)?|ما\s*هي|ماهي|وش|ايش|اعطيني|عرض|اعرض|اظهر|وريني|قائمه|قائمة|فما|موجود|يوجد|توجد|هل\s*يوجد|كم|محتوي|محتوى|اسماء|أسماء|list|show|what(?:'s|\s+is|\s+are)|inside|contents?|is\s+there|are\s+there)/i.test(
+    /(?:شنو(?:ه)?|ما\s*هي|ماهي|وش|ايش|اعطيني|عرض|اعرض|اظهر|وريني|قائمه|قائمة|فما|موجود|يوجد|توجد|هل\s*يوجد|كم|محتوي|محتوى|اسماء|أسماء|افحص|اقرا|حلل|شوف|list|show|what(?:'s|\s+is|\s+are)|inside|contents?|is\s+there|are\s+there)/i.test(
       norm
     );
 
   const mentionsSetItemsWhenLoaded =
     Boolean(loadedSet) &&
-    /(?:صوت|اصوات|الاصوات|كومبي|برفورمانس|عينه|عينة|عينات|العينات|زورنا|بغلاما|ساز|اكورديون|عود|ناي|كمان|قصبه|مزود|ربابه|قانون|كلارينيت|ساكس|براس|بيانو|اورج|sound|sounds|combi|sample|samples|accord|oud|nay|violin|brass|piano|zurna|baglama|kurd)/i.test(
+    /(?:صوت|اصوات|الاصوات|كومبي|كانبي|كمبي|برفورمانس|عينه|عينة|عينات|العينات|زورنا|بغلاما|ساز|اكورديون|عود|ناي|كمان|قصبه|مزود|ربابه|قانون|كلارينيت|ساكس|براس|بيانو|اورج|sound|sounds|combi|sample|samples|accord|oud|nay|violin|brass|piano|zurna|baglama|kurd)/i.test(
       norm
     ) &&
     !/(?:مقام|تشريق|ربع\s*تون|شغل|افتح\s*على\s*الاورج|اعزف)/i.test(norm);
@@ -1545,11 +1545,11 @@ export async function tryHandleSetManagerCopilotIntent(
 
   const catalog: IndexedSetCatalog = indexLoadedKorgSetCatalog(loadedSet);
   const wantsCombiOnly =
-    /(?:كومبي|الكومبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b|\bksc\b|\bsng\b|kbd\s*set)/i.test(norm) &&
+    /(?:كومبي|الكومبي|كانبي|كمبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b|\bksc\b|\bsng\b|kbd\s*set)/i.test(norm) &&
     !/(?:صوت|اصوات|الاصوات|sound|program|\bkmp\b)/i.test(norm);
   const wantsSoundOnly =
     /(?:صوت|اصوات|الاصوات|بروجرام|البروجرام|sound|program|\bkmp\b)/i.test(norm) &&
-    !/(?:كومبي|الكومبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b|\bksc\b|\bsng\b)/i.test(norm);
+    !/(?:كومبي|الكومبي|كانبي|كمبي|برفورمانس|بيرفورمانس|combi|perform|\bsts\b|\bksc\b|\bsng\b)/i.test(norm);
 
   const pool: IndexedCopilotSetItem[] = wantsCombiOnly
     ? catalog.combis.length > 0
@@ -3449,32 +3449,43 @@ export async function queryHybridGeminiBrain(
     return null;
   }
 
+  const hasImageAttachment = Boolean(
+    attachmentPayload?.mediaAttachments?.some((m) => m.mimeType?.startsWith('image/'))
+  );
+
   try {
-    const appStateJson = JSON.stringify(buildSilentAppStateJson({
-      soundsCatalog: contextPayload.soundsCatalog,
-      stylesCatalog: contextPayload.stylesCatalog,
-      activeContext: contextPayload.activeContext,
-    }));
+    const appStateJson = hasImageAttachment
+      ? undefined
+      : JSON.stringify(buildSilentAppStateJson({
+          soundsCatalog: contextPayload.soundsCatalog,
+          stylesCatalog: contextPayload.stylesCatalog,
+          activeContext: contextPayload.activeContext,
+        }));
 
     const directRes = await queryGeminiDirectClient({
       userMessage,
       history: recentHistory.slice(-25),
       mediaAttachments: attachmentPayload?.mediaAttachments,
-      fileAnalysisReport: attachmentPayload?.fileAnalysisReport,
-      technicalSummaryText: attachmentPayload?.technicalSummaryText,
+      fileAnalysisReport: hasImageAttachment ? undefined : attachmentPayload?.fileAnalysisReport,
+      technicalSummaryText: hasImageAttachment ? undefined : attachmentPayload?.technicalSummaryText,
       appStateJson,
-      functionDeclarations: copilotTools,
+      functionDeclarations: hasImageAttachment ? undefined : copilotTools,
     });
 
     if (directRes.text && directRes.text.trim().length > 0) {
       return {
-        source: 'public_ai',
+        source: hasImageAttachment || (Array.isArray(directRes.functionCalls) && directRes.functionCalls.length > 0) ? 'gemini' : 'public_ai',
         text: directRes.text.trim(),
         functionCalls: Array.isArray(directRes.functionCalls) ? directRes.functionCalls : [],
       };
     }
   } catch {
     // Continue to fallback
+  }
+
+  // Never fall back to text-only AI (which injects app sound lists) when analyzing an image attachment
+  if (hasImageAttachment) {
+    return null;
   }
 
   // Fallback for general text or binary file summaries

@@ -865,14 +865,17 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     const currentlyOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
     const hasMedia = Boolean(mediaAttachments && mediaAttachments.length > 0);
 
-    // Run Set Manager & Combi Engine handler FIRST (works both offline & online for .SET.zip browsing/exporting)
+    // Run Set Manager & Combi Engine handler FIRST (works both offline & online inside local memory for .SET/.PCG/.KSC/.ZIP)
     if (!hasMedia && !livePitchSummaryText) {
       const setQuery = hasIndexedSetAttachment && hasEmptyPromptOnSetUpload
         ? 'اعطيني قائمة محتوى السيت'
         : promptForModel;
       if (hasIndexedSetAttachment || !fileAnalysisReport) {
         try {
-          const setIntentRes = await tryHandleSetManagerCopilotIntent(setQuery, msgLang);
+          let setIntentRes = await tryHandleSetManagerCopilotIntent(setQuery, msgLang);
+          if (hasIndexedSetAttachment && (!setIntentRes?.handled || !setIntentRes.replyText)) {
+            setIntentRes = await tryHandleSetManagerCopilotIntent('اعطيني قائمة محتوى السيت', msgLang);
+          }
           if (setIntentRes?.handled && setIntentRes.replyText) {
             setMessages((prev) => [
               ...prev,
@@ -1073,7 +1076,12 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         return;
       }
 
-      const fallbackMsg = livePitchSummaryText || (msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
+      const hasImageAttachment = Boolean(mediaAttachments?.some((m) => m.mimeType?.startsWith('image/')));
+      const visionFallbackMsg =
+        msgLang === 'ar'
+          ? 'تعذر الوصول إلى نموذج الرؤية البصرية (Vision) لتحليل الصورة حالياً — تأكد من الاتصال بالخادم وحاول مجدداً.'
+          : 'Could not reach the Vision model to analyze this image right now — please verify your server connection and try again.';
+      const fallbackMsg = livePitchSummaryText || (hasImageAttachment ? visionFallbackMsg : msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
       setMessages((prev) => [
         ...prev,
         {
@@ -1085,7 +1093,12 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         },
       ]);
     } catch {
-      const errorText = livePitchSummaryText || (msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
+      const hasImageAttachment = Boolean(mediaAttachments?.some((m) => m.mimeType?.startsWith('image/')));
+      const visionErrorText =
+        msgLang === 'ar'
+          ? 'تعذر الوصول إلى نموذج الرؤية البصرية (Vision) لتحليل الصورة حالياً.'
+          : 'Unable to reach the Vision model for image analysis right now.';
+      const errorText = livePitchSummaryText || (hasImageAttachment ? visionErrorText : msgLang === 'ar' ? BUSY_ASSISTANT_AR : BUSY_ASSISTANT_EN);
       setMessages((prev) => [
         ...prev,
         {

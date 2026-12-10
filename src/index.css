@@ -157,6 +157,51 @@ html[data-custom-app-text="true"] :is(main, aside, footer, .fixed) :is(.text-neu
   line-height: 1.25;
 }
 
+@keyframes royalGoldPulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 5px rgba(245, 208, 97, 0.28));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(245, 208, 97, 0.78));
+  }
+}
+
+.royal-gold-pulse {
+  animation: royalGoldPulse 3.2s ease-in-out infinite;
+  will-change: filter;
+}
+
+@keyframes ecgSweep {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ecg-trace-standby {
+  animation: ecgSweep 2.5s linear infinite;
+  filter: drop-shadow(0 0 3px rgba(245, 208, 97, 0.65));
+}
+
+.ecg-trace-connected {
+  animation: ecgSweep 1.35s linear infinite;
+  filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.85));
+}
+
+.ecg-trace-active {
+  animation: ecgSweep 0.72s linear infinite;
+}
+
+html.battery-saver-paused .royal-gold-pulse,
+html.battery-saver-paused .ecg-trace-standby,
+html.battery-saver-paused .ecg-trace-connected,
+html.battery-saver-paused .ecg-trace-active,
+html.battery-saver-paused .animate-pulse {
+  animation-play-state: paused !important;
+}
+
 /* Luxury Royal Deep Black & Borderless Hardware Workstation Surfaces */
 .oled-metal-panel {
   background-color: #09090D;

@@ -485,9 +485,10 @@ async function startServer() {
           normMsg
         ));
 
-    const appStateJson = JSON.stringify(buildSilentAppStateJson(body));
+    const hasImageMedia = validMedia.some((m) => m.mimeType.startsWith('image/'));
+    const appStateJson = hasImageMedia ? '' : JSON.stringify(buildSilentAppStateJson(body));
     const reportJson =
-      body.fileAnalysisReport && typeof body.fileAnalysisReport === 'object'
+      !hasImageMedia && body.fileAnalysisReport && typeof body.fileAnalysisReport === 'object'
         ? JSON.stringify(body.fileAnalysisReport).slice(0, 5000)
         : '';
 
@@ -495,27 +496,33 @@ async function startServer() {
       `You are Google Gemini, a brilliant, helpful, natural AI assistant inside Maqam Stage Pro.`,
       `Answer freely, thoughtfully, and naturally in the user's exact language and dialect (Tunisian, Maghrebi, Levantine, Egyptian, MSA Arabic, French, English, etc.) across ANY topic: daily questions, programming/tech, live audio engineering, Oriental & Tunisian Maqams/Tubu (-50 cents Tashreeq), Korg Pa3X/Pa4X/Pa5X, Yamaha PSR-A5000/Genos, and Synth/MIDI workflows.`,
       `Important state rule: "internalAppUiState" (such as default 118 BPM or unselected sound/style pads) represents ONLY the software app's internal UI defaults — NEVER claim an external hardware keyboard (like Korg Pa3X or Yamaha) is running at 118 BPM or playing a specific style based on app defaults.`,
-      `Honesty & media clarity rule: Examine real image pixels, video keyframes, extracted WAV audio tracks, and live pitch/scale telemetry carefully. If an image is blurry/dark or audio is silent/inaudible, NEVER guess or repeat generic canned answers — politely explain what is unclear and ask for a clearer photo or audio capture.`,
+      `Honesty & media clarity rule: Examine real image pixels, video keyframes, extracted WAV audio tracks, and live pitch/scale telemetry carefully. When an image is attached, focus 100% on describing and analyzing the actual visible contents of the image (keyboard screen, buttons, cables, text, LEDs) — NEVER list or mention the app's internal saved sound pads. If an image is blurry/dark or audio is silent/inaudible, NEVER guess or repeat generic canned answers — politely explain what is unclear and ask for a clearer photo or audio capture.`,
       `When live musical listening or video pitch telemetry is provided (detected Tonic, Maqam/Tubu match, quarter-tones -50c, Tempo, note sequence), combine BOTH what you actually hear in the attached audio clip AND the measured frequency telemetry to identify the Maqam/playing accurately and give specific feedback.`,
-      `Silent context: appState=${appStateJson}`,
+      appStateJson ? `Silent context: appState=${appStateJson}` : '',
       reportJson ? `Attached synth/audio inspection JSON=${reportJson}` : '',
-      `Set Manager rule: When "activeSetSummary" is present in appState, refer to its exact "sampleSounds" and "sampleCombis" lists rather than guessing, and tell the user they can ask to export any Sound or Combi as a .SET.zip.`,
+      !hasImageMedia
+        ? `Set Manager rule: When "activeSetSummary" is present in appState, refer to its exact "sampleSounds" and "sampleCombis" lists rather than guessing, and tell the user they can ask to export any Sound or Combi as a .SET.zip.`
+        : '',
       `Tool policy: Call "executeAppCommand" ONLY when the user gives an explicit imperative command to change a setting inside Maqam Stage Pro. Never call tools on questions, explanations, live music feedback, or media/file analysis, and never alter MIDI channel routing (Ch 1..16).`,
     ]
       .filter(Boolean)
       .join('\n');
 
-    const historyTurns = Array.isArray(body.history) ? body.history.slice(-25) : [];
+    const historyTurns = hasImageMedia ? [] : Array.isArray(body.history) ? body.history.slice(-25) : [];
     const allowToolDeclarations = hasImperativeMsg && validMedia.length === 0 && !technicalSummary;
-    const requestConfig = allowToolDeclarations
+    const requestConfig = hasImageMedia
       ? {
           systemInstruction,
-          tools: [{ functionDeclarations: copilotTools }],
         }
-      : {
-          systemInstruction,
-          tools: [{ googleSearch: {} }],
-        };
+      : allowToolDeclarations
+        ? {
+            systemInstruction,
+            tools: [{ functionDeclarations: copilotTools }],
+          }
+        : {
+            systemInstruction,
+            tools: [{ googleSearch: {} }],
+          };
 
     const buildContentsForClient = async (ai: GoogleGenAI) => {
       const mediaParts: Part[] = [];

@@ -4,6 +4,7 @@ import {
 } from './musicalScaleAnalyzer';
 import {
   readSetFromZip,
+  readSetFromRawEntries,
   setActiveLoadedKorgSet,
   indexLoadedKorgSetCatalog,
   IndexedSetCatalog,
@@ -47,8 +48,11 @@ export interface AnalyzedAttachment {
   badgeText: string;
 }
 
-const MAX_VIDEO_OR_AUDIO_FILE_BYTES = 45 * 1024 * 1024; // 45 MB ceiling for local decoding
+const MAX_VIDEO_OR_AUDIO_FILE_BYTES = 45 * 1024 * 1024; // 45 MB ceiling for local audio decoding
+const MAX_HEAVY_VIDEO_BYTES = 10 * 1024 * 1024; // Block heavy videos > 10 MB to prevent hangs & quota drain
 const MAX_SYNTH_DIRECT_READ_BYTES = 2 * 1024 * 1024; // Read up to 2 MB directly for binary inspection
+const VISION_MAX_IMAGE_WIDTH = 640;
+const VISION_JPEG_QUALITY = 0.65;
 
 const AUDIO_EXT_MIME_MAP: Record<string, string> = {
   wav: 'audio/wav',
@@ -214,54 +218,71 @@ async function readBlobAsBase64(blob: Blob): Promise<string> {
   return uint8ToBase64(buf);
 }
 
-const GEMINI_NATIVE_IMAGE_MIMES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-]);
+async function compressImageViaImgElement(file: File): Promise<MediaInlineData | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  const objUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image load failed'));
+      el.src = objUrl;
+    });
+    const w = img.naturalWidth || img.width || 600;
+    const h = img.naturalHeight || img.height || 600;
+    const scale = w > VISION_MAX_IMAGE_WIDTH ? VISION_MAX_IMAGE_WIDTH / w : 1;
+    const targetW = Math.max(1, Math.round(w * scale));
+    const targetH = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    const dataUrl = canvas.toDataURL('image/jpeg', VISION_JPEG_QUALITY);
+    return { mimeType: 'image/jpeg', data: stripDataUrlPrefix(dataUrl) };
+  } catch {
+    return null;
+  } finally {
+    try {
+      URL.revokeObjectURL(objUrl);
+    } catch {}
+  }
+}
 
 async function compressImageIfNeeded(file: File, originalMime: string): Promise<MediaInlineData> {
   const cleanMime = normalizeCleanMimeType(originalMime, 'image/jpeg');
-  const canCanvasResize =
-    typeof document !== 'undefined' &&
-    typeof createImageBitmap === 'function' &&
-    cleanMime !== 'image/gif';
+  const canCanvasResize = typeof document !== 'undefined';
 
   if (!canCanvasResize) {
     return { mimeType: cleanMime, data: await readBlobAsBase64(file) };
   }
 
-  try {
-    const bitmap = await createImageBitmap(file);
-    const maxDim = 1024;
-    const needsFormatConvert = !GEMINI_NATIVE_IMAGE_MIMES.has(cleanMime);
-    const needsScale = Math.max(bitmap.width, bitmap.height) > maxDim;
-
-    if (!needsScale && !needsFormatConvert && file.size <= 220 * 1024) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = bitmap.width > VISION_MAX_IMAGE_WIDTH ? VISION_MAX_IMAGE_WIDTH / bitmap.width : 1;
+      const targetW = Math.max(1, Math.round(bitmap.width * scale));
+      const targetH = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+        bitmap.close?.();
+        const dataUrl = canvas.toDataURL('image/jpeg', VISION_JPEG_QUALITY);
+        return { mimeType: 'image/jpeg', data: stripDataUrlPrefix(dataUrl) };
+      }
       bitmap.close?.();
-      return { mimeType: cleanMime, data: await readBlobAsBase64(file) };
+    } catch {
+      // Fall through to HTMLImageElement loader
     }
+  }
 
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-    const targetW = Math.max(1, Math.round(bitmap.width * scale));
-    const targetH = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      bitmap.close?.();
-      return { mimeType: cleanMime, data: await readBlobAsBase64(file) };
-    }
-    ctx.drawImage(bitmap, 0, 0, targetW, targetH);
-    bitmap.close?.();
-    const outMime = 'image/jpeg';
-    const dataUrl = canvas.toDataURL(outMime, 0.82);
-    return { mimeType: outMime, data: stripDataUrlPrefix(dataUrl) };
-  } catch {
-    // Fallback to raw read
+  const viaImg = await compressImageViaImgElement(file);
+  if (viaImg) {
+    return viaImg;
   }
 
   return { mimeType: cleanMime, data: await readBlobAsBase64(file) };
@@ -302,9 +323,9 @@ async function extractVideoKeyframes(
           window.clearTimeout(timer);
           video.removeEventListener('seeked', onSeeked);
           try {
-            const vw = video.videoWidth || 640;
+            const vw = video.videoWidth || 600;
             const vh = video.videoHeight || 360;
-            const maxDim = 768;
+            const maxDim = VISION_MAX_IMAGE_WIDTH;
             const scale = Math.min(1, maxDim / Math.max(vw, vh));
             const canvas = document.createElement('canvas');
             canvas.width = Math.max(1, Math.round(vw * scale));
@@ -315,7 +336,7 @@ async function extractVideoKeyframes(
               return;
             }
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.76);
+            const dataUrl = canvas.toDataURL('image/jpeg', VISION_JPEG_QUALITY);
             resFrame({ mimeType: 'image/jpeg', data: stripDataUrlPrefix(dataUrl) });
           } catch {
             resFrame(null);
@@ -1004,6 +1025,11 @@ export async function analyzeSelectedFileForCopilot(
 
   // 1. IMAGE / VIDEO / AUDIO -> High-clarity lightweight multimodal parts + Audio & YIN Maqam analysis
   if (kind === 'image' || kind === 'video' || kind === 'audio') {
+    if (kind === 'video' && file.size > MAX_HEAVY_VIDEO_BYTES) {
+      throw new Error(
+        `تم منع الفيديو لأن حجمه (${sizeLabel}) ثقيل (الحد الأقصى 10 MB) حتى لا يتوقف الاتصال أو يستهلك الرصيد. يرجى إرسال صورة مضغوطة أو مقطع صوتي خفيف.`
+      );
+    }
     if (file.size > MAX_VIDEO_OR_AUDIO_FILE_BYTES && kind !== 'image') {
       throw new Error(
         `حجم الملف (${sizeLabel}) كبير جداً — الحد الأقصى للمعاينة المباشرة هو 45 MB.`
@@ -1101,17 +1127,49 @@ export async function analyzeSelectedFileForCopilot(
     };
   }
 
-  // 2. SYNTH / MIDI / SET / BINARY FILE -> Check for KORG .SET.zip / .KST.SET / .SET first for full Set Manager indexing
+  // 2. SYNTH / MIDI / SET / BINARY FILE -> Route .SET / .ZIP / .PCG / .KSC / .KMP / .KSF directly into Set Manager in memory
   const probeHead = new Uint8Array(await file.slice(0, Math.min(file.size, 8)).arrayBuffer());
   const probeSig2 = readAscii(probeHead, 0, 2);
-  if (
+  const isZipSetContainer =
     ext === 'zip' ||
-    ext === 'set' ||
     file.name.toLowerCase().endsWith('.set.zip') ||
-    probeSig2 === 'PK'
-  ) {
+    probeSig2 === 'PK';
+  const isStandaloneKorgSetContainer =
+    !isZipSetContainer &&
+    (ext === 'set' ||
+      ext === 'pcg' ||
+      ext === 'prg' ||
+      ext === 'prf' ||
+      ext === 'kst' ||
+      ext === 'cmb' ||
+      ext === 'ksc' ||
+      ext === 'kmp' ||
+      ext === 'ksf' ||
+      ext === 'pcm');
+
+  if (isZipSetContainer || isStandaloneKorgSetContainer) {
     try {
-      const loadedSet = await readSetFromZip(file);
+      let loadedSet;
+      if (isZipSetContainer) {
+        loadedSet = await readSetFromZip(file);
+      } else {
+        const canonicalFolder =
+          ext === 'pcg' || ext === 'prg'
+            ? 'SOUND'
+            : ext === 'prf' || ext === 'kst' || ext === 'cmb'
+              ? 'PERFORM'
+              : ext === 'kmp' || ext === 'ksc' || ext === 'ksf'
+                ? 'MULTISMP'
+                : ext === 'pcm'
+                  ? 'PCM'
+                  : 'SOUND';
+        const stem = file.name.replace(/\.[^.]+$/, '') || 'LOCAL_SET';
+        loadedSet = await readSetFromRawEntries(
+          [{ relativePath: `${canonicalFolder}/${file.name}`, file }],
+          `${stem}.SET`,
+          'picker'
+        );
+      }
       setActiveLoadedKorgSet(loadedSet);
       const catalog = indexLoadedKorgSetCatalog(loadedSet);
       const sampleSoundNames = catalog.sounds.slice(0, 35).map((s) => s.name);

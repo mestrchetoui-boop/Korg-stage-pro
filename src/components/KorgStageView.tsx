@@ -909,6 +909,25 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       rebuildSmartVoiceIndex();
     } catch {}
   }, [soundsPads]);
+  useEffect(() => {
+    try {
+      const activePad = soundsPads.find((p) => p.id === activeSoundId);
+      const soundName = activePad?.name?.trim() || '';
+      if (soundName) {
+        localStorage.setItem('korg_stage_active_sound_name', soundName);
+        window.dispatchEvent(
+          new CustomEvent('korg-active-sound-changed', { detail: { name: soundName } })
+        );
+      }
+    } catch {}
+  }, [activeSoundId, soundsPads]);
+  useEffect(() => {
+    try {
+      window.dispatchEvent(
+        new CustomEvent('korg-ecg-rhythm-status', { detail: { isPlaying: isPlayingRhythm } })
+      );
+    } catch {}
+  }, [isPlayingRhythm]);
 
   const jumpToSoundBank = (bankNum: number) => {
     const safeBank = Math.max(1, Math.min(TOTAL_STAGE_BANKS, Math.round(bankNum)));

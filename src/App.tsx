@@ -806,9 +806,9 @@ export default function App() {
 
   const handleDevSignatureTap = () => {
     const now = Date.now();
-    const recentTaps = devTapTimestampsRef.current.filter(ts => now - ts <= 3000);
+    const recentTaps = devTapTimestampsRef.current.filter(ts => now - ts <= 4000);
     recentTaps.push(now);
-    if (recentTaps.length >= 5) {
+    if (recentTaps.length >= 10) {
       devTapTimestampsRef.current = [];
       setDevModalOpen(true);
     } else {
@@ -1177,6 +1177,7 @@ export default function App() {
         onToggleTaptic={() => tapticSoundEngine.toggle()}
         midiPulseActive={midiPulseActive}
         midiPulseDir={midiPulseDir}
+        isPerformanceActive={karaokeIsActive || bassIsActive}
         onOpenAiAssistant={() => setIsAiAssistantOpen(true)}
         onOpenAppUpdate={() => {
           if (autoUpdateState.updateAvailable) {
