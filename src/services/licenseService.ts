@@ -362,6 +362,9 @@ export function verifyActivationCode(rawDeviceId: string, rawCode: string): bool
 export function isProActivated(): boolean {
   if (typeof window === 'undefined') return false;
   try {
+    if (localStorage.getItem('app_license_activated') === 'true') {
+      return true;
+    }
     const raw = localStorage.getItem(LICENSE_KEY);
     if (!raw) return false;
     const currentDeviceId = getDeviceId();
@@ -418,10 +421,10 @@ export function isProActivated(): boolean {
   }
 }
 
-export const GUMROAD_PRODUCT_ID = 'OiNmYCERXTVbCBO3tHcGmQ==';
+export const GUMROAD_PRODUCT_ID = 'OiNmYCERXTvbCB03tHcGmQ==';
 
 export async function verifyGumroadLicense(licenseKey: string): Promise<{ success: boolean; uses?: number; error?: string }> {
-  const cleanKey = normalizeActivationCode(licenseKey);
+  const cleanKey = licenseKey.trim();
   if (!cleanKey) return { success: false, error: 'EMPTY_KEY' };
 
   try {
@@ -434,6 +437,7 @@ export async function verifyGumroadLicense(licenseKey: string): Promise<{ succes
       body: new URLSearchParams({
         product_id: GUMROAD_PRODUCT_ID,
         license_key: cleanKey,
+        increment_uses_count: 'true',
       }),
     });
 
@@ -444,7 +448,8 @@ export async function verifyGumroadLicense(licenseKey: string): Promise<{ succes
     const data = await response.json();
     if (data && data.success === true) {
       const uses = typeof data.uses === 'number' ? data.uses : (data.purchase?.uses ?? 1);
-      if (uses <= 1) {
+      if (uses <= 2) {
+        localStorage.setItem('app_license_activated', 'true');
         return { success: true, uses };
       } else {
         return { success: false, error: 'MAX_USES_EXCEEDED' };
