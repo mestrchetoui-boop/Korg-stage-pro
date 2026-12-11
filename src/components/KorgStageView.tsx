@@ -4,7 +4,7 @@ import {
   NoteName,
   NoteTuning,
   MidiChannelSettings,
-  OrganMultiPadConfig,
+  ScalePresetMemory,
   PadIndividualColorId,
 } from '../types';
 import {
@@ -25,7 +25,7 @@ import {
   getButtonFontClasses,
 } from '../data/uiThemes';
 import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, RotateCcw, Send, Lock, Palette } from 'lucide-react';
-import { KeyboardEngineMode, sendKorgHardwarePadTrigger } from '../services/korgExtraMidi';
+import { KeyboardEngineMode } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
   getYamahaModelSpec,
@@ -33,7 +33,6 @@ import {
   sendYamahaStyleControl,
   sendYamahaStyleSelect,
   sendYamahaStyleStartStop,
-  sendYamahaMultiPadTrigger,
 } from '../services/yamahaMidi';
 import {
   loadSavedSmartModelId,
@@ -91,16 +90,16 @@ const SOUND_BANK_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 1
 const STYLE_BANK_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
 const BANK_COLORS_STORAGE_KEY = 'korg_stage_bank_colors_v1';
 const STYLE_BANK_COLORS_STORAGE_KEY = 'korg_stage_style_bank_colors_v1';
-const ORGAN_MULTIPADS_STORAGE_KEY = 'korg_stage_organ_multipads_v1';
+const SCALE_PRESETS_STORAGE_KEY = 'korg_stage_scale_presets_v1';
 const STAGE_VIEW_MODE_STORAGE_KEY = 'korg_stage_view_mode_v1';
 
 type StageViewMode = 'all' | 'sounds_scale' | 'styles_scale';
 
-const DEFAULT_ORGAN_MULTIPADS: OrganMultiPadConfig[] = [
-  { id: 1, name: 'PAD 1', bankType: 'factory', msb: 0, lsb: 0, pc: 0, channel: 11, note: 60 },
-  { id: 2, name: 'PAD 2', bankType: 'factory', msb: 0, lsb: 0, pc: 1, channel: 12, note: 60 },
-  { id: 3, name: 'PAD 3', bankType: 'factory', msb: 0, lsb: 0, pc: 2, channel: 13, note: 60 },
-  { id: 4, name: 'PAD 4', bankType: 'factory', msb: 0, lsb: 0, pc: 3, channel: 14, note: 60 },
+const DEFAULT_SCALE_PRESETS: ScalePresetMemory[] = [
+  { id: 1, slotCode: 'M1', name: 'بياتي ري', quarterNotes: ['E', 'B'] },
+  { id: 2, slotCode: 'M2', name: 'راست دو', quarterNotes: ['E', 'B'] },
+  { id: 3, slotCode: 'M3', name: 'صبا ري', quarterNotes: ['E'] },
+  { id: 4, slotCode: 'M4', name: 'سيكاه مي', quarterNotes: ['E', 'B'] },
 ];
 
 type BankColorId = PadIndividualColorId;
@@ -522,43 +521,48 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     return isActive ? sectionTheme.buttonTextActive : sectionTheme.buttonTextIdle;
   };
 
-  const [organMultiPads, setOrganMultiPads] = useState<OrganMultiPadConfig[]>(() => {
+  const [scalePresets, setScalePresets] = useState<ScalePresetMemory[]>(() => {
     try {
-      const raw = localStorage.getItem(ORGAN_MULTIPADS_STORAGE_KEY);
+      const raw = localStorage.getItem(SCALE_PRESETS_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<OrganMultiPadConfig>[];
+        const parsed = JSON.parse(raw) as Partial<ScalePresetMemory>[];
         if (Array.isArray(parsed) && parsed.length === 4) {
-          return DEFAULT_ORGAN_MULTIPADS.map((def, idx) => {
+          return DEFAULT_SCALE_PRESETS.map((def, idx) => {
             const p = parsed[idx] || {};
-            const assignedCh = 11 + idx; // 11, 12, 13, 14
-            const msb = Number(p.msb);
-            const lsb = Number(p.lsb);
-            const pc = Number(p.pc);
-            const note = Number(p.note);
+            const validNotes = Array.isArray(p.quarterNotes)
+              ? p.quarterNotes.filter((n): n is NoteName => NOTE_NAMES.includes(n as NoteName))
+              : def.quarterNotes;
+            const cleanOverrides: Partial<Record<NoteName, number>> = {};
+            if (p.centsOverrides && typeof p.centsOverrides === 'object') {
+              NOTE_NAMES.forEach((n) => {
+                const v = Number((p.centsOverrides as Record<string, unknown>)[n]);
+                if (Number.isFinite(v) && v !== 0 && v !== -50) {
+                  cleanOverrides[n] = Math.max(-99, Math.min(99, Math.round(v)));
+                }
+              });
+            }
             return {
               id: def.id,
+              slotCode: def.slotCode,
               name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : def.name,
-              bankType: p.bankType || def.bankType,
-              msb: Number.isFinite(msb) ? Math.max(0, Math.min(127, Math.round(msb))) : def.msb,
-              lsb: Number.isFinite(lsb) ? Math.max(0, Math.min(127, Math.round(lsb))) : def.lsb,
-              pc: Number.isFinite(pc) ? Math.max(0, Math.min(127, Math.round(pc))) : def.pc,
-              channel: assignedCh,
-              note: Number.isFinite(note) ? Math.max(0, Math.min(127, Math.round(note))) : def.note,
+              quarterNotes: validNotes,
+              ...(Object.keys(cleanOverrides).length > 0 ? { centsOverrides: cleanOverrides } : {}),
             };
           });
         }
       }
     } catch {}
-    return DEFAULT_ORGAN_MULTIPADS;
+    return DEFAULT_SCALE_PRESETS;
   });
-  const [activeMultiPadIds, setActiveMultiPadIds] = useState<number[]>([]);
-  const [editingMultiPad, setEditingMultiPad] = useState<OrganMultiPadConfig | null>(null);
-  const activeMultiPadNotesRef = useRef<Array<{ id: number; channel: number; note: number }>>([]);
+  const [activeScalePresetId, setActiveScalePresetId] = useState<number | null>(null);
+  const [editingScalePreset, setEditingScalePreset] = useState<
+    (ScalePresetMemory & { previousPreset: ScalePresetMemory }) | null
+  >(null);
 
-  const saveOrganMultiPads = (next: OrganMultiPadConfig[]) => {
-    setOrganMultiPads(next);
+  const saveScalePresets = (next: ScalePresetMemory[]) => {
+    setScalePresets(next);
     try {
-      localStorage.setItem(ORGAN_MULTIPADS_STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(SCALE_PRESETS_STORAGE_KEY, JSON.stringify(next));
     } catch {}
   };
 
@@ -1284,6 +1288,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         cents: isQuarter ? -50 : 0,
       },
     };
+    setActiveScalePresetId(null);
     setTunings(updated);
     audioEngine.setTunings(updated);
     sendScaleAndToast(
@@ -1296,6 +1301,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
   const applyCombo = (notes: NoteName[], label: string) => {
     const updated = buildTuningsFromNotes(notes);
+    setActiveScalePresetId(null);
     setTunings(updated);
     audioEngine.setTunings(updated);
     sendScaleAndToast(updated, isAr ? `تفعيل ${label}` : `Applied ${label}`);
@@ -1303,9 +1309,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
   const resetTashreeq = () => {
     const updated = buildTuningsFromNotes([]);
+    setActiveScalePresetId(null);
     setTunings(updated);
     audioEngine.setTunings(updated);
-    sendScaleAndToast(updated, isAr ? 'تم تصفير التشريق (سلم طبيعي)' : 'Scale Reset (Equal Temp)');
+    sendScaleAndToast(updated, isAr ? 'تم تصفير التشريق (سلم طبيعي)' : 'Scale Reset (Natural / 0¢)');
   };
 
   const recallMemorySlot = (slot: string) => {
@@ -1316,6 +1323,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     setActiveMemorySlot(slot);
     const notes = memorySlots[slot] || [];
     const updated = buildTuningsFromNotes(notes);
+    setActiveScalePresetId(null);
     setTunings(updated);
     audioEngine.setTunings(updated);
     sendScaleAndToast(
@@ -1340,65 +1348,69 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     showToast(isAr ? `تم حفظ التشريق في ${activeMemorySlot}` : `Saved to ${activeMemorySlot}`);
   };
 
-  const handleTriggerOrganMultiPad = (pad: OrganMultiPadConfig) => {
-    // Assigned channels: Pad 1 = Ch 11, Pad 2 = Ch 12, Pad 3 = Ch 13, Pad 4 = Ch 14
-    const channelMap: Record<number, number> = { 1: 11, 2: 12, 3: 13, 4: 14 };
-    const assignedCh = channelMap[pad.id] || (10 + pad.id);
-    const chIdx = assignedCh - 1;
-
-    const msbVal = clampMidi(typeof pad.msb === 'number' ? pad.msb : 0, 0);
-    const lsbVal = clampMidi(typeof pad.lsb === 'number' ? pad.lsb : 0, 0);
-    const pcVal = clampMidi(pad.pc, 0);
-    const noteVal = clampMidi(pad.note ?? 60, 60);
-
-    // 1. Send Bank Select MSB + LSB on assigned channel
-    midiEngine.sendRaw([0xB0 | chIdx, 0, msbVal], `Pad ${pad.id} MSB=${msbVal} [Ch ${assignedCh}]`, 'cc', assignedCh);
-    midiEngine.sendRaw([0xB0 | chIdx, 32, lsbVal], `Pad ${pad.id} LSB=${lsbVal} [Ch ${assignedCh}]`, 'cc', assignedCh);
-
-    // 2. Send Program Change on assigned channel
-    midiEngine.sendRaw([0xC0 | chIdx, pcVal], `Pad ${pad.id} PC=${pcVal} [Ch ${assignedCh}]`, 'pc', assignedCh);
-
-    // 3. Send Note On (C4 / Note 60) to trigger pad playback in keyboard
-    midiEngine.sendNoteOn(assignedCh, noteVal, 118);
-    activeMultiPadNotesRef.current = [
-      ...activeMultiPadNotesRef.current.filter((item) => item.id !== pad.id),
-      { id: pad.id, channel: assignedCh, note: noteVal },
-    ];
-
-    if (!midiEngine.hasConnectedOutput()) {
-      audioEngine.playPadSound(pad.id);
-    }
-    showToast(isAr ? `${pad.name} • تشغيل (PC ${pcVal} • Ch ${assignedCh})` : `${pad.name} • Triggered (PC ${pcVal} • Ch ${assignedCh})`);
-    setActiveMultiPadIds((prev) => (prev.includes(pad.id) ? prev : [...prev, pad.id]));
+  const buildTuningsFromPreset = (preset: ScalePresetMemory): Record<NoteName, NoteTuning> => {
+    const updated: Record<NoteName, NoteTuning> = {} as Record<NoteName, NoteTuning>;
+    NOTE_NAMES.forEach((n) => {
+      const isTuned = preset.quarterNotes.includes(n);
+      const override = preset.centsOverrides?.[n];
+      const cents =
+        typeof override === 'number' && Number.isFinite(override)
+          ? Math.max(-99, Math.min(99, Math.round(override)))
+          : isTuned
+          ? -50
+          : 0;
+      updated[n] = {
+        note: n,
+        nameAr: NOTE_ARABIC_NAMES[n].ar,
+        nameEn: n,
+        isQuarterTone: cents !== 0 || isTuned,
+        cents,
+      };
+    });
+    return updated;
   };
 
-  const handleStopOrganMultiPads = () => {
-    const isYamahaActive = activeBrand === 'yamaha' || Boolean(smartModelId?.startsWith('yamaha_'));
-    const heldNotes = activeMultiPadNotesRef.current;
-    const channelsToClear = new Set<number>();
-    heldNotes.forEach((entry) => {
-      midiEngine.sendNoteOff(entry.channel, entry.note);
-      channelsToClear.add(entry.channel);
+  const captureCurrentScaleForPreset = (): Pick<ScalePresetMemory, 'quarterNotes' | 'centsOverrides'> => {
+    const quarterNotes: NoteName[] = [];
+    const centsOverrides: Partial<Record<NoteName, number>> = {};
+    NOTE_NAMES.forEach((n) => {
+      const t = tunings[n];
+      if (t?.isQuarterTone || (t && t.cents !== 0)) {
+        quarterNotes.push(n);
+        if (t.cents !== -50 && t.cents !== 0) {
+          centsOverrides[n] = t.cents;
+        }
+      }
     });
-    organMultiPads.forEach((p) => {
-      channelsToClear.add(Math.max(1, Math.min(16, Math.round(p.channel || 16))));
-    });
-    channelsToClear.forEach((ch) => {
-      const chIdx = Math.max(0, Math.min(15, ch - 1));
-      midiEngine.sendRaw([0xB0 | chIdx, 123, 0], `Multi-Pad Stop (All Notes Off Ch ${ch})`, 'cc', ch);
-    });
+    return {
+      quarterNotes,
+      ...(Object.keys(centsOverrides).length > 0 ? { centsOverrides } : {}),
+    };
+  };
 
-    if (isYamahaActive) {
-      sendYamahaMultiPadTrigger('stop', yamahaModel);
-    } else {
-      sendKorgHardwarePadTrigger('stop');
-    }
-    // Also universal CC 84 on Ch 16 (0xBF = Ch 16)
-    midiEngine.sendRaw([0xBF, 84, 127], 'Arranger Pad Stop (CC 84 Ch 16)', 'cc', 16);
+  const handleRecallScalePreset = (preset: ScalePresetMemory) => {
+    const updated = buildTuningsFromPreset(preset);
+    setTunings(updated);
+    audioEngine.setTunings(updated);
+    setActiveScalePresetId(preset.id);
+    const notesText =
+      preset.quarterNotes.length > 0
+        ? preset.quarterNotes.map((n) => (isAr ? NOTE_ARABIC_NAMES[n].ar : n)).join(' + ')
+        : (isAr ? 'سلم طبيعي' : 'Natural');
+    sendScaleAndToast(
+      updated,
+      isAr ? `${preset.slotCode} (${preset.name}): ${notesText}` : `${preset.slotCode} (${preset.name}): ${notesText}`
+    );
+  };
 
-    activeMultiPadNotesRef.current = [];
-    setActiveMultiPadIds([]);
-    showToast(isAr ? 'تم إيقاف البادات (PAD STOP)' : 'Multi-Pads Stopped (STOP)');
+  const openSaveScalePresetModal = (preset: ScalePresetMemory) => {
+    const captured = captureCurrentScaleForPreset();
+    setEditingScalePreset({
+      ...preset,
+      quarterNotes: captured.quarterNotes,
+      centsOverrides: captured.centsOverrides,
+      previousPreset: { ...preset },
+    });
   };
 
   const activeTunedNotes = NOTE_NAMES.filter(n => tunings[n]?.isQuarterTone);
@@ -1556,60 +1568,71 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     );
   };
 
-  const renderCustomPadsStrip = (colsClass: string = 'grid-cols-2') => {
+  const renderScalePresetsStrip = (colsClass: string = 'grid-cols-2') => {
     const compact = effectiveIsLandscape && isCompactLandscape;
     return (
-      <div className={`${compact ? 'pt-[2px] space-y-[2px]' : 'pt-1 space-y-1'} border-t border-white/5 shrink-0 touch-pan-y`}>
+      <div className={`${compact ? 'pt-[2px] space-y-[2px]' : 'pt-1 space-y-1'} border-t border-[#F5D061]/15 shrink-0 touch-pan-y`}>
         <div className="flex items-center justify-between gap-1.5">
-          <span className={`${compact ? 'text-[8px]' : 'text-[9px]'} font-mono font-black ${theme.accentText} uppercase tracking-wider`}>
-            {isAr ? 'البادات (PADS)' : 'CUSTOM PADS'}
+          <span className={`${compact ? 'text-[8px]' : 'text-[9px]'} font-mono font-black text-[#F5D061] uppercase tracking-wider`}>
+            {isAr ? 'ذواكر التشريق السريع (SCALE PRESETS)' : 'SCALE PRESETS'}
           </span>
           <button
             type="button"
-            {...getPressProps('mp_stop', handleStopOrganMultiPads)}
+            {...getPressProps('scale_natural_reset', resetTashreeq)}
+            title={isAr ? 'تصفير جميع مفاتيح التشريق (0¢)' : 'Reset all keys to Natural (0¢)'}
             className="px-2 py-[1px] rounded-md crystal-ruby-jewel text-white font-black text-[8.5px] sm:text-[9px] flex items-center gap-1 active-press touch-pan-y"
           >
-            <Square className="w-2.5 h-2.5 fill-current" />
-            <span>STOP</span>
+            <RotateCcw className="w-2.5 h-2.5" />
+            <span>{isAr ? 'تصفير (Natural)' : 'Natural'}</span>
           </button>
         </div>
 
         <div dir="ltr" className={`grid ${colsClass} ${compact ? 'gap-1' : 'gap-1.5'} touch-pan-y`}>
-          {organMultiPads.map((mp) => {
-            const isLit = activeMultiPadIds.includes(mp.id);
-            const ptrKey = `mp_${mp.id}`;
+          {scalePresets.map((preset) => {
+            const ptrKey = `scale_mem_${preset.id}`;
+            const isActive = activeScalePresetId === preset.id;
             return (
-              <div key={mp.id} className="relative flex items-stretch">
+              <div key={preset.id} className="relative flex items-stretch">
                 <button
                   type="button"
                   data-no-taptic="true"
-                  {...getPressProps(ptrKey, () => handleTriggerOrganMultiPad(mp))}
-                  className={`relative w-full ${compact ? 'min-h-[22px] py-[2px] px-1.5' : 'min-h-[34px] md:min-h-[44px] py-1 px-2'} rounded-lg flex items-center justify-center text-center active-press touch-pan-y ${
-                    isLit
-                      ? 'hardware-keycap-gold-active text-[#070B14]'
+                  {...getPressProps(ptrKey, () => handleRecallScalePreset(preset), {
+                    onLongPress: () => openSaveScalePresetModal(preset),
+                  })}
+                  onContextMenu={(e) => e.preventDefault()}
+                  title={
+                    isAr
+                      ? `${preset.slotCode} (${preset.name}) — اضغط للتطبيق أو اضغط مطولاً للحفظ`
+                      : `${preset.slotCode} (${preset.name}) — Tap to apply, hold to save`
+                  }
+                  className={`relative w-full ${compact ? 'min-h-[24px] py-[2px] px-1.5' : 'min-h-[36px] md:min-h-[44px] py-1 px-2'} rounded-lg flex flex-col items-center justify-center text-center active-press touch-pan-y ${
+                    isActive
+                      ? 'crystal-piano-gold text-[#070B14] ring-1 ring-[#F5D061]'
                       : 'crystal-sapphire-jewel text-white'
                   }`}
                 >
                   <span
-                    className={`absolute top-1 start-1 w-1.5 h-1.5 rounded-full ${
-                      isLit ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]' : 'bg-white/30'
+                    className={`absolute top-0.5 start-1 text-[7.5px] font-mono font-black tracking-tight ${
+                      isActive ? 'text-[#070B14]/80' : 'text-[#F5D061]'
                     }`}
-                  />
-                  <span className={`font-black ${compact ? 'text-[9px] px-2.5' : 'text-[10px] sm:text-[11px] px-3'} leading-tight line-clamp-2 break-words`}>
-                    {mp.name}
+                  >
+                    {preset.slotCode}
+                  </span>
+                  <span
+                    className={`font-black ${compact ? 'text-[9px] px-2.5' : 'text-[10px] sm:text-[11px] px-3'} leading-tight line-clamp-1 break-words`}
+                  >
+                    {preset.name}
                   </span>
                 </button>
                 <button
                   type="button"
-                  {...getPressProps(`mp_edit_${mp.id}`, () => setEditingMultiPad({ ...mp }), {
+                  {...getPressProps(`scale_mem_save_${preset.id}`, () => openSaveScalePresetModal(preset), {
                     stopPropagation: true,
                   })}
-                  title={isAr ? `تعديل ${mp.name}` : `Edit ${mp.name}`}
-                  className={`absolute top-0.5 end-0.5 p-0.5 rounded bg-[#050507]/80 shadow-sm active-press touch-pan-y ${
-                    isLit ? 'text-[#BAE6FD]' : 'text-slate-300'
-                  }`}
+                  title={isAr ? `حفظ التشريق في ${preset.slotCode}` : `Save scale to ${preset.slotCode}`}
+                  className="absolute top-0.5 end-0.5 p-0.5 rounded bg-[#050507]/85 shadow-sm active-press touch-pan-y text-[#F5D061] hover:text-white"
                 >
-                  <Edit3 className="w-2.5 h-2.5" />
+                  <Save className="w-2.5 h-2.5" />
                 </button>
               </div>
             );
@@ -2208,8 +2231,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </button>
               </div>
 
-              {/* Custom Pads Directly Under Tashreeq Scale Box */}
-              {renderCustomPadsStrip(stageViewMode === 'all' && isCompactLandscape ? 'grid-cols-4' : 'grid-cols-2')}
+              {/* Quick Scale Presets (M1-M4 + Natural) Directly Under Tashreeq Scale Box */}
+              {renderScalePresetsStrip(stageViewMode === 'all' && isCompactLandscape ? 'grid-cols-4' : 'grid-cols-2')}
             </div>
           </div>
 
@@ -2844,8 +2867,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </button>
             </div>
 
-            {/* Custom Pads Directly Under Tashreeq Box */}
-            {renderCustomPadsStrip('grid-cols-4')}
+            {/* Quick Scale Presets (M1-M4 + Natural) Directly Under Tashreeq Box */}
+            {renderScalePresetsStrip('grid-cols-4')}
 
           </div>
 
@@ -3489,20 +3512,22 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         );
       })()}
 
-      {/* Custom Multi-Pad Edit Modal */}
-      {editingMultiPad && (
+      {/* Quick Scale Preset Save / Edit Modal */}
+      {editingScalePreset && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2.5 sm:p-4">
-          <div className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[85vh] overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.96)] space-y-3.5 text-xs">
-            <div className="flex items-center justify-between pb-2">
-              <h3 className="font-bold text-[#F0F6FC] text-base flex items-center gap-2">
-                <Edit3 className="w-4 h-4 text-[#38BDF8]" />
+          <div className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[85vh] overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.96)] border border-[#F5D061]/25 space-y-3.5 text-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <h3 className="font-bold text-[#F5D061] text-base flex items-center gap-2">
+                <Save className="w-4 h-4 text-[#F5D061]" />
                 <span>
-                  {isAr ? `تعديل Pad ${editingMultiPad.id} (قناة ${10 + editingMultiPad.id})` : `Edit Pad ${editingMultiPad.id} (Ch ${10 + editingMultiPad.id})`}
+                  {isAr
+                    ? `حفظ تشريق في الذاكرة ${editingScalePreset.slotCode}`
+                    : `Save Scale Preset ${editingScalePreset.slotCode}`}
                 </span>
               </h3>
               <button
                 type="button"
-                onClick={() => setEditingMultiPad(null)}
+                onClick={() => setEditingScalePreset(null)}
                 className="text-neutral-400 hover:text-white"
               >
                 <X className="w-5 h-5" />
@@ -3512,148 +3537,82 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             <div className="space-y-3">
               <div>
                 <label className="text-neutral-300 font-bold block mb-1">
-                  {isAr ? 'اسم الباد:' : 'Pad Name:'}
+                  {isAr ? 'اسم المقام على الزر:' : 'Maqam / Preset Name:'}
                 </label>
                 <input
                   type="text"
-                  value={editingMultiPad.name}
-                  onChange={(e) => setEditingMultiPad({ ...editingMultiPad, name: e.target.value })}
-                  placeholder={`PAD ${editingMultiPad.id}`}
-                  className="w-full bg-[#050507] text-[#F0F6FC] font-bold p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                  value={editingScalePreset.name}
+                  onChange={(e) =>
+                    setEditingScalePreset({ ...editingScalePreset, name: e.target.value })
+                  }
+                  placeholder={isAr ? 'مثال: بياتي ري، راست دو...' : 'e.g. Bayati D, Rast C...'}
+                  className="w-full bg-[#050507] text-[#F5D061] font-bold p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] border border-[#F5D061]/20 focus:outline-none focus:ring-1 focus:ring-[#F5D061]"
                 />
               </div>
 
-              {/* Bank Selector based on active brand (Korg or Yamaha) */}
               <div>
-                <label className="text-neutral-300 font-bold block mb-1.5">
-                  {isAr ? (isYamaha ? 'اختيار باج ياماها (Multi Pad Bank):' : 'اختيار باج الكورج (Bank Select):') : (isYamaha ? 'Select Yamaha Bank:' : 'Select Korg Bank:')}
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {isYamaha ? (
-                    <>
-                      {[
-                        { id: 'preset', labelAr: 'Preset', msb: 0, lsb: 0 },
-                        { id: 'user', labelAr: 'User', msb: 0, lsb: 64 },
-                        { id: 'expansion', labelAr: 'Expansion / USB', msb: 0, lsb: 65 },
-                      ].map((b) => {
-                        const isSelected = editingMultiPad.msb === b.msb && editingMultiPad.lsb === b.lsb;
-                        return (
-                          <button
-                            key={b.id}
-                            type="button"
-                            onClick={() =>
-                              setEditingMultiPad({
-                                ...editingMultiPad,
-                                bankType: b.id as any,
-                                msb: b.msb,
-                                lsb: b.lsb,
-                              })
-                            }
-                            className={`py-2 px-2.5 rounded-lg font-bold text-center active-press text-[11px] transition-all ${
-                              isSelected
-                                ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                                : 'bg-[#0D0E14] text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            <span>{b.labelAr}</span>
-                            <span className="block text-[9px] font-mono opacity-75">MSB {b.msb} • LSB {b.lsb}</span>
-                          </button>
-                        );
-                      })}
-                    </>
-                  ) : (
-                    <>
-                      {[
-                        { id: 'factory', labelAr: 'Factory / Local', msb: 0, lsb: 0 },
-                        { id: 'user1', labelAr: 'User 1', msb: 0, lsb: 64 },
-                        { id: 'user2', labelAr: 'User 2', msb: 0, lsb: 65 },
-                        { id: 'user3', labelAr: 'User 3', msb: 0, lsb: 66 },
-                        { id: 'user4', labelAr: 'User 4', msb: 0, lsb: 67 },
-                      ].map((b) => {
-                        const isSelected = editingMultiPad.msb === b.msb && editingMultiPad.lsb === b.lsb;
-                        return (
-                          <button
-                            key={b.id}
-                            type="button"
-                            onClick={() =>
-                              setEditingMultiPad({
-                                ...editingMultiPad,
-                                bankType: b.id as any,
-                                msb: b.msb,
-                                lsb: b.lsb,
-                              })
-                            }
-                            className={`py-2 px-2.5 rounded-lg font-bold text-center active-press text-[11px] transition-all ${
-                              isSelected
-                                ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                                : 'bg-[#0D0E14] text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            <span>{b.labelAr}</span>
-                            <span className="block text-[9px] font-mono opacity-75">MSB {b.msb} • LSB {b.lsb}</span>
-                          </button>
-                        );
-                      })}
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Program Change / Pad Number (1 to 128 stored as 0 to 127) */}
-              <div>
-                <label className="text-neutral-300 font-bold block mb-1">
-                  {isAr ? 'رقم الباد في الباج (1 إلى 128):' : 'Pad Number in Bank (1 to 128):'}
-                </label>
-                <div dir="ltr" className="flex items-center gap-2">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-neutral-300 font-bold">
+                    {isAr ? 'المفاتيح المشرّقة (-50¢):' : 'Quarter-Tone Keys (-50¢):'}
+                  </label>
                   <button
                     type="button"
                     onClick={() =>
-                      setEditingMultiPad({
-                        ...editingMultiPad,
-                        pc: clampMidi(editingMultiPad.pc - 1, 0),
+                      setEditingScalePreset({
+                        ...editingScalePreset,
+                        quarterNotes: [...editingScalePreset.previousPreset.quarterNotes],
+                        centsOverrides: editingScalePreset.previousPreset.centsOverrides,
                       })
                     }
-                    className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
+                    className="text-[10px] font-bold text-[#BAE6FD] hover:underline"
                   >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    min={1}
-                    max={128}
-                    value={editingMultiPad.pc + 1}
-                    onChange={(e) => {
-                      const val = Number(e.target.value) || 1;
-                      setEditingMultiPad({
-                        ...editingMultiPad,
-                        pc: clampMidi(val - 1, 0),
-                      });
-                    }}
-                    className="flex-1 h-10 bg-[#050507] text-[#BAE6FD] font-mono font-black text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-base"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditingMultiPad({
-                        ...editingMultiPad,
-                        pc: clampMidi(editingMultiPad.pc + 1, 127),
-                      })
-                    }
-                    className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
-                  >
-                    +
+                    {isAr ? 'الاحتفاظ بالتشريق المحفوظ سابقاً' : 'Keep Previous Notes'}
                   </button>
                 </div>
-                <span className="text-[10px] text-neutral-400 mt-1 block font-mono">
-                  {isAr ? `يعادل Program Change: ${editingMultiPad.pc} (على قناة MIDI ${10 + editingMultiPad.id})` : `Corresponds to Program Change: ${editingMultiPad.pc} (on MIDI Channel ${10 + editingMultiPad.id})`}
-                </span>
+                <div dir="ltr" className="grid grid-cols-6 gap-1.5">
+                  {NOTE_NAMES.map((note) => {
+                    const isPicked = editingScalePreset.quarterNotes.includes(note);
+                    return (
+                      <button
+                        key={note}
+                        type="button"
+                        onClick={() => {
+                          const exists = editingScalePreset.quarterNotes.includes(note);
+                          const nextNotes = exists
+                            ? editingScalePreset.quarterNotes.filter((n) => n !== note)
+                            : [...editingScalePreset.quarterNotes, note];
+                          setEditingScalePreset({
+                            ...editingScalePreset,
+                            quarterNotes: nextNotes,
+                          });
+                        }}
+                        className={`py-1.5 rounded-lg font-mono font-black text-[11px] active-press transition ${
+                          isPicked
+                            ? 'bg-[#F5D061] text-[#050507] ring-1 ring-white/60'
+                            : 'bg-[#0D0E14] text-neutral-300 hover:bg-[#161822]'
+                        }`}
+                      >
+                        {note}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-neutral-400 mt-1.5">
+                  {editingScalePreset.quarterNotes.length > 0
+                    ? isAr
+                      ? `النغمات المختارة: ${editingScalePreset.quarterNotes.map((n) => NOTE_ARABIC_NAMES[n].ar).join(' • ')}`
+                      : `Selected: ${editingScalePreset.quarterNotes.join(' • ')}`
+                    : isAr
+                    ? 'لا توجد مفاتيح مشرّقة (سلم طبيعي 0¢)'
+                    : 'No quarter-tone keys selected (Natural 0¢)'}
+                </p>
               </div>
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-3">
               <button
                 type="button"
-                onClick={() => setEditingMultiPad(null)}
+                onClick={() => setEditingScalePreset(null)}
                 className="px-3 py-2 text-xs font-medium text-neutral-400 hover:text-white bg-[#0D0E14] rounded-lg shadow-sm"
               >
                 {isAr ? 'إلغاء' : 'Cancel'}
@@ -3661,29 +3620,39 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleTriggerOrganMultiPad(editingMultiPad)}
+                  onClick={() => handleRecallScalePreset(editingScalePreset)}
                   className="px-3 py-2 text-xs font-bold text-[#BAE6FD] bg-[#0D0E14] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] rounded-lg flex items-center gap-1 active-press"
                 >
                   <Send className="w-3 h-3" />
-                  <span>{isAr ? 'اختبار' : 'Test'}</span>
+                  <span>{isAr ? 'معاينة' : 'Preview'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    const assignedChannel = 10 + editingMultiPad.id;
-                    const cleaned: OrganMultiPadConfig = {
-                      ...editingMultiPad,
-                      name: editingMultiPad.name.trim() || `PAD ${editingMultiPad.id}`,
-                      msb: clampMidi(editingMultiPad.msb ?? 0, 0),
-                      lsb: clampMidi(editingMultiPad.lsb ?? 0, 0),
-                      pc: clampMidi(editingMultiPad.pc ?? 0, 0),
-                      channel: assignedChannel,
+                    const cleaned: ScalePresetMemory = {
+                      id: editingScalePreset.id,
+                      slotCode: editingScalePreset.slotCode,
+                      name: editingScalePreset.name.trim() || editingScalePreset.slotCode,
+                      quarterNotes: editingScalePreset.quarterNotes,
+                      ...(editingScalePreset.centsOverrides &&
+                      Object.keys(editingScalePreset.centsOverrides).length > 0
+                        ? { centsOverrides: editingScalePreset.centsOverrides }
+                        : {}),
                     };
-                    saveOrganMultiPads(organMultiPads.map((m) => (m.id === cleaned.id ? cleaned : m)));
-                    setEditingMultiPad(null);
-                    showToast(isAr ? 'تم حفظ إعداد الباد' : 'Pad Saved');
+                    saveScalePresets(scalePresets.map((p) => (p.id === cleaned.id ? cleaned : p)));
+                    setActiveScalePresetId(cleaned.id);
+                    const updated = buildTuningsFromPreset(cleaned);
+                    setTunings(updated);
+                    audioEngine.setTunings(updated);
+                    sendScaleAndToast(
+                      updated,
+                      isAr
+                        ? `تم حفظ وتفعيل ${cleaned.slotCode}: ${cleaned.name}`
+                        : `Saved & Applied ${cleaned.slotCode}: ${cleaned.name}`
+                    );
+                    setEditingScalePreset(null);
                   }}
-                  className="px-4 py-2 text-xs font-bold text-[#0B0D12] bg-[#38BDF8] hover:bg-sky-300 rounded-lg active-press"
+                  className="px-4 py-2 text-xs font-bold text-[#0B0D12] bg-[#F5D061] hover:bg-[#FDE08D] rounded-lg active-press"
                 >
                   {isAr ? 'حفظ' : 'Save'}
                 </button>

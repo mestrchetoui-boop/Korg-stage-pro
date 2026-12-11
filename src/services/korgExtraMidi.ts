@@ -79,84 +79,55 @@ export function buildKorgPaDirectRemoteSysEx(buttonCode: number): number[] {
 }
 
 /**
- * Sends Universal Korg Pa Hardware Pad Trigger SysEx and Control Change on Channel 16:
- * - PAD 1: CC 80, val 127 + Universal Korg Pa Pad 1 SysEx + Remote Control SysEx (with Checksum)
- * - PAD 2: CC 81, val 127 + Universal Korg Pa Pad 2 SysEx + Remote Control SysEx (with Checksum)
- * - PAD 3: CC 82, val 127 + Universal Korg Pa Pad 3 SysEx + Remote Control SysEx (with Checksum)
- * - PAD 4: CC 83, val 127 + Universal Korg Pa Pad 4 SysEx + Remote Control SysEx (with Checksum)
- * - STOP:  CC 84, val 127 + Universal Korg Pa Pad Stop SysEx + Remote Control SysEx (with Checksum)
+ * Sends official Korg Pa Panel Switch SysEx messages ([0xF0, 0x42, 0x30, ... 0xF7])
+ * for PAD 1, PAD 2, PAD 3, PAD 4, and PAD STOP directly without Program Change or Note On:
+ * - PAD 1..4: Panel Switch SysEx (0x60 0x01 0x08 [0..3], 0x7E 0x00 [0x20..0x23], & 0x4C Remote Control w/ checksum)
+ * - STOP:     Panel Switch Pad Stop SysEx (0x60 0x01 0x08 0x7F, 0x7E 0x00 0x24, & 0x4C Remote Control 0x05 w/ checksum)
  */
 export function sendKorgHardwarePadTrigger(pad: 1 | 2 | 3 | 4 | 'stop'): void {
   if (pad === 'stop') {
-    // 1. Control Change 84 on Channel 16 (0xBF = Ch 16)
-    midiEngine.sendRaw([0xbf, 84, 127], 'KORG Pa Pad Stop (CC 84 Ch 16)', 'cc', 16);
-    const arrCh = midiEngine.getChannels().arranger;
-    if (arrCh && arrCh !== 16) {
-      midiEngine.sendRaw([0xb0 | (arrCh - 1), 84, 127], `KORG Pa Pad Stop [Ch ${arrCh}]`, 'cc', arrCh);
-    }
-
-    // 2. Universal Korg Pa Arranger Pad Stop SysEx
     midiEngine.sendRaw(
       [0xf0, 0x42, 0x30, 0x60, 0x01, 0x08, 0x7f, 0x7f, 0xf7],
-      'KORG Pa Pad Stop (Universal SysEx 60 01 08 7F)',
+      'KORG Pa Panel Switch: Pad Stop (SysEx 60 01 08 7F)',
       'sysex'
     );
     midiEngine.sendRaw(
       [0xf0, 0x42, 0x30, 0x7e, 0x00, 0x24, 0x7f, 0xf7],
-      'KORG Pa Pad Stop (Arranger SysEx 7E 00 24)',
+      'KORG Pa Arranger Switch: Pad Stop (SysEx 7E 00 24)',
       'sysex'
     );
-
-    // 3. Korg Pa Remote Control Button Emulation (Stop button = 0x05 / 0x24) with valid Checksum
-    const remoteStop1 = buildKorgPaRemoteButtonSysEx(0x05);
     midiEngine.sendRaw(
-      remoteStop1,
-      'KORG Pa Remote Control: Pad Stop (SysEx with Checksum)',
+      buildKorgPaRemoteButtonSysEx(0x05),
+      'KORG Pa Remote Switch: Pad Stop (SysEx 00 01 4C)',
       'sysex'
     );
-    const remoteStop2 = buildKorgPaDirectRemoteSysEx(0x05);
     midiEngine.sendRaw(
-      remoteStop2,
-      'KORG Pa Direct Remote: Pad Stop (SysEx with Checksum)',
+      buildKorgPaDirectRemoteSysEx(0x05),
+      'KORG Pa Direct Remote Switch: Pad Stop (SysEx 4C 00)',
       'sysex'
     );
     return;
   }
 
-  const ccNum = 79 + pad; // 80 for Pad 1, 81 for Pad 2, 82 for Pad 3, 83 for Pad 4
-  // 1. Control Change on Channel 16 (0xBF = Ch 16)
-  midiEngine.sendRaw([0xbf, ccNum, 127], `KORG Pa Pad ${pad} (CC ${ccNum} Ch 16)`, 'cc', 16);
-  const arrCh = midiEngine.getChannels().arranger;
-  if (arrCh && arrCh !== 16) {
-    midiEngine.sendRaw([0xb0 | (arrCh - 1), ccNum, 127], `KORG Pa Pad ${pad} [Ch ${arrCh}]`, 'cc', arrCh);
-  }
-
-  // 2. Universal Korg Pa Hardware Pad SysEx
   const padIdx = pad - 1; // 0, 1, 2, 3
   midiEngine.sendRaw(
     [0xf0, 0x42, 0x30, 0x60, 0x01, 0x08, padIdx, 0x7f, 0xf7],
-    `KORG Pa Pad ${pad} (Universal SysEx 60 01 08 0${padIdx})`,
+    `KORG Pa Panel Switch: Pad ${pad} (SysEx 60 01 08 0${padIdx})`,
     'sysex'
   );
   midiEngine.sendRaw(
     [0xf0, 0x42, 0x30, 0x7e, 0x00, 0x20 + padIdx, 0x7f, 0xf7],
-    `KORG Pa Pad ${pad} (Arranger SysEx 7E 00 2${padIdx})`,
+    `KORG Pa Arranger Switch: Pad ${pad} (SysEx 7E 00 2${padIdx})`,
     'sysex'
   );
-
-  // 3. KORG Pa Remote Control Button Emulation with calculated Checksum ((-sum) & 0x7F)
-  const remotePad1 = buildKorgPaRemoteButtonSysEx(pad);
   midiEngine.sendRaw(
-    remotePad1,
-    `KORG Pa Remote Control: Pad ${pad} (SysEx with Checksum)`,
+    buildKorgPaRemoteButtonSysEx(pad),
+    `KORG Pa Remote Switch: Pad ${pad} (SysEx 00 01 4C)`,
     'sysex'
   );
-  const remotePad2 = buildKorgPaDirectRemoteSysEx(pad);
   midiEngine.sendRaw(
-    remotePad2,
-    `KORG Pa Direct Remote: Pad ${pad} (SysEx with Checksum)`,
+    buildKorgPaDirectRemoteSysEx(pad),
+    `KORG Pa Direct Remote Switch: Pad ${pad} (SysEx 4C 00)`,
     'sysex'
   );
 }
-
-
