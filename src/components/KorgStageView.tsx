@@ -25,7 +25,7 @@ import {
   getButtonFontClasses,
 } from '../data/uiThemes';
 import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, RotateCcw, Send, Lock, Palette } from 'lucide-react';
-import { KeyboardEngineMode } from '../services/korgExtraMidi';
+import { KeyboardEngineMode, sendKorgHardwarePadTrigger } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
   getYamahaModelSpec,
@@ -33,6 +33,7 @@ import {
   sendYamahaStyleControl,
   sendYamahaStyleSelect,
   sendYamahaStyleStartStop,
+  sendYamahaMultiPadTrigger,
 } from '../services/yamahaMidi';
 import {
   loadSavedSmartModelId,
@@ -96,10 +97,10 @@ const STAGE_VIEW_MODE_STORAGE_KEY = 'korg_stage_view_mode_v1';
 type StageViewMode = 'all' | 'sounds_scale' | 'styles_scale';
 
 const DEFAULT_ORGAN_MULTIPADS: OrganMultiPadConfig[] = [
-  { id: 1, name: 'PAD 1', mode: 'note', note: 36, pc: 0, channel: 16 },
-  { id: 2, name: 'PAD 2', mode: 'note', note: 37, pc: 1, channel: 16 },
-  { id: 3, name: 'PAD 3', mode: 'note', note: 38, pc: 2, channel: 16 },
-  { id: 4, name: 'PAD 4', mode: 'note', note: 39, pc: 3, channel: 16 },
+  { id: 1, name: 'PAD 1', bankType: 'factory', msb: 0, lsb: 0, pc: 0, channel: 11, note: 60 },
+  { id: 2, name: 'PAD 2', bankType: 'factory', msb: 0, lsb: 0, pc: 1, channel: 12, note: 60 },
+  { id: 3, name: 'PAD 3', bankType: 'factory', msb: 0, lsb: 0, pc: 2, channel: 13, note: 60 },
+  { id: 4, name: 'PAD 4', bankType: 'factory', msb: 0, lsb: 0, pc: 3, channel: 14, note: 60 },
 ];
 
 type BankColorId = PadIndividualColorId;
@@ -529,16 +530,20 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         if (Array.isArray(parsed) && parsed.length === 4) {
           return DEFAULT_ORGAN_MULTIPADS.map((def, idx) => {
             const p = parsed[idx] || {};
-            const ch = Number(p.channel);
-            const note = Number(p.note);
+            const assignedCh = 11 + idx; // 11, 12, 13, 14
+            const msb = Number(p.msb);
+            const lsb = Number(p.lsb);
             const pc = Number(p.pc);
+            const note = Number(p.note);
             return {
               id: def.id,
               name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : def.name,
-              mode: p.mode === 'pc' ? 'pc' : 'note',
-              note: Number.isFinite(note) ? Math.max(0, Math.min(127, Math.round(note))) : def.note,
+              bankType: p.bankType || def.bankType,
+              msb: Number.isFinite(msb) ? Math.max(0, Math.min(127, Math.round(msb))) : def.msb,
+              lsb: Number.isFinite(lsb) ? Math.max(0, Math.min(127, Math.round(lsb))) : def.lsb,
               pc: Number.isFinite(pc) ? Math.max(0, Math.min(127, Math.round(pc))) : def.pc,
-              channel: Number.isFinite(ch) ? Math.max(1, Math.min(16, Math.round(ch))) : def.channel,
+              channel: assignedCh,
+              note: Number.isFinite(note) ? Math.max(0, Math.min(127, Math.round(note))) : def.note,
             };
           });
         }
@@ -612,6 +617,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     } catch {}
     return 16;
   });
+  const isYamaha = activeBrand === 'yamaha' || Boolean(smartModelId?.startsWith('yamaha_'));
 
   // Memory Slots P0 - P7 persisted in localStorage
   const [memorySlots, setMemorySlots] = useState<Record<string, NoteName[]>>(() => {
@@ -1335,49 +1341,39 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   };
 
   const handleTriggerOrganMultiPad = (pad: OrganMultiPadConfig) => {
-    const safeCh = Math.max(1, Math.min(16, Math.round(pad.channel || 16)));
-    const chIdx = safeCh - 1;
+    // Assigned channels: Pad 1 = Ch 11, Pad 2 = Ch 12, Pad 3 = Ch 13, Pad 4 = Ch 14
+    const channelMap: Record<number, number> = { 1: 11, 2: 12, 3: 13, 4: 14 };
+    const assignedCh = channelMap[pad.id] || (10 + pad.id);
+    const chIdx = assignedCh - 1;
 
-    // Trigger hardware style pad or note/PC across Korg and Yamaha arrangers
-    if (pad.mode === 'pc') {
-      const safePc = clampMidi(pad.pc, 0);
-      if (typeof pad.msb === 'number' && Number.isFinite(pad.msb)) {
-        midiEngine.sendRaw([0xB0 | chIdx, 0, clampMidi(pad.msb, 0)], `Pad ${pad.id} MSB ${pad.msb}`, 'cc', safeCh);
-      }
-      if (typeof pad.lsb === 'number' && Number.isFinite(pad.lsb)) {
-        midiEngine.sendRaw([0xB0 | chIdx, 32, clampMidi(pad.lsb, 0)], `Pad ${pad.id} LSB ${pad.lsb}`, 'cc', safeCh);
-      }
-      midiEngine.sendRaw(
-        [0xC0 | chIdx, safePc],
-        `Multi-Pad ${pad.name} · PC ${safePc} [Ch ${safeCh}]`,
-        'pc',
-        safeCh
-      );
-      showToast(`${pad.name} · PC ${safePc} · Ch ${safeCh}`);
-    } else {
-      const safeNote = clampMidi(pad.note, 36);
-      midiEngine.sendNoteOn(safeCh, safeNote, 118);
-      activeMultiPadNotesRef.current = [
-        ...activeMultiPadNotesRef.current.filter((item) => item.id !== pad.id),
-        { id: pad.id, channel: safeCh, note: safeNote },
-      ];
-      if (!midiEngine.hasConnectedOutput()) {
-        audioEngine.playPadSound(pad.id);
-      }
-      showToast(`${pad.name} · Note ${safeNote} · Ch ${safeCh}`);
+    const msbVal = clampMidi(typeof pad.msb === 'number' ? pad.msb : 0, 0);
+    const lsbVal = clampMidi(typeof pad.lsb === 'number' ? pad.lsb : 0, 0);
+    const pcVal = clampMidi(pad.pc, 0);
+    const noteVal = clampMidi(pad.note ?? 60, 60);
+
+    // 1. Send Bank Select MSB + LSB on assigned channel
+    midiEngine.sendRaw([0xB0 | chIdx, 0, msbVal], `Pad ${pad.id} MSB=${msbVal} [Ch ${assignedCh}]`, 'cc', assignedCh);
+    midiEngine.sendRaw([0xB0 | chIdx, 32, lsbVal], `Pad ${pad.id} LSB=${lsbVal} [Ch ${assignedCh}]`, 'cc', assignedCh);
+
+    // 2. Send Program Change on assigned channel
+    midiEngine.sendRaw([0xC0 | chIdx, pcVal], `Pad ${pad.id} PC=${pcVal} [Ch ${assignedCh}]`, 'pc', assignedCh);
+
+    // 3. Send Note On (C4 / Note 60) to trigger pad playback in keyboard
+    midiEngine.sendNoteOn(assignedCh, noteVal, 118);
+    activeMultiPadNotesRef.current = [
+      ...activeMultiPadNotesRef.current.filter((item) => item.id !== pad.id),
+      { id: pad.id, channel: assignedCh, note: noteVal },
+    ];
+
+    if (!midiEngine.hasConnectedOutput()) {
+      audioEngine.playPadSound(pad.id);
     }
-
-    // Also trigger hardware style pad trigger for Korg Arranger if pad id is 1..4
-    try {
-      if (pad.id >= 1 && pad.id <= 4) {
-        midiEngine.sendPadTrigger(pad.id as 1 | 2 | 3 | 4, true);
-      }
-    } catch {}
-
+    showToast(isAr ? `${pad.name} • تشغيل (PC ${pcVal} • Ch ${assignedCh})` : `${pad.name} • Triggered (PC ${pcVal} • Ch ${assignedCh})`);
     setActiveMultiPadIds((prev) => (prev.includes(pad.id) ? prev : [...prev, pad.id]));
   };
 
   const handleStopOrganMultiPads = () => {
+    const isYamahaActive = activeBrand === 'yamaha' || Boolean(smartModelId?.startsWith('yamaha_'));
     const heldNotes = activeMultiPadNotesRef.current;
     const channelsToClear = new Set<number>();
     heldNotes.forEach((entry) => {
@@ -1385,21 +1381,24 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       channelsToClear.add(entry.channel);
     });
     organMultiPads.forEach((p) => {
-      if (p.mode === 'note') {
-        channelsToClear.add(Math.max(1, Math.min(16, Math.round(p.channel || 16))));
-      }
+      channelsToClear.add(Math.max(1, Math.min(16, Math.round(p.channel || 16))));
     });
     channelsToClear.forEach((ch) => {
       const chIdx = Math.max(0, Math.min(15, ch - 1));
       midiEngine.sendRaw([0xB0 | chIdx, 123, 0], `Multi-Pad Stop (All Notes Off Ch ${ch})`, 'cc', ch);
     });
-    if (activeBrand === 'korg') {
-      const arrCh = Math.max(1, Math.min(16, channels.arranger || 16));
-      midiEngine.sendRaw([0xB0 | (arrCh - 1), 84, 0], `KORG Pad Stop [Ch ${arrCh}]`, 'cc', arrCh);
+
+    if (isYamahaActive) {
+      sendYamahaMultiPadTrigger('stop', yamahaModel);
+    } else {
+      sendKorgHardwarePadTrigger('stop');
     }
+    // Also universal CC 84 on Ch 16 (0xBF = Ch 16)
+    midiEngine.sendRaw([0xBF, 84, 127], 'Arranger Pad Stop (CC 84 Ch 16)', 'cc', 16);
+
     activeMultiPadNotesRef.current = [];
     setActiveMultiPadIds([]);
-    showToast(isAr ? 'تم إيقاف البادات (STOP)' : 'Pads Stopped');
+    showToast(isAr ? 'تم إيقاف البادات (PAD STOP)' : 'Multi-Pads Stopped (STOP)');
   };
 
   const activeTunedNotes = NOTE_NAMES.filter(n => tunings[n]?.isQuarterTone);
@@ -1424,7 +1423,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     <div
       dir="ltr"
       data-no-taptic="true"
-      className={`relative ${heightClass} w-full ${heightClass.includes('flex-1') ? '' : 'shrink-0'} select-none touch-pan-y bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)] rounded-[14px] ${compact ? 'p-1' : 'p-1.5'} overflow-hidden`}
+      className={`relative ${heightClass} w-full ${heightClass.includes('flex-1') ? '' : 'shrink-0'} select-none touch-pan-y bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)] rounded-[14px] ${compact ? 'py-1 px-2.5' : 'py-1.5 px-3'} overflow-hidden`}
     >
       {!isPro && (
         <button
@@ -1440,7 +1439,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       )}
 
       {/* 7 Natural Keys (Crystal Piano Blue -> Active Ice Cyan -50¢) */}
-      <div className="flex h-full w-full gap-1 sm:gap-1.5">
+      <div className="flex h-full w-full gap-1.5 sm:gap-2">
         {tunerKeys.filter(k => !k.isBlack).map(k => {
           const isTuned = tunings[k.note]?.isQuarterTone;
           const ptrKey = `scale_${k.note}`;
@@ -1457,16 +1456,16 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               }`}
             >
               {isTuned && (
-                <span className={`${compact ? 'w-1.5 h-1.5 mt-1' : 'w-2 h-2 mt-1.5'} rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] mb-auto`} />
+                <span className={`${compact ? 'w-1.5 h-1.5 mt-0.5' : 'w-2 h-2 mt-1.5'} rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] mb-auto`} />
               )}
               {!isPro ? (
                 <Lock className={`${compact ? 'w-2.5 h-2.5 mb-0.5' : 'w-3 h-3 mb-1'} text-[#BAE6FD]`} />
               ) : isTuned ? (
-                <span className={`${compact ? 'text-[8.5px] px-1 py-0.5 mb-0.5' : 'text-[10px] sm:text-xs px-1.5 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded shadow-sm`}>
+                <span className={`${compact ? 'text-[7px] px-0.5 py-0 mb-0.5' : 'text-[10px] sm:text-xs px-1.5 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded shadow-sm`}>
                   -50
                 </span>
               ) : null}
-              <span className={`font-black ${compact ? 'text-[11px]' : 'text-xs sm:text-sm'} font-mono block leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-white'}`}>
+              <span className={`font-black ${compact ? 'text-[9px]' : 'text-xs sm:text-sm'} font-mono tracking-tight block leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-white'}`}>
                 {k.label}
               </span>
             </button>
@@ -1475,7 +1474,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       </div>
 
       {/* 5 Sharp / Flat Keys overlapping at top (Obsidian Crystal -> Active Ice Cyan -50¢) */}
-      <div className={`absolute ${compact ? 'inset-x-1 top-1' : 'inset-x-1.5 top-1.5'} ${blackHeightClass} pointer-events-none`}>
+      <div className={`absolute ${compact ? 'inset-x-2.5 top-1' : 'inset-x-3 top-1.5'} ${blackHeightClass} pointer-events-none`}>
         {[
           { note: 'C#' as NoteName, label: 'DO#', boundary: 1 },
           { note: 'D#' as NoteName, label: 'RE#', boundary: 2 },
@@ -1489,8 +1488,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             <button
               key={bk.note}
               {...getPressProps(ptrKey, () => toggleQuarterNote(bk.note))}
-              style={{ left: `${(bk.boundary / 7) * 100}%`, width: '12.2%' }}
-              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end ${compact ? 'pb-1.5' : 'pb-1.5 sm:pb-2'} items-center z-10 active-press touch-pan-y ${
+              style={{ left: `${(bk.boundary / 7) * 100}%`, width: '10.4%' }}
+              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end ${compact ? 'pb-1' : 'pb-1.5 sm:pb-2'} items-center z-10 active-press touch-pan-y ${
                 !isPro
                   ? 'crystal-piano-obsidian text-slate-400'
                   : isTuned
@@ -1501,11 +1500,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               {!isPro ? (
                 <Lock className={`${compact ? 'w-2 h-2 mb-0.5' : 'w-2.5 h-2.5 mb-1'} text-[#BAE6FD]`} />
               ) : isTuned ? (
-                <span className={`${compact ? 'text-[8px] px-0.5 py-0 mb-0.5' : 'text-[9px] sm:text-[10px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded`}>
+                <span className={`${compact ? 'text-[6.5px] px-0.5 py-0 mb-0' : 'text-[8.5px] sm:text-[10px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded`}>
                   -50
                 </span>
               ) : null}
-              <span className={`${compact ? 'text-[9.5px]' : 'text-[9px] sm:text-[11px]'} font-mono font-black leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-slate-100'}`}>
+              <span className={`${compact ? 'text-[7.5px]' : 'text-[8.5px] sm:text-[10px]'} font-mono font-black tracking-tighter leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-slate-100'}`}>
                 {bk.label}
               </span>
             </button>
@@ -1516,8 +1515,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   );
 
   const renderSoundBankSelectorBars = (keyPrefix: string) => {
+    const isLandBar = keyPrefix === 'l';
     return (
-      <div dir="ltr" className="grid grid-cols-8 gap-1 touch-pan-y">
+      <div dir="ltr" className={`grid grid-cols-8 ${isLandBar ? 'gap-0.5 sm:gap-1' : 'gap-1'} touch-pan-y shrink-0`}>
         {SOUND_BANK_NUMBERS.map((bankNum) => {
           const meta = SOUND_BANK_CATALOG_META.find((m) => m.page === bankNum);
           const shortLabel = meta?.shortCode || `B${bankNum}`;
@@ -1529,7 +1529,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               type="button"
               title={getSoundBankDisplayName(bankNum, isAr)}
               {...getPressProps(`${keyPrefix}_snd_b_${bankNum}`, () => jumpToSoundBank(bankNum))}
-              className={`relative py-0.5 text-[9px] rounded-md font-mono font-black active-press touch-pan-y ${
+              className={`relative ${isLandBar ? 'py-[2px] sm:py-0.5 text-[9px] sm:text-[9.5px]' : 'py-0.5 text-[9px]'} rounded-md font-mono font-black active-press touch-pan-y ${
                 customColor
                   ? isSelected
                     ? customColor.tabActive
@@ -1559,15 +1559,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const renderCustomPadsStrip = (colsClass: string = 'grid-cols-2') => {
     const compact = effectiveIsLandscape && isCompactLandscape;
     return (
-      <div className={`${compact ? 'pt-0.5 space-y-0.5' : 'pt-1 space-y-1'} border-t border-white/5 shrink-0 touch-pan-y`}>
+      <div className={`${compact ? 'pt-[2px] space-y-[2px]' : 'pt-1 space-y-1'} border-t border-white/5 shrink-0 touch-pan-y`}>
         <div className="flex items-center justify-between gap-1.5">
-          <span className={`${compact ? 'text-[8.5px]' : 'text-[9px]'} font-mono font-black ${theme.accentText} uppercase tracking-wider`}>
+          <span className={`${compact ? 'text-[8px]' : 'text-[9px]'} font-mono font-black ${theme.accentText} uppercase tracking-wider`}>
             {isAr ? 'البادات (PADS)' : 'CUSTOM PADS'}
           </span>
           <button
             type="button"
             {...getPressProps('mp_stop', handleStopOrganMultiPads)}
-            className="px-2 py-0.5 rounded-md crystal-ruby-jewel text-white font-black text-[9px] flex items-center gap-1 active-press touch-pan-y"
+            className="px-2 py-[1px] rounded-md crystal-ruby-jewel text-white font-black text-[8.5px] sm:text-[9px] flex items-center gap-1 active-press touch-pan-y"
           >
             <Square className="w-2.5 h-2.5 fill-current" />
             <span>STOP</span>
@@ -1584,7 +1584,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   type="button"
                   data-no-taptic="true"
                   {...getPressProps(ptrKey, () => handleTriggerOrganMultiPad(mp))}
-                  className={`relative w-full ${compact ? 'min-h-[26px] py-0.5 px-1.5' : 'min-h-[34px] md:min-h-[44px] py-1 px-2'} rounded-lg flex items-center justify-center text-center active-press touch-pan-y ${
+                  className={`relative w-full ${compact ? 'min-h-[22px] py-[2px] px-1.5' : 'min-h-[34px] md:min-h-[44px] py-1 px-2'} rounded-lg flex items-center justify-center text-center active-press touch-pan-y ${
                     isLit
                       ? 'hardware-keycap-gold-active text-[#070B14]'
                       : 'crystal-sapphire-jewel text-white'
@@ -1595,7 +1595,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       isLit ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]' : 'bg-white/30'
                     }`}
                   />
-                  <span className={`font-black ${compact ? 'text-[9.5px] px-2.5' : 'text-[10px] sm:text-[11px] px-3'} leading-tight line-clamp-2 break-words`}>
+                  <span className={`font-black ${compact ? 'text-[9px] px-2.5' : 'text-[10px] sm:text-[11px] px-3'} leading-tight line-clamp-2 break-words`}>
                     {mp.name}
                   </span>
                 </button>
@@ -1622,9 +1622,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const render64SoundsScrollGrid = (mode: 'landscape' | 'portrait', extraWide: boolean = false) => {
     const heightClass =
       mode === 'portrait'
-        ? 'h-[300px] sm:h-[350px] md:flex-1 md:min-h-0 md:h-auto'
+        ? 'h-[300px] sm:h-[350px]'
         : 'flex-1 min-h-0';
-    const compactPad = mode === 'landscape' && isCompactLandscape;
+    const isLand = mode === 'landscape';
+    const compactPad = isLand && isCompactLandscape;
     const padSizeClass = mode === 'portrait' ? portraitBtnSize : landscapeBtnSize;
     const keyPrefix = mode === 'portrait' ? 'p_snd' : 'l_snd';
 
@@ -1657,7 +1658,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   onLongPress: () => triggerPadLongPressEdit(pad),
                 })}
                 onContextMenu={(e) => e.preventDefault()}
-                className={`relative ${padSizeClass} ${compactPad ? 'min-h-[32px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] md:min-h-[56px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
+                className={`relative ${padSizeClass} ${compactPad ? 'min-h-[30px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)} ${isLocked ? 'opacity-75' : ''}`}
               >
                 <span
                   className={`absolute ${compactPad ? 'top-1 start-1 w-1 h-1' : 'top-1.5 start-1.5 w-1.5 h-1.5'} rounded-full ${
@@ -1681,9 +1682,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   const render64StylesScrollGrid = (mode: 'landscape' | 'portrait', extraWide: boolean = false) => {
     const heightClass =
       mode === 'portrait'
-        ? 'h-[300px] sm:h-[350px] md:flex-1 md:min-h-0 md:h-auto'
+        ? 'h-[300px] sm:h-[350px]'
         : 'flex-1 min-h-0';
-    const compactPad = mode === 'landscape' && isCompactLandscape;
+    const isLand = mode === 'landscape';
+    const compactPad = isLand && isCompactLandscape;
     const padSizeClass = mode === 'portrait' ? portraitBtnSize : landscapeBtnSize;
     const keyPrefix = mode === 'portrait' ? 'p_sty' : 'l_sty';
 
@@ -1713,7 +1715,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       onLongPress: () => triggerPadLongPressEdit(pad),
                     })}
                     onContextMenu={(e) => e.preventDefault()}
-                    className={`relative ${padSizeClass} ${compactPad ? 'min-h-[32px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] md:min-h-[56px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
+                    className={`relative ${padSizeClass} ${compactPad ? 'min-h-[30px] py-0.5 rounded-[9px] px-1' : 'min-h-[46px] sm:min-h-[50px] py-1 rounded-[12px] px-1.5'} flex items-center justify-center text-center active-press touch-pan-y ${getPadButtonClasses(pad, isActive)}`}
                   >
                     <span
                       className={`absolute ${compactPad ? 'top-1 start-1 w-1 h-1' : 'top-1.5 start-1.5 w-1.5 h-1.5'} rounded-full ${
@@ -1743,80 +1745,80 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       }}
       className={`stage-smooth-surface touch-pan-y w-full select-none font-sans text-[#F8FAFC] antialiased tabular-nums ${
         effectiveIsLandscape
-          ? `flex-1 min-h-0 h-full flex flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5 sm:gap-2'}`
-          : 'space-y-2 md:space-y-0 md:gap-2 md:flex-1 md:min-h-0 md:h-full md:flex md:flex-col'
+          ? `flex-1 min-h-0 h-full flex flex-col ${isCompactLandscape ? 'gap-0.5' : 'gap-1.5'}`
+          : 'space-y-2'
       }`}
     >
       {/* Compact Single-Row Stage View Mode Switcher */}
-      <div className={`grid grid-cols-3 gap-1 ${isCompactLandscape && effectiveIsLandscape ? 'p-0.5 rounded-[10px]' : 'p-1 rounded-[12px]'} shrink-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_18px_rgba(0,0,0,0.75)] touch-pan-y`}>
+      <div className={`grid grid-cols-3 gap-1 ${effectiveIsLandscape ? 'p-0.5 rounded-[8px]' : 'p-1 rounded-[12px]'} shrink-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_18px_rgba(0,0,0,0.75)] touch-pan-y`}>
         <button
           type="button"
           {...getPressProps('stage_view_all', () => setStageViewMode('all'))}
-          className={`${isCompactLandscape && effectiveIsLandscape ? 'py-1 px-1.5 text-[10px] rounded-[8px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
+          className={`${effectiveIsLandscape ? 'py-[2px] px-1.5 text-[10px] rounded-[6px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'all'
               ? 'crystal-emerald-jewel-active text-white font-black'
               : 'bg-[#0D0E14] text-[#6EE7B7] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(52,211,153,0.12)]'
           }`}
         >
-          <Sparkles className={`${isCompactLandscape && effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
+          <Sparkles className={`${effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
           <span className="truncate">{isAr ? 'الكل (All-in-One)' : 'All-in-One'}</span>
         </button>
 
         <button
           type="button"
           {...getPressProps('stage_view_sounds', () => setStageViewMode('sounds_scale'))}
-          className={`${isCompactLandscape && effectiveIsLandscape ? 'py-1 px-1.5 text-[10px] rounded-[8px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
+          className={`${effectiveIsLandscape ? 'py-[2px] px-1.5 text-[10px] rounded-[6px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'sounds_scale'
               ? 'hardware-keycap-gold-active text-[#000000] font-black'
               : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(245,208,97,0.12)]'
           }`}
         >
-          <Music className={`${isCompactLandscape && effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
+          <Music className={`${effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
           <span className="truncate">{isAr ? 'أصوات + تشريق' : 'Sounds + Scale'}</span>
         </button>
 
         <button
           type="button"
           {...getPressProps('stage_view_styles', () => setStageViewMode('styles_scale'))}
-          className={`${isCompactLandscape && effectiveIsLandscape ? 'py-1 px-1.5 text-[10px] rounded-[8px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
+          className={`${effectiveIsLandscape ? 'py-[2px] px-1.5 text-[10px] rounded-[6px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'styles_scale'
               ? 'crystal-sapphire-jewel-active text-white font-black'
               : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.12)]'
           }`}
         >
-          <Radio className={`${isCompactLandscape && effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
+          <Radio className={`${effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
           <span className="truncate">{isAr ? 'إيقاعات + تشريق' : 'Styles + Scale'}</span>
         </button>
       </div>
 
       {effectiveIsLandscape ? (
         /* ========================================================================= */
-        /* HORIZONTAL STAGE: All-in-One (1/1.45/1) | Sounds+Scale (46/54%) | Styles+Scale (54/46%) */
+        /* HORIZONTAL STAGE: Side-by-Side Layout with Compact Bottom-Right Tashreeq  */
         /* ========================================================================= */
         <div
           dir="ltr"
           className={`grid ${
             stageViewMode === 'all'
-              ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]'
+              ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.06fr)_minmax(0,1fr)]'
               : stageViewMode === 'sounds_scale'
-              ? 'grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]'
-              : 'grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]'
-          } ${isCompactLandscape ? 'gap-1.5' : 'gap-2.5'} items-stretch flex-1 min-h-0 touch-pan-y`}
+              ? 'grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]'
+              : 'grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]'
+          } ${isCompactLandscape ? 'gap-1' : 'gap-2'} items-stretch flex-1 min-h-0 touch-pan-y`}
         >
 
-          {/* SOUNDS COLUMN */}
+          {/* SOUNDS COLUMN (Left in All-in-One and Sounds+Scale) */}
           {stageViewMode !== 'styles_scale' && (
-          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[14px] ${isCompactLandscape ? 'p-1.5 space-y-1' : 'p-2.5 space-y-2'} flex flex-col justify-between touch-pan-y`}>
-            <div className={`flex items-center justify-between ${isCompactLandscape ? 'pb-0' : 'pb-1'} shrink-0`}>
-              <span className={`font-mono font-black text-xs ${soundTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
-                <Music className={`w-3.5 h-3.5 ${soundTheme.accentText}`} />
+          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
+            <div className="flex items-center justify-between shrink-0">
+              <span className={`font-mono font-black text-[11px] sm:text-xs ${soundTheme.accentText} uppercase tracking-wider flex items-center gap-1`}>
+                <Music className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${soundTheme.accentText}`} />
                 <span>{isAr ? `الأصوات · ${activeSoundBank >= 14 ? `U${activeSoundBank - 13}` : `B${activeSoundBank}`}` : `SOUNDS · ${activeSoundBank >= 14 ? `U${activeSoundBank - 13}` : `B${activeSoundBank}`}`}</span>
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setIsBankColorPickerOpen((prev) => !prev)}
-                  className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold flex items-center gap-1 transition-all ${
+                  className={`px-1.5 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-1 transition-all ${
                     isBankColorPickerOpen
                       ? 'crystal-sapphire-jewel-active text-white'
                       : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(245,208,97,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
@@ -1824,7 +1826,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   title={isAr ? `تلوين بنك B${activeSoundBank}` : `Pick color for Bank B${activeSoundBank}`}
                 >
                   <span
-                    className={`w-2.5 h-2.5 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
+                    className={`w-2 h-2 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
                       bankColors[activeSoundBank]
                         ? BANK_COLOR_PALETTE[bankColors[activeSoundBank]].dotClass
                         : 'bg-[#38BDF8]'
@@ -1832,7 +1834,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   />
                   <Palette className="w-2.5 h-2.5" />
                 </button>
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-[9.5px] sm:text-[10px] font-mono text-slate-400">
                   {activeBrand === 'yamaha'
                     ? `XG · Ch${channels.upper1 || 1}`
                     : keyboardMode === 'kronos'
@@ -1843,7 +1845,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {isBankColorPickerOpen && (
-              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-1 shrink-0">
                 <span className="text-[9px] font-bold text-slate-300">
                   {isAr ? `لون B${activeSoundBank}:` : `B${activeSoundBank} Color:`}
                 </span>
@@ -1879,11 +1881,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {/* 16 Sound Banks (B1-B13 + U1-U3) */}
             {renderSoundBankSelectorBars('l')}
 
-            {/* Smooth Scrollable 40 Sound Buttons per Bank */}
+            {/* Smooth Scrollable Sound Buttons per Bank */}
             {render64SoundsScrollGrid('landscape', stageViewMode === 'sounds_scale')}
 
             {/* STS 1 - 4 */}
-            <div className={`${isCompactLandscape ? 'pt-0.5 text-[9px]' : 'pt-1.5 text-[10px]'} flex items-center justify-between gap-1 font-mono shrink-0 touch-pan-y`}>
+            <div className="text-[9px] sm:text-[10px] flex items-center justify-between gap-1 font-mono shrink-0 touch-pan-y">
               {[1, 2, 3, 4].map(sts => {
                 const ptrKey = `l_sts_${sts}`;
                 return (
@@ -1893,7 +1895,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     midiEngine.sendSTS(sts as any);
                     showToast(`STS ${sts}`);
                   })}
-                  className={`flex-1 ${isCompactLandscape ? 'py-0.5 rounded-md' : 'py-1 rounded-lg'} bg-gradient-to-b from-[#14151C] to-[#08090D] hover:brightness-110 shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_4px_10px_rgba(0,0,0,0.7)] text-[#F5D061] font-bold text-center active-press touch-pan-y`}
+                  className={`flex-1 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} bg-gradient-to-b from-[#14151C] to-[#08090D] hover:brightness-110 shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_4px_10px_rgba(0,0,0,0.7)] text-[#F5D061] font-bold text-center active-press touch-pan-y`}
                 >
                   STS {sts}
                 </button>
@@ -1903,158 +1905,19 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
           )}
 
-          {/* CENTER COLUMN: SCALE BOX (Top & Spacious) + CUSTOM PADS (Directly Below) */}
-          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] ${isCompactLandscape ? 'p-1.5 space-y-1' : 'p-2.5 space-y-1.5 justify-between'} flex flex-col overflow-y-auto stage-smooth-surface`}>
-            {/* LCD Readout + Quick Send/Reset */}
-            <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[10px] ${isCompactLandscape ? 'py-0.5 px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
-              <span className={`${isCompactLandscape ? 'text-[10px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
-                {getActiveMaqamLabel(activeTunedNotes, isAr)}
-              </span>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
-                  className="px-1.5 py-0.5 rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5 shadow-sm"
-                  title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
-                >
-                  <Send className="w-2.5 h-2.5" />
-                </button>
-                <button
-                  onClick={resetTashreeq}
-                  className="px-1.5 py-0.5 rounded bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[9px] font-black shadow-sm"
-                  title={isAr ? 'تصفير التشريق' : 'Reset'}
-                >
-                  0¢
-                </button>
-              </div>
-            </div>
-
-            {isSysExBlocked && (
-              <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1">
-                <div>
-                  {isAr
-                    ? 'صلاحية SysEx محجوبة في المتصفح. افتح الرابط مباشرة في متصفح يدعم Web MIDI واضغط «سماح».'
-                    : 'SysEx is blocked by browser. Open directly in a Web MIDI browser and allow MIDI SysEx.'}
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  <button
-                    onClick={async () => {
-                      const res = await midiEngine.initialize();
-                      setIsSysExBlocked(midiEngine.hasConnectedOutput() && !res.sysex);
-                      sendScaleAndToast(tunings, isAr ? 'تمت إعادة المحاولة وإرسال التشريق' : 'Retried & sent');
-                    }}
-                    className="px-1.5 py-0.5 rounded bg-[#38BDF8] text-[#0B0D12] font-bold"
-                  >
-                    {isAr ? 'طلب صلاحية SysEx' : 'Allow SysEx'}
-                  </button>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard?.writeText(window.location.href).catch(() => {});
-                      showToast(isAr ? 'تم نسخ الرابط' : 'URL copied');
-                    }}
-                    className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] shadow-sm font-bold"
-                  >
-                    {isAr ? 'نسخ الرابط' : 'Copy URL'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* 12-Key Blue & Black Scale Box (Wider & Taller for Expressive Touch across Landscape & iPad) */}
-            {renderBlueBlackScaleKeys(
-              isCompactLandscape ? 'flex-1 min-h-[108px]' : 'flex-1 min-h-[156px] max-h-[380px]',
-              isCompactLandscape ? 'h-[58%]' : 'h-[60%]',
-              isCompactLandscape
-            )}
-
-            {/* Ready Maqam Combos */}
-            <div dir="ltr" className="grid grid-cols-5 gap-1 shrink-0 touch-pan-y">
-              {[
-                { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
-                { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
-                { id: 'si_mi', label: 'SI+MI', notes: ['B', 'E'] as NoteName[] },
-                { id: 're_la', label: 'RE+LA', notes: ['D', 'A'] as NoteName[] },
-                { id: 'si_fa', label: 'SI+FA#', notes: ['B', 'F#'] as NoteName[] },
-              ].map((c, idx) => {
-                const isLocked = !isPro && idx >= 2;
-                const isComboActive = c.notes.every(n => tunings[n]?.isQuarterTone) && activeTunedNotes.length === c.notes.length;
-                const ptrKey = `l_combo_${c.id}`;
-                return (
-                  <button
-                    key={c.id}
-                    {...getPressProps(ptrKey, () => {
-                      if (isLocked) {
-                        onRequirePro(c.label);
-                        return;
-                      }
-                      applyCombo(c.notes, c.label);
-                    })}
-                    className={`relative ${isCompactLandscape ? 'py-0.5 text-[8px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
-                      isLocked
-                        ? 'bg-[#050507] text-neutral-500 opacity-75'
-                        : isComboActive
-                        ? theme.pillActive
-                        : 'bg-[#0C0D12] hover:bg-[#141418] text-slate-200'
-                    }`}
-                  >
-                    {isLocked && <Lock className="w-2 h-2 text-[#38BDF8] shrink-0" />}
-                    <span>{c.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Memory P0 - P7 + SAVE */}
-            <div dir="ltr" className="flex items-center gap-1 shrink-0 touch-pan-y">
-              <div className="grid grid-cols-8 gap-0.5 flex-1">
-                {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
-                  const isLocked = !canUseProFeature('preset_slots', isPro);
-                  const ptrKey = `l_mem_${p}`;
-                  return (
-                    <button
-                      key={p}
-                      {...getPressProps(ptrKey, () => recallMemorySlot(p))}
-                      className={`${isCompactLandscape ? 'py-0.5 text-[8px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
-                        isLocked
-                          ? 'bg-[#050507] text-neutral-500'
-                          : activeMemorySlot === p
-                          ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_10px_rgba(56,189,248,0.45)]'
-                          : 'bg-[#0C0D12] text-slate-300'
-                      }`}
-                    >
-                      <span>{p}</span>
-                      {isLocked && <Lock className="w-2 h-2 text-[#38BDF8]" />}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                {...getPressProps('l_save_mem', saveMemorySlot)}
-                className={`${isCompactLandscape ? 'px-1.5 py-0.5 text-[8px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
-                title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
-              >
-                {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
-                <span>SAVE</span>
-              </button>
-            </div>
-
-            {/* Custom Pads Directly Under Tashreeq Scale Box */}
-            {renderCustomPadsStrip(isCompactLandscape ? 'grid-cols-4' : 'grid-cols-2')}
-
-          </div>
-
-          {/* STYLES COLUMN */}
-          {stageViewMode !== 'sounds_scale' && (
-          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] ${isCompactLandscape ? 'p-1.5 space-y-1' : 'p-2.5 space-y-2'} flex flex-col justify-between touch-pan-y`}>
-            <div className={`flex items-center justify-between ${isCompactLandscape ? 'pb-0' : 'pb-1'} shrink-0`}>
-              <span className={`font-mono font-black text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1.5`}>
-                <Radio className={`w-3.5 h-3.5 ${styleTheme.accentText}`} />
+          {/* STYLES COLUMN (Left in Styles+Scale, Right in All-in-One — rendered before Scale in Styles+Scale so Scale stays bottom-right) */}
+          {stageViewMode === 'styles_scale' && (
+          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
+            <div className="flex items-center justify-between shrink-0">
+              <span className={`font-mono font-black text-[11px] sm:text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1`}>
+                <Radio className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${styleTheme.accentText}`} />
                 <span>{isAr ? `الإيقاعات · B${activeStyleBank}` : `STYLES · B${activeStyleBank}`}</span>
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setIsStyleBankColorPickerOpen((prev) => !prev)}
-                  className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold flex items-center gap-1 transition-all ${
+                  className={`px-1.5 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-1 transition-all ${
                     isStyleBankColorPickerOpen
                       ? 'crystal-sapphire-jewel-active text-white'
                       : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
@@ -2062,7 +1925,315 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   title={isAr ? `تلوين بنك الإيقاع B${activeStyleBank}` : `Pick color for Style Bank B${activeStyleBank}`}
                 >
                   <span
-                    className={`w-2.5 h-2.5 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
+                    className={`w-2 h-2 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
+                      styleBankColors[activeStyleBank]
+                        ? BANK_COLOR_PALETTE[styleBankColors[activeStyleBank]].dotClass
+                        : 'bg-[#38BDF8]'
+                    }`}
+                  />
+                  <Palette className="w-2.5 h-2.5" />
+                </button>
+                <button
+                  {...getPressProps('l_start_stop_s', () => {
+                    const next = !isPlayingRhythm;
+                    setIsPlayingRhythm(next);
+                    if (activeBrand === 'yamaha') {
+                      sendYamahaStyleStartStop(next ? 'start' : 'stop', yamahaModel);
+                    } else {
+                      midiEngine.sendArrangerCommand(next ? 'start' : 'stop');
+                    }
+                  })}
+                  className={`px-2.5 py-[2px] rounded-lg text-[10px] font-black flex items-center gap-1 active-press touch-pan-y text-white ${
+                    isPlayingRhythm
+                      ? 'crystal-ruby-jewel-active animate-pulse'
+                      : 'crystal-emerald-jewel'
+                  }`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${isPlayingRhythm ? 'bg-white' : 'bg-emerald-100'}`} />
+                  {isPlayingRhythm ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-2.5 h-2.5 fill-current" />}
+                  <span>{isPlayingRhythm ? 'STOP' : 'START'}</span>
+                </button>
+              </div>
+            </div>
+
+            {isStyleBankColorPickerOpen && (
+              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-1 shrink-0">
+                <span className="text-[9px] font-bold text-slate-300">
+                  {isAr ? `لون B${activeStyleBank}:` : `B${activeStyleBank} Color:`}
+                </span>
+                <div className="flex items-center gap-1">
+                  {BANK_COLOR_OPTIONS.map((opt) => {
+                    const isPicked = styleBankColors[activeStyleBank] === opt.id;
+                    return (
+                      <button
+                        key={`l_sty_clr_s_${opt.id}`}
+                        type="button"
+                        onClick={() => setCustomStyleBankColor(activeStyleBank, opt.id)}
+                        title={isAr ? opt.labelAr : opt.labelEn}
+                        className={`w-4 h-4 rounded-full transition-transform ${opt.swatchClass} ${
+                          isPicked ? 'scale-125 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
+                        }`}
+                      />
+                    );
+                  })}
+                  {styleBankColors[activeStyleBank] && (
+                    <button
+                      type="button"
+                      onClick={() => setCustomStyleBankColor(activeStyleBank, null)}
+                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[9px] text-slate-300 hover:text-white shadow-sm"
+                      title={isAr ? 'استعادة الافتراضي' : 'Reset'}
+                    >
+                      ↺
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Style Banks Jump Switcher (B1 - B8) */}
+            <div className="grid grid-cols-8 gap-0.5 sm:gap-1 shrink-0 touch-pan-y">
+              {STYLE_BANK_NUMBERS.map((bankNum) => {
+                const isSelected = activeStyleBank === bankNum;
+                const customStyleColor = styleBankColors[bankNum] ? BANK_COLOR_PALETTE[styleBankColors[bankNum]] : null;
+                const ptrKey = `l_sty_bs_${bankNum}`;
+                return (
+                  <button
+                    key={`sty_bank_ls_${bankNum}`}
+                    type="button"
+                    {...getPressProps(ptrKey, () => jumpToStyleBank(bankNum))}
+                    className={`relative py-[2px] sm:py-0.5 text-[9px] sm:text-[9.5px] rounded-md font-mono font-black active-press touch-pan-y ${
+                      customStyleColor
+                        ? isSelected
+                          ? customStyleColor.tabActive
+                          : customStyleColor.tabInactive
+                        : isSelected
+                        ? `${styleTheme.pillActive} font-black`
+                        : 'hardware-keycap-dark text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 end-0.5 w-1 h-1 rounded-full ${
+                        isSelected
+                          ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]'
+                          : 'bg-slate-600/40'
+                      }`}
+                    />
+                    B{bankNum}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Smooth Scrollable Style Buttons */}
+            {render64StylesScrollGrid('landscape', true)}
+
+            {/* Variations / Main A-D & Break */}
+            <div className="text-[9px] sm:text-[10px] flex items-center justify-between gap-0.5 sm:gap-1 font-mono shrink-0 touch-pan-y">
+              {([1, 2, 3, 4] as const).map(v => {
+                const isVarActive = activeVariation === v;
+                const varLabel = activeBrand === 'yamaha' ? ['A', 'B', 'C', 'D'][v - 1] : `V${v}`;
+                const ptrKey = `l_vars_${v}`;
+                return (
+                  <button
+                    key={v}
+                    {...getPressProps(ptrKey, () => {
+                      setActiveVariation(v);
+                      if (activeBrand === 'yamaha') {
+                        sendYamahaStyleControl('variation', v, yamahaModel);
+                        showToast(`Main ${['A', 'B', 'C', 'D'][v - 1]}`);
+                      } else {
+                        midiEngine.sendStyleElement('variation', v);
+                        showToast(`Variation ${v}`);
+                      }
+                    })}
+                    className={`relative flex-1 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} font-black text-center active-press touch-pan-y ${
+                      isVarActive
+                        ? 'crystal-sapphire-jewel-active text-[#FFFFFF]'
+                        : 'crystal-sapphire-jewel text-sky-100'
+                    }`}
+                  >
+                    {varLabel}
+                  </button>
+                );
+              })}
+              <button
+                {...getPressProps('l_brks', () => {
+                  if (activeBrand === 'yamaha') {
+                    sendYamahaStyleControl('break', 1, yamahaModel);
+                  } else {
+                    midiEngine.sendStyleElement('break', 1);
+                  }
+                  showToast('Break');
+                })}
+                className={`px-2 sm:px-2.5 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y`}
+              >
+                BRK
+              </button>
+            </div>
+          </div>
+          )}
+
+          {/* SCALE BOX + CUSTOM PADS COLUMN (Bottom-Right in Sounds+Scale & Styles+Scale, Center-Bottom in All-in-One) */}
+          <div className="h-full min-h-0 flex flex-col justify-end">
+            <div className={`w-full max-h-full bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 space-y-[3px]' : 'p-2 space-y-1.5'} flex flex-col overflow-y-auto stage-smooth-surface`}>
+              {/* LCD Readout + Quick Send/Reset */}
+              <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
+                <span className={`${isCompactLandscape ? 'text-[9.5px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
+                  {getActiveMaqamLabel(activeTunedNotes, isAr)}
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
+                    className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5 shadow-sm"
+                    title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
+                  >
+                    <Send className="w-2.5 h-2.5" />
+                  </button>
+                  <button
+                    onClick={resetTashreeq}
+                    className="px-1.5 py-[1px] rounded bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[9px] font-black shadow-sm"
+                    title={isAr ? 'تصفير التشريق' : 'Reset'}
+                  >
+                    0¢
+                  </button>
+                </div>
+              </div>
+
+              {isSysExBlocked && (
+                <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
+                  <div>
+                    {isAr
+                      ? 'صلاحية SysEx محجوبة في المتصفح. افتح الرابط مباشرة في متصفح يدعم Web MIDI واضغط «سماح».'
+                      : 'SysEx is blocked by browser. Open directly in a Web MIDI browser and allow MIDI SysEx.'}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      onClick={async () => {
+                        const res = await midiEngine.initialize();
+                        setIsSysExBlocked(midiEngine.hasConnectedOutput() && !res.sysex);
+                        sendScaleAndToast(tunings, isAr ? 'تمت إعادة المحاولة وإرسال التشريق' : 'Retried & sent');
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-[#38BDF8] text-[#0B0D12] font-bold"
+                    >
+                      {isAr ? 'طلب صلاحية SysEx' : 'Allow SysEx'}
+                    </button>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                        showToast(isAr ? 'تم نسخ الرابط' : 'URL copied');
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] shadow-sm font-bold"
+                    >
+                      {isAr ? 'نسخ الرابط' : 'Copy URL'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Compact 12-Key Blue & Black Scale Box (Slimmer Keys + Slightly Taller Vertical Proportions) */}
+              {renderBlueBlackScaleKeys(
+                isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]',
+                'h-[58%]',
+                isCompactLandscape
+              )}
+
+              {/* Ready Maqam Combos */}
+              <div dir="ltr" className="grid grid-cols-5 gap-1 shrink-0 touch-pan-y">
+                {[
+                  { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
+                  { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
+                  { id: 'si_mi', label: 'SI+MI', notes: ['B', 'E'] as NoteName[] },
+                  { id: 're_la', label: 'RE+LA', notes: ['D', 'A'] as NoteName[] },
+                  { id: 'si_fa', label: 'SI+FA#', notes: ['B', 'F#'] as NoteName[] },
+                ].map((c, idx) => {
+                  const isLocked = !isPro && idx >= 2;
+                  const isComboActive = c.notes.every(n => tunings[n]?.isQuarterTone) && activeTunedNotes.length === c.notes.length;
+                  const ptrKey = `l_combo_${c.id}`;
+                  return (
+                    <button
+                      key={c.id}
+                      {...getPressProps(ptrKey, () => {
+                        if (isLocked) {
+                          onRequirePro(c.label);
+                          return;
+                        }
+                        applyCombo(c.notes, c.label);
+                      })}
+                      className={`relative ${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                        isLocked
+                          ? 'bg-[#050507] text-neutral-500 opacity-75'
+                          : isComboActive
+                          ? theme.pillActive
+                          : 'bg-[#0C0D12] hover:bg-[#141418] text-slate-200'
+                      }`}
+                    >
+                      {isLocked && <Lock className="w-2 h-2 text-[#38BDF8] shrink-0" />}
+                      <span className="truncate">{c.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Memory P0 - P7 + SAVE */}
+              <div dir="ltr" className="flex items-center gap-1 shrink-0 touch-pan-y">
+                <div className="grid grid-cols-8 gap-0.5 flex-1">
+                  {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
+                    const isLocked = !canUseProFeature('preset_slots', isPro);
+                    const ptrKey = `l_mem_${p}`;
+                    return (
+                      <button
+                        key={p}
+                        {...getPressProps(ptrKey, () => recallMemorySlot(p))}
+                        className={`${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                          isLocked
+                            ? 'bg-[#050507] text-neutral-500'
+                            : activeMemorySlot === p
+                            ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_10px_rgba(56,189,248,0.45)]'
+                            : 'bg-[#0C0D12] text-slate-300'
+                        }`}
+                      >
+                        <span>{p}</span>
+                        {isLocked && <Lock className="w-1.5 h-1.5 text-[#38BDF8]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  {...getPressProps('l_save_mem', saveMemorySlot)}
+                  className={`${isCompactLandscape ? 'px-1.5 py-[2px] text-[7.5px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
+                  title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
+                >
+                  {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
+                  <span>SAVE</span>
+                </button>
+              </div>
+
+              {/* Custom Pads Directly Under Tashreeq Scale Box */}
+              {renderCustomPadsStrip(stageViewMode === 'all' && isCompactLandscape ? 'grid-cols-4' : 'grid-cols-2')}
+            </div>
+          </div>
+
+          {/* STYLES COLUMN (Right in All-in-One) */}
+          {stageViewMode === 'all' && (
+          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
+            <div className="flex items-center justify-between shrink-0">
+              <span className={`font-mono font-black text-[11px] sm:text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1`}>
+                <Radio className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${styleTheme.accentText}`} />
+                <span>{isAr ? `الإيقاعات · B${activeStyleBank}` : `STYLES · B${activeStyleBank}`}</span>
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsStyleBankColorPickerOpen((prev) => !prev)}
+                  className={`px-1 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-0.5 transition-all ${
+                    isStyleBankColorPickerOpen
+                      ? 'crystal-sapphire-jewel-active text-white'
+                      : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                  }`}
+                  title={isAr ? `تلوين بنك الإيقاع B${activeStyleBank}` : `Pick color for Style Bank B${activeStyleBank}`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
                       styleBankColors[activeStyleBank]
                         ? BANK_COLOR_PALETTE[styleBankColors[activeStyleBank]].dotClass
                         : 'bg-[#38BDF8]'
@@ -2080,7 +2251,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       midiEngine.sendArrangerCommand(next ? 'start' : 'stop');
                     }
                   })}
-                  className={`px-3 py-1 rounded-lg text-[10px] font-black flex items-center gap-1.5 active-press touch-pan-y text-white ${
+                  className={`px-2 py-[2px] rounded-lg text-[9.5px] sm:text-[10px] font-black flex items-center gap-1 active-press touch-pan-y text-white ${
                     isPlayingRhythm
                       ? 'crystal-ruby-jewel-active animate-pulse'
                       : 'crystal-emerald-jewel'
@@ -2094,7 +2265,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {isStyleBankColorPickerOpen && (
-              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-1 shrink-0">
                 <span className="text-[9px] font-bold text-slate-300">
                   {isAr ? `لون B${activeStyleBank}:` : `B${activeStyleBank} Color:`}
                 </span>
@@ -2128,7 +2299,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             )}
 
             {/* Style Banks Jump Switcher (B1 - B8) */}
-            <div className="grid grid-cols-8 gap-1 shrink-0 touch-pan-y">
+            <div className="grid grid-cols-8 gap-0.5 sm:gap-1 shrink-0 touch-pan-y">
               {STYLE_BANK_NUMBERS.map((bankNum) => {
                 const isSelected = activeStyleBank === bankNum;
                 const customStyleColor = styleBankColors[bankNum] ? BANK_COLOR_PALETTE[styleBankColors[bankNum]] : null;
@@ -2138,7 +2309,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     key={`sty_bank_l_${bankNum}`}
                     type="button"
                     {...getPressProps(ptrKey, () => jumpToStyleBank(bankNum))}
-                    className={`relative ${isCompactLandscape ? 'py-0.5 text-[9px] rounded-md' : 'py-1 text-[10px] rounded-lg'} font-mono font-black active-press touch-pan-y ${
+                    className={`relative py-[2px] sm:py-0.5 text-[8.5px] sm:text-[9.5px] rounded-md font-mono font-black active-press touch-pan-y ${
                       customStyleColor
                         ? isSelected
                           ? customStyleColor.tabActive
@@ -2149,7 +2320,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 end-0.5 w-1.5 h-1.5 rounded-full ${
+                      className={`absolute top-0.5 end-0.5 w-1 h-1 rounded-full ${
                         isSelected
                           ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]'
                           : 'bg-slate-600/40'
@@ -2162,10 +2333,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {/* Smooth Scrollable 64 Style Buttons */}
-            {render64StylesScrollGrid('landscape', stageViewMode === 'styles_scale')}
+            {render64StylesScrollGrid('landscape', false)}
 
-            {/* Variations / Main A-D (Sapphire Crystal Glow) & Break (Cyan Crystal Glow) */}
-            <div className={`${isCompactLandscape ? 'pt-0.5 text-[9px]' : 'pt-1.5 text-[10px]'} flex items-center justify-between gap-1 font-mono shrink-0 touch-pan-y`}>
+            {/* Variations / Main A-D & Break */}
+            <div className="text-[9px] sm:text-[10px] flex items-center justify-between gap-0.5 sm:gap-1 font-mono shrink-0 touch-pan-y">
               {([1, 2, 3, 4] as const).map(v => {
                 const isVarActive = activeVariation === v;
                 const varLabel = activeBrand === 'yamaha' ? ['A', 'B', 'C', 'D'][v - 1] : `V${v}`;
@@ -2183,7 +2354,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         showToast(`Variation ${v}`);
                       }
                     })}
-                    className={`relative flex-1 ${isCompactLandscape ? 'py-0.5 rounded-md' : 'py-1 rounded-lg'} font-black text-center active-press touch-pan-y ${
+                    className={`relative flex-1 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} font-black text-center active-press touch-pan-y ${
                       isVarActive
                         ? 'crystal-sapphire-jewel-active text-[#FFFFFF]'
                         : 'crystal-sapphire-jewel text-sky-100'
@@ -2202,7 +2373,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   }
                   showToast('Break');
                 })}
-                className={`px-2.5 ${isCompactLandscape ? 'py-0.5 rounded-md' : 'py-1 rounded-lg'} crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y`}
+                className={`px-1.5 sm:px-2.5 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y`}
               >
                 BRK
               </button>
@@ -2215,10 +2386,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         /* ========================================================================= */
         /* VERTICAL PORTRAIT VIEW: Controlled cleanly by the unified Top Switcher    */
         /* ========================================================================= */
-        <div className="space-y-2.5 md:space-y-0 md:gap-2.5 md:flex-1 md:min-h-0 md:flex md:flex-col w-full touch-pan-y">
+        <div className="space-y-2.5 w-full touch-pan-y">
 
           {/* Sound / Style Button Matrix */}
-          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[14px] p-2.5 sm:p-3 space-y-2 md:flex-1 md:min-h-0 md:flex md:flex-col touch-pan-y">
+          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[14px] p-2.5 sm:p-3 space-y-2 touch-pan-y">
 
             <div className="flex items-center justify-between text-xs pb-1">
               <span className="font-bold text-[#F8FAFC] flex items-center gap-1.5">
@@ -2457,7 +2628,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {stageViewMode === 'all' && (
               <div
                 ref={soundScrollRef}
-                className="overflow-y-auto touch-pan-y stage-smooth-surface h-[290px] sm:h-[340px] md:flex-1 md:min-h-0 md:h-auto pr-0.5 space-y-2.5"
+                className="overflow-y-auto touch-pan-y stage-smooth-surface h-[290px] sm:h-[340px] pr-0.5 space-y-2.5"
               >
                 <div
                   ref={(el) => {
@@ -2545,7 +2716,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
 
           {/* Blue/Black Scale Box + Custom Pads Directly Under It (Portrait View) */}
-          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] p-2.5 space-y-1.5 md:shrink-0">
+          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] p-2.5 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-1">
               <span className={`font-black ${theme.accentText} text-xs sm:text-sm truncate`}>
                 {getActiveMaqamLabel(activeTunedNotes, isAr)}
@@ -2600,8 +2771,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            {/* Vertical Mode Blue & Black Scale Box (Preserved on iPhone Portrait, Enlarged on iPad Portrait) */}
-            {renderBlueBlackScaleKeys('h-32 sm:h-36 md:h-44', 'h-20 sm:h-22 md:h-[60%]')}
+            {/* Vertical Mode Blue & Black Scale Box (Slimmer & Slightly Taller Vertical Proportions) */}
+            {renderBlueBlackScaleKeys('h-36 sm:h-40', 'h-[58%]')}
 
             {/* Combos */}
             <div dir="ltr" className="grid grid-cols-5 gap-1 touch-pan-y">
@@ -3326,7 +3497,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <h3 className="font-bold text-[#F0F6FC] text-base flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-[#38BDF8]" />
                 <span>
-                  {isAr ? `تعديل Pad ${editingMultiPad.id}` : `Edit Pad ${editingMultiPad.id}`}
+                  {isAr ? `تعديل Pad ${editingMultiPad.id} (قناة ${10 + editingMultiPad.id})` : `Edit Pad ${editingMultiPad.id} (Ch ${10 + editingMultiPad.id})`}
                 </span>
               </h3>
               <button
@@ -3352,189 +3523,130 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 />
               </div>
 
+              {/* Bank Selector based on active brand (Korg or Yamaha) */}
               <div>
-                <label className="text-neutral-300 font-bold block mb-1">
-                  {isAr ? 'نوع الأمر:' : 'Command Mode:'}
+                <label className="text-neutral-300 font-bold block mb-1.5">
+                  {isAr ? (isYamaha ? 'اختيار باج ياماها (Multi Pad Bank):' : 'اختيار باج الكورج (Bank Select):') : (isYamaha ? 'Select Yamaha Bank:' : 'Select Korg Bank:')}
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditingMultiPad({ ...editingMultiPad, mode: 'note' })}
-                    className={`py-2 px-3 rounded-lg font-bold active-press ${
-                      editingMultiPad.mode === 'note'
-                        ? 'bg-[#38BDF8] text-[#0B0D12] shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                        : 'bg-[#0D0E14] text-slate-300'
-                    }`}
-                  >
-                    Note On / Off
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingMultiPad({ ...editingMultiPad, mode: 'pc' })}
-                    className={`py-2 px-3 rounded-lg font-bold active-press ${
-                      editingMultiPad.mode === 'pc'
-                        ? 'bg-[#38BDF8] text-[#0B0D12] shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                        : 'bg-[#0D0E14] text-slate-300'
-                    }`}
-                  >
-                    Program Change (PC)
-                  </button>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {isYamaha ? (
+                    <>
+                      {[
+                        { id: 'preset', labelAr: 'Preset', msb: 0, lsb: 0 },
+                        { id: 'user', labelAr: 'User', msb: 0, lsb: 64 },
+                        { id: 'expansion', labelAr: 'Expansion / USB', msb: 0, lsb: 65 },
+                      ].map((b) => {
+                        const isSelected = editingMultiPad.msb === b.msb && editingMultiPad.lsb === b.lsb;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() =>
+                              setEditingMultiPad({
+                                ...editingMultiPad,
+                                bankType: b.id as any,
+                                msb: b.msb,
+                                lsb: b.lsb,
+                              })
+                            }
+                            className={`py-2 px-2.5 rounded-lg font-bold text-center active-press text-[11px] transition-all ${
+                              isSelected
+                                ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_12px_rgba(56,189,248,0.45)]'
+                                : 'bg-[#0D0E14] text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            <span>{b.labelAr}</span>
+                            <span className="block text-[9px] font-mono opacity-75">MSB {b.msb} • LSB {b.lsb}</span>
+                          </button>
+                        );
+                      })}
+                    </>
+                  ) : (
+                    <>
+                      {[
+                        { id: 'factory', labelAr: 'Factory / Local', msb: 0, lsb: 0 },
+                        { id: 'user1', labelAr: 'User 1', msb: 0, lsb: 64 },
+                        { id: 'user2', labelAr: 'User 2', msb: 0, lsb: 65 },
+                        { id: 'user3', labelAr: 'User 3', msb: 0, lsb: 66 },
+                        { id: 'user4', labelAr: 'User 4', msb: 0, lsb: 67 },
+                      ].map((b) => {
+                        const isSelected = editingMultiPad.msb === b.msb && editingMultiPad.lsb === b.lsb;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() =>
+                              setEditingMultiPad({
+                                ...editingMultiPad,
+                                bankType: b.id as any,
+                                msb: b.msb,
+                                lsb: b.lsb,
+                              })
+                            }
+                            className={`py-2 px-2.5 rounded-lg font-bold text-center active-press text-[11px] transition-all ${
+                              isSelected
+                                ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_12px_rgba(56,189,248,0.45)]'
+                                : 'bg-[#0D0E14] text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            <span>{b.labelAr}</span>
+                            <span className="block text-[9px] font-mono opacity-75">MSB {b.msb} • LSB {b.lsb}</span>
+                          </button>
+                        );
+                      })}
+                    </>
+                  )}
                 </div>
               </div>
 
-              {editingMultiPad.mode === 'note' ? (
-                <div>
-                  <label className="text-neutral-300 font-bold block mb-1">
-                    {isAr ? 'رقم النوتة (0–127):' : 'Note Number (0–127):'}
-                  </label>
-                  <div dir="ltr" className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingMultiPad({
-                          ...editingMultiPad,
-                          note: clampMidi(editingMultiPad.note - 1, 36),
-                        })
-                      }
-                      className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={0}
-                      max={127}
-                      value={editingMultiPad.note}
-                      onChange={(e) =>
-                        setEditingMultiPad({
-                          ...editingMultiPad,
-                          note: clampMidi(e.target.value, 36),
-                        })
-                      }
-                      className="flex-1 h-10 bg-[#050507] text-[#38BDF8] font-mono font-black text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingMultiPad({
-                          ...editingMultiPad,
-                          note: clampMidi(editingMultiPad.note + 1, 36),
-                        })
-                      }
-                      className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-neutral-300 font-bold block mb-1">
-                      {isAr ? 'رقم Program Change (0–127):' : 'Program Change (0–127):'}
-                    </label>
-                    <div dir="ltr" className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingMultiPad({
-                            ...editingMultiPad,
-                            pc: clampMidi(editingMultiPad.pc - 1, 0),
-                          })
-                        }
-                        className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
-                      >
-                        −
-                      </button>
-                      <input
-                        type="number"
-                        min={0}
-                        max={127}
-                        value={editingMultiPad.pc}
-                        onChange={(e) =>
-                          setEditingMultiPad({
-                            ...editingMultiPad,
-                            pc: clampMidi(e.target.value, 0),
-                          })
-                        }
-                        className="flex-1 h-10 bg-[#050507] text-[#BAE6FD] font-mono font-black text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingMultiPad({
-                            ...editingMultiPad,
-                            pc: clampMidi(editingMultiPad.pc + 1, 0),
-                          })
-                        }
-                        className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="text-neutral-300 font-bold block mb-1 text-[11px]">
-                        {isAr ? 'بنك MSB (0–127):' : 'Bank MSB (0–127):'}
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={127}
-                        value={editingMultiPad.msb ?? 0}
-                        onChange={(e) =>
-                          setEditingMultiPad({
-                            ...editingMultiPad,
-                            msb: clampMidi(e.target.value, 0),
-                          })
-                        }
-                        className="w-full h-9 bg-[#050507] text-[#38BDF8] font-mono font-bold text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-neutral-300 font-bold block mb-1 text-[11px]">
-                        {isAr ? 'بنك LSB (0–127):' : 'Bank LSB (0–127):'}
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={127}
-                        value={editingMultiPad.lsb ?? 0}
-                        onChange={(e) =>
-                          setEditingMultiPad({
-                            ...editingMultiPad,
-                            lsb: clampMidi(e.target.value, 0),
-                          })
-                        }
-                        className="w-full h-9 bg-[#050507] text-[#38BDF8] font-mono font-bold text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
+              {/* Program Change / Pad Number (1 to 128 stored as 0 to 127) */}
               <div>
                 <label className="text-neutral-300 font-bold block mb-1">
-                  {isAr ? 'قناة MIDI (1–16):' : 'MIDI Channel (1–16):'}
+                  {isAr ? 'رقم الباد في الباج (1 إلى 128):' : 'Pad Number in Bank (1 to 128):'}
                 </label>
-                <select
-                  value={editingMultiPad.channel}
-                  onChange={(e) =>
-                    setEditingMultiPad({
-                      ...editingMultiPad,
-                      channel: Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 16))),
-                    })
-                  }
-                  className="w-full bg-[#050507] text-[#BAE6FD] font-mono font-bold p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
-                >
-                  {Array.from({ length: 16 }, (_, i) => i + 1).map((ch) => (
-                    <option key={ch} value={ch}>
-                      {`Channel ${ch}${ch === 16 ? ' (Control / Pads)' : ch === 10 ? ' (Drums)' : ''}`}
-                    </option>
-                  ))}
-                </select>
+                <div dir="ltr" className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingMultiPad({
+                        ...editingMultiPad,
+                        pc: clampMidi(editingMultiPad.pc - 1, 0),
+                      })
+                    }
+                    className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={128}
+                    value={editingMultiPad.pc + 1}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 1;
+                      setEditingMultiPad({
+                        ...editingMultiPad,
+                        pc: clampMidi(val - 1, 0),
+                      });
+                    }}
+                    className="flex-1 h-10 bg-[#050507] text-[#BAE6FD] font-mono font-black text-center rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-base"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingMultiPad({
+                        ...editingMultiPad,
+                        pc: clampMidi(editingMultiPad.pc + 1, 127),
+                      })
+                    }
+                    className="min-w-[44px] h-10 rounded-lg bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-lg active-press shadow-sm"
+                  >
+                    +
+                  </button>
+                </div>
+                <span className="text-[10px] text-neutral-400 mt-1 block font-mono">
+                  {isAr ? `يعادل Program Change: ${editingMultiPad.pc} (على قناة MIDI ${10 + editingMultiPad.id})` : `Corresponds to Program Change: ${editingMultiPad.pc} (on MIDI Channel ${10 + editingMultiPad.id})`}
+                </span>
               </div>
             </div>
 
@@ -3550,7 +3662,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleTriggerOrganMultiPad(editingMultiPad)}
-                  className="px-3 py-2 text-xs font-bold text-[#BAE6FD] bg-[#0D0E14] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] rounded-lg flex items-center gap-1"
+                  className="px-3 py-2 text-xs font-bold text-[#BAE6FD] bg-[#0D0E14] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] rounded-lg flex items-center gap-1 active-press"
                 >
                   <Send className="w-3 h-3" />
                   <span>{isAr ? 'اختبار' : 'Test'}</span>
@@ -3558,20 +3670,20 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    const assignedChannel = 10 + editingMultiPad.id;
                     const cleaned: OrganMultiPadConfig = {
                       ...editingMultiPad,
                       name: editingMultiPad.name.trim() || `PAD ${editingMultiPad.id}`,
-                      note: clampMidi(editingMultiPad.note, 36),
-                      pc: clampMidi(editingMultiPad.pc, 0),
-                      msb: typeof editingMultiPad.msb === 'number' ? clampMidi(editingMultiPad.msb, 0) : undefined,
-                      lsb: typeof editingMultiPad.lsb === 'number' ? clampMidi(editingMultiPad.lsb, 0) : undefined,
-                      channel: Math.max(1, Math.min(16, Math.round(editingMultiPad.channel || 16))),
+                      msb: clampMidi(editingMultiPad.msb ?? 0, 0),
+                      lsb: clampMidi(editingMultiPad.lsb ?? 0, 0),
+                      pc: clampMidi(editingMultiPad.pc ?? 0, 0),
+                      channel: assignedChannel,
                     };
                     saveOrganMultiPads(organMultiPads.map((m) => (m.id === cleaned.id ? cleaned : m)));
                     setEditingMultiPad(null);
                     showToast(isAr ? 'تم حفظ إعداد الباد' : 'Pad Saved');
                   }}
-                  className="px-4 py-2 text-xs font-bold text-[#0B0D12] bg-[#38BDF8] hover:bg-sky-300 rounded-lg"
+                  className="px-4 py-2 text-xs font-bold text-[#0B0D12] bg-[#38BDF8] hover:bg-sky-300 rounded-lg active-press"
                 >
                   {isAr ? 'حفظ' : 'Save'}
                 </button>

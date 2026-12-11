@@ -87,15 +87,12 @@
   position: static !important;
   touch-action: pan-y !important;
   -webkit-overflow-scrolling: touch !important;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
+  padding: 0 !important;
   background-color: #050507;
 }
 
-/* No-Scroll 100vw x 100dvh Lock on Mobile Landscape & iPad/Tablet (Mobile Portrait keeps natural scroll) */
-@media (orientation: landscape), (min-width: 768px) {
+/* No-Scroll 100vw x 100dvh Lock exclusively in Landscape (Portrait keeps original natural scroll & layout) */
+@media (orientation: landscape) {
   html,
   body,
   #root {
@@ -114,6 +111,7 @@
     min-height: 100dvh !important;
     max-height: 100dvh !important;
     overflow: hidden !important;
+    padding: 0 !important;
   }
 }
 

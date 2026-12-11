@@ -58,12 +58,12 @@ export interface CustomPadButton {
 export interface OrganMultiPadConfig {
   id: 1 | 2 | 3 | 4;
   name: string;
-  mode: 'note' | 'pc';
-  note: number;     // 0 to 127
-  pc: number;       // 0 to 127
-  msb?: number;     // 0 to 127
-  lsb?: number;     // 0 to 127
-  channel: number;  // 1 to 16
+  bankType?: 'factory' | 'user1' | 'user2' | 'user3' | 'user4' | 'preset' | 'user' | 'expansion';
+  msb: number;      // 0 to 127
+  lsb: number;      // 0 to 127
+  pc: number;       // 0 to 127 (1 to 128 stored as 0 to 127)
+  channel: number;  // 11 for Pad 1, 12 for Pad 2, 13 for Pad 3, 14 for Pad 4
+  note?: number;    // Default trigger note 60 (C4)
 }
 
 export interface KorgHardwarePad {

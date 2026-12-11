@@ -1175,9 +1175,9 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto md:h-[100dvh] md:overflow-hidden [@media(orientation:landscape)]:h-[100dvh] [@media(orientation:landscape)]:overflow-hidden w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
+      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto [@media(orientation:landscape)]:h-[100dvh] [@media(orientation:landscape)]:overflow-hidden w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
-      <div dir="ltr" className="flex-1 min-h-0 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] md:overflow-hidden [@media(orientation:landscape)]:overflow-hidden">
+      <div dir="ltr" className="flex-1 min-h-0 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] [@media(orientation:landscape)]:overflow-hidden">
       
       {/* Top Header */}
       <Header
@@ -1238,10 +1238,15 @@ export default function App() {
       <main
         dir="ltr"
         key={restoreRevision}
-        className={`flex-1 w-full px-0.5 sm:px-1 py-0.5 sm:py-1 flex flex-col min-h-0 ${
+        style={{
+          paddingLeft: 'max(4px, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(4px, env(safe-area-inset-right, 0px))',
+          paddingBottom: 'max(2px, env(safe-area-inset-bottom, 0px))',
+        }}
+        className={`flex-1 w-full px-0.5 sm:px-1 py-0.5 sm:py-1 [@media(orientation:landscape)]:py-0 [@media(orientation:landscape)]:px-0.5 flex flex-col min-h-0 ${
           activeTab === 'stage' || isTabFloating
-            ? 'md:overflow-hidden [@media(orientation:landscape)]:overflow-hidden'
-            : 'md:overflow-y-auto [@media(orientation:landscape)]:overflow-y-auto stage-smooth-surface'
+            ? '[@media(orientation:landscape)]:overflow-hidden'
+            : '[@media(orientation:landscape)]:overflow-y-auto stage-smooth-surface'
         }`}
       >
         <ErrorBoundary lang={lang} sectionName={activeTab}>
@@ -1694,9 +1699,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Subtle Hardware Footer (visible in Portrait scroll mode; hidden in Landscape/Tablet No-Scroll mode) */}
+      {/* Subtle Hardware Footer (visible in Portrait scroll mode; hidden exclusively in Landscape mode) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer dir="ltr" className="bg-[#050507] py-4 px-2 sm:px-4 mt-auto shadow-[0_-10px_28px_rgba(0,0,0,0.8)] md:hidden [@media(orientation:landscape)]:hidden">
+        <footer dir="ltr" className="bg-[#050507] py-4 px-2 sm:px-4 mt-auto shadow-[0_-10px_28px_rgba(0,0,0,0.8)] [@media(orientation:landscape)]:hidden">
           <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
             <div>
               <span className="font-extrabold text-[#F5D061]">Korg &amp; Yamaha Pro</span>

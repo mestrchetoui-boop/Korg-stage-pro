@@ -1578,17 +1578,6 @@ class MidiEngine {
     }
 
     if (this.selectedOutput && this.selectedOutput.state === 'connected') {
-      if (isSysExMsg && !this.sysexEnabled) {
-        this.log(
-          type,
-          'out',
-          `[SysEx محظور في المتصفح] ${description}`,
-          hex,
-          channel
-        );
-        return bleConnected || coreMidiSent;
-      }
-
       const targetOutput = this.selectedOutput;
       try {
         if (targetOutput.connection !== 'open') {
@@ -2537,15 +2526,20 @@ class MidiEngine {
   }
 
   public sendPadTrigger(padNum: 1 | 2 | 3 | 4, isDown: boolean = true) {
-    const arrangerCh = this.channels.arranger - 1;
-    const padCCVal = isDown ? padNum * 30 : 0;
-    this.sendRaw([0xB0 | arrangerCh, 84, padCCVal], `KORG Pad ${padNum} ${isDown ? 'ON' : 'OFF'}`, 'cc', arrangerCh + 1);
-
-    const padNote = 35 + padNum;
+    const ccNum = 79 + padNum; // CC 80, 81, 82, 83
     if (isDown) {
-      this.sendRaw([0x90 | arrangerCh, padNote, 120], `Pad ${padNum} Note On`, 'note_on', arrangerCh + 1);
+      // Channel 16 Control Change (0xBF)
+      this.sendRaw([0xbf, ccNum, 127], `KORG Pa Pad ${padNum} (CC ${ccNum} Ch 16)`, 'cc', 16);
+      const arrangerCh = this.channels.arranger - 1;
+      if (arrangerCh !== 15) {
+        this.sendRaw([0xb0 | arrangerCh, ccNum, 127], `KORG Pa Pad ${padNum} [Ch ${arrangerCh + 1}]`, 'cc', arrangerCh + 1);
+      }
+      const padIdx = padNum - 1;
+      this.sendRaw([0xf0, 0x42, 0x30, 0x60, 0x01, 0x08, padIdx, 0x7f, 0xf7], `KORG Pa Pad ${padNum} (SysEx 60 01 08)`, 'sysex');
+      this.sendRaw([0xf0, 0x42, 0x30, 0x7e, 0x00, 0x20 + padIdx, 0x7f, 0xf7], `KORG Pa Pad ${padNum} (SysEx 7E 00)`, 'sysex');
     } else {
-      this.sendRaw([0x80 | arrangerCh, padNote, 0], `Pad ${padNum} Note Off`, 'note_off', arrangerCh + 1);
+      this.sendRaw([0xbf, 84, 127], 'KORG Pa Pad Stop (CC 84 Ch 16)', 'cc', 16);
+      this.sendRaw([0xf0, 0x42, 0x30, 0x60, 0x01, 0x08, 0x7f, 0x7f, 0xf7], 'KORG Pa Pad Stop SysEx', 'sysex');
     }
   }
 

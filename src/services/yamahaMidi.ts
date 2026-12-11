@@ -201,3 +201,47 @@ export function sendYamahaStyleSelect(
   midiEngine.sendRaw([0xbf, 0x20, safeLsb], `Yamaha ${modelName} Style LSB=${safeLsb} (${name})`, 'cc');
   midiEngine.sendRaw([0xcf, safePc], `Yamaha ${modelName} Style PC=${safePc} (${name})`, 'pc');
 }
+
+/**
+ * Sends Yamaha Multi Pad Control SysEx for Pads 1 to 4 and Stop:
+ * - Pad 1: F0 43 7E 00 22 7F F7
+ * - Pad 2: F0 43 7E 00 23 7F F7
+ * - Pad 3: F0 43 7E 00 24 7F F7
+ * - Pad 4: F0 43 7E 00 25 7F F7
+ * - Stop:  F0 43 7E 00 7F 7F F7 (+ mute F0 43 7E 00 7F 00 F7)
+ */
+export function sendYamahaMultiPadTrigger(
+  pad: 1 | 2 | 3 | 4 | 'stop',
+  modelId: YamahaModelId = 'psr_a5000'
+): void {
+  const modelName = getYamahaModelSpec(modelId).shortLabel;
+  if (pad === 'stop') {
+    midiEngine.sendRaw(
+      [0xf0, 0x43, 0x7e, 0x00, 0x7f, 0x7f, 0xf7],
+      `Yamaha ${modelName} Multi-Pad Stop (F0 43 7E 00 7F 7F)`,
+      'sysex'
+    );
+    midiEngine.sendRaw(
+      [0xf0, 0x43, 0x7e, 0x00, 0x7f, 0x00, 0xf7],
+      `Yamaha ${modelName} Multi-Pad All Off`,
+      'sysex'
+    );
+    [0x22, 0x23, 0x24, 0x25].forEach((code, idx) => {
+      midiEngine.sendRaw(
+        [0xf0, 0x43, 0x7e, 0x00, code, 0x00, 0xf7],
+        `Yamaha ${modelName} Pad ${idx + 1} Off`,
+        'sysex'
+      );
+    });
+    return;
+  }
+
+  const padCodes = { 1: 0x22, 2: 0x23, 3: 0x24, 4: 0x25 };
+  const code = padCodes[pad];
+  midiEngine.sendRaw(
+    [0xf0, 0x43, 0x7e, 0x00, code, 0x7f, 0xf7],
+    `Yamaha ${modelName} Multi-Pad ${pad} Trigger (F0 43 7E 00 2${1 + pad} 7F)`,
+    'sysex'
+  );
+}
+
