@@ -2501,10 +2501,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           {/* SCALE BOX + CUSTOM PADS COLUMN (Two Independent Vertical Cards in All-in-One; Single Bottom-Right Card in Sounds+Scale & Styles+Scale) */}
           {stageViewMode === 'all' ? (
             <div className={`h-full min-h-0 flex flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
-              {/* 1. TOP INDEPENDENT SECTION: Dedicated Photo Album Frame Aligned Flush With Top of Sounds & Styles */}
+              {/* 1. TOP INDEPENDENT SECTION: Dedicated Photo Album Frame (~15% shorter so bottom Scale Tuning expands) */}
               <div
                 ref={landscapeAlbumSlotRef}
-                className={`w-full flex-1 min-h-[78px] bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[12px] ${isCompactLandscape ? 'p-1' : 'p-1.5'} flex flex-col overflow-hidden`}
+                className={`w-full basis-0 ${
+                  isCompactLandscape ? 'flex-[31] min-h-[66px] p-1' : 'flex-[44] min-h-[120px] p-1.5'
+                } bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[12px] flex flex-col overflow-hidden`}
               >
                 <StagePhotoAlbumBox
                   images={albumImages}
@@ -2518,8 +2520,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 />
               </div>
 
-              {/* 2. BOTTOM INDEPENDENT SECTION: Complete Scale Tuning + P0-P7 + M1-M4 Directly Below Photo Frame */}
-              <div className={`w-full shrink-0 max-h-[68%] bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 space-y-[2px]' : 'p-2 space-y-1.5'} flex flex-col overflow-y-auto stage-smooth-surface`}>
+              {/* 2. BOTTOM INDEPENDENT SECTION: Expanded Complete Scale Tuning + Piano Keys + P0-P7 + M1-M4 */}
+              <div
+                className={`w-full basis-0 ${
+                  isCompactLandscape
+                    ? 'flex-[69] min-h-[192px] p-1.5 space-y-[2px]'
+                    : 'flex-[56] min-h-[260px] p-2 space-y-1.5'
+                } bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] flex flex-col overflow-y-auto stage-smooth-surface`}
+              >
                 {/* LCD Readout + Quick Send SysEx + Reset */}
                 <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
                   <span className={`${isCompactLandscape ? 'text-[9.5px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
@@ -2574,10 +2582,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   </div>
                 )}
 
-                {/* Dedicated 12-Key Blue & Black Scale Tuning Keyboard */}
+                {/* Dedicated 12-Key Blue & Black Scale Tuning Keyboard Expanded to Fill Gained Space */}
                 {renderBlueBlackScaleKeys(
-                  isCompactLandscape ? 'h-[66px]' : 'h-[112px] lg:h-[128px]',
-                  'h-[56%]',
+                  isCompactLandscape ? 'flex-1 min-h-[76px]' : 'flex-1 min-h-[128px]',
+                  'h-[57%]',
                   isCompactLandscape
                 )}
 
