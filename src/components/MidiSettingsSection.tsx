@@ -756,6 +756,15 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             <p className="text-[11px] text-neutral-400">
               {currentModel.description}
             </p>
+            {(currentModel.id === 'pa5x' || smartModelId === 'korg_pa5x') && (
+              <div
+                dir="rtl"
+                role="status"
+                className="mt-2 rounded-lg bg-gradient-to-r from-[#1A1305]/95 via-[#261C07]/95 to-[#1A1305]/95 border border-[#F5D061]/55 shadow-[0_4px_14px_rgba(245,208,97,0.16),inset_0_1px_0_rgba(253,230,138,0.24)] px-2.5 py-2 text-[11px] font-bold text-[#FDE68A] leading-relaxed"
+              >
+                💡 لتشغيل Pa5X بنجاح: وصل الكابل في منفذ (USB DEVICE) الخلفي، ومن شاشة الأورغ اختر: SETTINGS &gt; Menu &gt; MIDI &gt; General Controls وحدد (Default).
+              </div>
+            )}
           </div>
 
           {/* 2. Tashreeq Tuning Protocol */}

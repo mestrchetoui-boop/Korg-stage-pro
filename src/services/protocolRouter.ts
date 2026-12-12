@@ -603,6 +603,34 @@ export function getSmartModelSetupGuide(
     };
   }
 
+  if (spec.id === 'korg_pa5x') {
+    return {
+      title: isAr
+        ? `دليل الربط السريع — ${spec.label}`
+        : `Quick Setup Guide — ${spec.label}`,
+      lines: [
+        {
+          title: isAr ? '1. الضبط الوحيد المطلوب في الأورج:' : '1. Only Required Keyboard Setting:',
+          detail: isAr
+            ? 'من شاشة الأورغ اختر: SETTINGS > Menu > MIDI > General Controls وحدد (Default) — مع الحفاظ على Ch16 = Control و Ch1 = Upper 1.'
+            : 'On Pa5X screen select: SETTINGS > Menu > MIDI > General Controls and choose (Default) — keeps Ch16 = Control & Ch1 = Upper 1.',
+        },
+        {
+          title: isAr ? '2. التوصيل السريع (USB / BLE):' : '2. Fast Connection (USB / BLE):',
+          detail: isAr
+            ? 'وصل الكابل في منفذ (USB DEVICE) الخلفي للأورغ وعلى الهاتف اختر USB: MIDI (أو بلوتوث BLE).'
+            : 'Connect the cable to the rear (USB DEVICE) port on the Pa5X and set phone USB mode to MIDI (or BLE).',
+        },
+        {
+          title: isAr ? '3. العمل التلقائي (Plug & Play):' : '3. Automatic Routing:',
+          detail: isAr
+            ? 'يعمل بنفس منطق Pa4X و Pa3X: إرسال Bank Select MSB/LSB و Program Change للأصوات على Ch 1، والتحكم والإيقاعات على Ch 16 مع تشريق الكورج تلقائياً.'
+            : 'Uses the same Pa4X & Pa3X MIDI logic: Bank Select MSB/LSB & Program Change for sounds (Ch 1), Control & Styles (Ch 16), plus Korg Scale SysEx.',
+        },
+      ],
+    };
+  }
+
   const isKbSet = KORG_KEYBOARD_SET_MODELS.has(spec.id);
   return {
     title: isAr

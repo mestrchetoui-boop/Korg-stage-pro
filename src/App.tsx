@@ -179,6 +179,7 @@ export default function App() {
     return 'psr_a5000';
   });
   const [smartModelId, setSmartModelId] = useState<SmartModelId>(() => loadSavedSmartModelId());
+  const [isPa5xAlertDismissed, setIsPa5xAlertDismissed] = useState<boolean>(false);
   const [isConnectionGuideOpen, setIsConnectionGuideOpen] = useState<boolean>(false);
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState<boolean>(false);
   const [isVoiceCopilotOpen, setIsVoiceCopilotOpen] = useState<boolean>(false);
@@ -854,6 +855,9 @@ export default function App() {
       autoRouteChannels: true,
     });
     setSmartModelId(spec.id);
+    if (spec.id === 'korg_pa5x') {
+      setIsPa5xAlertDismissed(false);
+    }
     setActiveBrand(spec.brand);
     setKeyboardMode(spec.keyboardMode);
     if (spec.yamahaModelId) {
@@ -1233,6 +1237,29 @@ export default function App() {
           });
         }}
       />
+
+      {/* Sleek Compact Gold Alert Card for Korg Pa5X */}
+      {smartModelId === 'korg_pa5x' && !isPa5xAlertDismissed && (
+        <div
+          dir="rtl"
+          role="status"
+          className="w-full shrink-0 px-1.5 sm:px-2.5 pt-1 pb-0.5 [@media(orientation:landscape)]:pt-0.5 [@media(orientation:landscape)]:pb-0"
+        >
+          <div className="max-w-4xl mx-auto rounded-xl bg-gradient-to-r from-[#1A1305]/95 via-[#261C07]/95 to-[#1A1305]/95 border border-[#F5D061]/55 shadow-[0_6px_18px_rgba(245,208,97,0.18),inset_0_1px_0_rgba(253,230,138,0.28)] px-2.5 py-1.5 [@media(orientation:landscape)]:px-2.5 [@media(orientation:landscape)]:py-1 flex items-center justify-between gap-2">
+            <p className="text-[11px] sm:text-xs [@media(orientation:landscape)]:text-[10px] font-bold text-[#FDE68A] leading-snug [@media(orientation:landscape)]:leading-tight">
+              💡 لتشغيل Pa5X بنجاح: وصل الكابل في منفذ (USB DEVICE) الخلفي، ومن شاشة الأورغ اختر: SETTINGS &gt; Menu &gt; MIDI &gt; General Controls وحدد (Default).
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsPa5xAlertDismissed(true)}
+              aria-label={isAr ? 'إغلاق التنبيه' : 'Dismiss alert'}
+              className="shrink-0 w-5 h-5 [@media(orientation:landscape)]:w-4 [@media(orientation:landscape)]:h-4 rounded-full bg-[#F5D061]/15 hover:bg-[#F5D061]/30 text-[#F5D061] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Permanent Background Stage Workspace (Always Active & Ready) */}
       <main
