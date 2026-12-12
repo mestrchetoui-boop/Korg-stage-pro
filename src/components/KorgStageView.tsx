@@ -1681,38 +1681,75 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       )}
 
       {/* 7 Natural Keys (Crystal Piano Blue -> Active Ice Cyan / Exact Cents) */}
-      <div
-        className="flex h-full w-full gap-1.5 sm:gap-2"
-        style={transparentOverlay ? { opacity: transparentOverlay.opacity } : undefined}
-      >
+      <div className="flex h-full w-full gap-1.5 sm:gap-2">
         {tunerKeys.filter(k => !k.isBlack).map(k => {
           const noteCents = getEffectiveNoteCents(tunings[k.note]);
           const isTuned = noteCents !== 0;
           const isFineActive = fineTuneNote === k.note;
+          const labelOpacity = transparentOverlay
+            ? Math.min(1, transparentOverlay.opacity + 0.42)
+            : undefined;
           return (
             <button
               key={k.note}
               type="button"
               {...getKeyGestureProps(k.note)}
               className={`relative flex-1 h-full rounded-b-xl rounded-t-sm flex flex-col justify-end ${compact ? 'pb-1.5' : 'pb-2 sm:pb-2.5'} items-center active-press touch-none ${
-                !isPro
+                transparentOverlay
+                  ? !isPro
+                    ? 'bg-transparent border border-black/45 ring-1 ring-inset ring-white/25 shadow-[0_2px_6px_rgba(0,0,0,0.35)] text-blue-100/90'
+                    : isTuned
+                    ? `bg-transparent border border-[#070B14]/55 ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]/85'} shadow-[0_2px_8px_rgba(0,0,0,0.4)] text-[#070B14]`
+                    : `bg-transparent border border-black/45 ring-1 ring-inset ring-white/30 shadow-[0_2px_6px_rgba(0,0,0,0.35)] text-white ${isFineActive ? 'ring-2 ring-white' : ''}`
+                  : !isPro
                   ? 'crystal-piano-blue opacity-70 text-blue-100/80'
                   : isTuned
                   ? `crystal-piano-gold ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]'} text-[#070B14]`
                   : `crystal-piano-blue text-white ${isFineActive ? 'ring-2 ring-white' : ''}`
               }`}
             >
+              {transparentOverlay && (
+                <span
+                  aria-hidden="true"
+                  style={{ opacity: transparentOverlay.opacity, filter: 'brightness(0.85)' }}
+                  className={`pointer-events-none absolute inset-0 rounded-[inherit] ${
+                    !isPro
+                      ? 'crystal-piano-blue opacity-70'
+                      : isTuned
+                      ? 'crystal-piano-gold'
+                      : 'crystal-piano-blue'
+                  }`}
+                />
+              )}
               {isTuned && (
-                <span className={`${compact ? 'w-1.5 h-1.5 mt-0.5' : 'w-2 h-2 mt-1.5'} rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] mb-auto`} />
+                <span
+                  style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
+                  className={`relative z-10 ${compact ? 'w-1.5 h-1.5 mt-0.5' : 'w-2 h-2 mt-1.5'} rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] mb-auto`}
+                />
               )}
               {!isPro ? (
-                <Lock className={`${compact ? 'w-2.5 h-2.5 mb-0.5' : 'w-3 h-3 mb-1'} text-[#BAE6FD]`} />
+                <Lock
+                  style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
+                  className={`relative z-10 ${compact ? 'w-2.5 h-2.5 mb-0.5' : 'w-3 h-3 mb-1'} text-[#BAE6FD]`}
+                />
               ) : isTuned ? (
-                <span className={`${compact ? 'text-[6.5px] px-0.5 py-0 mb-0.5' : 'text-[9.5px] sm:text-[11px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded shadow-sm whitespace-nowrap leading-none`}>
+                <span
+                  style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
+                  className={`relative z-10 ${compact ? 'text-[6.5px] px-0.5 py-0 mb-0.5' : 'text-[9.5px] sm:text-[11px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507]/90 text-[#BAE6FD] rounded shadow-sm whitespace-nowrap leading-none`}
+                >
                   {formatCentsBadge(noteCents, 'c')}
                 </span>
               ) : null}
-              <span className={`font-black ${compact ? 'text-[9px]' : 'text-xs sm:text-sm'} font-mono tracking-tight block leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-white'}`}>
+              <span
+                style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
+                className={`relative z-10 font-black ${compact ? 'text-[9px]' : 'text-xs sm:text-sm'} font-mono tracking-tight block leading-none ${
+                  isTuned && isPro
+                    ? 'text-[#070B14] drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)]'
+                    : transparentOverlay
+                    ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
+                    : 'text-white'
+                }`}
+              >
                 {k.label}
               </span>
             </button>
@@ -1721,10 +1758,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       </div>
 
       {/* 5 Sharp / Flat Keys overlapping at top (Obsidian Crystal -> Active Ice Cyan / Exact Cents) */}
-      <div
-        className={`absolute ${compact ? 'inset-x-2.5 top-1' : 'inset-x-3 top-1.5'} ${blackHeightClass} pointer-events-none`}
-        style={transparentOverlay ? { opacity: transparentOverlay.opacity } : undefined}
-      >
+      <div className={`absolute ${compact ? 'inset-x-2.5 top-1' : 'inset-x-3 top-1.5'} ${blackHeightClass} pointer-events-none`}>
         {[
           { note: 'C#' as NoteName, label: 'DO#', boundary: 1 },
           { note: 'D#' as NoteName, label: 'RE#', boundary: 2 },
@@ -1735,6 +1769,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           const noteCents = getEffectiveNoteCents(tunings[bk.note]);
           const isTuned = noteCents !== 0;
           const isFineActive = fineTuneNote === bk.note;
+          const labelOpacity = transparentOverlay
+            ? Math.min(1, transparentOverlay.opacity + 0.42)
+            : undefined;
           return (
             <button
               key={bk.note}
@@ -1742,21 +1779,55 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               {...getKeyGestureProps(bk.note)}
               style={{ left: `${(bk.boundary / 7) * 100}%`, width: '10.4%' }}
               className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end ${compact ? 'pb-1' : 'pb-1.5 sm:pb-2'} items-center z-10 active-press touch-none ${
-                !isPro
+                transparentOverlay
+                  ? !isPro
+                    ? 'bg-transparent border border-black/70 ring-1 ring-inset ring-white/20 shadow-[0_3px_8px_rgba(0,0,0,0.45)] text-slate-300'
+                    : isTuned
+                    ? `bg-transparent border border-[#070B14]/65 ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]/85'} shadow-[0_3px_8px_rgba(0,0,0,0.48)] text-[#070B14]`
+                    : `bg-transparent border border-black/70 ring-1 ring-inset ring-[#BAE6FD]/30 shadow-[0_3px_8px_rgba(0,0,0,0.5)] text-slate-100 ${isFineActive ? 'ring-2 ring-white' : ''}`
+                  : !isPro
                   ? 'crystal-piano-obsidian text-slate-400'
                   : isTuned
                   ? `crystal-piano-gold text-[#070B14] ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]'}`
                   : `crystal-piano-obsidian hover:brightness-125 text-slate-100 ${isFineActive ? 'ring-2 ring-white' : ''}`
               }`}
             >
+              {transparentOverlay && (
+                <span
+                  aria-hidden="true"
+                  style={{ opacity: transparentOverlay.opacity, filter: 'brightness(0.85)' }}
+                  className={`pointer-events-none absolute inset-0 rounded-[inherit] ${
+                    !isPro
+                      ? 'crystal-piano-obsidian'
+                      : isTuned
+                      ? 'crystal-piano-gold'
+                      : 'crystal-piano-obsidian'
+                  }`}
+                />
+              )}
               {!isPro ? (
-                <Lock className={`${compact ? 'w-2 h-2 mb-0.5' : 'w-2.5 h-2.5 mb-1'} text-[#BAE6FD]`} />
+                <Lock
+                  style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
+                  className={`relative z-10 ${compact ? 'w-2 h-2 mb-0.5' : 'w-2.5 h-2.5 mb-1'} text-[#BAE6FD]`}
+                />
               ) : isTuned ? (
-                <span className={`${compact ? 'text-[6px] px-0.5 py-0 mb-0' : 'text-[8px] sm:text-[9.5px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded whitespace-nowrap leading-none`}>
+                <span
+                  style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
+                  className={`relative z-10 ${compact ? 'text-[6px] px-0.5 py-0 mb-0' : 'text-[8px] sm:text-[9.5px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507]/90 text-[#BAE6FD] rounded whitespace-nowrap leading-none`}
+                >
                   {formatCentsBadge(noteCents, 'c')}
                 </span>
               ) : null}
-              <span className={`${compact ? 'text-[7.5px]' : 'text-[8.5px] sm:text-[10px]'} font-mono font-black tracking-tighter leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-slate-100'}`}>
+              <span
+                style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
+                className={`relative z-10 ${compact ? 'text-[7.5px]' : 'text-[8.5px] sm:text-[10px]'} font-mono font-black tracking-tighter leading-none ${
+                  isTuned && isPro
+                    ? 'text-[#070B14] drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)]'
+                    : transparentOverlay
+                    ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
+                    : 'text-slate-100'
+                }`}
+              >
                 {bk.label}
               </span>
             </button>

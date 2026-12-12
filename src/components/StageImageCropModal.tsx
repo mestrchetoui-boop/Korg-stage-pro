@@ -120,7 +120,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
 
   const applyZoom = useCallback(
     (nextZoomRaw: number) => {
-      const nextZoom = Math.max(1, Math.min(3.5, Number(nextZoomRaw.toFixed(3))));
+      const nextZoom = Math.max(0.4, Math.min(3.5, Number(nextZoomRaw.toFixed(3))));
       const curZoom = stateRef.current.zoom;
       const curOffset = stateRef.current.offset;
       const ratio = curZoom > 0 ? nextZoom / curZoom : 1;
@@ -181,7 +181,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
 
     if (info.dist !== null && prevPinchDistRef.current !== null && prevPinchDistRef.current > 8) {
       const scaleFactor = info.dist / prevPinchDistRef.current;
-      const candidateZoom = Math.max(1, Math.min(3.5, nextZoom * scaleFactor));
+      const candidateZoom = Math.max(0.4, Math.min(3.5, nextZoom * scaleFactor));
       const zoomRatio = candidateZoom / nextZoom;
       nextX *= zoomRatio;
       nextY *= zoomRatio;
@@ -245,7 +245,54 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
       ctx.fillRect(0, 0, outW, outH);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
+
+      // Draw soft blurred ambient copy of the same photo behind so zoomed-out sides blend seamlessly
+      const coverScale = Math.max(outW / naturalSize.width, outH / naturalSize.height) * 1.12;
+      const bgW = naturalSize.width * coverScale;
+      const bgH = naturalSize.height * coverScale;
+      const bgX = (outW - bgW) / 2;
+      const bgY = (outH - bgH) / 2;
+
+      const blurCanvas = document.createElement('canvas');
+      const blurW = 72;
+      const blurH = Math.max(24, Math.round(blurW / (outW / outH)));
+      blurCanvas.width = blurW;
+      blurCanvas.height = blurH;
+      const bCtx = blurCanvas.getContext('2d');
+      if (bCtx) {
+        bCtx.imageSmoothingEnabled = true;
+        bCtx.imageSmoothingQuality = 'high';
+        bCtx.drawImage(
+          imgEl,
+          bgX * (blurW / outW),
+          bgY * (blurH / outH),
+          bgW * (blurW / outW),
+          bgH * (blurH / outH)
+        );
+      }
+
+      ctx.save();
+      if ('filter' in ctx) {
+        ctx.filter = 'blur(18px) brightness(0.78)';
+      }
+      if (bCtx) {
+        ctx.drawImage(blurCanvas, -16, -16, outW + 32, outH + 32);
+      } else {
+        ctx.drawImage(imgEl, bgX, bgY, bgW, bgH);
+      }
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(5, 5, 7, 0.18)';
+      ctx.fillRect(0, 0, outW, outH);
+
+      // Draw foreground cropped/positioned image cleanly over blurred background
+      ctx.save();
+      if (drawW < outW - 2 || drawH < outH - 2) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = 22;
+      }
       ctx.drawImage(imgEl, drawX, drawY, drawW, drawH);
+      ctx.restore();
 
       const resultDataUrl = canvas.toDataURL('image/jpeg', 0.88);
       onApply(resultDataUrl);
@@ -313,6 +360,15 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
           >
             {imageSrc && (
               <img
+                src={imageSrc}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl brightness-75 pointer-events-none select-none"
+              />
+            )}
+            {imageSrc && (
+              <img
                 ref={imgRef}
                 src={imageSrc}
                 alt={isAr ? 'معاينة قص الصورة' : 'Photo crop preview'}
@@ -341,13 +397,13 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
                   top: '50%',
                   transform: `translate(calc(-50% + ${clamped.x}px), calc(-50% + ${clamped.y}px))`,
                 }}
-                className="absolute pointer-events-none select-none"
+                className="absolute z-10 pointer-events-none select-none shadow-[0_0_24px_rgba(0,0,0,0.6)]"
               />
             )}
 
             {/* Subtle Alignment Guides */}
             <div
-              className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${
+              className={`pointer-events-none absolute inset-0 z-20 transition-opacity duration-150 ${
                 isDragging ? 'opacity-90' : 'opacity-40'
               }`}
             >
@@ -367,7 +423,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
           <button
             type="button"
             onClick={() => applyZoom(zoom - 0.15)}
-            disabled={zoom <= 1}
+            disabled={zoom <= 0.4}
             className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-[#0D0E14] hover:bg-[#161822] disabled:opacity-40 text-[#BAE6FD] active-press"
             title={isAr ? 'تصغير' : 'Zoom Out'}
           >
@@ -376,7 +432,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
 
           <input
             type="range"
-            min={1}
+            min={0.4}
             max={3.5}
             step={0.02}
             value={zoom}
