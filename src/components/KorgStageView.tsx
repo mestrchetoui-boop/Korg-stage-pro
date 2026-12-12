@@ -2169,7 +2169,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       <input
         ref={albumFileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif"
         multiple
         onChange={handleAlbumFilesSelected}
         className="hidden"

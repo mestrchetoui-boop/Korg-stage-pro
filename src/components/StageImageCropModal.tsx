@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Check, Move, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, Loader2, Move, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { prepareAlbumImageForCrop } from '../utils/stageAlbumStorage';
 
 interface StageImageCropModalProps {
   file: File;
@@ -30,6 +31,8 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
   const [zoom, setZoom] = useState<number>(1);
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [isPreparing, setIsPreparing] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -43,22 +46,37 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
   const stateRef = useRef({ zoom, offset, naturalSize, frameSize });
   stateRef.current = { zoom, offset, naturalSize, frameSize };
 
-  // Load selected File safely as Object URL (with FileReader fallback)
+  // Convert any format (JPEG, PNG, WEBP, HEIC) or large photo via HTML5 Canvas to compressed JPEG (0.85, max 1280px)
   useEffect(() => {
-    let revoked = false;
-    const objUrl = URL.createObjectURL(file);
-    setImageSrc(objUrl);
+    let cancelled = false;
+    setIsPreparing(true);
+    setLoadError(null);
+    setImageSrc('');
     setNaturalSize(null);
     setZoom(1);
     setOffset({ x: 0, y: 0 });
 
+    prepareAlbumImageForCrop(file, 1280, 0.85)
+      .then((prepared) => {
+        if (cancelled) return;
+        setImageSrc(prepared.dataUrl);
+        setNaturalSize({ width: prepared.width, height: prepared.height });
+        setIsPreparing(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLoadError(
+          isAr
+            ? 'تعذر قراءة هذه الصورة، يرجى تجربة صورة أخرى.'
+            : 'Unable to load this photo. Please try another image.'
+        );
+        setIsPreparing(false);
+      });
+
     return () => {
-      if (!revoked) {
-        revoked = true;
-        URL.revokeObjectURL(objUrl);
-      }
+      cancelled = true;
     };
-  }, [file]);
+  }, [file, isAr]);
 
   // Measure the crop preview frame rectangle continuously so drag/zoom bounds stay exact
   useEffect(() => {
@@ -294,7 +312,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
       ctx.drawImage(imgEl, drawX, drawY, drawW, drawH);
       ctx.restore();
 
-      const resultDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const resultDataUrl = canvas.toDataURL('image/jpeg', 0.85);
       onApply(resultDataUrl);
     } finally {
       setIsSaving(false);
@@ -358,6 +376,19 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
             }}
             className="relative overflow-hidden rounded-[14px] bg-[#050507] border-2 border-[#F5D061]/80 shadow-[0_0_24px_rgba(245,208,97,0.22),inset_0_0_16px_rgba(0,0,0,0.85)] touch-none select-none cursor-grab active:cursor-grabbing"
           >
+            {isPreparing && (
+              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-1.5 bg-[#050507]/90 text-[#F5D061] px-3 text-center">
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span className="text-[11px] font-bold">
+                  {isAr ? 'جاري تجهيز وضغط الصورة...' : 'Preparing photo...'}
+                </span>
+              </div>
+            )}
+            {!isPreparing && loadError && (
+              <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#050507]/95 text-rose-300 px-4 text-center text-[11px] font-bold">
+                {loadError}
+              </div>
+            )}
             {imageSrc && (
               <img
                 src={imageSrc}
@@ -378,15 +409,6 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
                   if (el.naturalWidth > 0 && el.naturalHeight > 0) {
                     setNaturalSize({ width: el.naturalWidth, height: el.naturalHeight });
                   }
-                }}
-                onError={() => {
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    if (typeof reader.result === 'string') {
-                      setImageSrc(reader.result);
-                    }
-                  };
-                  reader.readAsDataURL(file);
                 }}
                 style={{
                   width: `${dispW}px`,
@@ -480,7 +502,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
 
           <button
             type="button"
-            disabled={!naturalSize || isSaving}
+            disabled={isPreparing || Boolean(loadError) || !naturalSize || isSaving}
             onClick={handleSaveCropped}
             className="flex-1 min-h-[44px] px-4 py-2 text-xs sm:text-sm font-black text-[#050507] bg-[#F5D061] hover:bg-[#FDE08D] disabled:opacity-50 rounded-xl flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(245,208,97,0.3)] active-press transition-all"
           >
