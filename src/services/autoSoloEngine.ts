@@ -1,6 +1,7 @@
 import {
   AutoSoloPreset,
   LockedSoloSound,
+  SoloChannelRouting,
   SoloMidiEvent,
 } from '../types';
 import { midiEngine } from './midiEngine';
@@ -11,7 +12,7 @@ export interface AutoSoloPlaybackState {
   isPlaying: boolean;
   activePresetId: string | null;
   activePresetName: string;
-  activeChannel: number;
+  activeChannel: SoloChannelRouting;
   bpm: number;
   octaveShift: number; // -2 | -1 | 0 | +1 | +2 (-24..+24 semitones)
   isLooping: boolean;
@@ -30,6 +31,8 @@ export interface AutoSoloPlaybackState {
 type StateListener = (state: AutoSoloPlaybackState) => void;
 
 export const DEFAULT_PURE_SOLO_CHANNEL = 1; // Ch 1 (Upper 1)
+export const DEFAULT_SOLO_ROUTING: SoloChannelRouting = 'all'; // ALL Uppers (Ch 1 + 2 + 3)
+export const ALL_UPPERS_CHANNELS: readonly number[] = [1, 2, 3];
 
 /**
  * Pure Solo Sound & FX CCs ONLY:
@@ -57,7 +60,7 @@ const SUPPORTED_SOLO_PLAYBACK_TYPES = new Set<SoloMidiEvent['type']>([
 class AutoSoloEngine {
   private isPlaying = false;
   private activePreset: AutoSoloPreset | null = null;
-  private activePlayChannel = DEFAULT_PURE_SOLO_CHANNEL;
+  private activePlayChannel: SoloChannelRouting = DEFAULT_SOLO_ROUTING;
   private sortedEvents: SoloMidiEvent[] = [];
   private nextEventIndex = 0;
 
@@ -84,6 +87,7 @@ class AutoSoloEngine {
   // Pure Solo MIDI Recording State (strictly single Solo Channel, ignores Bass/Drums/Other channels)
   private isRecording = false;
   private recordChannel = DEFAULT_PURE_SOLO_CHANNEL;
+  private recordRequestedRouting: SoloChannelRouting = DEFAULT_SOLO_ROUTING;
   private recordBpm = 112;
   private recordStartMs: number | null = null;
   private recordedEvents: SoloMidiEvent[] = [];
@@ -148,6 +152,25 @@ class AutoSoloEngine {
     const n = Number(ch);
     if (!Number.isFinite(n) || n < 1) return fallback;
     return Math.max(1, Math.min(16, Math.round(n)));
+  }
+
+  private normalizeRouting(
+    routing: unknown,
+    fallback: SoloChannelRouting = DEFAULT_SOLO_ROUTING
+  ): SoloChannelRouting {
+    if (routing === 'all') return 'all';
+    const n = Number(routing);
+    if (Number.isFinite(n) && n >= 1) {
+      return Math.max(1, Math.min(16, Math.round(n)));
+    }
+    return fallback;
+  }
+
+  private getTargetPlayChannels(routing: SoloChannelRouting = this.activePlayChannel): readonly number[] {
+    if (routing === 'all') {
+      return ALL_UPPERS_CHANNELS;
+    }
+    return [this.clampChannel(routing, DEFAULT_PURE_SOLO_CHANNEL)];
   }
 
   private clamp7(n: unknown): number {
@@ -241,7 +264,7 @@ class AutoSoloEngine {
   public startSolo(
     preset: AutoSoloPreset,
     overrideBpm?: number,
-    overrideChannel?: number
+    overrideChannel?: SoloChannelRouting
   ) {
     if (!preset || preset.events.length === 0) return;
 
@@ -251,17 +274,20 @@ class AutoSoloEngine {
       this.tickTimer = null;
     }
 
-    const ch = this.clampChannel(
+    const routing = this.normalizeRouting(
       overrideChannel ?? preset.channel,
-      DEFAULT_PURE_SOLO_CHANNEL
+      DEFAULT_SOLO_ROUTING
     );
     const shouldLockSound = Boolean(preset.lockedSound?.enabled);
-    this.activePlayChannel = ch;
-    this.activePreset = { ...preset, channel: ch };
+    this.activePlayChannel = routing;
+    this.activePreset = { ...preset, channel: routing };
 
     // Send locked sound selection BEFORE playing solo notes when Lock Recorded Sound is enabled
     if (shouldLockSound && preset.lockedSound) {
-      midiEngine.recallLockedSoloSound(preset.lockedSound, ch);
+      const targetChs = this.getTargetPlayChannels(routing);
+      for (const ch of targetChs) {
+        midiEngine.recallLockedSoloSound(preset.lockedSound, ch);
+      }
     }
 
     const indexed = preset.events
@@ -340,81 +366,96 @@ class AutoSoloEngine {
 
   private dispatchSoloEvent(ev: SoloMidiEvent) {
     if (!this.activePreset) return;
-    const ch = this.activePlayChannel;
-    const chIdx = ch - 1;
+    const targetChannels = this.getTargetPlayChannels(this.activePlayChannel);
     const semitoneShift = this.octaveShift * 12;
 
     if (ev.type === 'note_on' && typeof ev.note === 'number') {
       const note = this.clampNote(ev.note + semitoneShift);
       const vel = Math.max(1, Math.min(127, Math.round(ev.velocity ?? 108)));
-      const key = `${ch}:${note}`;
 
-      if (this.activeNotes.has(key)) {
+      for (const ch of targetChannels) {
+        const chIdx = ch - 1;
+        const key = `${ch}:${note}`;
+
+        if (this.activeNotes.has(key)) {
+          midiEngine.sendRaw(
+            [0x80 | chIdx, note, 0],
+            `Solo Note Off (Re-strike): Key ${note} [Ch ${ch}]`,
+            'note_off',
+            ch
+          );
+        }
+
+        this.activeNotes.set(key, { channel: ch, note });
+        midiEngine.sendRaw(
+          [0x90 | chIdx, note, vel],
+          `Solo Note On: Key ${note} Vel ${vel} [Ch ${ch}]`,
+          'note_on',
+          ch
+        );
+      }
+    } else if (ev.type === 'note_off' && typeof ev.note === 'number') {
+      const note = this.clampNote(ev.note + semitoneShift);
+      for (const ch of targetChannels) {
+        const chIdx = ch - 1;
+        const key = `${ch}:${note}`;
+        this.activeNotes.delete(key);
         midiEngine.sendRaw(
           [0x80 | chIdx, note, 0],
-          `Solo Note Off (Re-strike): Key ${note} [Ch ${ch}]`,
+          `Solo Note Off: Key ${note} [Ch ${ch}]`,
           'note_off',
           ch
         );
       }
-
-      this.activeNotes.set(key, { channel: ch, note });
-      midiEngine.sendRaw(
-        [0x90 | chIdx, note, vel],
-        `Solo Note On: Key ${note} Vel ${vel} [Ch ${ch}]`,
-        'note_on',
-        ch
-      );
-    } else if (ev.type === 'note_off' && typeof ev.note === 'number') {
-      const note = this.clampNote(ev.note + semitoneShift);
-      const key = `${ch}:${note}`;
-      this.activeNotes.delete(key);
-      midiEngine.sendRaw(
-        [0x80 | chIdx, note, 0],
-        `Solo Note Off: Key ${note} [Ch ${ch}]`,
-        'note_off',
-        ch
-      );
     } else if (ev.type === 'pitch_bend' && typeof ev.value === 'number') {
       const raw14 = Math.max(0, Math.min(16383, Math.round(ev.value)));
-      if (raw14 === 8192) {
-        this.pitchBentChannels.delete(ch);
-      } else {
-        this.pitchBentChannels.add(ch);
-      }
       const lsb = raw14 & 0x7F;
       const msb = (raw14 >> 7) & 0x7F;
-      midiEngine.sendRaw(
-        [0xE0 | chIdx, lsb, msb],
-        `Solo Pitch Bend: ${raw14} [Ch ${ch}]`,
-        'system',
-        ch
-      );
+      for (const ch of targetChannels) {
+        const chIdx = ch - 1;
+        if (raw14 === 8192) {
+          this.pitchBentChannels.delete(ch);
+        } else {
+          this.pitchBentChannels.add(ch);
+        }
+        midiEngine.sendRaw(
+          [0xE0 | chIdx, lsb, msb],
+          `Solo Pitch Bend: ${raw14} [Ch ${ch}]`,
+          'system',
+          ch
+        );
+      }
     } else if (ev.type === 'cc' || ev.type === 'modulation') {
       const controller = ev.type === 'modulation' ? 1 : this.clamp7(ev.controller ?? 1);
       if (!ALLOWED_SOLO_CCS.has(controller)) return;
       const val = this.clamp7(ev.value ?? 0);
-      if (controller === 64) {
-        if (val >= 64) {
-          this.sustainedChannels.add(ch);
-        } else {
-          this.sustainedChannels.delete(ch);
+      for (const ch of targetChannels) {
+        const chIdx = ch - 1;
+        if (controller === 64) {
+          if (val >= 64) {
+            this.sustainedChannels.add(ch);
+          } else {
+            this.sustainedChannels.delete(ch);
+          }
         }
+        midiEngine.sendRaw(
+          [0xB0 | chIdx, controller, val],
+          `Solo CC #${controller} = ${val} [Ch ${ch}]`,
+          'cc',
+          ch
+        );
       }
-      midiEngine.sendRaw(
-        [0xB0 | chIdx, controller, val],
-        `Solo CC #${controller} = ${val} [Ch ${ch}]`,
-        'cc',
-        ch
-      );
     } else if (ev.type === 'program_change') {
       const program = this.clamp7(ev.program ?? ev.value ?? 0);
-      midiEngine.sendRaw(
-        [0xC0 | chIdx, program],
-        `Solo Program Change: ${program} [Ch ${ch}]`,
-        'pc',
-        ch
-      );
+      for (const ch of targetChannels) {
+        const chIdx = ch - 1;
+        midiEngine.sendRaw(
+          [0xC0 | chIdx, program],
+          `Solo Program Change: ${program} [Ch ${ch}]`,
+          'pc',
+          ch
+        );
+      }
     }
   }
 
@@ -609,7 +650,7 @@ class AutoSoloEngine {
 
   public async startRecording(
     bpm?: number,
-    targetChannel: number = DEFAULT_PURE_SOLO_CHANNEL
+    targetRouting: SoloChannelRouting = DEFAULT_SOLO_ROUTING
   ): Promise<void> {
     if (this.isPlaying) {
       this.stopSolo();
@@ -617,7 +658,12 @@ class AutoSoloEngine {
 
     this.detachRecordingListener();
     this.isRecording = true;
-    this.recordChannel = this.clampChannel(targetChannel, DEFAULT_PURE_SOLO_CHANNEL);
+    const normalized = this.normalizeRouting(targetRouting, DEFAULT_SOLO_ROUTING);
+    this.recordRequestedRouting = normalized;
+    this.recordChannel =
+      normalized === 'all'
+        ? DEFAULT_PURE_SOLO_CHANNEL
+        : this.clampChannel(normalized, DEFAULT_PURE_SOLO_CHANNEL);
     this.recordBpm = Math.max(40, Math.min(240, Math.round(bpm ?? this.bpm ?? 112)));
     this.recordStartMs = null;
     this.recordedEvents = [];
@@ -713,7 +759,7 @@ class AutoSoloEngine {
       id: `solo_rec_${Date.now()}`,
       name: customName || 'سولو مسجل',
       category: 'recorded',
-      channel: this.recordChannel,
+      channel: this.recordRequestedRouting,
       bpm: this.recordBpm,
       lengthBeats: exactLength,
       color: 'crimson',

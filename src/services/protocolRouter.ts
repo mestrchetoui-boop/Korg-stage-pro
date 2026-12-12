@@ -3,6 +3,7 @@ import { KORG_MODELS, NOTE_NAMES } from '../data/korgPresets';
 import { KeyboardEngineMode } from './korgExtraMidi';
 import { midiEngine } from './midiEngine';
 import { sendYamahaScaleTuning, YamahaModelId } from './yamahaMidi';
+import { getEffectiveNoteCents, getKorgScaleCentsByte } from '../utils/scaleTuning';
 
 export type SmartModelCategory = 'korg_pa' | 'yamaha' | 'synth';
 
@@ -315,7 +316,7 @@ export function loadSavedSmartModelId(): SmartModelId {
  */
 function buildKorgPaUniversalScalePacket(tunings: Record<NoteName, NoteTuning>): number[] {
   const noteBytes12 = NOTE_NAMES.map((note) =>
-    tunings[note]?.isQuarterTone ? 0xCE : 0x00
+    getKorgScaleCentsByte(tunings[note])
   );
 
   const block1Raw = [
@@ -365,8 +366,7 @@ function buildKorgPaUniversalScalePacket(tunings: Record<NoteName, NoteTuning>):
  */
 function buildMtsScaleTuningPacket(tunings: Record<NoteName, NoteTuning>): number[] {
   const noteBytes = NOTE_NAMES.map((note) => {
-    const t = tunings[note];
-    const detune = t?.isQuarterTone ? (t.cents ?? -50) : (t?.cents ?? 0);
+    const detune = getEffectiveNoteCents(tunings[note]);
     return Math.max(0, Math.min(127, Math.round(64 + detune)));
   });
 

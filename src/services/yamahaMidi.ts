@@ -1,6 +1,7 @@
 import { NoteName, NoteTuning } from '../types';
 import { NOTE_NAMES } from '../data/korgPresets';
 import { midiEngine } from './midiEngine';
+import { getEffectiveNoteCents } from '../utils/scaleTuning';
 
 export type YamahaStyleElement = 'variation' | 'fill' | 'break' | 'intro' | 'ending';
 export type YamahaModelId = 'psr_a5000' | 'genos' | 'psr_sx' | 'psr_or700_a3000';
@@ -102,8 +103,7 @@ export function sendYamahaScaleTuning(
 
   const modelName = getYamahaModelSpec(modelId).shortLabel;
   NOTE_NAMES.forEach((noteName, noteIdx) => {
-    const tuning = tunings[noteName];
-    const detune = tuning?.isQuarterTone ? tuning.cents : (tuning?.cents ?? 0);
+    const detune = getEffectiveNoteCents(tunings[noteName]);
     const centsByte = Math.max(0, Math.min(127, Math.round(64 + detune)));
     const packet = [0xf0, 0x43, 0x10, 0x4c, 0x08, 0x00, 0x41, noteIdx & 0x7f, centsByte, 0xf7];
     midiEngine.sendRaw(

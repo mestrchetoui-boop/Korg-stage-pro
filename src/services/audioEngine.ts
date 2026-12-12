@@ -1,5 +1,6 @@
 import { NoteName, NoteTuning, KorgStyle } from '../types';
 import { NOTE_NAMES } from '../data/korgPresets';
+import { getEffectiveNoteCents } from '../utils/scaleTuning';
 
 interface ActiveVoice {
   oscillators: OscillatorNode[];
@@ -175,10 +176,7 @@ class AudioEngine {
     let centOffset = 0;
 
     if (this.tunings && this.tunings[noteName]) {
-      const t = this.tunings[noteName];
-      if (t.isQuarterTone) {
-        centOffset = t.cents || -50;
-      }
+      centOffset = getEffectiveNoteCents(this.tunings[noteName]);
     }
 
     const semitonesFromA4 = (midiNote - 69) + (centOffset / 100);

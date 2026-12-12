@@ -10,6 +10,11 @@ import {
 import { NOTE_NAMES, KORG_MODELS } from '../data/korgPresets';
 import { bleMidiService } from './bleMidiService';
 import { registerPlugin } from '@capacitor/core';
+import {
+  formatCentsBadge,
+  getEffectiveNoteCents,
+  getKorgScaleCentsByte,
+} from '../utils/scaleTuning';
 
 export const NativeMidi = registerPlugin<any>('NativeMidi');
 
@@ -1696,13 +1701,13 @@ class MidiEngine {
     this.sysexTimers.forEach(t => clearTimeout(t));
     this.sysexTimers = [];
 
-    const activeNotes = NOTE_NAMES.filter(n => tunings[n]?.isQuarterTone);
+    const activeNotes = NOTE_NAMES.filter(n => getEffectiveNoteCents(tunings[n]) !== 0);
     const quarterTunedList = activeNotes
-      .map(n => `${tunings[n].nameAr} (${n})`)
+      .map(n => `${tunings[n].nameAr} (${n} ${formatCentsBadge(getEffectiveNoteCents(tunings[n]))})`)
       .join('، ');
 
     const descSummary = quarterTunedList.length > 0
-      ? `تشريق المقامات [ربع تون]: ${quarterTunedList}`
+      ? `تشريق المقامات [ضبط السنت]: ${quarterTunedList}`
       : 'إلغاء التشريق (استعادة السلم الطبيعي Equal Temperament)';
 
     if (this.tuningProtocol === 'pitch_bend_only') {
@@ -1725,12 +1730,12 @@ class MidiEngine {
       // Exact Reset / Natural SysEx (all 12 notes = 0x00)
       sysexBytes = [...KORG_PA3X_RESET_SYSEX];
     } else {
-      // Unified 12-note Korg PA 7-bit packed mapping:
+      // Unified 12-note Korg PA 7-bit packed mapping (-99..+99 signed 8-bit cents):
       // NOTE_NAMES order: C=0, C#=1, D=2, D#=3, E/MI=4, F/FA=5, F#=6, G=7, G#=8, A/LA=9, A#=10, B/SI=11
       // Block 1 (bytes 6..13): [msb1, 0x7D, 0x00, C, C#, D, D#, E]
       // Block 2 (bytes 14..21): [msb2, F, F#, G, G#, A, A#, B]
       const noteBytes12 = NOTE_NAMES.map((note) =>
-        tunings[note]?.isQuarterTone ? 0xCE : 0x00
+        getKorgScaleCentsByte(tunings[note])
       );
 
       const block1Raw = [
@@ -1790,8 +1795,7 @@ class MidiEngine {
 
     if (usePitchBendMicrotune && this.lastTunings) {
       const noteName = NOTE_NAMES[midiNote % 12];
-      const t = this.lastTunings[noteName];
-      const cents = t?.isQuarterTone ? (t.cents ?? -50) : 0;
+      const cents = getEffectiveNoteCents(this.lastTunings[noteName]);
       const normalized = Math.max(-1, Math.min(1, cents / 200));
       const rawVal = Math.round(8192 + normalized * 8191);
       this.sendRaw([0xE0 | ch, rawVal & 0x7F, (rawVal >> 7) & 0x7F], `Microtune PitchBend (${cents}¢)`, 'system', channel);

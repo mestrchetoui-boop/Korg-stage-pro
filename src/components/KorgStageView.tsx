@@ -24,7 +24,7 @@ import {
   getButtonSizeClasses,
   getButtonFontClasses,
 } from '../data/uiThemes';
-import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, RotateCcw, Send, Lock, Palette } from 'lucide-react';
+import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, RotateCcw, Send, Lock, Palette, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
@@ -42,6 +42,22 @@ import {
 } from '../services/protocolRouter';
 import { useScrollSafePress } from '../utils/useScrollSafePress';
 import { rebuildSmartVoiceIndex } from '../services/smartVoiceIndex';
+import { ScaleFineTuneControl } from './ScaleFineTuneControl';
+import { useQuarterKeyGesture } from '../utils/useQuarterKeyGesture';
+import {
+  applyNoteCentsUpdate,
+  clampScaleCents,
+  formatCentsBadge,
+  getEffectiveNoteCents,
+  isNoteDetuned,
+} from '../utils/scaleTuning';
+import { StagePhotoAlbumBox } from './StagePhotoAlbumBox';
+import { StageImageCropModal } from './StageImageCropModal';
+import {
+  StageAlbumImage,
+  loadStageAlbumImages,
+  saveStageAlbumImages,
+} from '../utils/stageAlbumStorage';
 
 interface KorgStageViewProps {
   tunings: Record<NoteName, NoteTuning>;
@@ -92,6 +108,10 @@ const BANK_COLORS_STORAGE_KEY = 'korg_stage_bank_colors_v1';
 const STYLE_BANK_COLORS_STORAGE_KEY = 'korg_stage_style_bank_colors_v1';
 const SCALE_PRESETS_STORAGE_KEY = 'korg_stage_scale_presets_v1';
 const STAGE_VIEW_MODE_STORAGE_KEY = 'korg_stage_view_mode_v1';
+const CENTER_DISPLAY_MODE_STORAGE_KEY = 'korg_stage_center_display_mode_v1';
+const STAGE_ALBUM_INDEX_STORAGE_KEY = 'korg_stage_album_index_v1';
+const ALBUM_TRANSPARENT_SCALE_STORAGE_KEY = 'korg_stage_album_transparent_scale_v1';
+const ALBUM_SCALE_OPACITY_STORAGE_KEY = 'korg_stage_album_scale_opacity_v1';
 
 type StageViewMode = 'all' | 'sounds_scale' | 'styles_scale';
 
@@ -555,6 +575,41 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     return DEFAULT_SCALE_PRESETS;
   });
   const [activeScalePresetId, setActiveScalePresetId] = useState<number | null>(null);
+  const [fineTuneNote, setFineTuneNote] = useState<NoteName | null>(null);
+  const [centerDisplayMode, setCenterDisplayMode] = useState<'scale' | 'album'>(() => {
+    try {
+      const s = localStorage.getItem(CENTER_DISPLAY_MODE_STORAGE_KEY);
+      if (s === 'album' || s === 'scale') return s;
+    } catch {}
+    return 'scale';
+  });
+  const [albumImages, setAlbumImages] = useState<StageAlbumImage[]>([]);
+  const [albumIndex, setAlbumIndex] = useState<number>(() => {
+    try {
+      const n = Number(localStorage.getItem(STAGE_ALBUM_INDEX_STORAGE_KEY));
+      if (Number.isFinite(n) && n >= 0) return Math.round(n);
+    } catch {}
+    return 0;
+  });
+  const [transparentScaleOnAlbum, setTransparentScaleOnAlbum] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(ALBUM_TRANSPARENT_SCALE_STORAGE_KEY) === 'true';
+    } catch {}
+    return false;
+  });
+  const [albumScaleOpacity, setAlbumScaleOpacity] = useState<number>(() => {
+    try {
+      const n = Number(localStorage.getItem(ALBUM_SCALE_OPACITY_STORAGE_KEY));
+      if (Number.isFinite(n) && n >= 15 && n <= 90) return Math.round(n);
+    } catch {}
+    return 45;
+  });
+  const albumFileInputRef = useRef<HTMLInputElement | null>(null);
+  const landscapeAlbumSlotRef = useRef<HTMLDivElement | null>(null);
+  const portraitAlbumSlotRef = useRef<HTMLDivElement | null>(null);
+  const [cropQueue, setCropQueue] = useState<File[]>([]);
+  const [cropQueueTotal, setCropQueueTotal] = useState<number>(0);
+  const [cropAspectRatio, setCropAspectRatio] = useState<number>(2.65);
   const [editingScalePreset, setEditingScalePreset] = useState<
     (ScalePresetMemory & { previousPreset: ScalePresetMemory }) | null
   >(null);
@@ -642,6 +697,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       return defaults;
     }
   });
+  const [memorySlotCents, setMemorySlotCents] = useState<Record<string, Partial<Record<NoteName, number>>>>(() => {
+    try {
+      const saved = localStorage.getItem('korg_tashreeq_slot_cents_v1');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
 
   // Active playing sound and style
   const [activeSoundId, setActiveSoundId] = useState<string>(() => {
@@ -694,6 +757,29 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   useEffect(() => {
     try { localStorage.setItem('korg_tashreeq_slots', JSON.stringify(memorySlots)); } catch {}
   }, [memorySlots]);
+  useEffect(() => {
+    try { localStorage.setItem(CENTER_DISPLAY_MODE_STORAGE_KEY, centerDisplayMode); } catch {}
+  }, [centerDisplayMode]);
+  useEffect(() => {
+    try { localStorage.setItem(STAGE_ALBUM_INDEX_STORAGE_KEY, String(albumIndex)); } catch {}
+  }, [albumIndex]);
+  useEffect(() => {
+    try { localStorage.setItem(ALBUM_TRANSPARENT_SCALE_STORAGE_KEY, String(transparentScaleOnAlbum)); } catch {}
+  }, [transparentScaleOnAlbum]);
+  useEffect(() => {
+    try { localStorage.setItem(ALBUM_SCALE_OPACITY_STORAGE_KEY, String(albumScaleOpacity)); } catch {}
+  }, [albumScaleOpacity]);
+  useEffect(() => {
+    let active = true;
+    void loadStageAlbumImages().then((loaded) => {
+      if (!active) return;
+      setAlbumImages(loaded);
+      setAlbumIndex((prev) => (loaded.length > 0 ? Math.min(prev, loaded.length - 1) : 0));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const reconcile64Pads = (
     existing: CustomPadButton[],
@@ -1273,31 +1359,138 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     }
   };
 
+  const measureCurrentAlbumAspectRatio = () => {
+    const candidates = [landscapeAlbumSlotRef.current, portraitAlbumSlotRef.current];
+    for (const el of candidates) {
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 40 && rect.height > 20) {
+        const ratio = rect.width / rect.height;
+        return Math.max(1.8, Math.min(3.8, ratio));
+      }
+    }
+    return effectiveIsLandscape ? (isCompactLandscape ? 3.2 : 2.8) : 2.55;
+  };
+
+  const triggerOpenAlbumPicker = () => {
+    albumFileInputRef.current?.click();
+  };
+
+  const handleAlbumFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = Array.from(e.target.files || []);
+    e.target.value = '';
+    const imageFiles = fileList.filter(
+      (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(f.name)
+    );
+    if (imageFiles.length === 0) return;
+
+    setCropAspectRatio(measureCurrentAlbumAspectRatio());
+    setCropQueue(imageFiles);
+    setCropQueueTotal(imageFiles.length);
+  };
+
+  const handleCropApply = (croppedDataUrl: string) => {
+    const now = Date.now();
+    const newItem: StageAlbumImage = {
+      id: `img_${now}_${Math.random().toString(36).slice(2, 7)}`,
+      dataUrl: croppedDataUrl,
+      createdAt: now,
+    };
+    const updated = [...albumImages, newItem];
+    setAlbumImages(updated);
+    setAlbumIndex(updated.length - 1);
+    setCenterDisplayMode('album');
+    void saveStageAlbumImages(updated);
+
+    setCropQueue((prev) => {
+      const next = prev.slice(1);
+      if (next.length === 0) {
+        setCropQueueTotal(0);
+        showToast(isAr ? 'تم حفظ الصورة في الألبوم بنجاح' : 'Photo saved to album');
+      }
+      return next;
+    });
+  };
+
+  const handleCropSkip = () => {
+    setCropQueue((prev) => {
+      const next = prev.slice(1);
+      if (next.length === 0) {
+        setCropQueueTotal(0);
+      }
+      return next;
+    });
+  };
+
+  const handleCropCancelAll = () => {
+    setCropQueue([]);
+    setCropQueueTotal(0);
+  };
+
+  const handleDeleteCurrentAlbumImage = () => {
+    if (albumImages.length === 0) return;
+    const safeIdx = Math.max(0, Math.min(albumImages.length - 1, albumIndex));
+    const next = albumImages.filter((_, idx) => idx !== safeIdx);
+    const nextIdx = next.length === 0 ? 0 : Math.min(safeIdx, next.length - 1);
+    setAlbumImages(next);
+    setAlbumIndex(nextIdx);
+    void saveStageAlbumImages(next);
+    showToast(isAr ? 'تم حذف الصورة من الألبوم' : 'Photo removed from album');
+  };
+
   const toggleQuarterNote = (note: NoteName) => {
     if (!canUseProFeature('manual_tashreeq', isPro)) {
       onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Keys');
       return;
     }
-    const current = tunings[note];
-    const isQuarter = !current.isQuarterTone;
-    const updated: Record<NoteName, NoteTuning> = {
-      ...tunings,
-      [note]: {
-        ...current,
-        isQuarterTone: isQuarter,
-        cents: isQuarter ? -50 : 0,
-      },
-    };
+    const currentCents = getEffectiveNoteCents(tunings[note]);
+    const isQuarter = currentCents === 0;
+    const nextCents = isQuarter ? -50 : 0;
+    const updated = applyNoteCentsUpdate(tunings, note, nextCents);
     setActiveScalePresetId(null);
     setTunings(updated);
     audioEngine.setTunings(updated);
     sendScaleAndToast(
       updated,
       isQuarter
-        ? (isAr ? `تم تشريق ${NOTE_ARABIC_NAMES[note].ar} (-50¢)` : `Tuned ${note} (-50¢)`)
-        : (isAr ? `إلغاء تشريق ${NOTE_ARABIC_NAMES[note].ar} (0¢)` : `Reset ${note} (0¢)`)
+        ? (isAr ? `تم تشريق ${NOTE_ARABIC_NAMES[note].ar} (-50c)` : `Tuned ${note} (-50c)`)
+        : (isAr ? `إلغاء تشريق ${NOTE_ARABIC_NAMES[note].ar} (0c)` : `Reset ${note} (0c)`)
     );
   };
+
+  const handleFineTuneCents = (note: NoteName, nextCents: number, sendSysExNow: boolean) => {
+    if (!canUseProFeature('manual_tashreeq', isPro)) {
+      onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Keys');
+      return;
+    }
+    const updated = applyNoteCentsUpdate(tunings, note, nextCents);
+    setActiveScalePresetId(null);
+    setTunings(updated);
+    audioEngine.setTunings(updated);
+    if (sendSysExNow) {
+      const res = sendSmartScaleTuning(updated, smartModelId || loadSavedSmartModelId());
+      setIsSysExBlocked(res.sysexBlocked);
+      if (res.sysexBlocked) {
+        showToast(
+          isAr
+            ? 'تحذير: المتصفح يمنع SysEx! افتح الرابط في المتصفح مباشرة واضغط السماح بـ SysEx.'
+            : 'SysEx blocked by browser! Open directly in your browser and allow MIDI SysEx.'
+        );
+      }
+    }
+  };
+
+  const canManualTashreeq = canUseProFeature('manual_tashreeq', isPro);
+
+  const { getKeyGestureProps } = useQuarterKeyGesture({
+    tunings,
+    canEdit: canManualTashreeq,
+    onRequirePro: () =>
+      onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Keys'),
+    onTapToggle: toggleQuarterNote,
+    onFineTuneCommit: handleFineTuneCents,
+    onOpenFineTune: (note) => setFineTuneNote(note),
+  });
 
   const applyCombo = (notes: NoteName[], label: string) => {
     const updated = buildTuningsFromNotes(notes);
@@ -1322,7 +1515,25 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     }
     setActiveMemorySlot(slot);
     const notes = memorySlots[slot] || [];
-    const updated = buildTuningsFromNotes(notes);
+    const overrides = memorySlotCents[slot] || {};
+    const updated: Record<NoteName, NoteTuning> = {} as Record<NoteName, NoteTuning>;
+    NOTE_NAMES.forEach((n) => {
+      const isTuned = notes.includes(n);
+      const overrideVal = overrides[n];
+      const cents =
+        typeof overrideVal === 'number' && Number.isFinite(overrideVal)
+          ? clampScaleCents(overrideVal)
+          : isTuned
+          ? -50
+          : 0;
+      updated[n] = {
+        note: n,
+        nameAr: NOTE_ARABIC_NAMES[n].ar,
+        nameEn: n,
+        isQuarterTone: cents !== 0 || isTuned,
+        cents,
+      };
+    });
     setActiveScalePresetId(null);
     setTunings(updated);
     audioEngine.setTunings(updated);
@@ -1339,11 +1550,21 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       onRequirePro(isAr ? 'حفظ البريسيت P0-P7' : 'Save Preset P0-P7');
       return;
     }
-    const activeNotes = NOTE_NAMES.filter(n => tunings[n]?.isQuarterTone);
+    const activeNotes = NOTE_NAMES.filter(n => isNoteDetuned(tunings[n]));
+    const customCents: Partial<Record<NoteName, number>> = {};
+    activeNotes.forEach((n) => {
+      const c = getEffectiveNoteCents(tunings[n]);
+      if (c !== -50 && c !== 0) {
+        customCents[n] = c;
+      }
+    });
     const nextSlots = { ...memorySlots, [activeMemorySlot]: activeNotes };
+    const nextSlotCents = { ...memorySlotCents, [activeMemorySlot]: customCents };
     setMemorySlots(nextSlots);
+    setMemorySlotCents(nextSlotCents);
     try {
       localStorage.setItem('korg_tashreeq_slots', JSON.stringify(nextSlots));
+      localStorage.setItem('korg_tashreeq_slot_cents_v1', JSON.stringify(nextSlotCents));
     } catch (_) {}
     showToast(isAr ? `تم حفظ التشريق في ${activeMemorySlot}` : `Saved to ${activeMemorySlot}`);
   };
@@ -1413,7 +1634,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     });
   };
 
-  const activeTunedNotes = NOTE_NAMES.filter(n => tunings[n]?.isQuarterTone);
+  const activeTunedNotes = NOTE_NAMES.filter(n => isNoteDetuned(tunings[n]));
 
   const tunerKeys: { note: NoteName; label: string; isBlack: boolean }[] = [
     { note: 'C', label: 'DO', isBlack: false },
@@ -1431,11 +1652,20 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
   ];
 
   // Reusable 12-Key 8K+ OLED Scale Box (Blue Crystal Naturals + Obsidian-Black Sharps, Active Ice Cyan -50¢)
-  const renderBlueBlackScaleKeys = (heightClass: string, blackHeightClass: string, compact: boolean = false) => (
+  const renderBlueBlackScaleKeys = (
+    heightClass: string,
+    blackHeightClass: string,
+    compact: boolean = false,
+    transparentOverlay?: { opacity: number }
+  ) => (
     <div
       dir="ltr"
       data-no-taptic="true"
-      className={`relative ${heightClass} w-full ${heightClass.includes('flex-1') ? '' : 'shrink-0'} select-none touch-pan-y bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)] rounded-[14px] ${compact ? 'py-1 px-2.5' : 'py-1.5 px-3'} overflow-hidden`}
+      className={`relative ${heightClass} w-full ${heightClass.includes('flex-1') ? '' : 'shrink-0'} select-none touch-pan-y ${
+        transparentOverlay
+          ? 'bg-transparent'
+          : 'bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)]'
+      } rounded-[14px] ${compact ? 'py-1 px-2.5' : 'py-1.5 px-3'} overflow-hidden`}
     >
       {!isPro && (
         <button
@@ -1450,21 +1680,26 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         </button>
       )}
 
-      {/* 7 Natural Keys (Crystal Piano Blue -> Active Ice Cyan -50¢) */}
-      <div className="flex h-full w-full gap-1.5 sm:gap-2">
+      {/* 7 Natural Keys (Crystal Piano Blue -> Active Ice Cyan / Exact Cents) */}
+      <div
+        className="flex h-full w-full gap-1.5 sm:gap-2"
+        style={transparentOverlay ? { opacity: transparentOverlay.opacity } : undefined}
+      >
         {tunerKeys.filter(k => !k.isBlack).map(k => {
-          const isTuned = tunings[k.note]?.isQuarterTone;
-          const ptrKey = `scale_${k.note}`;
+          const noteCents = getEffectiveNoteCents(tunings[k.note]);
+          const isTuned = noteCents !== 0;
+          const isFineActive = fineTuneNote === k.note;
           return (
             <button
               key={k.note}
-              {...getPressProps(ptrKey, () => toggleQuarterNote(k.note))}
-              className={`relative flex-1 h-full rounded-b-xl rounded-t-sm flex flex-col justify-end ${compact ? 'pb-1.5' : 'pb-2 sm:pb-2.5'} items-center active-press touch-pan-y ${
+              type="button"
+              {...getKeyGestureProps(k.note)}
+              className={`relative flex-1 h-full rounded-b-xl rounded-t-sm flex flex-col justify-end ${compact ? 'pb-1.5' : 'pb-2 sm:pb-2.5'} items-center active-press touch-none ${
                 !isPro
                   ? 'crystal-piano-blue opacity-70 text-blue-100/80'
                   : isTuned
-                  ? 'crystal-piano-gold ring-2 ring-[#38BDF8] text-[#070B14]'
-                  : 'crystal-piano-blue text-white'
+                  ? `crystal-piano-gold ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]'} text-[#070B14]`
+                  : `crystal-piano-blue text-white ${isFineActive ? 'ring-2 ring-white' : ''}`
               }`}
             >
               {isTuned && (
@@ -1473,8 +1708,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               {!isPro ? (
                 <Lock className={`${compact ? 'w-2.5 h-2.5 mb-0.5' : 'w-3 h-3 mb-1'} text-[#BAE6FD]`} />
               ) : isTuned ? (
-                <span className={`${compact ? 'text-[7px] px-0.5 py-0 mb-0.5' : 'text-[10px] sm:text-xs px-1.5 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded shadow-sm`}>
-                  -50
+                <span className={`${compact ? 'text-[6.5px] px-0.5 py-0 mb-0.5' : 'text-[9.5px] sm:text-[11px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded shadow-sm whitespace-nowrap leading-none`}>
+                  {formatCentsBadge(noteCents, 'c')}
                 </span>
               ) : null}
               <span className={`font-black ${compact ? 'text-[9px]' : 'text-xs sm:text-sm'} font-mono tracking-tight block leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-white'}`}>
@@ -1485,8 +1720,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         })}
       </div>
 
-      {/* 5 Sharp / Flat Keys overlapping at top (Obsidian Crystal -> Active Ice Cyan -50¢) */}
-      <div className={`absolute ${compact ? 'inset-x-2.5 top-1' : 'inset-x-3 top-1.5'} ${blackHeightClass} pointer-events-none`}>
+      {/* 5 Sharp / Flat Keys overlapping at top (Obsidian Crystal -> Active Ice Cyan / Exact Cents) */}
+      <div
+        className={`absolute ${compact ? 'inset-x-2.5 top-1' : 'inset-x-3 top-1.5'} ${blackHeightClass} pointer-events-none`}
+        style={transparentOverlay ? { opacity: transparentOverlay.opacity } : undefined}
+      >
         {[
           { note: 'C#' as NoteName, label: 'DO#', boundary: 1 },
           { note: 'D#' as NoteName, label: 'RE#', boundary: 2 },
@@ -1494,26 +1732,28 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           { note: 'G#' as NoteName, label: 'SOL#', boundary: 5 },
           { note: 'A#' as NoteName, label: 'LA#', boundary: 6 },
         ].map(bk => {
-          const isTuned = tunings[bk.note]?.isQuarterTone;
-          const ptrKey = `scale_${bk.note}`;
+          const noteCents = getEffectiveNoteCents(tunings[bk.note]);
+          const isTuned = noteCents !== 0;
+          const isFineActive = fineTuneNote === bk.note;
           return (
             <button
               key={bk.note}
-              {...getPressProps(ptrKey, () => toggleQuarterNote(bk.note))}
+              type="button"
+              {...getKeyGestureProps(bk.note)}
               style={{ left: `${(bk.boundary / 7) * 100}%`, width: '10.4%' }}
-              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end ${compact ? 'pb-1' : 'pb-1.5 sm:pb-2'} items-center z-10 active-press touch-pan-y ${
+              className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end ${compact ? 'pb-1' : 'pb-1.5 sm:pb-2'} items-center z-10 active-press touch-none ${
                 !isPro
                   ? 'crystal-piano-obsidian text-slate-400'
                   : isTuned
-                  ? 'crystal-piano-gold text-[#070B14] ring-2 ring-[#38BDF8]'
-                  : 'crystal-piano-obsidian hover:brightness-125 text-slate-100'
+                  ? `crystal-piano-gold text-[#070B14] ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]'}`
+                  : `crystal-piano-obsidian hover:brightness-125 text-slate-100 ${isFineActive ? 'ring-2 ring-white' : ''}`
               }`}
             >
               {!isPro ? (
                 <Lock className={`${compact ? 'w-2 h-2 mb-0.5' : 'w-2.5 h-2.5 mb-1'} text-[#BAE6FD]`} />
               ) : isTuned ? (
-                <span className={`${compact ? 'text-[6.5px] px-0.5 py-0 mb-0' : 'text-[8.5px] sm:text-[10px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded`}>
-                  -50
+                <span className={`${compact ? 'text-[6px] px-0.5 py-0 mb-0' : 'text-[8px] sm:text-[9.5px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded whitespace-nowrap leading-none`}>
+                  {formatCentsBadge(noteCents, 'c')}
                 </span>
               ) : null}
               <span className={`${compact ? 'text-[7.5px]' : 'text-[8.5px] sm:text-[10px]'} font-mono font-black tracking-tighter leading-none ${isTuned && isPro ? 'text-[#070B14]' : 'text-slate-100'}`}>
@@ -1525,6 +1765,82 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       </div>
     </div>
   );
+
+  const renderAlbumOpacityOverlayBar = (compact: boolean = false) => {
+    if (centerDisplayMode !== 'album' || !transparentScaleOnAlbum) return null;
+    const safeIdx = albumImages.length > 0 ? Math.max(0, Math.min(albumImages.length - 1, albumIndex)) : 0;
+    return (
+      <div
+        dir="ltr"
+        className={`flex items-center justify-between gap-1.5 rounded-[8px] bg-[#0C0D12]/90 border border-[#F5D061]/25 ${
+          compact ? 'px-1.5 py-[2px]' : 'px-2 py-1'
+        } shrink-0`}
+      >
+        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+          <span className={`${compact ? 'text-[8.5px]' : 'text-[9.5px]'} font-bold text-[#F5D061] shrink-0`}>
+            {isAr ? 'الشفافية' : 'Opacity'}
+          </span>
+          <input
+            type="range"
+            min={15}
+            max={90}
+            step={5}
+            value={albumScaleOpacity}
+            onChange={(e) => setAlbumScaleOpacity(Number(e.target.value))}
+            aria-label={isAr ? 'درجة شفافية مفاتيح التشريق' : 'Scale keys transparency'}
+            className="w-full max-w-[120px] h-1.5 accent-[#38BDF8] cursor-pointer"
+          />
+          <span className={`${compact ? 'text-[8.5px]' : 'text-[9.5px]'} font-mono font-black text-[#BAE6FD] shrink-0 w-7 text-end`}>
+            {albumScaleOpacity}%
+          </span>
+        </div>
+
+        {albumImages.length > 0 && (
+          <div className="flex items-center gap-1 shrink-0">
+            {albumImages.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAlbumIndex((safeIdx - 1 + albumImages.length) % albumImages.length)}
+                  className="p-0.5 rounded bg-[#141722] hover:bg-[#1E2233] text-[#BAE6FD] border border-white/10 active-press"
+                  title={isAr ? 'الصورة السابقة' : 'Previous Photo'}
+                >
+                  <ChevronLeft className="w-3 h-3" />
+                </button>
+                <span className="text-[8.5px] font-mono font-black text-[#BAE6FD] px-0.5">
+                  {safeIdx + 1}/{albumImages.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAlbumIndex((safeIdx + 1) % albumImages.length)}
+                  className="p-0.5 rounded bg-[#141722] hover:bg-[#1E2233] text-[#BAE6FD] border border-white/10 active-press"
+                  title={isAr ? 'الصورة التالية' : 'Next Photo'}
+                >
+                  <ChevronRight className="w-3 h-3" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={triggerOpenAlbumPicker}
+              className="p-0.5 rounded bg-[#F5D061]/20 hover:bg-[#F5D061]/35 text-[#F5D061] border border-[#F5D061]/30 active-press"
+              title={isAr ? 'إضافة صور جديدة' : 'Add Photos'}
+            >
+              <Plus className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteCurrentAlbumImage}
+              className="p-0.5 rounded bg-rose-950/75 hover:bg-rose-900 text-rose-300 border border-rose-500/30 active-press"
+              title={isAr ? 'حذف الصورة الحالية' : 'Delete Current Photo'}
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderSoundBankSelectorBars = (keyPrefix: string) => {
     const isLandBar = keyPrefix === 'l';
@@ -1674,6 +1990,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             const isActive = activeSoundId === pad.id;
             const txtColor = getPadTextColor(pad, isActive);
             const ptrKey = `${keyPrefix}_${pad.id}`;
+            const isString4 = /^STRING\s*4$/i.test(pad.name.trim());
             return (
               <button
                 key={pad.id}
@@ -1691,7 +2008,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 {isLocked && (
                   <Lock className="w-2.5 h-2.5 text-[#BAE6FD] shrink-0 me-0.5" />
                 )}
-                <span className={`font-black ${compactPad ? 'text-[9.5px]' : extraWide ? 'text-[11px] sm:text-xs' : btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal text-center ${txtColor}`}>
+                <span
+                  className={`font-black text-center ${
+                    isString4
+                      ? `${compactPad ? 'text-[8.5px]' : 'text-[9.5px] sm:text-[10.5px]'} tracking-tight leading-none whitespace-nowrap`
+                      : `${compactPad ? 'text-[9.5px]' : extraWide ? 'text-[11px] sm:text-xs' : btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal`
+                  } ${txtColor}`}
+                >
                   {pad.name}
                 </span>
               </button>
@@ -1772,6 +2095,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           : 'space-y-2'
       }`}
     >
+      <input
+        ref={albumFileInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handleAlbumFilesSelected}
+        className="hidden"
+      />
       {/* Compact Single-Row Stage View Mode Switcher */}
       <div className={`grid grid-cols-3 gap-1 ${effectiveIsLandscape ? 'p-0.5 rounded-[8px]' : 'p-1 rounded-[12px]'} shrink-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_18px_rgba(0,0,0,0.75)] touch-pan-y`}>
         <button
@@ -2099,12 +2430,54 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           {/* SCALE BOX + CUSTOM PADS COLUMN (Bottom-Right in Sounds+Scale & Styles+Scale, Center-Bottom in All-in-One) */}
           <div className="h-full min-h-0 flex flex-col justify-end">
             <div className={`w-full max-h-full bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 space-y-[3px]' : 'p-2 space-y-1.5'} flex flex-col overflow-y-auto stage-smooth-surface`}>
-              {/* LCD Readout + Quick Send/Reset */}
+              {/* LCD Readout + Quick Send/Reset + Photo Album Switcher */}
               <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
                 <span className={`${isCompactLandscape ? 'text-[9.5px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
-                  {getActiveMaqamLabel(activeTunedNotes, isAr)}
+                  {centerDisplayMode === 'album'
+                    ? (isAr
+                        ? `ألبوم الصور${albumImages.length > 0 ? ` (${Math.min(albumIndex + 1, albumImages.length)}/${albumImages.length})` : ''}`
+                        : `Photo Album${albumImages.length > 0 ? ` (${Math.min(albumIndex + 1, albumImages.length)}/${albumImages.length})` : ''}`)
+                    : getActiveMaqamLabel(activeTunedNotes, isAr)}
                 </span>
                 <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={triggerOpenAlbumPicker}
+                    className="px-1.5 py-[1px] rounded bg-[#F5D061]/20 hover:bg-[#F5D061]/35 text-[#F5D061] text-[9px] font-bold flex items-center gap-0.5 shadow-sm active-press"
+                    title={isAr ? 'اختيار عدة صور من المعرض' : 'Select Multiple Photos'}
+                  >
+                    <span>🖼️</span>
+                  </button>
+                  {centerDisplayMode === 'album' && (
+                    <button
+                      type="button"
+                      onClick={() => setTransparentScaleOnAlbum((prev) => !prev)}
+                      className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 shadow-sm active-press ${
+                        transparentScaleOnAlbum
+                          ? 'bg-[#F5D061] text-[#050507]'
+                          : 'bg-[#0D0E14] hover:bg-[#161822] text-[#F5D061] border border-[#F5D061]/35'
+                      }`}
+                      title="Transparent Scale / تشريق شفاف"
+                    >
+                      <span>{isAr ? 'تشريق شفاف' : 'Transparent Scale'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCenterDisplayMode((prev) => (prev === 'album' ? 'scale' : 'album'))}
+                    className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 shadow-sm active-press ${
+                      centerDisplayMode === 'album'
+                        ? 'bg-[#38BDF8] text-[#050507]'
+                        : 'bg-[#0D0E14] hover:bg-[#161822] text-[#BAE6FD] border border-[#38BDF8]/30'
+                    }`}
+                    title={
+                      centerDisplayMode === 'album'
+                        ? (isAr ? 'العودة إلى لوحة التشريق' : 'Switch to Scale Keys')
+                        : (isAr ? 'عرض ألبوم الصور' : 'View Photo Album')
+                    }
+                  >
+                    <span>{centerDisplayMode === 'album' ? (isAr ? '🎹 تشريق' : '🎹 Scale') : (isAr ? 'ألبوم' : 'Album')}</span>
+                  </button>
                   <button
                     onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
                     className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5 shadow-sm"
@@ -2121,6 +2494,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   </button>
                 </div>
               </div>
+
+              {renderAlbumOpacityOverlayBar(isCompactLandscape)}
 
               {isSysExBlocked && (
                 <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
@@ -2153,12 +2528,37 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </div>
               )}
 
-              {/* Compact 12-Key Blue & Black Scale Box (Slimmer Keys + Slightly Taller Vertical Proportions) */}
-              {renderBlueBlackScaleKeys(
-                isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]',
-                'h-[58%]',
-                isCompactLandscape
-              )}
+              {/* Compact 12-Key Blue & Black Scale Box OR Rectangular Swipe Photo Album (Exact Same Dimensions) */}
+              <div ref={landscapeAlbumSlotRef} className="w-full shrink-0">
+                {centerDisplayMode === 'album' ? (
+                  <StagePhotoAlbumBox
+                    images={albumImages}
+                    currentIndex={albumIndex}
+                    onChangeIndex={setAlbumIndex}
+                    onAddImagesClick={triggerOpenAlbumPicker}
+                    onDeleteCurrentImage={handleDeleteCurrentAlbumImage}
+                    heightClass={isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]'}
+                    compact={isCompactLandscape}
+                    isAr={isAr}
+                    transparentScaleOverlay={
+                      transparentScaleOnAlbum
+                        ? renderBlueBlackScaleKeys(
+                            'h-full',
+                            'h-[58%]',
+                            isCompactLandscape,
+                            { opacity: albumScaleOpacity / 100 }
+                          )
+                        : undefined
+                    }
+                  />
+                ) : (
+                  renderBlueBlackScaleKeys(
+                    isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]',
+                    'h-[58%]',
+                    isCompactLandscape
+                  )
+                )}
+              </div>
 
               {/* Ready Maqam Combos */}
               <div dir="ltr" className="grid grid-cols-5 gap-1 shrink-0 touch-pan-y">
@@ -2669,6 +3069,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       const isCurrent = activeSoundId === pad.id;
                       const txtColor = getPadTextColor(pad, isCurrent);
                       const ptrKey = `p_all_${pad.id}`;
+                      const isString4 = /^STRING\s*4$/i.test(pad.name.trim());
                       return (
                         <button
                           key={pad.id}
@@ -2686,7 +3087,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           {isLocked && (
                             <Lock className="w-2.5 h-2.5 text-[#BAE6FD] shrink-0 me-0.5" />
                           )}
-                          <span className={`font-bold ${btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal text-center ${txtColor}`}>
+                          <span
+                            className={`font-bold text-center ${
+                              isString4
+                                ? 'text-[9.5px] sm:text-[10.5px] tracking-tight leading-none whitespace-nowrap'
+                                : `${btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal`
+                            } ${txtColor}`}
+                          >
                             {pad.name}
                           </span>
                         </button>
@@ -2742,10 +3149,52 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] p-2.5 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-1">
               <span className={`font-black ${theme.accentText} text-xs sm:text-sm truncate`}>
-                {getActiveMaqamLabel(activeTunedNotes, isAr)}
+                {centerDisplayMode === 'album'
+                  ? (isAr
+                      ? `ألبوم الصور${albumImages.length > 0 ? ` (${Math.min(albumIndex + 1, albumImages.length)}/${albumImages.length})` : ''}`
+                      : `Photo Album${albumImages.length > 0 ? ` (${Math.min(albumIndex + 1, albumImages.length)}/${albumImages.length})` : ''}`)
+                  : getActiveMaqamLabel(activeTunedNotes, isAr)}
               </span>
 
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={triggerOpenAlbumPicker}
+                  className="px-2 py-1 rounded-lg bg-[#F5D061]/20 hover:bg-[#F5D061]/35 text-[#F5D061] text-[11px] font-bold flex items-center gap-1 active:scale-95 shadow-sm"
+                  title={isAr ? 'اختيار عدة صور من المعرض' : 'Select Multiple Photos'}
+                >
+                  <span>🖼️</span>
+                </button>
+                {centerDisplayMode === 'album' && (
+                  <button
+                    type="button"
+                    onClick={() => setTransparentScaleOnAlbum((prev) => !prev)}
+                    className={`px-2 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 active:scale-95 shadow-sm ${
+                      transparentScaleOnAlbum
+                        ? 'bg-[#F5D061] text-[#050507]'
+                        : 'bg-[#0D0E14] hover:bg-[#161822] text-[#F5D061] border border-[#F5D061]/35'
+                    }`}
+                    title="Transparent Scale / تشريق شفاف"
+                  >
+                    <span>{isAr ? 'تشريق شفاف' : 'Transparent Scale'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCenterDisplayMode((prev) => (prev === 'album' ? 'scale' : 'album'))}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 active:scale-95 shadow-sm ${
+                    centerDisplayMode === 'album'
+                      ? 'bg-[#38BDF8] text-[#050507]'
+                      : 'bg-[#0D0E14] hover:bg-[#161822] text-[#BAE6FD] border border-[#38BDF8]/30'
+                  }`}
+                  title={
+                    centerDisplayMode === 'album'
+                      ? (isAr ? 'العودة إلى لوحة التشريق' : 'Switch to Scale Keys')
+                      : (isAr ? 'عرض ألبوم الصور' : 'View Photo Album')
+                  }
+                >
+                  <span>{centerDisplayMode === 'album' ? (isAr ? '🎹 تشريق' : '🎹 Scale') : (isAr ? 'ألبوم' : 'Album')}</span>
+                </button>
                 <button
                   onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'SysEx Sent')}
                   className="px-2 py-1 rounded-lg bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[11px] font-bold flex items-center gap-1 active:scale-95 shadow-sm"
@@ -2762,6 +3211,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {renderAlbumOpacityOverlayBar(false)}
 
             {isSysExBlocked && (
               <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2.5 py-1.5 text-[10px] text-red-100 leading-relaxed space-y-1">
@@ -2794,8 +3245,32 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
             )}
 
-            {/* Vertical Mode Blue & Black Scale Box (Slimmer & Slightly Taller Vertical Proportions) */}
-            {renderBlueBlackScaleKeys('h-36 sm:h-40', 'h-[58%]')}
+            {/* Vertical Mode Blue & Black Scale Box OR Rectangular Swipe Photo Album (Exact Same Dimensions) */}
+            <div ref={portraitAlbumSlotRef} className="w-full shrink-0">
+              {centerDisplayMode === 'album' ? (
+                <StagePhotoAlbumBox
+                  images={albumImages}
+                  currentIndex={albumIndex}
+                  onChangeIndex={setAlbumIndex}
+                  onAddImagesClick={triggerOpenAlbumPicker}
+                  onDeleteCurrentImage={handleDeleteCurrentAlbumImage}
+                  heightClass="h-36 sm:h-40"
+                  isAr={isAr}
+                  transparentScaleOverlay={
+                    transparentScaleOnAlbum
+                      ? renderBlueBlackScaleKeys(
+                          'h-full',
+                          'h-[58%]',
+                          false,
+                          { opacity: albumScaleOpacity / 100 }
+                        )
+                      : undefined
+                  }
+                />
+              ) : (
+                renderBlueBlackScaleKeys('h-36 sm:h-40', 'h-[58%]')
+              )}
+            </div>
 
             {/* Combos */}
             <div dir="ltr" className="grid grid-cols-5 gap-1 touch-pan-y">
@@ -3553,7 +4028,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-neutral-300 font-bold">
-                    {isAr ? 'المفاتيح المشرّقة (-50¢):' : 'Quarter-Tone Keys (-50¢):'}
+                    {isAr ? 'المفاتيح المشرّقة (Cents):' : 'Quarter-Tone Keys (Cents):'}
                   </label>
                   <button
                     type="button"
@@ -3572,6 +4047,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <div dir="ltr" className="grid grid-cols-6 gap-1.5">
                   {NOTE_NAMES.map((note) => {
                     const isPicked = editingScalePreset.quarterNotes.includes(note);
+                    const noteCents = editingScalePreset.centsOverrides?.[note] ?? (isPicked ? -50 : 0);
                     return (
                       <button
                         key={note}
@@ -3593,6 +4069,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         }`}
                       >
                         {note}
+                        {isPicked && noteCents !== -50 ? ` (${formatCentsBadge(noteCents, 'c')})` : ''}
                       </button>
                     );
                   })}
@@ -3600,11 +4077,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <p className="text-[10px] text-neutral-400 mt-1.5">
                   {editingScalePreset.quarterNotes.length > 0
                     ? isAr
-                      ? `النغمات المختارة: ${editingScalePreset.quarterNotes.map((n) => NOTE_ARABIC_NAMES[n].ar).join(' • ')}`
-                      : `Selected: ${editingScalePreset.quarterNotes.join(' • ')}`
+                      ? `النغمات المختارة: ${editingScalePreset.quarterNotes.map((n) => `${NOTE_ARABIC_NAMES[n].ar} (${formatCentsBadge(editingScalePreset.centsOverrides?.[n] ?? -50, 'c')})`).join(' • ')}`
+                      : `Selected: ${editingScalePreset.quarterNotes.map((n) => `${n} (${formatCentsBadge(editingScalePreset.centsOverrides?.[n] ?? -50, 'c')})`).join(' • ')}`
                     : isAr
-                    ? 'لا توجد مفاتيح مشرّقة (سلم طبيعي 0¢)'
-                    : 'No quarter-tone keys selected (Natural 0¢)'}
+                    ? 'لا توجد مفاتيح مشرّقة (سلم طبيعي 0c)'
+                    : 'No quarter-tone keys selected (Natural 0c)'}
                 </p>
               </div>
             </div>
@@ -3660,6 +4137,32 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Image Cropper / Adjust Modal for Newly Picked Album Photos */}
+      {cropQueue.length > 0 && (
+        <StageImageCropModal
+          file={cropQueue[0]}
+          aspectRatio={cropAspectRatio}
+          queueIndex={Math.max(0, cropQueueTotal - cropQueue.length)}
+          queueTotal={cropQueueTotal}
+          isAr={isAr}
+          onApply={handleCropApply}
+          onSkip={handleCropSkip}
+          onCancelAll={handleCropCancelAll}
+        />
+      )}
+
+      {/* Precision Scale Cents Fine-Tune HUD (-99 to +99) */}
+      {fineTuneNote && canManualTashreeq && (
+        <ScaleFineTuneControl
+          floating
+          note={fineTuneNote}
+          cents={getEffectiveNoteCents(tunings[fineTuneNote])}
+          lang={lang}
+          onChangeCents={handleFineTuneCents}
+          onClose={() => setFineTuneNote(null)}
+        />
       )}
 
       {/* Floating feedback toast */}

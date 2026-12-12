@@ -2,11 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   AutoSoloPreset,
   PadIndividualColorId,
+  SoloChannelRouting,
 } from '../types';
 import {
   autoSoloEngine,
   AutoSoloPlaybackState,
   DEFAULT_PURE_SOLO_CHANNEL,
+  DEFAULT_SOLO_ROUTING,
 } from '../services/autoSoloEngine';
 import {
   formatEventsToNoteText,
@@ -58,7 +60,7 @@ interface AutoSoloPanelProps {
 
 const AUTO_SOLO_STORAGE_KEY_V2 = 'korg_stage_auto_solos_v2';
 const AUTO_SOLO_STORAGE_KEY_V1 = 'korg_stage_auto_solos_v1';
-const SOLO_CHANNEL_STORAGE_KEY = 'korg_auto_solo_channel_v4_ch1';
+const SOLO_CHANNEL_STORAGE_KEY = 'korg_auto_solo_channel_v5_all_uppers';
 
 const OCTAVE_OPTIONS: Array<{ value: -2 | -1 | 0 | 1 | 2; label: string }> = [
   { value: -2, label: '-2 OCT' },
@@ -187,14 +189,16 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
   onToast,
 }) => {
   const isAr = lang === 'ar';
-  const [selectedSoloChannel, setSelectedSoloChannel] = useState<number>(() => {
+  const [selectedSoloChannel, setSelectedSoloChannel] = useState<SoloChannelRouting>(() => {
     try {
-      const saved = Number(localStorage.getItem(SOLO_CHANNEL_STORAGE_KEY));
+      const raw = localStorage.getItem(SOLO_CHANNEL_STORAGE_KEY);
+      if (raw === 'all') return 'all';
+      const saved = Number(raw);
       if (Number.isFinite(saved) && saved >= 1 && saved <= 16) {
         return Math.round(saved);
       }
     } catch (_) {}
-    return DEFAULT_PURE_SOLO_CHANNEL;
+    return DEFAULT_SOLO_ROUTING;
   });
 
   const [solos, setSolos] = useState<AutoSoloPreset[]>(loadSavedSolos);
@@ -271,17 +275,27 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
     if (onToast) onToast(msg);
   };
 
-  const handleSoloChannelChange = (nextCh: number) => {
-    const safeCh = Math.max(1, Math.min(16, Math.round(Number(nextCh) || DEFAULT_PURE_SOLO_CHANNEL)));
+  const formatSoloChShort = (ch: SoloChannelRouting): string =>
+    ch === 'all' ? 'ALL (Ch 1+2+3)' : `Ch ${ch}`;
+
+  const handleSoloChannelChange = (nextVal: string) => {
+    const safeRouting: SoloChannelRouting =
+      nextVal === 'all'
+        ? 'all'
+        : Math.max(1, Math.min(16, Math.round(Number(nextVal) || DEFAULT_PURE_SOLO_CHANNEL)));
     autoSoloEngine.stopSolo();
-    setSelectedSoloChannel(safeCh);
+    setSelectedSoloChannel(safeRouting);
     try {
-      localStorage.setItem(SOLO_CHANNEL_STORAGE_KEY, String(safeCh));
+      localStorage.setItem(SOLO_CHANNEL_STORAGE_KEY, String(safeRouting));
     } catch (_) {}
     notifyUser(
-      isAr
-        ? `قناة السولو الصافي: Ch ${safeCh} (تجاهل باقي القنوات · تشريق محمي)`
-        : `Pure Solo Channel: Ch ${safeCh} (Other channels ignored · Scale preserved)`
+      safeRouting === 'all'
+        ? isAr
+          ? 'وضع السولو: ALL Uppers (Ch 1 + 2 + 3 معاً)'
+          : 'Solo Routing: ALL Uppers (Ch 1 + 2 + 3 together)'
+        : isAr
+        ? `قناة السولو الصافي: Ch ${safeRouting} (تجاهل باقي القنوات · تشريق محمي)`
+        : `Pure Solo Channel: Ch ${safeRouting} (Other channels ignored · Scale preserved)`
     );
   };
 
@@ -298,10 +312,11 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
     }
 
     autoSoloEngine.startSolo(solo, undefined, selectedSoloChannel);
+    const chLabel = formatSoloChShort(selectedSoloChannel);
     notifyUser(
       isAr
-        ? `تشغيل السولو: ${solo.name} [Ch ${selectedSoloChannel}]`
-        : `Playing Solo: ${solo.name} [Ch ${selectedSoloChannel}]`
+        ? `تشغيل السولو: ${solo.name} [${chLabel}]`
+        : `Playing Solo: ${solo.name} [${chLabel}]`
     );
   };
 
@@ -323,28 +338,31 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
         const fxCount = recorded.events.filter(
           (e) => e.type === 'cc' || e.type === 'program_change'
         ).length;
+        const savedLabel = formatSoloChShort(recorded.channel);
         notifyUser(
           isAr
-            ? `تم حفظ سولو Ch ${recorded.channel} (${noteCount} نوتة · ${pbCount} بيتش · ${fxCount} صوت/تأثير)`
-            : `Saved Ch ${recorded.channel} Solo (${noteCount} notes · ${pbCount} bends · ${fxCount} sound/FX)`
+            ? `تم حفظ سولو ${savedLabel} (${noteCount} نوتة · ${pbCount} بيتش · ${fxCount} صوت/تأثير)`
+            : `Saved ${savedLabel} Solo (${noteCount} notes · ${pbCount} bends · ${fxCount} sound/FX)`
         );
       } else {
+        const recCh = selectedSoloChannel === 'all' ? DEFAULT_PURE_SOLO_CHANNEL : selectedSoloChannel;
         notifyUser(
           isAr
-            ? `لم تُلتقط نوتات على Ch ${selectedSoloChannel} — تأكد من العزف على قناة السولو`
-            : `No solo MIDI events captured on Ch ${selectedSoloChannel}`
+            ? `لم تُلتقط نوتات على Ch ${recCh} — تأكد من العزف على قناة السولو`
+            : `No solo MIDI events captured on Ch ${recCh}`
         );
       }
       return;
     }
 
+    const recCh = selectedSoloChannel === 'all' ? DEFAULT_PURE_SOLO_CHANNEL : selectedSoloChannel;
     await autoSoloEngine.startRecording(engineState.bpm, selectedSoloChannel);
-    const snap = midiEngine.getActiveSoundSnapshot(selectedSoloChannel);
+    const snap = midiEngine.getActiveSoundSnapshot(recCh);
     const snapLabel = snap ? (snap.soundName || `PC #${snap.pc}`) : '';
     notifyUser(
       isAr
-        ? `تسجيل MIDI صافي على Ch ${selectedSoloChannel} فقط${engineState.lockRecordedSound ? ` (قفل الصوت: ${snapLabel || 'نشط'} 🔒)` : ' (صوت الأورج الحالي)'}...`
-        : `Recording Pure Solo MIDI on Ch ${selectedSoloChannel}${engineState.lockRecordedSound ? ` (Sound Locked: ${snapLabel || 'ON'} 🔒)` : ' (Current Sound)'}...`
+        ? `تسجيل MIDI صافي على Ch ${recCh}${selectedSoloChannel === 'all' ? ' (التشغيل على ALL Uppers 1+2+3)' : ''}${engineState.lockRecordedSound ? ` (قفل الصوت: ${snapLabel || 'نشط'} 🔒)` : ' (صوت الأورج الحالي)'}...`
+        : `Recording Pure Solo MIDI on Ch ${recCh}${selectedSoloChannel === 'all' ? ' (Playback on ALL Uppers 1+2+3)' : ''}${engineState.lockRecordedSound ? ` (Sound Locked: ${snapLabel || 'ON'} 🔒)` : ' (Current Sound)'}...`
     );
   };
 
@@ -515,10 +533,13 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       finalLength = Math.max(0.5, parsed.lengthBeats);
     }
 
-    const cleanChannel = Math.max(
-      1,
-      Math.min(16, Math.round(Number(editingSolo.channel) || selectedSoloChannel))
-    );
+    const cleanChannel: SoloChannelRouting =
+      editingSolo.channel === 'all'
+        ? 'all'
+        : Math.max(
+            1,
+            Math.min(16, Math.round(Number(editingSolo.channel) || DEFAULT_PURE_SOLO_CHANNEL))
+          );
 
     const cleaned: AutoSoloPreset = {
       ...editingSolo,
@@ -605,7 +626,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             </div>
             <div className="text-[10px] font-mono text-neutral-400 mt-0.5">
               <span className="text-emerald-400 font-bold">
-                CH {selectedSoloChannel} · OCT {octLabel}
+                {selectedSoloChannel === 'all' ? 'ALL UPPERS (1+2+3)' : `CH ${selectedSoloChannel}`} · OCT {octLabel}
               </span>
             </div>
           </div>
@@ -642,17 +663,27 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             <span className="text-[10px] font-mono font-bold text-[#F5D061]">SOLO CH</span>
             <select
               value={String(selectedSoloChannel)}
-              onChange={(e) => handleSoloChannelChange(Number(e.target.value))}
+              onChange={(e) => handleSoloChannelChange(e.target.value)}
               className="bg-[#0B0B0E] text-white font-mono font-black text-[11px] px-1.5 py-0.5 rounded focus:outline-none focus:ring-1 focus:ring-[#F5D061]/60"
               title={
                 isAr
-                  ? 'اختر قناة السولو (Ch 1 Upper 1 افتراضياً · يتجاهل باقي القنوات)'
-                  : 'Select Solo MIDI Channel (Ch 1 Upper 1 default · ignores other channels)'
+                  ? 'اختر قناة السولو (ALL Uppers لتشغيل الطبقات 1+2+3 معاً أو قناة مفردة)'
+                  : 'Select Solo MIDI Channel (ALL Uppers Ch 1+2+3 together or single channel)'
               }
             >
+              <option value="all" className="bg-[#0B0B0E] text-[#F5D061] font-bold">
+                ALL Uppers (Ch 1 + 2 + 3 معاً)
+              </option>
               {Array.from({ length: 16 }, (_, i) => i + 1).map((ch) => (
                 <option key={ch} value={String(ch)} className="bg-[#0B0B0E] text-white">
-                  Ch {ch} {ch === 1 ? (isAr ? '(Upper 1 افتراضي)' : '(Upper 1 Default)') : ''}
+                  Ch {ch}{' '}
+                  {ch === 1
+                    ? '(Upper 1)'
+                    : ch === 2
+                    ? '(Upper 2)'
+                    : ch === 3
+                    ? '(Upper 3)'
+                    : ''}
                 </option>
               ))}
             </select>
@@ -918,7 +949,12 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   const palette = SOLO_COLOR_STYLES[solo.color || 'gold'];
                   const ptrKey = `solo_pad_${solo.id}`;
                   const noteCount = solo.events.filter((e) => e.type === 'note_on').length;
-                  const displayCh = solo.channel === 'all' ? selectedSoloChannel : solo.channel;
+                  const displayChLabel =
+                    selectedSoloChannel === 'all'
+                      ? 'ALL (1+2+3)'
+                      : solo.channel === 'all'
+                      ? `ALL / Ch ${selectedSoloChannel}`
+                      : `Ch ${solo.channel}`;
                   const isSoundLocked = Boolean(solo.lockedSound?.enabled);
                   const lockedLabel =
                     solo.lockedSound?.soundName ||
@@ -950,7 +986,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                             isActive ? palette.textActive : palette.textIdle
                           }`}
                         >
-                          Ch {displayCh} · {solo.bpm} BPM · {noteCount}N
+                          {displayChLabel} · {solo.bpm} BPM · {noteCount}N
                           {isSoundLocked && lockedLabel ? ` · 🔒 ${lockedLabel}` : ''}
                         </span>
                       </button>
@@ -973,7 +1009,9 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
           ) : (
             <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)] rounded-xl py-4 px-4 text-center">
               <div className="text-xs sm:text-sm font-black text-[#F5D061]">
-                {isAr ? `سولو MIDI جاهز · Ch ${selectedSoloChannel}` : `MIDI Solo Ready · Ch ${selectedSoloChannel}`}
+                {isAr
+                  ? `سولو MIDI جاهز · ${formatSoloChShort(selectedSoloChannel)}`
+                  : `MIDI Solo Ready · ${formatSoloChShort(selectedSoloChannel)}`}
               </div>
             </div>
           )}
@@ -1256,14 +1294,21 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                     Ch
                   </label>
                   <select
-                    value={String(
-                      editingSolo.channel === 'all' ? selectedSoloChannel : editingSolo.channel
-                    )}
+                    value={String(editingSolo.channel)}
                     onChange={(e) =>
-                      setEditingSolo({ ...editingSolo, channel: Number(e.target.value) })
+                      setEditingSolo({
+                        ...editingSolo,
+                        channel:
+                          e.target.value === 'all'
+                            ? 'all'
+                            : Number(e.target.value) || DEFAULT_PURE_SOLO_CHANNEL,
+                      })
                     }
                     className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-2 text-[#BAE6FD] font-mono font-bold focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
                   >
+                    <option value="all" className="bg-[#0B0B0E] text-[#F5D061] font-bold">
+                      ALL Uppers (Ch 1 + 2 + 3 معاً)
+                    </option>
                     {Array.from({ length: 16 }, (_, i) => i + 1).map((ch) => (
                       <option key={ch} value={String(ch)} className="bg-[#0B0B0E] text-white">
                         Ch {ch}
@@ -1365,12 +1410,16 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      const snapshotTargetCh =
+                        editingSolo.channel === 'all'
+                          ? selectedSoloChannel === 'all'
+                            ? DEFAULT_PURE_SOLO_CHANNEL
+                            : selectedSoloChannel
+                          : editingSolo.channel;
                       const fallbackSnap =
                         editingSolo.lockedSound ??
-                        midiEngine.getActiveSoundSnapshot(
-                          editingSolo.channel === 'all' ? selectedSoloChannel : editingSolo.channel
-                        ) ?? {
-                          channel: editingSolo.channel === 'all' ? selectedSoloChannel : editingSolo.channel,
+                        midiEngine.getActiveSoundSnapshot(snapshotTargetCh) ?? {
+                          channel: snapshotTargetCh,
                           msb: 0,
                           lsb: 0,
                           pc: 0,
@@ -1521,8 +1570,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   onClick={() => {
                     const parsed = parseNoteSequenceText(editNotesText);
                     if (parsed.events.length > 0) {
-                      const testCh =
-                        editingSolo.channel === 'all' ? selectedSoloChannel : editingSolo.channel;
+                      const testCh: SoloChannelRouting =
+                        editingSolo.channel === 'all' ? 'all' : editingSolo.channel;
                       autoSoloEngine.startSolo(
                         {
                           ...editingSolo,

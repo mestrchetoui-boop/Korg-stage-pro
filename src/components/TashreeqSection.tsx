@@ -7,6 +7,14 @@ import { sendYamahaScaleTuning, YamahaModelId, getYamahaModelSpec } from '../ser
 import { getSmartModelSpec, loadSavedSmartModelId, sendSmartScaleTuning, SmartModelId } from '../services/protocolRouter';
 import { isMaqamIndexUnlocked, canUseProFeature } from '../services/licenseService';
 import { Sliders, RotateCcw, Play, Sparkles, Volume2, AlertTriangle, Send, Usb, Lock } from 'lucide-react';
+import { ScaleFineTuneControl } from './ScaleFineTuneControl';
+import { useQuarterKeyGesture } from '../utils/useQuarterKeyGesture';
+import {
+  applyNoteCentsUpdate,
+  formatCentsBadge,
+  getEffectiveNoteCents,
+  isNoteDetuned,
+} from '../utils/scaleTuning';
 
 interface TashreeqSectionProps {
   tunings: Record<NoteName, NoteTuning>;
@@ -37,6 +45,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
     () => midiEngine.hasConnectedOutput() && !midiEngine.isSysExEnabled()
   );
   const [statusToast, setStatusToast] = useState<string | null>(null);
+  const [fineTuneNote, setFineTuneNote] = useState<NoteName | null>(null);
 
   const showToast = (msg: string) => {
     setStatusToast(msg);
@@ -96,23 +105,52 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
       return;
     }
     setSelectedMaqamId('custom');
-    const current = tunings[note];
-    const nextIsQuarter = !current.isQuarterTone;
-    const next: Record<NoteName, NoteTuning> = {
-      ...tunings,
-      [note]: {
-        ...current,
-        isQuarterTone: nextIsQuarter,
-        cents: nextIsQuarter ? -50 : 0,
-      },
-    };
+    const currentCents = getEffectiveNoteCents(tunings[note]);
+    const nextIsQuarter = currentCents === 0;
+    const nextCents = nextIsQuarter ? -50 : 0;
+    const next = applyNoteCentsUpdate(tunings, note, nextCents);
     applyAndSendTunings(
       next,
       nextIsQuarter
-        ? (isAr ? `تشريق ${NOTE_ARABIC_NAMES[note].ar} (-50¢)` : `Tuned ${note} (-50¢)`)
-        : (isAr ? `إلغاء تشريق ${NOTE_ARABIC_NAMES[note].ar} (0¢)` : `Reset ${note} (0¢)`)
+        ? (isAr ? `تشريق ${NOTE_ARABIC_NAMES[note].ar} (-50c)` : `Tuned ${note} (-50c)`)
+        : (isAr ? `إلغاء تشريق ${NOTE_ARABIC_NAMES[note].ar} (0c)` : `Reset ${note} (0c)`)
     );
   };
+
+  const handleFineTuneCents = (note: NoteName, nextCents: number, sendSysExNow: boolean) => {
+    if (!canUseProFeature('manual_tashreeq', isPro)) {
+      onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Tuning');
+      return;
+    }
+    setSelectedMaqamId('custom');
+    const next = applyNoteCentsUpdate(tunings, note, nextCents);
+    setTunings(next);
+    audioEngine.setTunings(next);
+    if (sendSysExNow) {
+      const resolvedSmartId = smartModelId || loadSavedSmartModelId();
+      const res = sendSmartScaleTuning(next, resolvedSmartId);
+      setSysexBlocked(res.sysexBlocked);
+      if (res.sysexBlocked) {
+        showToast(
+          isAr
+            ? 'صلاحية SysEx محظورة! افتح التطبيق في متصفح يدعم Web MIDI مباشرة أو فعّل وضع Pitch-Bend.'
+            : 'SysEx blocked by browser! Open directly in a Web MIDI browser or switch to Pitch-Bend mode.'
+        );
+      }
+    }
+  };
+
+  const canManualTashreeq = canUseProFeature('manual_tashreeq', isPro);
+
+  const { getKeyGestureProps } = useQuarterKeyGesture({
+    tunings,
+    canEdit: canManualTashreeq,
+    onRequirePro: () =>
+      onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Tuning'),
+    onTapToggle: handleToggleNote,
+    onFineTuneCommit: handleFineTuneCents,
+    onOpenFineTune: (note) => setFineTuneNote(note),
+  });
 
   const handleReset = () => {
     setSelectedMaqamId('equal');
@@ -129,7 +167,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
     audioEngine.playScaleAudition(60 + (rootOffset >= 0 ? rootOffset : 0));
   };
 
-  const activeNotes = NOTE_NAMES.filter((n) => tunings[n]?.isQuarterTone);
+  const activeNotes = NOTE_NAMES.filter((n) => isNoteDetuned(tunings[n]));
   const whiteKeys = NOTE_NAMES.filter((n) => !n.includes('#'));
   const blackKeys: { note: NoteName; boundary: number }[] = [
     { note: 'C#', boundary: 1 },
@@ -186,8 +224,10 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
             <span className="text-neutral-400">{isAr ? 'النغمات المشرّقة حالياً:' : 'Active Quarter-Tones:'}</span>
             <span className="font-mono font-bold text-[#7DD3FC]">
               {activeNotes.length > 0
-                ? activeNotes.map((n) => `${NOTE_ARABIC_NAMES[n].ar} (${n}) -50¢`).join(' · ')
-                : (isAr ? 'سلم طبيعي (Equal Temperament - 0¢)' : 'Natural (Equal Temperament - 0¢)')}
+                ? activeNotes
+                    .map((n) => `${NOTE_ARABIC_NAMES[n].ar} (${n}) ${formatCentsBadge(getEffectiveNoteCents(tunings[n]), 'c')}`)
+                    .join(' · ')
+                : (isAr ? 'سلم طبيعي (Equal Temperament - 0c)' : 'Natural (Equal Temperament - 0c)')}
             </span>
           </div>
 
@@ -235,24 +275,27 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
           )}
           <div className="flex h-full w-full gap-1">
             {whiteKeys.map((note) => {
-              const isTuned = tunings[note]?.isQuarterTone;
+              const noteCents = getEffectiveNoteCents(tunings[note]);
+              const isTuned = noteCents !== 0;
+              const isFineActive = fineTuneNote === note;
               return (
                 <button
                   key={note}
-                  onClick={() => handleToggleNote(note)}
-                  className={`flex-1 h-full rounded-b-lg flex flex-col justify-end pb-3 items-center active-press ${
+                  type="button"
+                  {...getKeyGestureProps(note)}
+                  className={`flex-1 h-full rounded-b-lg flex flex-col justify-end pb-3 items-center active-press touch-none ${
                     !isPro
                       ? 'crystal-piano-blue opacity-70 text-white'
                       : isTuned
                       ? 'crystal-piano-gold text-[#0B0D12] led-glow-cyan'
                       : 'crystal-piano-blue text-white'
-                  }`}
+                  } ${isFineActive && isPro ? 'ring-2 ring-white' : ''}`}
                 >
                   {!isPro ? (
                     <Lock className="w-3 h-3 text-[#7DD3FC] mb-1" />
                   ) : isTuned ? (
-                    <span className="px-1.5 py-0.5 rounded bg-[#050507] text-[#BAE6FD] text-[10px] font-mono font-black mb-1 shadow">
-                      -50¢
+                    <span className="px-1.5 py-0.5 rounded bg-[#050507] text-[#BAE6FD] text-[10px] font-mono font-black mb-1 shadow whitespace-nowrap leading-none">
+                      {formatCentsBadge(noteCents, 'c')}
                     </span>
                   ) : null}
                   <span className="font-black text-sm font-mono">{note}</span>
@@ -264,25 +307,28 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
 
           <div className="absolute inset-x-2 top-2 h-28 sm:h-32 pointer-events-none">
             {blackKeys.map((bk) => {
-              const isTuned = tunings[bk.note]?.isQuarterTone;
+              const noteCents = getEffectiveNoteCents(tunings[bk.note]);
+              const isTuned = noteCents !== 0;
+              const isFineActive = fineTuneNote === bk.note;
               return (
                 <button
                   key={bk.note}
-                  onClick={() => handleToggleNote(bk.note)}
+                  type="button"
+                  {...getKeyGestureProps(bk.note)}
                   style={{ left: `${(bk.boundary / 7) * 100}%`, width: '9.5%' }}
-                  className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-md flex flex-col justify-end pb-2 items-center z-10 active-press ${
+                  className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-md flex flex-col justify-end pb-2 items-center z-10 active-press touch-none ${
                     !isPro
                       ? 'crystal-piano-obsidian text-neutral-400'
                       : isTuned
                       ? 'crystal-piano-gold text-[#0B0D12] led-glow-cyan'
                       : 'crystal-piano-obsidian hover:brightness-125 text-white'
-                  }`}
+                  } ${isFineActive && isPro ? 'ring-2 ring-white' : ''}`}
                 >
                   {!isPro ? (
                     <Lock className="w-2.5 h-2.5 text-[#7DD3FC] mb-0.5" />
                   ) : isTuned ? (
-                    <span className="px-1 rounded bg-[#050507] text-[#BAE6FD] text-[9px] font-mono font-black mb-0.5">
-                      -50
+                    <span className="px-1 rounded bg-[#050507] text-[#BAE6FD] text-[9px] font-mono font-black mb-0.5 whitespace-nowrap leading-none">
+                      {formatCentsBadge(noteCents, 'c')}
                     </span>
                   ) : null}
                   <span className="text-[10px] font-mono font-bold">{bk.note}</span>
@@ -291,6 +337,16 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
             })}
           </div>
         </div>
+
+        {fineTuneNote && canManualTashreeq && (
+          <ScaleFineTuneControl
+            note={fineTuneNote}
+            cents={getEffectiveNoteCents(tunings[fineTuneNote])}
+            lang={lang}
+            onChangeCents={handleFineTuneCents}
+            onClose={() => setFineTuneNote(null)}
+          />
+        )}
       </div>
 
       {/* Maqamat Presets Grid */}
