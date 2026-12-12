@@ -1366,7 +1366,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       const rect = el.getBoundingClientRect();
       if (rect.width > 40 && rect.height > 20) {
         const ratio = rect.width / rect.height;
-        return Math.max(1.8, Math.min(3.8, ratio));
+        return Math.max(1.1, Math.min(3.8, ratio));
       }
     }
     return effectiveIsLandscape ? (isCompactLandscape ? 3.2 : 2.8) : 2.55;
@@ -2498,214 +2498,373 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
           )}
 
-          {/* SCALE BOX + CUSTOM PADS COLUMN (Bottom-Right in Sounds+Scale & Styles+Scale, Center-Bottom in All-in-One) */}
-          <div className="h-full min-h-0 flex flex-col justify-end">
-            <div className={`w-full max-h-full bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 space-y-[3px]' : 'p-2 space-y-1.5'} flex flex-col overflow-y-auto stage-smooth-surface`}>
-              {/* LCD Readout + Quick Send/Reset + Photo Album Switcher */}
-              <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
-                <span className={`${isCompactLandscape ? 'text-[9.5px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
-                  {centerDisplayMode === 'album'
-                    ? (isAr
-                        ? `ألبوم الصور${albumImages.length > 0 ? ` (${Math.min(albumIndex + 1, albumImages.length)}/${albumImages.length})` : ''}`
-                        : `Photo Album${albumImages.length > 0 ? ` (${Math.min(albumIndex + 1, albumImages.length)}/${albumImages.length})` : ''}`)
-                    : getActiveMaqamLabel(activeTunedNotes, isAr)}
-                </span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={triggerOpenAlbumPicker}
-                    className="px-1.5 py-[1px] rounded bg-[#F5D061]/20 hover:bg-[#F5D061]/35 text-[#F5D061] text-[9px] font-bold flex items-center gap-0.5 shadow-sm active-press"
-                    title={isAr ? 'اختيار عدة صور من المعرض' : 'Select Multiple Photos'}
-                  >
-                    <span>🖼️</span>
-                  </button>
-                  {centerDisplayMode === 'album' && (
-                    <button
-                      type="button"
-                      onClick={() => setTransparentScaleOnAlbum((prev) => !prev)}
-                      className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 shadow-sm active-press ${
-                        transparentScaleOnAlbum
-                          ? 'bg-[#F5D061] text-[#050507]'
-                          : 'bg-[#0D0E14] hover:bg-[#161822] text-[#F5D061] border border-[#F5D061]/35'
-                      }`}
-                      title="Transparent Scale / تشريق شفاف"
-                    >
-                      <span>{isAr ? 'تشريق شفاف' : 'Transparent Scale'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setCenterDisplayMode((prev) => (prev === 'album' ? 'scale' : 'album'))}
-                    className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 shadow-sm active-press ${
-                      centerDisplayMode === 'album'
-                        ? 'bg-[#38BDF8] text-[#050507]'
-                        : 'bg-[#0D0E14] hover:bg-[#161822] text-[#BAE6FD] border border-[#38BDF8]/30'
-                    }`}
-                    title={
-                      centerDisplayMode === 'album'
-                        ? (isAr ? 'العودة إلى لوحة التشريق' : 'Switch to Scale Keys')
-                        : (isAr ? 'عرض ألبوم الصور' : 'View Photo Album')
-                    }
-                  >
-                    <span>{centerDisplayMode === 'album' ? (isAr ? '🎹 تشريق' : '🎹 Scale') : (isAr ? 'ألبوم' : 'Album')}</span>
-                  </button>
-                  <button
-                    onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
-                    className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5 shadow-sm"
-                    title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
-                  >
-                    <Send className="w-2.5 h-2.5" />
-                  </button>
-                  <button
-                    onClick={resetTashreeq}
-                    className="px-1.5 py-[1px] rounded bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[9px] font-black shadow-sm"
-                    title={isAr ? 'تصفير التشريق' : 'Reset'}
-                  >
-                    0¢
-                  </button>
-                </div>
+          {/* SCALE BOX + CUSTOM PADS COLUMN (Two Independent Vertical Cards in All-in-One; Single Bottom-Right Card in Sounds+Scale & Styles+Scale) */}
+          {stageViewMode === 'all' ? (
+            <div className={`h-full min-h-0 flex flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
+              {/* 1. TOP INDEPENDENT SECTION: Dedicated Photo Album Frame Aligned Flush With Top of Sounds & Styles */}
+              <div
+                ref={landscapeAlbumSlotRef}
+                className={`w-full flex-1 min-h-[78px] bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[12px] ${isCompactLandscape ? 'p-1' : 'p-1.5'} flex flex-col overflow-hidden`}
+              >
+                <StagePhotoAlbumBox
+                  images={albumImages}
+                  currentIndex={albumIndex}
+                  onChangeIndex={setAlbumIndex}
+                  onAddImagesClick={triggerOpenAlbumPicker}
+                  onDeleteCurrentImage={handleDeleteCurrentAlbumImage}
+                  heightClass="flex-1 min-h-0"
+                  compact={isCompactLandscape}
+                  isAr={isAr}
+                />
               </div>
 
-              {renderAlbumOpacityOverlayBar(isCompactLandscape)}
-
-              {isSysExBlocked && (
-                <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
-                  <div>
-                    {isAr
-                      ? 'صلاحية SysEx محجوبة في المتصفح. افتح الرابط مباشرة في متصفح يدعم Web MIDI واضغط «سماح».'
-                      : 'SysEx is blocked by browser. Open directly in a Web MIDI browser and allow MIDI SysEx.'}
-                  </div>
-                  <div className="flex flex-wrap gap-1">
+              {/* 2. BOTTOM INDEPENDENT SECTION: Complete Scale Tuning + P0-P7 + M1-M4 Directly Below Photo Frame */}
+              <div className={`w-full shrink-0 max-h-[68%] bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 space-y-[2px]' : 'p-2 space-y-1.5'} flex flex-col overflow-y-auto stage-smooth-surface`}>
+                {/* LCD Readout + Quick Send SysEx + Reset */}
+                <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
+                  <span className={`${isCompactLandscape ? 'text-[9.5px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
+                    {getActiveMaqamLabel(activeTunedNotes, isAr)}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
-                      onClick={async () => {
-                        const res = await midiEngine.initialize();
-                        setIsSysExBlocked(midiEngine.hasConnectedOutput() && !res.sysex);
-                        sendScaleAndToast(tunings, isAr ? 'تمت إعادة المحاولة وإرسال التشريق' : 'Retried & sent');
-                      }}
-                      className="px-1.5 py-0.5 rounded bg-[#38BDF8] text-[#0B0D12] font-bold"
+                      onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
+                      className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5 shadow-sm"
+                      title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
                     >
-                      {isAr ? 'طلب صلاحية SysEx' : 'Allow SysEx'}
+                      <Send className="w-2.5 h-2.5" />
                     </button>
                     <button
-                      onClick={() => {
-                        navigator.clipboard?.writeText(window.location.href).catch(() => {});
-                        showToast(isAr ? 'تم نسخ الرابط' : 'URL copied');
-                      }}
-                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] shadow-sm font-bold"
+                      onClick={resetTashreeq}
+                      className="px-1.5 py-[1px] rounded bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[9px] font-black shadow-sm"
+                      title={isAr ? 'تصفير التشريق' : 'Reset'}
                     >
-                      {isAr ? 'نسخ الرابط' : 'Copy URL'}
+                      0¢
                     </button>
                   </div>
                 </div>
-              )}
 
-              {/* Compact 12-Key Blue & Black Scale Box OR Rectangular Swipe Photo Album (Exact Same Dimensions) */}
-              <div ref={landscapeAlbumSlotRef} className="w-full shrink-0">
-                {centerDisplayMode === 'album' ? (
-                  <StagePhotoAlbumBox
-                    images={albumImages}
-                    currentIndex={albumIndex}
-                    onChangeIndex={setAlbumIndex}
-                    onAddImagesClick={triggerOpenAlbumPicker}
-                    onDeleteCurrentImage={handleDeleteCurrentAlbumImage}
-                    heightClass={isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]'}
-                    compact={isCompactLandscape}
-                    isAr={isAr}
-                    transparentScaleOverlay={
-                      transparentScaleOnAlbum
-                        ? renderBlueBlackScaleKeys(
-                            'h-full',
-                            'h-[58%]',
-                            isCompactLandscape,
-                            { opacity: albumScaleOpacity / 100 }
-                          )
-                        : undefined
-                    }
-                  />
-                ) : (
-                  renderBlueBlackScaleKeys(
-                    isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]',
-                    'h-[58%]',
-                    isCompactLandscape
-                  )
+                {isSysExBlocked && (
+                  <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
+                    <div>
+                      {isAr
+                        ? 'صلاحية SysEx محجوبة في المتصفح. افتح الرابط مباشرة في متصفح يدعم Web MIDI واضغط «سماح».'
+                        : 'SysEx is blocked by browser. Open directly in a Web MIDI browser and allow MIDI SysEx.'}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        onClick={async () => {
+                          const res = await midiEngine.initialize();
+                          setIsSysExBlocked(midiEngine.hasConnectedOutput() && !res.sysex);
+                          sendScaleAndToast(tunings, isAr ? 'تمت إعادة المحاولة وإرسال التشريق' : 'Retried & sent');
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-[#38BDF8] text-[#0B0D12] font-bold"
+                      >
+                        {isAr ? 'طلب صلاحية SysEx' : 'Allow SysEx'}
+                      </button>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                          showToast(isAr ? 'تم نسخ الرابط' : 'URL copied');
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] shadow-sm font-bold"
+                      >
+                        {isAr ? 'نسخ الرابط' : 'Copy URL'}
+                      </button>
+                    </div>
+                  </div>
                 )}
-              </div>
 
-              {/* Ready Maqam Combos */}
-              <div dir="ltr" className="grid grid-cols-5 gap-1 shrink-0 touch-pan-y">
-                {[
-                  { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
-                  { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
-                  { id: 'si_mi', label: 'SI+MI', notes: ['B', 'E'] as NoteName[] },
-                  { id: 're_la', label: 'RE+LA', notes: ['D', 'A'] as NoteName[] },
-                  { id: 'si_fa', label: 'SI+FA#', notes: ['B', 'F#'] as NoteName[] },
-                ].map((c, idx) => {
-                  const isLocked = !isPro && idx >= 2;
-                  const isComboActive = c.notes.every(n => tunings[n]?.isQuarterTone) && activeTunedNotes.length === c.notes.length;
-                  const ptrKey = `l_combo_${c.id}`;
-                  return (
-                    <button
-                      key={c.id}
-                      {...getPressProps(ptrKey, () => {
-                        if (isLocked) {
-                          onRequirePro(c.label);
-                          return;
-                        }
-                        applyCombo(c.notes, c.label);
-                      })}
-                      className={`relative ${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
-                        isLocked
-                          ? 'bg-[#050507] text-neutral-500 opacity-75'
-                          : isComboActive
-                          ? theme.pillActive
-                          : 'bg-[#0C0D12] hover:bg-[#141418] text-slate-200'
-                      }`}
-                    >
-                      {isLocked && <Lock className="w-2 h-2 text-[#38BDF8] shrink-0" />}
-                      <span className="truncate">{c.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                {/* Dedicated 12-Key Blue & Black Scale Tuning Keyboard */}
+                {renderBlueBlackScaleKeys(
+                  isCompactLandscape ? 'h-[66px]' : 'h-[112px] lg:h-[128px]',
+                  'h-[56%]',
+                  isCompactLandscape
+                )}
 
-              {/* Memory P0 - P7 + SAVE */}
-              <div dir="ltr" className="flex items-center gap-1 shrink-0 touch-pan-y">
-                <div className="grid grid-cols-8 gap-0.5 flex-1">
-                  {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
-                    const isLocked = !canUseProFeature('preset_slots', isPro);
-                    const ptrKey = `l_mem_${p}`;
+                {/* Ready Maqam Combos */}
+                <div dir="ltr" className="grid grid-cols-5 gap-1 shrink-0 touch-pan-y">
+                  {[
+                    { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
+                    { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
+                    { id: 'si_mi', label: 'SI+MI', notes: ['B', 'E'] as NoteName[] },
+                    { id: 're_la', label: 'RE+LA', notes: ['D', 'A'] as NoteName[] },
+                    { id: 'si_fa', label: 'SI+FA#', notes: ['B', 'F#'] as NoteName[] },
+                  ].map((c, idx) => {
+                    const isLocked = !isPro && idx >= 2;
+                    const isComboActive = c.notes.every(n => tunings[n]?.isQuarterTone) && activeTunedNotes.length === c.notes.length;
+                    const ptrKey = `l_combo_${c.id}`;
                     return (
                       <button
-                        key={p}
-                        {...getPressProps(ptrKey, () => recallMemorySlot(p))}
-                        className={`${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                        key={c.id}
+                        {...getPressProps(ptrKey, () => {
+                          if (isLocked) {
+                            onRequirePro(c.label);
+                            return;
+                          }
+                          applyCombo(c.notes, c.label);
+                        })}
+                        className={`relative ${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
                           isLocked
-                            ? 'bg-[#050507] text-neutral-500'
-                            : activeMemorySlot === p
-                            ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_10px_rgba(56,189,248,0.45)]'
-                            : 'bg-[#0C0D12] text-slate-300'
+                            ? 'bg-[#050507] text-neutral-500 opacity-75'
+                            : isComboActive
+                            ? theme.pillActive
+                            : 'bg-[#0C0D12] hover:bg-[#141418] text-slate-200'
                         }`}
                       >
-                        <span>{p}</span>
-                        {isLocked && <Lock className="w-1.5 h-1.5 text-[#38BDF8]" />}
+                        {isLocked && <Lock className="w-2 h-2 text-[#38BDF8] shrink-0" />}
+                        <span className="truncate">{c.label}</span>
                       </button>
                     );
                   })}
                 </div>
-                <button
-                  {...getPressProps('l_save_mem', saveMemorySlot)}
-                  className={`${isCompactLandscape ? 'px-1.5 py-[2px] text-[7.5px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
-                  title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
-                >
-                  {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
-                  <span>SAVE</span>
-                </button>
-              </div>
 
-              {/* Quick Scale Presets (M1-M4 + Natural) Directly Under Tashreeq Scale Box */}
-              {renderScalePresetsStrip(stageViewMode === 'all' && isCompactLandscape ? 'grid-cols-4' : 'grid-cols-2')}
+                {/* Memory P0 - P7 + SAVE */}
+                <div dir="ltr" className="flex items-center gap-1 shrink-0 touch-pan-y">
+                  <div className="grid grid-cols-8 gap-0.5 flex-1">
+                    {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
+                      const isLocked = !canUseProFeature('preset_slots', isPro);
+                      const ptrKey = `l_mem_${p}`;
+                      return (
+                        <button
+                          key={p}
+                          {...getPressProps(ptrKey, () => recallMemorySlot(p))}
+                          className={`${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                            isLocked
+                              ? 'bg-[#050507] text-neutral-500'
+                              : activeMemorySlot === p
+                              ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_10px_rgba(56,189,248,0.45)]'
+                              : 'bg-[#0C0D12] text-slate-300'
+                          }`}
+                        >
+                          <span>{p}</span>
+                          {isLocked && <Lock className="w-1.5 h-1.5 text-[#38BDF8]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    {...getPressProps('l_save_mem', saveMemorySlot)}
+                    className={`${isCompactLandscape ? 'px-1.5 py-[2px] text-[7.5px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
+                    title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
+                  >
+                    {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
+                    <span>SAVE</span>
+                  </button>
+                </div>
+
+                {/* Quick Scale Presets (M1-M4 + Natural) */}
+                {renderScalePresetsStrip(isCompactLandscape ? 'grid-cols-4' : 'grid-cols-2')}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="h-full min-h-0 flex flex-col justify-end">
+              <div className={`w-full max-h-full bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 space-y-[3px]' : 'p-2 space-y-1.5'} flex flex-col overflow-y-auto stage-smooth-surface`}>
+                {/* LCD Readout + Quick Send/Reset + Photo Album Switcher */}
+                <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
+                  <span className={`${isCompactLandscape ? 'text-[9.5px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
+                    {centerDisplayMode === 'album'
+                      ? (isAr
+                          ? `ألبوم الصور${albumImages.length > 0 ? ` (${Math.min(albumIndex + 1, albumImages.length)}/${albumImages.length})` : ''}`
+                          : `Photo Album${albumImages.length > 0 ? ` (${Math.min(albumIndex + 1, albumImages.length)}/${albumImages.length})` : ''}`)
+                      : getActiveMaqamLabel(activeTunedNotes, isAr)}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={triggerOpenAlbumPicker}
+                      className="px-1.5 py-[1px] rounded bg-[#F5D061]/20 hover:bg-[#F5D061]/35 text-[#F5D061] text-[9px] font-bold flex items-center gap-0.5 shadow-sm active-press"
+                      title={isAr ? 'اختيار عدة صور من المعرض' : 'Select Multiple Photos'}
+                    >
+                      <span>🖼️</span>
+                    </button>
+                    {centerDisplayMode === 'album' && (
+                      <button
+                        type="button"
+                        onClick={() => setTransparentScaleOnAlbum((prev) => !prev)}
+                        className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 shadow-sm active-press ${
+                          transparentScaleOnAlbum
+                            ? 'bg-[#F5D061] text-[#050507]'
+                            : 'bg-[#0D0E14] hover:bg-[#161822] text-[#F5D061] border border-[#F5D061]/35'
+                        }`}
+                        title="Transparent Scale / تشريق شفاف"
+                      >
+                        <span>{isAr ? 'تشريق شفاف' : 'Transparent Scale'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setCenterDisplayMode((prev) => (prev === 'album' ? 'scale' : 'album'))}
+                      className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 shadow-sm active-press ${
+                        centerDisplayMode === 'album'
+                          ? 'bg-[#38BDF8] text-[#050507]'
+                          : 'bg-[#0D0E14] hover:bg-[#161822] text-[#BAE6FD] border border-[#38BDF8]/30'
+                      }`}
+                      title={
+                        centerDisplayMode === 'album'
+                          ? (isAr ? 'العودة إلى لوحة التشريق' : 'Switch to Scale Keys')
+                          : (isAr ? 'عرض ألبوم الصور' : 'View Photo Album')
+                      }
+                    >
+                      <span>{centerDisplayMode === 'album' ? (isAr ? '🎹 تشريق' : '🎹 Scale') : (isAr ? 'ألبوم' : 'Album')}</span>
+                    </button>
+                    <button
+                      onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
+                      className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5 shadow-sm"
+                      title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
+                    >
+                      <Send className="w-2.5 h-2.5" />
+                    </button>
+                    <button
+                      onClick={resetTashreeq}
+                      className="px-1.5 py-[1px] rounded bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[9px] font-black shadow-sm"
+                      title={isAr ? 'تصفير التشريق' : 'Reset'}
+                    >
+                      0¢
+                    </button>
+                  </div>
+                </div>
+
+                {renderAlbumOpacityOverlayBar(isCompactLandscape)}
+
+                {isSysExBlocked && (
+                  <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
+                    <div>
+                      {isAr
+                        ? 'صلاحية SysEx محجوبة في المتصفح. افتح الرابط مباشرة في متصفح يدعم Web MIDI واضغط «سماح».'
+                        : 'SysEx is blocked by browser. Open directly in a Web MIDI browser and allow MIDI SysEx.'}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        onClick={async () => {
+                          const res = await midiEngine.initialize();
+                          setIsSysExBlocked(midiEngine.hasConnectedOutput() && !res.sysex);
+                          sendScaleAndToast(tunings, isAr ? 'تمت إعادة المحاولة وإرسال التشريق' : 'Retried & sent');
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-[#38BDF8] text-[#0B0D12] font-bold"
+                      >
+                        {isAr ? 'طلب صلاحية SysEx' : 'Allow SysEx'}
+                      </button>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard?.writeText(window.location.href).catch(() => {});
+                          showToast(isAr ? 'تم نسخ الرابط' : 'URL copied');
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] shadow-sm font-bold"
+                      >
+                        {isAr ? 'نسخ الرابط' : 'Copy URL'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Compact 12-Key Blue & Black Scale Box OR Rectangular Swipe Photo Album (Exact Same Dimensions) */}
+                <div ref={landscapeAlbumSlotRef} className="w-full shrink-0">
+                  {centerDisplayMode === 'album' ? (
+                    <StagePhotoAlbumBox
+                      images={albumImages}
+                      currentIndex={albumIndex}
+                      onChangeIndex={setAlbumIndex}
+                      onAddImagesClick={triggerOpenAlbumPicker}
+                      onDeleteCurrentImage={handleDeleteCurrentAlbumImage}
+                      heightClass={isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]'}
+                      compact={isCompactLandscape}
+                      isAr={isAr}
+                      transparentScaleOverlay={
+                        transparentScaleOnAlbum
+                          ? renderBlueBlackScaleKeys(
+                              'h-full',
+                              'h-[58%]',
+                              isCompactLandscape,
+                              { opacity: albumScaleOpacity / 100 }
+                            )
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    renderBlueBlackScaleKeys(
+                      isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]',
+                      'h-[58%]',
+                      isCompactLandscape
+                    )
+                  )}
+                </div>
+
+                {/* Ready Maqam Combos */}
+                <div dir="ltr" className="grid grid-cols-5 gap-1 shrink-0 touch-pan-y">
+                  {[
+                    { id: 'do_fa', label: 'DO#+FA#', notes: ['C#', 'F#'] as NoteName[] },
+                    { id: 'mi_la', label: 'MI+LA', notes: ['E', 'A'] as NoteName[] },
+                    { id: 'si_mi', label: 'SI+MI', notes: ['B', 'E'] as NoteName[] },
+                    { id: 're_la', label: 'RE+LA', notes: ['D', 'A'] as NoteName[] },
+                    { id: 'si_fa', label: 'SI+FA#', notes: ['B', 'F#'] as NoteName[] },
+                  ].map((c, idx) => {
+                    const isLocked = !isPro && idx >= 2;
+                    const isComboActive = c.notes.every(n => tunings[n]?.isQuarterTone) && activeTunedNotes.length === c.notes.length;
+                    const ptrKey = `l_combo_${c.id}`;
+                    return (
+                      <button
+                        key={c.id}
+                        {...getPressProps(ptrKey, () => {
+                          if (isLocked) {
+                            onRequirePro(c.label);
+                            return;
+                          }
+                          applyCombo(c.notes, c.label);
+                        })}
+                        className={`relative ${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                          isLocked
+                            ? 'bg-[#050507] text-neutral-500 opacity-75'
+                            : isComboActive
+                            ? theme.pillActive
+                            : 'bg-[#0C0D12] hover:bg-[#141418] text-slate-200'
+                        }`}
+                      >
+                        {isLocked && <Lock className="w-2 h-2 text-[#38BDF8] shrink-0" />}
+                        <span className="truncate">{c.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Memory P0 - P7 + SAVE */}
+                <div dir="ltr" className="flex items-center gap-1 shrink-0 touch-pan-y">
+                  <div className="grid grid-cols-8 gap-0.5 flex-1">
+                    {['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'].map((p) => {
+                      const isLocked = !canUseProFeature('preset_slots', isPro);
+                      const ptrKey = `l_mem_${p}`;
+                      return (
+                        <button
+                          key={p}
+                          {...getPressProps(ptrKey, () => recallMemorySlot(p))}
+                          className={`${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                            isLocked
+                              ? 'bg-[#050507] text-neutral-500'
+                              : activeMemorySlot === p
+                              ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_10px_rgba(56,189,248,0.45)]'
+                              : 'bg-[#0C0D12] text-slate-300'
+                          }`}
+                        >
+                          <span>{p}</span>
+                          {isLocked && <Lock className="w-1.5 h-1.5 text-[#38BDF8]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    {...getPressProps('l_save_mem', saveMemorySlot)}
+                    className={`${isCompactLandscape ? 'px-1.5 py-[2px] text-[7.5px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
+                    title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
+                  >
+                    {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
+                    <span>SAVE</span>
+                  </button>
+                </div>
+
+                {/* Quick Scale Presets (M1-M4 + Natural) Directly Under Tashreeq Scale Box */}
+                {renderScalePresetsStrip('grid-cols-2')}
+              </div>
+            </div>
+          )}
 
           {/* STYLES COLUMN (Right in All-in-One) */}
           {stageViewMode === 'all' && (

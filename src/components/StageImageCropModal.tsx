@@ -22,7 +22,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
   onSkip,
   onCancelAll,
 }) => {
-  const safeAspect = Number.isFinite(aspectRatio) && aspectRatio >= 1.5 && aspectRatio <= 4.2 ? aspectRatio : 2.65;
+  const safeAspect = Number.isFinite(aspectRatio) && aspectRatio >= 1.1 && aspectRatio <= 4.2 ? aspectRatio : 2.65;
 
   const [imageSrc, setImageSrc] = useState<string>('');
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
