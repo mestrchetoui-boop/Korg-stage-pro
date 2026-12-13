@@ -116,7 +116,7 @@ const FOLDER_LABELS: Record<KorgFolderName | 'OTHER', { ar: string; en: string }
   OTHER: { ar: 'أخرى', en: 'OTHER' },
 };
 
-const MODEL_ORDER: KorgTargetModelId[] = ['pa3x', 'pa4x', 'pa600', 'pa700', 'pa900', 'pa1000'];
+const MODEL_ORDER: KorgTargetModelId[] = ['pa3x', 'pa4x', 'pa5x', 'pa600', 'pa700', 'pa900', 'pa1000'];
 
 const PA_WORKSPACE_TAB_KEY = 'korg_pa_workspace_tab_v1';
 const PA_EXTRACTOR_SUBMODE_KEY = 'korg_pa_extractor_submode_v1';
@@ -4258,7 +4258,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             · {sample.sourceSampleRate !== 44100 ? `${sample.sourceSampleRate}→44100 Hz` : '44100 Hz'} 16-bit Mono
                           </span>
                           {sample.wasDecompressed && (
-                            <span className="text-emerald-300">· ZLIB Decompressed</span>
+                            <span className="text-emerald-300">{isAr ? '· مضغوط ZLIB (تم فك الضغط)' : '· ZLIB Decompressed'}</span>
                           )}
                         </div>
                       </div>

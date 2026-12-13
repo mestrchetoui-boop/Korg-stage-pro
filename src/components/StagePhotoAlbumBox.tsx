@@ -122,6 +122,7 @@ export const StagePhotoAlbumBox: React.FC<StagePhotoAlbumBoxProps> = ({
       >
         <button
           type="button"
+          dir={isAr ? 'rtl' : 'ltr'}
           onClick={onAddImagesClick}
           className="w-full h-full rounded-[10px] border border-dashed border-[#F5D061]/35 hover:border-[#F5D061]/70 bg-[#0C0D12]/80 hover:bg-[#141620] transition-all flex flex-col items-center justify-center gap-1.5 px-3 text-center active-press"
         >
@@ -202,7 +203,7 @@ export const StagePhotoAlbumBox: React.FC<StagePhotoAlbumBoxProps> = ({
       {/* Top Overlay Controls (Hidden when Transparent Scale keys are overlaid so keys stay unobstructed) */}
       {!hasOverlay && (
         <>
-          <div className="absolute top-1.5 end-1.5 z-20 flex items-center gap-1">
+          <div dir={isAr ? 'rtl' : 'ltr'} className="absolute top-1.5 end-1.5 z-20 flex items-center gap-1">
             <button
               type="button"
               onClick={onAddImagesClick}

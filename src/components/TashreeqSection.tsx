@@ -224,9 +224,13 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
             <span className="text-neutral-400">{isAr ? 'النغمات المشرّقة حالياً:' : 'Active Quarter-Tones:'}</span>
             <span className="font-mono font-bold text-[#7DD3FC]">
               {activeNotes.length > 0
-                ? activeNotes
-                    .map((n) => `${NOTE_ARABIC_NAMES[n].ar} (${n}) ${formatCentsBadge(getEffectiveNoteCents(tunings[n]), 'c')}`)
-                    .join(' · ')
+                  ? activeNotes
+                      .map((n) =>
+                        isAr
+                          ? `${NOTE_ARABIC_NAMES[n].ar} (${n}) ${formatCentsBadge(getEffectiveNoteCents(tunings[n]), 'c')}`
+                          : `${n} ${formatCentsBadge(getEffectiveNoteCents(tunings[n]), 'c')}`
+                      )
+                      .join(' · ')
                 : (isAr ? 'سلم طبيعي (Equal Temperament - 0c)' : 'Natural (Equal Temperament - 0c)')}
             </span>
           </div>
@@ -299,7 +303,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                     </span>
                   ) : null}
                   <span className="font-black text-sm font-mono">{note}</span>
-                  <span className="text-[11px] font-bold opacity-90">{NOTE_ARABIC_NAMES[note].ar}</span>
+                  {isAr && <span className="text-[11px] font-bold opacity-90">{NOTE_ARABIC_NAMES[note].ar}</span>}
                 </button>
               );
             })}
@@ -398,7 +402,7 @@ export const TashreeqSection: React.FC<TashreeqSectionProps> = ({
                   </span>
                 </div>
                 <div className="text-[10px] font-bold text-cyan-300">
-                  {maqam.character}
+                  {isAr ? maqam.character : (maqam.characterEn || maqam.character)}
                 </div>
               </button>
             );

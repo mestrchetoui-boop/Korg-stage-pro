@@ -1371,7 +1371,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
               type="file"
               accept="*/*"
               onChange={handleFilesSelected}
-              className="text-xs text-slate-200 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#050507] file:shadow-[inset_0_1px_0_rgba(56,189,248,0.2)] file:text-[#BAE6FD] file:font-black file:cursor-pointer"
+              className="text-xs text-slate-200 file:me-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#050507] file:shadow-[inset_0_1px_0_rgba(56,189,248,0.2)] file:text-[#BAE6FD] file:font-black file:cursor-pointer"
             />
           </div>
         </div>
@@ -1444,9 +1444,9 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
                   </div>
                   <div className="text-[10px] font-mono text-[#38BDF8]/80">
                     {directStreamTrack
-                      ? `${directStreamTrack.isVideo ? 'VIDEO STREAM' : 'AUDIO STREAM'} · URL`
+                      ? `${directStreamTrack.isVideo ? (isAr ? 'بث فيديو' : 'VIDEO STREAM') : (isAr ? 'بث صوتي' : 'AUDIO STREAM')} · URL`
                       : activeTrack
-                      ? `${activeTrack.isVideo ? 'VIDEO' : 'AUDIO'} · ${formatBytes(activeTrack.size)}`
+                      ? `${activeTrack.isVideo ? (isAr ? 'فيديو' : 'VIDEO') : (isAr ? 'ملف صوتي' : 'AUDIO')} · ${formatBytes(activeTrack.size)}`
                       : isAr
                       ? 'اضغط على "اختيار أغنية / فيديو" لإضافة MP3 / WAV / M4A / MP4'
                       : 'Tap "Choose Song / Video" to load MP3, WAV, M4A, MP4'}
@@ -2000,6 +2000,7 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
             </div>
 
             <textarea
+              dir="auto"
               value={lyricsText}
               onChange={(e) => handleLyricsChange(e.target.value)}
               style={{ fontSize: `${lyricsFontSize}px` }}

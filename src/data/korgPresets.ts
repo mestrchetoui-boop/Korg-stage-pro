@@ -25,6 +25,7 @@ export const KORG_MODELS: KorgModelProfile[] = [
     hasMicrotuningSysEx: true,
     scaleSysExType: 'korg_pa_native',
     description: 'Flagship Arranger Workstation with dual players & native Sub-Scale tuning',
+    descriptionAr: 'أورج احترافي رائد بمشغلين مزدوجين وضبط تشريق فرعي أصلي',
     arrangerChannel: 16,
     upper1Channel: 1,
     upper2Channel: 2,
@@ -38,6 +39,7 @@ export const KORG_MODELS: KorgModelProfile[] = [
     hasMicrotuningSysEx: true,
     scaleSysExType: 'korg_pa_native',
     description: 'Professional Arranger with DNC sounds and quarter-tone subscale buttons',
+    descriptionAr: 'أورج احترافي بأصوات DNC وأزرار تشريق ربع تون مباشرة',
     arrangerChannel: 16,
     upper1Channel: 1,
     upper2Channel: 2,
@@ -51,6 +53,7 @@ export const KORG_MODELS: KorgModelProfile[] = [
     hasMicrotuningSysEx: true,
     scaleSysExType: 'korg_pa_native',
     description: 'High performance arranger with Defined Nuance Control and Arabic sets',
+    descriptionAr: 'أورج عالي الأداء مع تحكم DNC ومجموعات الأصوات والإيقاعات العربية',
     arrangerChannel: 16,
     upper1Channel: 1,
     upper2Channel: 2,
@@ -64,6 +67,7 @@ export const KORG_MODELS: KorgModelProfile[] = [
     hasMicrotuningSysEx: true,
     scaleSysExType: 'korg_pa_native',
     description: 'Standard KORG Arranger Workstation with MIDI tuning support',
+    descriptionAr: 'أورج KORG قياسي داعم لضبط التشريق وأوامر MIDI',
     arrangerChannel: 16,
     upper1Channel: 1,
     upper2Channel: 2,
@@ -77,6 +81,7 @@ export const KORG_MODELS: KorgModelProfile[] = [
     hasMicrotuningSysEx: true,
     scaleSysExType: 'midi_tuning_standard',
     description: 'Classic Arabic arranger keyboards with dedicated Quarter Tone card / MTS',
+    descriptionAr: 'أورغات شرقية كلاسيكية مع بطاقة ربع تون مخصصة وبروتوكول MTS',
     arrangerChannel: 10,
     upper1Channel: 1,
     upper2Channel: 2,
@@ -90,6 +95,7 @@ export const KORG_MODELS: KorgModelProfile[] = [
     hasMicrotuningSysEx: true,
     scaleSysExType: 'midi_tuning_standard',
     description: 'Music Workstation with multi-engine sound synthesis and MTS Microtuning',
+    descriptionAr: 'محطة عمل موسيقية متعددة المحركات مع دعم التشريق الدقيق MTS',
     arrangerChannel: 16,
     upper1Channel: 1,
     upper2Channel: 2,
@@ -103,6 +109,7 @@ export const KORG_MODELS: KorgModelProfile[] = [
     hasMicrotuningSysEx: true,
     scaleSysExType: 'midi_tuning_standard',
     description: 'Legendary synth workstation with Oriental EXB-06 board support',
+    descriptionAr: 'سينثسايزر أسطوري داعم لكرت الأصوات الشرقية EXB-06',
     arrangerChannel: 16,
     upper1Channel: 1,
     upper2Channel: 2,
@@ -116,6 +123,7 @@ export const KORG_MODELS: KorgModelProfile[] = [
     hasMicrotuningSysEx: true,
     scaleSysExType: 'midi_tuning_standard',
     description: 'Standard MIDI Tuning Standard (MTS SysEx) & CC controller compatible',
+    descriptionAr: 'متوافق مع معيار التشريق القياسي MTS SysEx ومتحكمات CC',
     arrangerChannel: 16,
     upper1Channel: 1,
     upper2Channel: 2,
@@ -134,6 +142,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'المقام الشعبي الأول في الموسيقى الشرقية، يعبر عن الشوق والحنين والعاطفة.',
     descriptionEn: 'The quintessential oriental maqam, evocative of longing and warmth.',
     character: 'شوق وحنين ودفء',
+    characterEn: 'Longing, Nostalgia & Warmth',
   },
   {
     id: 'rast_c',
@@ -144,6 +153,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'سيد المقامات وأصل النغم، يتميز بالفخامة والوقار والبهجة.',
     descriptionEn: 'King of Maqamat, represents dignity, balance, majesty and joy.',
     character: 'فخامة ووقار وابتهاج',
+    characterEn: 'Majesty, Dignity & Joy',
   },
   {
     id: 'sikah_e',
@@ -154,6 +164,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'مقام شرقي أصيل يرتكز على ربع التون، شجي ورقيق وروحاني.',
     descriptionEn: 'Pure microtonal maqam starting on half-flat, deeply spiritual and soulful.',
     character: 'شجن وروحانية وتأمل',
+    characterEn: 'Soulful, Spiritual & Contemplative',
   },
   {
     id: 'saba_d',
@@ -164,6 +175,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'من أشد المقامات تعبيراً عن الحزن والأسى والخشوع العميق.',
     descriptionEn: 'Intensely poignant and emotional maqam, conveying pathos and sorrow.',
     character: 'حزن عميق وتأثر',
+    characterEn: 'Deep Pathos & Emotion',
   },
   {
     id: 'hijaz_d',
@@ -174,6 +186,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'مقام ساحر ينبض بالروحانية والجمال العربي والغموض الأندلسي.',
     descriptionEn: 'Mystical Arabic scale with augmented second, full of spiritual beauty.',
     character: 'غموض وروحانية وسحر',
+    characterEn: 'Mystical, Spiritual & Enchanting',
   },
   {
     id: 'kurd_d',
@@ -184,6 +197,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'مقام رومانسي وعصري واسع الاستخدام في الأغاني الحديثة والطرب.',
     descriptionEn: 'Modern, romantic and passionate minor-like oriental scale.',
     character: 'رومانسية وشغف',
+    characterEn: 'Romantic & Passionate',
   },
   {
     id: 'nahawand_c',
@@ -194,6 +208,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'مقام مفعم بالحيوية والرومانسية والشجاعة، يماثل السلم الصغير الطبيعي.',
     descriptionEn: 'Lively, dramatic, romantic minor oriental scale.',
     character: 'حيوية وعاطفة درامية',
+    characterEn: 'Lively & Dramatic Emotion',
   },
   {
     id: 'ajam_c',
@@ -204,6 +219,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'مقام القوة والبهجة والانتصار، يقابل السلم الكبير الغربي Major.',
     descriptionEn: 'Triumphant and joyous major scale.',
     character: 'بهجة وانتصار وقوة',
+    characterEn: 'Joyful, Triumphant & Bold',
   },
   {
     id: 'huzam_e',
@@ -214,6 +230,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'فرع من السيكاه مع جنس حجاز على النوى، شديد الشجن والجمال.',
     descriptionEn: 'Sikah branch with Hijaz on upper tetra, deeply emotional.',
     character: 'شجن ساحر ورقة',
+    characterEn: 'Enchanting Melancholy & Grace',
   },
   {
     id: 'suznak_c',
@@ -224,6 +241,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'مركب من جنس راست على القرار وجنس حجاز على النوى، طربي أصيل.',
     descriptionEn: 'Compound scale: Rast lower jins + Hijaz upper jins.',
     character: 'طرب وفرح أصيل',
+    characterEn: 'Authentic Tarab & Joy',
   },
   {
     id: 'jiharkah_f',
@@ -234,6 +252,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'مقام شرقي قديم يجمع بين بهجة العجم ورقة السيكاه الشرقية.',
     descriptionEn: 'Ancient oriental scale combining major warmth with microtonal grace.',
     character: 'انشراح وبهجة راقية',
+    characterEn: 'Radiant & Refined Joy',
   },
   {
     id: 'nawa_athar_c',
@@ -244,6 +263,7 @@ export const MAQAMAT_PRESETS: MaqamPreset[] = [
     descriptionAr: 'مقام علمي متطور ذو طابع درامي وغامض (أوكتاف ذو بعدين زائدين).',
     descriptionEn: 'Dramatic double-harmonic scale with classical oriental elegance.',
     character: 'دراما وغموض فني',
+    characterEn: 'Dramatic & Artistic Mystery',
   },
 ];
 

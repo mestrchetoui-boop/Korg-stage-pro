@@ -683,7 +683,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               }
             >
               <option value="all" className="bg-[#0B0B0E] text-[#F5D061] font-bold">
-                ALL Uppers (Ch 1 + 2 + 3 معاً)
+                {isAr ? 'كل الطبقات (Ch 1 + 2 + 3 معاً)' : 'ALL Uppers (Ch 1 + 2 + 3)'}
               </option>
               {Array.from({ length: 16 }, (_, i) => i + 1).map((ch) => (
                 <option key={ch} value={String(ch)} className="bg-[#0B0B0E] text-white">
@@ -760,7 +760,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             }`}
           >
             <Square className="w-3.5 h-3.5 fill-current" />
-            <span>STOP SOLO</span>
+            <span>{isAr ? 'إيقاف السولو' : 'STOP SOLO'}</span>
           </button>
         </div>
       </div>
@@ -777,7 +777,9 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             </span>
           </div>
           <div className="font-mono text-[11px] text-[#BAE6FD] font-bold">
-            Notes: {engineState.recordedNoteCount} · PB: {engineState.recordedBendCount} · FX/PC: {engineState.recordedFxCount}
+            {isAr
+              ? `النوتات: ${engineState.recordedNoteCount} · بيتش: ${engineState.recordedBendCount} · مؤثرات: ${engineState.recordedFxCount}`
+              : `Notes: ${engineState.recordedNoteCount} · PB: ${engineState.recordedBendCount} · FX/PC: ${engineState.recordedFxCount}`}
           </div>
         </div>
       )}
@@ -1252,7 +1254,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             ) : (
               <div className="text-center py-3 px-2 text-[11px] text-neutral-400 bg-[#0B0B0E] rounded-lg shadow-[inset_0_1px_4px_rgba(0,0,0,0.75)]">
                 {isAr
-                  ? 'اضغط "استيراد WAV / Audio" لإضافة تقاسيم ومقاطع الآلات (عود، قانون، كمنجة، ناي، زكرة) وتشغيلها بتكرار ناعم مع عزل تلقائي للآلة.'
+                  ? 'اضغط "استيراد WAV / Audio" لإضافة تقاسيم ومقاطع الآلات (عود، قانون، كمان، ناي، زكرة) وتشغيلها بتكرار ناعم مع عزل تلقائي للآلة.'
                   : 'Tap "Import WAV / Audio" to add Oud, Qanun, Violin, Nay or Zokra loops with seamless crossfade looping and auto Solo Filter.'}
               </div>
             )}
@@ -1263,7 +1265,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       {/* Edit / Create MIDI Solo Modal */}
       {editingSolo && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
-          <div className="bg-[#09090D] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_rgba(0,0,0,0.95)] rounded-2xl p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto touch-pan-y space-y-3.5">
+          <div
+            dir={isAr ? 'rtl' : 'ltr'}
+            className="bg-[#09090D] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_rgba(0,0,0,0.95)] rounded-2xl p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto touch-pan-y space-y-3.5"
+          >
             <div className="flex items-center justify-between pb-2">
               <h3 className="font-black text-[#BAE6FD] text-sm sm:text-base flex items-center gap-2">
                 <Music className="w-4 h-4 text-[#38BDF8]" />
@@ -1293,6 +1298,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                 </label>
                 <input
                   type="text"
+                  dir="auto"
                   value={editingSolo.name}
                   onChange={(e) => setEditingSolo({ ...editingSolo, name: e.target.value })}
                   className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-3 py-2 text-white font-bold focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
@@ -1302,7 +1308,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="text-neutral-300 font-bold block mb-1">
-                    Ch
+                    {isAr ? 'القناة' : 'Ch'}
                   </label>
                   <select
                     value={String(editingSolo.channel)}
@@ -1318,7 +1324,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                     className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-2 text-[#BAE6FD] font-mono font-bold focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
                   >
                     <option value="all" className="bg-[#0B0B0E] text-[#F5D061] font-bold">
-                      ALL Uppers (Ch 1 + 2 + 3 معاً)
+                      {isAr ? 'كل الطبقات (Ch 1 + 2 + 3 معاً)' : 'ALL Uppers (Ch 1 + 2 + 3)'}
                     </option>
                     {Array.from({ length: 16 }, (_, i) => i + 1).map((ch) => (
                       <option key={ch} value={String(ch)} className="bg-[#0B0B0E] text-white">
@@ -1349,7 +1355,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
                 <div>
                   <label className="text-neutral-300 font-bold block mb-1">
-                    Beats
+                    {isAr ? 'النبضات' : 'Beats'}
                   </label>
                   <input
                     type="number"
@@ -1380,7 +1386,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                     className="px-2.5 py-1 rounded-lg bg-[#1A0D10] hover:bg-rose-950/90 border border-rose-500/30 text-rose-300 font-bold text-xs flex items-center gap-1 active:scale-95 transition-all cursor-pointer pointer-events-auto"
                   >
                     <Eraser className="w-3.5 h-3.5" />
-                    <span>Clear</span>
+                    <span>{isAr ? 'مسح' : 'Clear'}</span>
                   </button>
                 </div>
 
@@ -1600,7 +1606,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   className="px-3 py-2 rounded-xl bg-[#050507] hover:bg-[#121218] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] font-bold text-xs flex items-center gap-1 active:scale-95 transition-all"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Play</span>
+                  <span>{isAr ? 'تشغيل' : 'Play'}</span>
                 </button>
 
                 <button

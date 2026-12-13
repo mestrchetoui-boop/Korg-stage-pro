@@ -396,6 +396,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
     return (
       <div
         ref={containerRef}
+        dir="ltr"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -451,6 +452,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
   return (
     <div
       ref={containerRef}
+      dir="ltr"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -556,7 +558,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
       {/* Luxury Brushed Platinum Inner Shell */}
       <div className="w-full h-full flex flex-col rounded-3xl bg-[#0A0C10]/96 backdrop-blur-xl border border-[#E2E8F0]/55 ring-1 ring-inset ring-[#94A3B8]/35 shadow-[0_0_28px_rgba(226,232,240,0.14),0_20px_60px_rgba(0,0,0,0.95)] overflow-hidden">
         {/* Top Header Bar */}
-        <div className="bg-gradient-to-r from-[#131720] via-[#0A0C10] to-[#0E1117] border-b border-[#E2E8F0]/15 px-2 py-1.5 flex items-center justify-between gap-1 z-20 relative shrink-0">
+        <div dir={isAr ? 'rtl' : 'ltr'} className="bg-gradient-to-r from-[#131720] via-[#0A0C10] to-[#0E1117] border-b border-[#E2E8F0]/15 px-2 py-1.5 flex items-center justify-between gap-1 z-20 relative shrink-0">
           <div className="flex items-center gap-1 min-w-0 flex-1 py-0.5">
             <GripVertical className="w-3.5 h-3.5 text-[#CBD5E1]/75 shrink-0" />
             <Pin className="w-3 h-3 text-[#E2E8F0] shrink-0" />
@@ -627,7 +629,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
           >
             {/* Dual Module Switcher */}
             {hasDualTabs && (
-              <div className="px-2.5 pt-2 flex items-center gap-1.5 z-20 relative">
+              <div dir={isAr ? 'rtl' : 'ltr'} className="px-2.5 pt-2 flex items-center gap-1.5 z-20 relative">
                 <button
                   type="button"
                   onClick={() => setSelectedModule('bass')}
@@ -673,7 +675,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
             )}
 
             {activeModule === 'bass' && showBass ? (
-              <div className="p-2.5 space-y-2">
+              <div dir={isAr ? 'rtl' : 'ltr'} className="p-2.5 space-y-2">
                 <div className="flex items-center justify-between gap-2 bg-[#050608] border border-[#E2E8F0]/10 rounded-xl px-2.5 py-1.5">
                   <div className="flex items-center gap-1.5 text-[10px] font-mono text-neutral-300">
                     <span className="font-black text-[#E2E8F0]">Ch {bassState.channel}</span>
@@ -736,7 +738,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                     className="py-2 px-2 rounded-xl crystal-sapphire-jewel text-white font-black text-[11px] flex items-center justify-center gap-1 active-press disabled:opacity-40 pointer-events-auto"
                   >
                     <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
-                    <span>SYNC</span>
+                    <span>{isAr ? 'تزامن' : 'SYNC'}</span>
                   </button>
 
                   {!bassState.isPlaying && !bassState.isRecording && bassState.hasLoop ? (
@@ -759,7 +761,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                       }`}
                     >
                       <Square className="w-3 h-3 fill-current shrink-0" />
-                      <span>STOP</span>
+                      <span>{isAr ? 'إيقاف' : 'STOP'}</span>
                     </button>
                   )}
                 </div>
@@ -774,7 +776,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="p-2.5 space-y-2">
+              <div dir={isAr ? 'rtl' : 'ltr'} className="p-2.5 space-y-2">
                 {hasVideo && (
                   <div className="relative rounded-xl overflow-hidden bg-[#050608] shadow-[0_6px_16px_rgba(0,0,0,0.7)]">
                     <video

@@ -14,7 +14,8 @@ import {
   getSoundBankDisplayName,
   buildAll16x40SoundBankDefaults,
 } from '../data/korgPresets';
-import { midiEngine } from '../services/midiEngine';
+import { midiEngine, CapturedMidiEvent } from '../services/midiEngine';
+import { QUICK_ORIENTAL_WESTERN_TAGS } from '../data/midiInstrumentDb';
 import { audioEngine } from '../services/audioEngine';
 import { isSoundIndexUnlocked, canUseProFeature } from '../services/licenseService';
 import {
@@ -24,7 +25,7 @@ import {
   getButtonSizeClasses,
   getButtonFontClasses,
 } from '../data/uiThemes';
-import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, RotateCcw, Send, Lock, Palette, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { Edit3, Check, X, Play, Square, Music, Radio, Save, Sparkles, RotateCcw, Send, Lock, Palette, ChevronLeft, ChevronRight, Plus, Trash2, Crosshair, Tag } from 'lucide-react';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
 import {
   YamahaModelId,
@@ -719,6 +720,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     } catch {}
     return null;
   });
+  const lastPa5xStylePressMsRef = useRef<number>(0);
   const [isPlayingRhythm, setIsPlayingRhythm] = useState<boolean>(false);
   const [activeVariation, setActiveVariation] = useState<1 | 2 | 3 | 4>(1);
 
@@ -956,6 +958,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         ? { individualColor: p.individualColor }
         : {}),
       channel: 16,
+      ...(p.capturedRaw ? { capturedRaw: p.capturedRaw } : {}),
       ...(p.isEmpty !== undefined ? { isEmpty: p.isEmpty } : {}),
     };
   };
@@ -1053,12 +1056,33 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
   // Editor Modal
   const [editingPad, setEditingPad] = useState<CustomPadButton | null>(null);
+  const [isAutoCaptureArmed, setIsAutoCaptureArmed] = useState<boolean>(false);
+  const [lastCapturedMidi, setLastCapturedMidi] = useState<CapturedMidiEvent | null>(null);
+  const [quickNamingPad, setQuickNamingPad] = useState<{
+    pad: CustomPadButton;
+    userBankLabel: string;
+    technicalSummary: string;
+  } | null>(null);
   const { getPressProps } = useScrollSafePress();
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
+  };
+
+  const toggleAutoCapture = () => {
+    setIsAutoCaptureArmed((prev) => {
+      const next = !prev;
+      showToast(
+        next
+          ? (isAr
+              ? 'التقاط ذكي مفعّل: اضغط أي صوت أو إيقاع في الأورغ الآن للحفظ الفوري'
+              : 'Smart Auto-Capture ARMED: Press any Sound or Style on keyboard now')
+          : (isAr ? 'تم إيقاف الالتقاط الذكي' : 'Smart Auto-Capture Off')
+      );
+      return next;
+    });
   };
 
   const openPadEditorModal = (pad: CustomPadButton) => {
@@ -1073,6 +1097,33 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     openPadEditorModal(pad);
   };
 
+  const autoCaptureContextRef = useRef({
+    isAutoCaptureArmed,
+    editingPad,
+    activeSoundId,
+    activeStyleId,
+    activeSoundBank,
+    activeStyleBank,
+    stageViewMode,
+    soundsPads,
+    stylesPads,
+    isAr,
+    showToast,
+  });
+  autoCaptureContextRef.current = {
+    isAutoCaptureArmed,
+    editingPad,
+    activeSoundId,
+    activeStyleId,
+    activeSoundBank,
+    activeStyleBank,
+    stageViewMode,
+    soundsPads,
+    stylesPads,
+    isAr,
+    showToast,
+  };
+
   useEffect(() => {
     const unsub = midiEngine.subscribeState(() => {
       const connected = midiEngine.hasConnectedOutput();
@@ -1080,6 +1131,156 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       setChannels(midiEngine.getChannels());
     });
     return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const unsubCapture = midiEngine.subscribeCapturedMidi((ev) => {
+      const ctx = autoCaptureContextRef.current;
+      if (ctx.isAutoCaptureArmed || ctx.editingPad) {
+        setLastCapturedMidi(ev);
+      }
+      if (!ctx.isAutoCaptureArmed || ev.kind !== 'program_change') {
+        return;
+      }
+
+      const resolvedName = (ev.resolvedName || `Program #${ev.pc + 1}`).trim();
+      const techSummary = `Ch ${ev.channel} · MSB ${ev.msb} · LSB ${ev.lsb} · PC ${ev.pc}`;
+
+      // 1. If Edit Modal is currently open, populate the pad inside the modal live
+      if (ctx.editingPad) {
+        const cur = ctx.editingPad;
+        if (cur.type === 'style') {
+          setEditingPad({
+            ...cur,
+            messageType: 'bank_pc',
+            msb: ev.msb,
+            lsb: ev.lsb,
+            pc: ev.pc,
+            name: resolvedName,
+            isEmpty: false,
+          });
+        } else {
+          const isKorgPerf = ev.channel === 16 && ev.msb === 1 && ev.lsb <= 15 && ev.pc <= 39;
+          const bankNum = Math.max(0, Math.min(15, ev.lsb));
+          const perfNum = Math.max(1, Math.min(40, (ev.pc % 40) + 1));
+          setEditingPad({
+            ...cur,
+            channel: 16,
+            msb: isKorgPerf ? 1 : ev.msb,
+            lsb: isKorgPerf ? bankNum : ev.lsb,
+            pc: isKorgPerf ? perfNum - 1 : ev.pc,
+            bankNumber: bankNum,
+            performanceNumber: perfNum,
+            capturedRaw: isKorgPerf
+              ? undefined
+              : { msb: ev.msb, lsb: ev.lsb, pc: ev.pc, channel: ev.channel },
+            name: resolvedName,
+            isEmpty: false,
+          });
+        }
+        ctx.showToast(
+          ctx.isAr
+            ? `تم التقاط البيانات في النافذة: ${resolvedName} (${techSummary})`
+            : `Captured into editor: ${resolvedName} (${techSummary})`
+        );
+        return;
+      }
+
+      // 2. Stage Auto-Capture directly into the currently active Sound or Style pad
+      // Strict Sound vs Style separation:
+      // - Ch 1..15 Voices or MSB=1/120/121 Keyboard Sets/Programs MUST always capture into Sounds.
+      // - Ch 16 Style bank (MSB=0) or korg_style MUST always capture into Styles.
+      const isExplicitSoundEvent =
+        (ev.channel >= 1 && ev.channel <= 15) ||
+        ev.msb === 1 ||
+        ev.msb === 120 ||
+        ev.msb === 121 ||
+        ev.bankCategory === 'korg_perf' ||
+        ev.bankCategory === 'korg_kb_set' ||
+        ev.bankCategory === 'yamaha_xg';
+
+      const isIncomingStyle =
+        !isExplicitSoundEvent &&
+        ((ev.channel === 16 && ev.msb === 0) ||
+          ev.bankCategory === 'korg_style' ||
+          (ctx.stageViewMode === 'styles_scale' && ev.channel === 16));
+
+      if (isIncomingStyle) {
+        const targetStyle =
+          ctx.stylesPads.find((p) => p.id === ctx.activeStyleId) ||
+          ctx.stylesPads.find((p) => (p.page ?? 1) === ctx.activeStyleBank) ||
+          ctx.stylesPads[0];
+        if (!targetStyle) return;
+
+        const updatedStyle: CustomPadButton = normalizeStylePad({
+          ...targetStyle,
+          messageType: 'bank_pc',
+          msb: ev.msb,
+          lsb: ev.lsb,
+          pc: ev.pc,
+          name: resolvedName,
+          isEmpty: false,
+        });
+        const nextStyles = ctx.stylesPads.map((p) =>
+          p.id === targetStyle.id ? updatedStyle : p
+        );
+        saveStyles(nextStyles);
+        setActiveStyleId(updatedStyle.id);
+        setActiveStyleBank(updatedStyle.page ?? 1);
+        ctx.showToast(
+          ctx.isAr
+            ? `تم التقاط الإيقاع: ${resolvedName}`
+            : `Captured Style: ${resolvedName}`
+        );
+        if (ev.isUserBank) {
+          setQuickNamingPad({
+            pad: updatedStyle,
+            userBankLabel: ev.userBankLabel || resolvedName,
+            technicalSummary: techSummary,
+          });
+        }
+      } else {
+        const targetSound =
+          ctx.soundsPads.find((p) => p.id === ctx.activeSoundId) ||
+          ctx.soundsPads.find((p) => (p.page ?? 1) === ctx.activeSoundBank) ||
+          ctx.soundsPads[0];
+        if (!targetSound) return;
+
+        const isKorgPerf = ev.channel === 16 && ev.msb === 1 && ev.lsb <= 15 && ev.pc <= 39;
+        const bankNum = Math.max(0, Math.min(15, ev.lsb));
+        const perfNum = Math.max(1, Math.min(40, (ev.pc % 40) + 1));
+
+        const updatedSound: CustomPadButton = normalizeSoundPad({
+          ...targetSound,
+          bankNumber: bankNum,
+          performanceNumber: perfNum,
+          capturedRaw: isKorgPerf
+            ? undefined
+            : { msb: ev.msb, lsb: ev.lsb, pc: ev.pc, channel: ev.channel },
+          name: resolvedName,
+          isEmpty: false,
+        });
+        const nextSounds = ctx.soundsPads.map((p) =>
+          p.id === targetSound.id ? updatedSound : p
+        );
+        saveSounds(nextSounds);
+        setActiveSoundId(updatedSound.id);
+        setActiveSoundBank(updatedSound.page ?? 1);
+        ctx.showToast(
+          ctx.isAr
+            ? `تم التقاط الصوت: ${resolvedName}`
+            : `Captured Sound: ${resolvedName}`
+        );
+        if (ev.isUserBank) {
+          setQuickNamingPad({
+            pad: updatedSound,
+            userBankLabel: ev.userBankLabel || resolvedName,
+            technicalSummary: techSummary,
+          });
+        }
+      }
+    });
+    return () => unsubCapture();
   }, []);
 
   useEffect(() => {
@@ -1132,10 +1333,29 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
   const sendSoundPadToKorg = (pad: CustomPadButton) => {
     const norm = normalizeSoundPad(pad);
-    const bankNumber = norm.bankNumber ?? 0;
-    const performanceNumber = norm.performanceNumber ?? 1;
     const octaveShift = clampOctave(norm.octave);
     const octLabel = octaveShift !== 0 ? ` · OCT ${octaveShift > 0 ? `+${octaveShift}` : octaveShift}` : '';
+
+    if (norm.capturedRaw) {
+      const raw = norm.capturedRaw;
+      midiEngine.sendCapturedVoiceOrdered(
+        raw.channel,
+        raw.msb,
+        raw.lsb,
+        raw.pc,
+        norm.name,
+        octaveShift
+      );
+      showToast(
+        isAr
+          ? `Ch ${raw.channel} · MSB ${raw.msb} · LSB ${raw.lsb} · PC ${raw.pc}: ${norm.name}${octLabel}`
+          : `Ch ${raw.channel} · MSB ${raw.msb} · LSB ${raw.lsb} · PC ${raw.pc}: ${norm.name}${octLabel}`
+      );
+      return;
+    }
+
+    const bankNumber = norm.bankNumber ?? 0;
+    const performanceNumber = norm.performanceNumber ?? 1;
     const effectiveSmartId = (smartModelId || loadSavedSmartModelId()) as SmartModelId;
     const routing = resolveUnifiedSoundRouting(effectiveSmartId, activeBrand, keyboardMode);
 
@@ -1183,7 +1403,28 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     );
   };
 
-  const sendStylePadToKorg = (pad: CustomPadButton, autoStart: boolean = true) => {
+  const tryAcquirePa5xStyleLock = (): boolean => {
+    const isPa5xActive =
+      activeBrand !== 'yamaha' &&
+      (smartModelId === 'korg_pa5x' || midiEngine.isPa5xModelActive());
+    if (!isPa5xActive) return true;
+    const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowPerf - lastPa5xStylePressMsRef.current < 150) {
+      return false;
+    }
+    lastPa5xStylePressMsRef.current = nowPerf;
+    return true;
+  };
+
+  const sendStylePadToKorg = (
+    pad: CustomPadButton,
+    autoStart: boolean = true,
+    lockPreAcquired: boolean = false
+  ): boolean => {
+    if (!lockPreAcquired && !tryAcquirePa5xStyleLock()) {
+      return false;
+    }
+
     const normalizedStyle = normalizeStylePad(pad);
     const isSingleNumber = normalizedStyle.messageType === 'pc_only';
     if (autoStart) {
@@ -1198,7 +1439,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         yamahaModel
       );
       if (autoStart) {
-        sendYamahaStyleStartStop('start', yamahaModel);
+        midiEngine.scheduleStyleAction(35, () => {
+          sendYamahaStyleStartStop('start', yamahaModel);
+        });
       }
       const spec = getYamahaModelSpec(yamahaModel);
       showToast(
@@ -1206,29 +1449,38 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           ? `إيقاع ${spec.shortLabel}: ${normalizedStyle.name}`
           : `${spec.shortLabel} Style: ${normalizedStyle.name}`
       );
-      return;
+      return true;
     }
-    midiEngine.sendStyleSelect(normalizedStyle.msb, normalizedStyle.lsb, normalizedStyle.pc, normalizedStyle.name, {
+
+    const isPa5xActive = smartModelId === 'korg_pa5x' || midiEngine.isPa5xModelActive();
+    const sent = midiEngine.sendStyleSelect(normalizedStyle.msb, normalizedStyle.lsb, normalizedStyle.pc, normalizedStyle.name, {
       singleNumberOnly: isSingleNumber,
       forceCh16: true,
       autoStart,
+      isPa5x: isPa5xActive,
     });
+    if (!sent) {
+      return false;
+    }
     showToast(
       isSingleNumber
         ? (isAr ? `إيقاع مباشر (PC ${normalizedStyle.pc}): ${normalizedStyle.name}` : `Direct Style (PC ${normalizedStyle.pc}): ${normalizedStyle.name}`)
         : (isAr ? `تغيير الإيقاع: ${normalizedStyle.name}` : `Style: ${normalizedStyle.name}`)
     );
+    return true;
   };
 
   const aiStageSyncRef = useRef({
     stylesPads,
     sendStylePadToKorg,
+    tryAcquirePa5xStyleLock,
     jumpToSoundBank,
     jumpToStyleBank,
   });
   aiStageSyncRef.current = {
     stylesPads,
     sendStylePadToKorg,
+    tryAcquirePa5xStyleLock,
     jumpToSoundBank,
     jumpToStyleBank,
   };
@@ -1239,10 +1491,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       if (!detail?.padId) return;
       const targetPad = aiStageSyncRef.current.stylesPads.find((p) => p.id === detail.padId);
       if (!targetPad) return;
+      if (!aiStageSyncRef.current.tryAcquirePa5xStyleLock()) return;
       const page = typeof detail.page === 'number' ? detail.page : targetPad.page ?? 1;
-      setActiveStyleId(targetPad.id);
+      // Deselect previous active style button cleanly before activating the new single-player style
+      setActiveStyleId(null);
       aiStageSyncRef.current.jumpToStyleBank(page);
-      aiStageSyncRef.current.sendStylePadToKorg(targetPad, detail.autoStart !== false);
+      setActiveStyleId(targetPad.id);
+      aiStageSyncRef.current.sendStylePadToKorg(targetPad, detail.autoStart !== false, true);
     };
 
     const onSelectBank = (ev: Event) => {
@@ -1300,9 +1555,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       setActiveSoundId(pad.id);
       sendSoundPadToKorg(pad);
     } else {
+      if (!tryAcquirePa5xStyleLock()) {
+        return;
+      }
+      // Deselect previously active style button cleanly before activating the new style on Player 1
+      setActiveStyleId(null);
       setActiveStyleBank(pad.page ?? 1);
       setActiveStyleId(pad.id);
-      sendStylePadToKorg(pad, true);
+      sendStylePadToKorg(pad, true, true);
     }
   };
 
@@ -1961,7 +2221,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       <div className={`${compact ? 'pt-[2px] space-y-[2px]' : 'pt-1 space-y-1'} border-t border-[#F5D061]/15 shrink-0 touch-pan-y`}>
         <div className="flex items-center justify-between gap-1.5">
           <span className={`${compact ? 'text-[8px]' : 'text-[9px]'} font-mono font-black text-[#F5D061] uppercase tracking-wider`}>
-            {isAr ? 'ذواكر التشريق السريع (SCALE PRESETS)' : 'SCALE PRESETS'}
+            {isAr ? 'ذواكر التشريق السريع' : 'SCALE PRESETS'}
           </span>
           <button
             type="button"
@@ -1970,7 +2230,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             className="px-2 py-[1px] rounded-md crystal-ruby-jewel text-white font-black text-[8.5px] sm:text-[9px] flex items-center gap-1 active-press touch-pan-y"
           >
             <RotateCcw className="w-2.5 h-2.5" />
-            <span>{isAr ? 'تصفير (Natural)' : 'Natural'}</span>
+            <span>{isAr ? 'طبيعي' : 'Natural'}</span>
           </button>
         </div>
 
@@ -2008,7 +2268,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   <span
                     className={`font-black ${compact ? 'text-[9px] px-2.5' : 'text-[10px] sm:text-[11px] px-3'} leading-tight line-clamp-1 break-words`}
                   >
-                    {preset.name}
+                    {isAr
+                      ? preset.name
+                      : ({
+                          'بياتي ري': 'Bayati D',
+                          'راست دو': 'Rast C',
+                          'صبا ري': 'Saba D',
+                          'سيكاه مي': 'Sikah E',
+                        }[preset.name] || preset.name)}
                   </span>
                 </button>
                 <button
@@ -2186,7 +2453,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           }`}
         >
           <Sparkles className={`${effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
-          <span className="truncate">{isAr ? 'الكل (All-in-One)' : 'All-in-One'}</span>
+          <span className="truncate">{isAr ? 'الكل معاً' : 'All-in-One'}</span>
         </button>
 
         <button
@@ -2240,6 +2507,19 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <span>{isAr ? `الأصوات · ${activeSoundBank >= 14 ? `U${activeSoundBank - 13}` : `B${activeSoundBank}`}` : `SOUNDS · ${activeSoundBank >= 14 ? `U${activeSoundBank - 13}` : `B${activeSoundBank}`}`}</span>
               </span>
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  {...getPressProps('l_auto_capture_snd', toggleAutoCapture)}
+                  className={`px-1.5 py-[1px] rounded-md text-[9px] font-black flex items-center gap-1 transition-all touch-pan-y ${
+                    isAutoCaptureArmed
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/70 shadow-[0_0_10px_rgba(16,185,129,0.4)]'
+                      : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(245,208,97,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                  }`}
+                  title={isAr ? 'التقاط ذكي من الأورغ (MSB / LSB / PC)' : 'Smart Auto-Capture from Keyboard'}
+                >
+                  <Crosshair className={`w-2.5 h-2.5 ${isAutoCaptureArmed ? 'animate-pulse text-emerald-300' : 'text-[#F5D061]'}`} />
+                  <span>{isAr ? (isAutoCaptureArmed ? 'جاري الالتقاط...' : 'التقاط ذكي') : (isAutoCaptureArmed ? 'Listening...' : 'Auto-Capture')}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsBankColorPickerOpen((prev) => !prev)}
@@ -2341,6 +2621,19 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  {...getPressProps('l_auto_capture_sty', toggleAutoCapture)}
+                  className={`px-1.5 py-[1px] rounded-md text-[9px] font-black flex items-center gap-1 transition-all touch-pan-y ${
+                    isAutoCaptureArmed
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/70 shadow-[0_0_10px_rgba(16,185,129,0.4)]'
+                      : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                  }`}
+                  title={isAr ? 'التقاط ذكي من الأورغ' : 'Smart Auto-Capture from Keyboard'}
+                >
+                  <Crosshair className={`w-2.5 h-2.5 ${isAutoCaptureArmed ? 'animate-pulse text-emerald-300' : 'text-[#7DD3FC]'}`} />
+                  <span>{isAr ? (isAutoCaptureArmed ? 'جاري الالتقاط...' : 'التقاط ذكي') : (isAutoCaptureArmed ? 'Listening...' : 'Auto-Capture')}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setIsStyleBankColorPickerOpen((prev) => !prev)}
                   className={`px-1.5 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-1 transition-all ${
                     isStyleBankColorPickerOpen
@@ -2376,7 +2669,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${isPlayingRhythm ? 'bg-white' : 'bg-emerald-100'}`} />
                   {isPlayingRhythm ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-2.5 h-2.5 fill-current" />}
-                  <span>{isPlayingRhythm ? 'STOP' : 'START'}</span>
+                  <span>{isPlayingRhythm ? (isAr ? 'إيقاف' : 'STOP') : (isAr ? 'تشغيل' : 'START')}</span>
                 </button>
               </div>
             </div>
@@ -2492,7 +2785,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 })}
                 className={`px-2 sm:px-2.5 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y`}
               >
-                BRK
+                {isAr ? 'بريك' : 'BRK'}
               </button>
             </div>
           </div>
@@ -2656,7 +2949,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
                   >
                     {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
-                    <span>SAVE</span>
+                    <span>{isAr ? 'حفظ' : 'SAVE'}</span>
                   </button>
                 </div>
 
@@ -2694,7 +2987,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                             ? 'bg-[#F5D061] text-[#050507]'
                             : 'bg-[#0D0E14] hover:bg-[#161822] text-[#F5D061] border border-[#F5D061]/35'
                         }`}
-                        title="Transparent Scale / تشريق شفاف"
+                        title={isAr ? 'تشريق شفاف فوق الصورة' : 'Transparent Scale Over Photo'}
                       >
                         <span>{isAr ? 'تشريق شفاف' : 'Transparent Scale'}</span>
                       </button>
@@ -2864,7 +3157,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
                   >
                     {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
-                    <span>SAVE</span>
+                    <span>{isAr ? 'حفظ' : 'SAVE'}</span>
                   </button>
                 </div>
 
@@ -2920,7 +3213,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${isPlayingRhythm ? 'bg-white' : 'bg-emerald-100'}`} />
                   {isPlayingRhythm ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-2.5 h-2.5 fill-current" />}
-                  <span>{isPlayingRhythm ? 'STOP' : 'START'}</span>
+                  <span>{isPlayingRhythm ? (isAr ? 'إيقاف' : 'STOP') : (isAr ? 'تشغيل' : 'START')}</span>
                 </button>
               </div>
             </div>
@@ -3036,7 +3329,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 })}
                 className={`px-1.5 sm:px-2.5 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y`}
               >
-                BRK
+                {isAr ? 'بريك' : 'BRK'}
               </button>
             </div>
           </div>
@@ -3073,6 +3366,19 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </span>
 
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  {...getPressProps('p_auto_capture', toggleAutoCapture)}
+                  className={`px-2 py-1 rounded-md text-[10px] font-black flex items-center gap-1 transition-all touch-pan-y ${
+                    isAutoCaptureArmed
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/70 shadow-[0_0_12px_rgba(16,185,129,0.4)]'
+                      : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(245,208,97,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                  }`}
+                  title={isAr ? 'التقاط ذكي من الأورغ (MSB / LSB / PC)' : 'Smart Auto-Capture from Keyboard'}
+                >
+                  <Crosshair className={`w-3 h-3 ${isAutoCaptureArmed ? 'animate-pulse text-emerald-300' : 'text-[#F5D061]'}`} />
+                  <span>{isAr ? (isAutoCaptureArmed ? 'جاري الالتقاط...' : 'التقاط ذكي') : (isAutoCaptureArmed ? 'Listening...' : 'Auto-Capture')}</span>
+                </button>
                 {(stageViewMode === 'sounds_scale' || stageViewMode === 'all') && (
                   <button
                     type="button"
@@ -3142,7 +3448,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${isPlayingRhythm ? 'bg-white' : 'bg-emerald-100'}`} />
                     {isPlayingRhythm ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-                    <span>{isPlayingRhythm ? 'STOP' : 'START'}</span>
+                    <span>{isPlayingRhythm ? (isAr ? 'إيقاف' : 'STOP') : (isAr ? 'تشغيل' : 'START')}</span>
                   </button>
                 )}
               </div>
@@ -3412,7 +3718,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         ? 'bg-[#F5D061] text-[#050507]'
                         : 'bg-[#0D0E14] hover:bg-[#161822] text-[#F5D061] border border-[#F5D061]/35'
                     }`}
-                    title="Transparent Scale / تشريق شفاف"
+                    title={isAr ? 'تشريق شفاف فوق الصورة' : 'Transparent Scale Over Photo'}
                   >
                     <span>{isAr ? 'تشريق شفاف' : 'Transparent Scale'}</span>
                   </button>
@@ -3576,7 +3882,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 className="px-2.5 py-1 rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold text-[10px] flex items-center gap-1 shrink-0 touch-pan-y"
               >
                 {isPro ? <Save className="w-3 h-3" /> : <Lock className="w-3 h-3 text-[#38BDF8]" />}
-                <span>SAVE</span>
+                <span>{isAr ? 'حفظ' : 'SAVE'}</span>
               </button>
             </div>
 
@@ -3609,12 +3915,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             pc: p - 1,
             bankNumber: b,
             performanceNumber: p,
+            capturedRaw: undefined,
           });
         };
 
         return (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2.5 sm:p-4">
-          <div className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-xl w-full max-h-[92vh] overflow-y-auto touch-pan-y shadow-[0_24px_60px_rgba(0,0,0,0.96)] space-y-3.5">
+          <div dir={isAr ? 'rtl' : 'ltr'} className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-xl w-full max-h-[92vh] overflow-y-auto touch-pan-y shadow-[0_24px_60px_rgba(0,0,0,0.96)] space-y-3.5">
 
             <div className="flex items-center justify-between pb-2">
               <h3 className="font-bold text-[#F0F6FC] text-base flex items-center gap-2">
@@ -3634,6 +3941,40 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </button>
             </div>
 
+            {/* In-Modal Smart Auto-Capture Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#050507] border border-emerald-500/25 rounded-xl px-3 py-2">
+              <div className="text-[11px] text-slate-300 min-w-0">
+                <div className="font-bold text-emerald-300 flex items-center gap-1.5">
+                  <Crosshair className={`w-3.5 h-3.5 ${isAutoCaptureArmed ? 'animate-pulse' : ''}`} />
+                  <span>
+                    {isAr
+                      ? (isAutoCaptureArmed ? 'اضغط الصوت أو الإيقاع من الأورغ الآن...' : 'التقاط ذكي من الأورغ (MSB / LSB / PC)')
+                      : (isAutoCaptureArmed ? 'Press any Sound or Style on keyboard now...' : 'Smart Auto-Capture from Keyboard')}
+                  </span>
+                </div>
+                {lastCapturedMidi && (
+                  <div dir="ltr" className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
+                    RX: Ch {lastCapturedMidi.channel} · {lastCapturedMidi.kind === 'program_change'
+                      ? `MSB ${lastCapturedMidi.msb} · LSB ${lastCapturedMidi.lsb} · PC ${lastCapturedMidi.pc}${lastCapturedMidi.resolvedName ? ` (${lastCapturedMidi.resolvedName})` : ''}`
+                      : lastCapturedMidi.rawHex}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={toggleAutoCapture}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-black transition-all shrink-0 ${
+                  isAutoCaptureArmed
+                    ? 'bg-emerald-400 text-[#050507] shadow-[0_0_12px_rgba(52,211,153,0.5)]'
+                    : 'bg-[#0D0E14] text-emerald-300 border border-emerald-500/40 hover:bg-emerald-950/50'
+                }`}
+              >
+                {isAutoCaptureArmed
+                  ? (isAr ? 'إيقاف الالتقاط' : 'Stop Capture')
+                  : (isAr ? 'التقاط من الأورغ' : 'Capture from Organ')}
+              </button>
+            </div>
+
             <div className="space-y-3 text-xs">
               <div>
                 <label className="text-neutral-300 font-bold block mb-1">
@@ -3643,11 +3984,59 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </label>
                 <input
                   type="text"
+                  dir="auto"
                   value={editingPad.name}
                   onChange={(e) => setEditingPad({ ...editingPad, name: e.target.value })}
-                  placeholder={editingPad.type === 'sound' ? 'Strings, Oud, Mjwez...' : 'Saidi, Maqsoum, Malfuf...'}
+                  placeholder={
+                    editingPad.type === 'sound'
+                      ? (isAr ? 'مثال: قانون، عود، سترينغز...' : 'Strings, Oud, Qanun...')
+                      : (isAr ? 'مثال: صعيدي، مقسوم، لف...' : 'Saidi, Maqsoum, Laff...')
+                  }
                   className="w-full bg-[#050507] text-[#F0F6FC] font-bold p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
                 />
+                {editingPad.capturedRaw && editingPad.type === 'sound' && (
+                  <div dir="ltr" className="mt-1.5 px-2.5 py-1 rounded-lg bg-[#0B1220] border border-[#38BDF8]/30 text-[10px] font-mono text-[#7DD3FC] flex items-center justify-between gap-2">
+                    <span>
+                      Captured Raw: Ch {editingPad.capturedRaw.channel} · MSB {editingPad.capturedRaw.msb} · LSB {editingPad.capturedRaw.lsb} · PC {editingPad.capturedRaw.pc}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingPad({ ...editingPad, capturedRaw: undefined })}
+                      className="text-slate-400 hover:text-white underline shrink-0"
+                    >
+                      {isAr ? 'تحويل لقناة 16 (Perf)' : 'Use Ch 16 Perf'}
+                    </button>
+                  </div>
+                )}
+                {/* Quick Oriental / Western One-Tap Name Tags */}
+                <div className="mt-2 bg-[#050507] rounded-lg p-2 space-y-1.5 border border-white/5">
+                  <div className="text-[10px] font-bold text-[#F5D061] flex items-center gap-1">
+                    <Tag className="w-3 h-3" />
+                    <span>{isAr ? 'تسمية سريعة بنقرة واحدة (أصوات وإيقاعات شرقية وغربية):' : 'One-Tap Quick Oriental / Western Names:'}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {QUICK_ORIENTAL_WESTERN_TAGS.map((tag) => {
+                      const label = isAr ? tag.labelAr : tag.labelEn;
+                      const isPicked = editingPad.name.trim() === label;
+                      return (
+                        <button
+                          key={`modal_tag_${tag.labelEn}`}
+                          type="button"
+                          onClick={() => setEditingPad({ ...editingPad, name: label })}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${
+                            isPicked
+                              ? 'bg-[#F5D061] text-[#050507]'
+                              : tag.category === 'sound'
+                              ? 'bg-[#10121A] text-amber-200 hover:bg-[#191C28] border border-[#F5D061]/20'
+                              : 'bg-[#0C141D] text-sky-200 hover:bg-[#132030] border border-[#38BDF8]/20'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {editingPad.type === 'sound' ? (
@@ -3758,7 +4147,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           dir="ltr"
                           className="bg-[#0D0E14] text-[#38BDF8] font-mono font-black text-xs px-2.5 py-1.5 rounded-lg shadow-sm"
                         >
-                          Ch 16 (Control · Full Performance)
+                          {isAr ? 'Ch 16 (Control · بيرفورمانس كامل)' : 'Ch 16 (Control · Full Performance)'}
                         </span>
                       </div>
                     )}
@@ -4228,7 +4617,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       {/* Quick Scale Preset Save / Edit Modal */}
       {editingScalePreset && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2.5 sm:p-4">
-          <div className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[85vh] overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.96)] border border-[#F5D061]/25 space-y-3.5 text-xs">
+          <div dir={isAr ? 'rtl' : 'ltr'} className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[85vh] overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.96)] border border-[#F5D061]/25 space-y-3.5 text-xs">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <h3 className="font-bold text-[#F5D061] text-base flex items-center gap-2">
                 <Save className="w-4 h-4 text-[#F5D061]" />
@@ -4254,6 +4643,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </label>
                 <input
                   type="text"
+                  dir="auto"
                   value={editingScalePreset.name}
                   onChange={(e) =>
                     setEditingScalePreset({ ...editingScalePreset, name: e.target.value })
@@ -4372,6 +4762,120 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   {isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick User-Bank Naming Modal after Smart Auto-Capture */}
+      {quickNamingPad && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+          <div dir={isAr ? 'rtl' : 'ltr'} className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full shadow-[0_24px_60px_rgba(0,0,0,0.96)] border border-[#F5D061]/35 space-y-3 text-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <Tag className="w-4 h-4 text-[#F5D061]" />
+                <h3 className="font-black text-[#F5D061] text-sm">
+                  {isAr ? 'تسمية بنك المستخدم الملتقط (User Bank)' : 'Quick Name Captured User Bank'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickNamingPad(null)}
+                className="text-neutral-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-[#050507] rounded-xl px-3 py-2 flex items-center justify-between gap-2 border border-white/5">
+              <span className="font-mono font-black text-emerald-300 text-[11px]">
+                {quickNamingPad.userBankLabel}
+              </span>
+              <span dir="ltr" className="font-mono text-[10px] text-slate-400">
+                {quickNamingPad.technicalSummary}
+              </span>
+            </div>
+
+            <div>
+              <label className="text-neutral-300 font-bold block mb-1">
+                {isAr ? 'اختر وسماً جاهزاً أو اكتب الاسم يدوياً:' : 'Tap a Quick Tag or Type Custom Name:'}
+              </label>
+              <input
+                type="text"
+                dir="auto"
+                autoFocus
+                value={quickNamingPad.pad.name}
+                onChange={(e) =>
+                  setQuickNamingPad({
+                    ...quickNamingPad,
+                    pad: { ...quickNamingPad.pad, name: e.target.value },
+                  })
+                }
+                placeholder={isAr ? 'مثال: قانون، عود، مقسوم...' : 'e.g. Qanun, Oud, Maqsoum...'}
+                className="w-full bg-[#050507] text-[#F5D061] font-bold p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] border border-[#F5D061]/25 focus:outline-none focus:ring-1 focus:ring-[#F5D061]"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+              {QUICK_ORIENTAL_WESTERN_TAGS.map((tag) => {
+                const label = isAr ? tag.labelAr : tag.labelEn;
+                const isSelected = quickNamingPad.pad.name.trim() === label;
+                return (
+                  <button
+                    key={`qtag_${tag.labelEn}`}
+                    type="button"
+                    onClick={() =>
+                      setQuickNamingPad({
+                        ...quickNamingPad,
+                        pad: { ...quickNamingPad.pad, name: label },
+                      })
+                    }
+                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all active-press ${
+                      isSelected
+                        ? 'bg-[#F5D061] text-[#050507] shadow-[0_0_10px_rgba(245,208,97,0.45)]'
+                        : tag.category === 'sound'
+                        ? 'bg-[#10121A] text-amber-200 hover:bg-[#191C28] border border-[#F5D061]/25'
+                        : 'bg-[#0C141D] text-sky-200 hover:bg-[#132030] border border-[#38BDF8]/25'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setQuickNamingPad(null)}
+                className="px-3 py-2 text-xs font-medium text-neutral-400 hover:text-white bg-[#0D0E14] rounded-lg"
+              >
+                {isAr ? 'إبقاء التلقائي' : 'Keep Auto Name'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const finalName = quickNamingPad.pad.name.trim() || quickNamingPad.userBankLabel;
+                  if (quickNamingPad.pad.type === 'style') {
+                    saveStyles(
+                      stylesPads.map((p) =>
+                        p.id === quickNamingPad.pad.id ? { ...p, name: finalName, isEmpty: false } : p
+                      )
+                    );
+                  } else {
+                    saveSounds(
+                      soundsPads.map((p) =>
+                        p.id === quickNamingPad.pad.id ? { ...p, name: finalName, isEmpty: false } : p
+                      )
+                    );
+                  }
+                  showToast(isAr ? `تم حفظ الاسم: ${finalName}` : `Saved Name: ${finalName}`);
+                  setQuickNamingPad(null);
+                }}
+                className="px-4 py-2 text-xs font-black text-[#050507] bg-[#F5D061] hover:bg-[#FDE08D] rounded-lg active-press"
+              >
+                {isAr ? 'حفظ الاسم' : 'Save Name'}
+              </button>
             </div>
           </div>
         </div>

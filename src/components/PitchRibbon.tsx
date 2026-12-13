@@ -267,7 +267,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
       }`}
     >
       {/* Header Bar: Title, Range, Mode, Channel & Reset */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+      <div dir={isAr ? 'rtl' : 'ltr'} className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
         <div className="flex items-center gap-2">
           <span
             className={`w-2.5 h-2.5 rounded-full transition-all ${
@@ -285,7 +285,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* Pitch Range Selector (±2, ±12) */}
           <div className="inline-flex rounded-lg overflow-hidden bg-[#0D111A] border border-white/10 text-[11px] font-mono font-bold">
-            <span className="px-2 py-1 text-slate-400 bg-[#07090E] border-r border-white/10">RNG</span>
+            <span className="px-2 py-1 text-slate-400 bg-[#07090E] border-r border-white/10">{isAr ? 'المدى' : 'RNG'}</span>
             {PITCH_BEND_RANGES.map((rng) => (
               <button
                 key={rng}
@@ -317,7 +317,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               }`}
               title={isAr ? 'العودة التلقائية للمنتصف فور رفع الإصبع' : 'Spring back to center on release'}
             >
-              {isAr ? 'زنبرك (Spring)' : 'Spring'}
+              {isAr ? 'زنبرك' : 'Spring'}
             </button>
             <button
               type="button"
@@ -329,7 +329,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               }`}
               title={isAr ? 'تثبيت النغمة عند موضع اللمس' : 'Hold pitch value on release'}
             >
-              {isAr ? 'تثبيت (Hold)' : 'Hold'}
+              {isAr ? 'تثبيت' : 'Hold'}
             </button>
           </div>
 
@@ -343,7 +343,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 : 'bg-[#0D111A] text-slate-300'
             }`}
           >
-            {sendAllUpper ? 'ALL UPPER' : `Ch ${channel}`}
+            {sendAllUpper ? (isAr ? 'كل الطبقات' : 'ALL UPPER') : `Ch ${channel}`}
           </button>
 
           {/* Reset 0 Button */}
@@ -360,7 +360,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset 0</span>
+            <span>{isAr ? 'تصفير 0' : 'Reset 0'}</span>
           </button>
 
           {/* Digital Telemetry Badge */}
@@ -415,9 +415,9 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
 
           {/* Left / Right Zone Labels */}
           <div className="pointer-events-none absolute inset-x-4 top-2 flex items-center justify-between text-[11px] font-mono font-bold text-slate-500 tracking-wider">
-            <span>▼ DOWN (-)</span>
-            <span className="text-[#38BDF8] font-black">● CENTER (0)</span>
-            <span>UP (+) ▲</span>
+            <span>{isAr ? '▼ خفض (-)' : '▼ DOWN (-)'}</span>
+            <span className="text-[#38BDF8] font-black">{isAr ? '● المنتصف (0)' : '● CENTER (0)'}</span>
+            <span>{isAr ? 'رفع (+) ▲' : 'UP (+) ▲'}</span>
           </div>
 
           {/* Active Directional Glow Band from Center (50%) to Current Position */}
@@ -506,7 +506,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
 
       {/* Classic Horizontal Modulation Strip (CC#1) */}
       <div className="space-y-1.5 pt-1 border-t border-white/5">
-        <div className="flex items-center justify-between text-xs">
+        <div dir={isAr ? 'rtl' : 'ltr'} className="flex items-center justify-between text-xs">
           <span className="font-bold text-amber-300 flex items-center gap-1.5">
             <span
               className={`w-2 h-2 rounded-full ${
@@ -514,7 +514,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               }`}
             />
             <Waves className="w-3.5 h-3.5" />
-            <span>{isAr ? 'مودوليشن (Modulation CC#1)' : 'Modulation (CC#1)'}</span>
+            <span>{isAr ? 'التضمين (Modulation CC#1)' : 'Modulation (CC#1)'}</span>
           </span>
 
           <div className="flex items-center gap-2">
@@ -523,7 +523,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               onClick={snapModToZero}
               className="text-[10px] font-mono font-bold text-slate-300 hover:text-white bg-[#0D111A] border border-white/10 px-2 py-0.5 rounded transition-all"
             >
-              Mod 0
+              {isAr ? 'تصفير 0' : 'Mod 0'}
             </button>
             <span className="font-mono text-xs font-black text-amber-300 bg-[#05080F] border border-white/10 px-2.5 py-0.5 rounded shadow-inner tabular-nums">
               {modulation} / 127

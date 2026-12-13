@@ -191,7 +191,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             dir="ltr"
             className="flex items-center gap-1 bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] rounded-xl p-1"
           >
-            <span className="text-[10px] font-mono font-bold text-[#38BDF8] px-1">LEN</span>
+            <span className="text-[10px] font-mono font-bold text-[#38BDF8] px-1">{isAr ? 'الطول' : 'LEN'}</span>
             {(['free', 1, 2, 4] as const).map((mode) => (
               <button
                 key={String(mode)}
@@ -203,7 +203,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                     : 'bg-[#0B0B0E] text-neutral-400 hover:text-white'
                 }`}
               >
-                {mode === 'free' ? (isAr ? 'حر' : 'Free') : `${mode} Bar`}
+                {mode === 'free' ? (isAr ? 'حر' : 'Free') : isAr ? `${mode} ميزان` : `${mode} Bar`}
               </button>
             ))}
           </div>
@@ -288,7 +288,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             dir="ltr"
             className="flex items-center gap-1.5 bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] rounded-xl px-2 py-1"
           >
-            <span className="text-[10px] font-mono font-bold text-[#38BDF8]">BASS CH</span>
+            <span className="text-[10px] font-mono font-bold text-[#38BDF8]">{isAr ? 'قناة الباز' : 'BASS CH'}</span>
             <select
               value={bassState.channel}
               onChange={(e) => handleGlobalChannelChange(Number(e.target.value))}
@@ -422,7 +422,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
             }`}
           >
             <Square className="w-5 h-5 fill-current mb-1" />
-            <span className="text-sm font-black tracking-wide">STOP</span>
+            <span className="text-sm font-black tracking-wide">{isAr ? 'إيقاف' : 'STOP'}</span>
           </button>
         </div>
 
@@ -535,7 +535,7 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
                   {bassState.bpm}
                 </div>
                 <div className="text-[9px] font-mono text-neutral-400 uppercase mt-0.5">
-                  SPEED BPM
+                  {isAr ? 'السرعة BPM' : 'SPEED BPM'}
                 </div>
               </div>
 
@@ -732,7 +732,10 @@ export const AutoBassPageSection: React.FC<AutoBassPageSectionProps> = ({
       <AutoSoloPanel lang={lang} defaultPlayChannel={6} onToast={showToast} />
 
       {toast && (
-        <div className="fixed bottom-16 start-1/2 -translate-x-1/2 z-50 bg-[#0B0B0E] ring-1 ring-[#38BDF8]/50 text-[#BAE6FD] px-4 py-2 rounded-xl text-xs font-black shadow-[0_14px_34px_rgba(0,0,0,0.9)] text-center max-w-md">
+        <div
+          dir={isAr ? 'rtl' : 'ltr'}
+          className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 bg-[#0B0B0E] ring-1 ring-[#38BDF8]/50 text-[#BAE6FD] px-4 py-2 rounded-xl text-xs font-black shadow-[0_14px_34px_rgba(0,0,0,0.9)] text-center max-w-md"
+        >
           {toast}
         </div>
       )}

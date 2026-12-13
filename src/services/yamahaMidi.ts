@@ -56,19 +56,26 @@ export function sendYamahaVoiceSelect(
   channel1To16: number = 1,
   label?: string
 ): void {
+  midiEngine.clearPendingSoundQueues();
   const ch = Math.max(0, Math.min(15, Math.round(channel1To16) - 1));
   const safeMsb = msb & 0x7f;
   const safeLsb = lsb & 0x7f;
   const safePc = pc & 0x7f;
   const tag = label || `MSB=${safeMsb} LSB=${safeLsb} PC=${safePc}`;
 
-  midiEngine.sendRaw([0xb0 | ch, 0x00, safeMsb], `Yamaha XG Bank MSB=${safeMsb} (${tag})`, 'cc', ch + 1);
-  midiEngine.sendRaw([0xb0 | ch, 0x20, safeLsb], `Yamaha XG Bank LSB=${safeLsb} (${tag})`, 'cc', ch + 1);
-  midiEngine.sendRaw([0xc0 | ch, safePc], `Yamaha XG Program PC=${safePc} (${tag})`, 'pc', ch + 1);
+  midiEngine.scheduleSoundAction(0, () => {
+    midiEngine.sendRaw([0xb0 | ch, 0x00, safeMsb], `Yamaha XG Bank MSB=${safeMsb} (${tag})`, 'cc', ch + 1);
+  });
+  midiEngine.scheduleSoundAction(5, () => {
+    midiEngine.sendRaw([0xb0 | ch, 0x20, safeLsb], `Yamaha XG Bank LSB=${safeLsb} (${tag})`, 'cc', ch + 1);
+  });
+  midiEngine.scheduleSoundAction(10, () => {
+    midiEngine.sendRaw([0xc0 | ch, safePc], `Yamaha XG Program PC=${safePc} (${tag})`, 'pc', ch + 1);
+  });
 }
 
 /**
- * Fast Pa3X-style synchronous Registration / Voice recall on Control Channel Ch 16
+ * Zero-Drop 5ms Sequential Registration / Voice recall on Control Channel Ch 16
  * (MSB=1 so Style MSB=0 is never triggered).
  */
 export function sendYamahaRegistrationBurst(
@@ -83,13 +90,19 @@ export function sendYamahaRegistrationBurst(
   const safePerf = Math.max(1, Math.min(40, Math.round(Number(performanceNumber) || 1)));
   const safePc = safePerf - 1;
 
-  midiEngine.sendRaw([0xbf, 0x00, 0x01], `[Ch 16 Control · ${modelName} Reg/Voice] Bank MSB = 1`, 'cc', 16);
-  midiEngine.sendRaw([0xbf, 0x20, safeBank], `[Ch 16 Control · ${modelName} Reg/Voice] Bank LSB = ${safeBank}`, 'cc', 16);
-  midiEngine.sendRaw([0xcf, safePc], `[Ch 16 Control · ${modelName} Reg/Voice] ${label} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`, 'pc', 16);
+  midiEngine.scheduleSoundAction(0, () => {
+    midiEngine.sendRaw([0xbf, 0x00, 0x01], `[Ch 16 Control · ${modelName} Reg/Voice] Bank MSB = 1`, 'cc', 16);
+  });
+  midiEngine.scheduleSoundAction(5, () => {
+    midiEngine.sendRaw([0xbf, 0x20, safeBank], `[Ch 16 Control · ${modelName} Reg/Voice] Bank LSB = ${safeBank}`, 'cc', 16);
+  });
+  midiEngine.scheduleSoundAction(10, () => {
+    midiEngine.sendRaw([0xcf, safePc], `[Ch 16 Control · ${modelName} Reg/Voice] ${label} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`, 'pc', 16);
+  });
 }
 
 /**
- * Sends Yamaha Scale Tuning SysEx for all 12 notes:
+ * Sends Yamaha Scale Tuning SysEx for all 12 notes with safe 3ms pacing:
  *   F0 43 10 4C 08 00 41 [note] [cents] F7
  * where note = 0..11 (C..B) and cents = 64 + detuneCents (0x40 = 0¢, 0x0E = -50¢).
  */
@@ -101,16 +114,19 @@ export function sendYamahaScaleTuning(
     return { sent: false, sysexBlocked: true };
   }
 
+  midiEngine.clearPendingSysexQueues();
   const modelName = getYamahaModelSpec(modelId).shortLabel;
   NOTE_NAMES.forEach((noteName, noteIdx) => {
     const detune = getEffectiveNoteCents(tunings[noteName]);
     const centsByte = Math.max(0, Math.min(127, Math.round(64 + detune)));
     const packet = [0xf0, 0x43, 0x10, 0x4c, 0x08, 0x00, 0x41, noteIdx & 0x7f, centsByte, 0xf7];
-    midiEngine.sendRaw(
-      packet,
-      `Yamaha ${modelName} Scale Tuning ${noteName} (${detune >= 0 ? `+${detune}` : detune}¢)`,
-      'sysex'
-    );
+    midiEngine.scheduleSysexAction(noteIdx * 3, () => {
+      midiEngine.sendRaw(
+        packet,
+        `Yamaha ${modelName} Scale Tuning ${noteName} (${detune >= 0 ? `+${detune}` : detune}¢)`,
+        'sysex'
+      );
+    });
   });
 
   return { sent: true, sysexBlocked: false };
@@ -193,13 +209,20 @@ export function sendYamahaStyleSelect(
   name: string,
   modelId: YamahaModelId = 'psr_a5000'
 ): void {
+  midiEngine.clearPendingStyleQueues();
   const modelName = getYamahaModelSpec(modelId).shortLabel;
   const safeMsb = msb & 0x7f;
   const safeLsb = lsb & 0x7f;
   const safePc = pc & 0x7f;
-  midiEngine.sendRaw([0xbf, 0x00, safeMsb], `Yamaha ${modelName} Style MSB=${safeMsb} (${name})`, 'cc');
-  midiEngine.sendRaw([0xbf, 0x20, safeLsb], `Yamaha ${modelName} Style LSB=${safeLsb} (${name})`, 'cc');
-  midiEngine.sendRaw([0xcf, safePc], `Yamaha ${modelName} Style PC=${safePc} (${name})`, 'pc');
+  midiEngine.scheduleStyleAction(0, () => {
+    midiEngine.sendRaw([0xbf, 0x00, safeMsb], `Yamaha ${modelName} Style MSB=${safeMsb} (${name})`, 'cc', 16);
+  });
+  midiEngine.scheduleStyleAction(5, () => {
+    midiEngine.sendRaw([0xbf, 0x20, safeLsb], `Yamaha ${modelName} Style LSB=${safeLsb} (${name})`, 'cc', 16);
+  });
+  midiEngine.scheduleStyleAction(10, () => {
+    midiEngine.sendRaw([0xcf, safePc], `Yamaha ${modelName} Style PC=${safePc} (${name})`, 'pc', 16);
+  });
 }
 
 /**

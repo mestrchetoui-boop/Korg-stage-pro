@@ -158,7 +158,10 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#000000]/88 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-gradient-to-b from-[#09090D] to-[#050507] rounded-2xl max-w-md w-full shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_24px_60px_rgba(0,0,0,0.96)] overflow-hidden">
+      <div
+        dir={isAr ? 'rtl' : 'ltr'}
+        className="bg-gradient-to-b from-[#09090D] to-[#050507] rounded-2xl max-w-md w-full shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_24px_60px_rgba(0,0,0,0.96)] overflow-hidden"
+      >
         
         {/* Header */}
         <div className="px-5 py-4 bg-gradient-to-r from-[#38BDF8]/14 via-[#38BDF8]/6 to-transparent flex items-center justify-between">

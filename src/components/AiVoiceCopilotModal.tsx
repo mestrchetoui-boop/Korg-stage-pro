@@ -12,6 +12,7 @@ import {
   FileAudio,
   FileCode2,
   ArrowRight,
+  ArrowLeft,
   ArrowDown,
   Music2,
   Square,
@@ -134,15 +135,30 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   onPanic,
 }) => {
   const isAr = lang === 'ar';
-  const [voiceLang, setVoiceLang] = useState<'ar' | 'en'>('ar');
+  const [voiceLang, setVoiceLang] = useState<'ar' | 'en'>(lang);
+  const welcomeTextAr =
+    'أهلاً بك في Maqam Stage Pro. يمكنك سؤالي عن أي مقام أو مسألة موسيقية، إرسال ملف أو مقطع صوتي (SET / MIDI / Audio)، أو الضغط على "عزف حي (12ث)" لتحليل عزفك وتطبيق التشريق على الأورج مباشرة.';
+  const welcomeTextEn =
+    'Welcome to Maqam Stage Pro. Ask me about any maqam or musical topic, attach a file or audio clip (SET / MIDI / Audio), or tap "Live Play (12s)" to analyze your playing and apply quarter-tone tuning directly to your keyboard.';
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
       id: 'welcome',
       sender: 'assistant',
-      text: 'أهلاً بك في Maqam Stage Pro. يمكنك سؤالي عن أي مقام أو مسألة موسيقية، إرسال ملف أو مقطع صوتي (SET / MIDI / Audio)، أو الضغط على "عزف حي (12ث)" لتحليل عزفك وتطبيق التشريق على الأورج مباشرة.',
+      text: lang === 'ar' ? welcomeTextAr : welcomeTextEn,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
+
+  useEffect(() => {
+    setVoiceLang(lang);
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === 'welcome'
+          ? { ...m, text: lang === 'ar' ? welcomeTextAr : welcomeTextEn }
+          : m
+      )
+    );
+  }, [lang]);
   const [inputText, setInputText] = useState<string>('');
   const [isListening, setIsListening] = useState<boolean>(false);
   const [isMusicListening, setIsMusicListening] = useState<boolean>(false);
@@ -676,48 +692,77 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       setInputText('');
     }
 
+    const effectiveLiveLang: 'ar' | 'en' = typedHint ? detectMessageLanguage(typedHint) : lang;
+    const liveIsAr = effectiveLiveLang === 'ar';
+
     if (!telemetry.hasMusicalSignal) {
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const unclearMsg = liveIsAr
+        ? UNCLEAR_PLAYING_MESSAGE_AR
+        : 'Could not detect a clear musical melody. Please play louder or closer to the microphone and try again.';
+      const listenLabel = liveIsAr
+        ? `🎵 استماع مباشر للعزف (${telemetry.durationSec.toFixed(1)}ث)`
+        : `🎵 Live Play Capture (${telemetry.durationSec.toFixed(1)}s)`;
       setMessages((prev) => [
         ...prev,
         {
           id: `${Date.now()}_mic_u`,
           sender: 'user',
-          text: typedHint ? `${typedHint}\n🎵 استماع مباشر للعزف (${telemetry.durationSec.toFixed(1)}ث)` : `🎵 استماع مباشر للعزف (${telemetry.durationSec.toFixed(1)}ث)`,
+          text: typedHint ? `${typedHint}\n${listenLabel}` : listenLabel,
           timestamp: nowTime,
         },
         {
           id: `${Date.now() + 1}_mic_empty`,
           sender: 'assistant',
-          text: UNCLEAR_PLAYING_MESSAGE_AR,
+          text: unclearMsg,
           timestamp: nowTime,
         },
       ]);
-      speakText(UNCLEAR_PLAYING_MESSAGE_AR);
+      speakText(unclearMsg);
       return;
     }
 
-    const detectedSeqText = telemetry.bilingualSequenceText || telemetry.noteSequencePreview.join(' ← ');
-    const measuredReadoutLines = [
-      detectedSeqText ? `• تتابع النوتات الملتقطة: ${detectedSeqText}` : '',
-      telemetry.tonicLabelAr ? `• نغمة الركوز (Tonic): ${telemetry.tonicLabelAr}` : '',
-      telemetry.detectedQuarterTones.length > 0
-        ? `• علامات التشريق (-50¢): ${telemetry.detectedQuarterTones.join('، ')}`
-        : '• علامات التشريق (-50¢): بدون ربع تون (0¢)',
-      telemetry.topMaqam
-        ? `• المقام / الطبع المطابق: ${telemetry.topMaqam.nameAr} (نسبة التطابق ${telemetry.topMaqam.confidencePct}%)`
-        : '',
-      telemetry.estimatedTempoBpm ? `• الإيقاع التقريبي: ~${telemetry.estimatedTempoBpm} BPM` : '',
-    ].filter(Boolean);
+    const detectedSeqText = liveIsAr
+      ? telemetry.bilingualSequenceText || telemetry.noteSequencePreview.join(' ← ')
+      : telemetry.noteSequencePreview.join(' → ') || telemetry.bilingualSequenceText;
+    const measuredReadoutLines = liveIsAr
+      ? [
+          detectedSeqText ? `• تتابع النوتات الملتقطة: ${detectedSeqText}` : '',
+          telemetry.tonicLabelAr ? `• نغمة الركوز (Tonic): ${telemetry.tonicLabelAr}` : '',
+          telemetry.detectedQuarterTones.length > 0
+            ? `• علامات التشريق (-50¢): ${telemetry.detectedQuarterTones.join('، ')}`
+            : '• علامات التشريق (-50¢): بدون ربع تون (0¢)',
+          telemetry.topMaqam
+            ? `• المقام / الطبع المطابق: ${telemetry.topMaqam.nameAr} (نسبة التطابق ${telemetry.topMaqam.confidencePct}%)`
+            : '',
+          telemetry.estimatedTempoBpm ? `• الإيقاع التقريبي: ~${telemetry.estimatedTempoBpm} BPM` : '',
+        ].filter(Boolean)
+      : [
+          detectedSeqText ? `• Detected Notes: ${detectedSeqText}` : '',
+          telemetry.tonicLabel ? `• Tonic Note: ${telemetry.tonicLabel}` : '',
+          telemetry.detectedQuarterTones.length > 0
+            ? `• Quarter-Tones (-50¢): ${telemetry.detectedQuarterTones.join(', ')}`
+            : '• Quarter-Tones (-50¢): None (0¢)',
+          telemetry.topMaqam
+            ? `• Closest Maqam: ${telemetry.topMaqam.nameEn} (${telemetry.topMaqam.confidencePct}% match)`
+            : '',
+          telemetry.estimatedTempoBpm ? `• Estimated Tempo: ~${telemetry.estimatedTempoBpm} BPM` : '',
+        ].filter(Boolean);
     const livePitchSummaryText = measuredReadoutLines.join('\n');
 
-    const userBubbleText = typedHint
-      ? `${typedHint}\n🎵 ${telemetry.uiSummaryAr}`
-      : `🎵 استماع مباشر للعزف (${telemetry.durationSec.toFixed(1)}ث) — ${telemetry.uiSummaryAr}`;
+    const userBubbleText = liveIsAr
+      ? typedHint
+        ? `${typedHint}\n🎵 ${telemetry.uiSummaryAr}`
+        : `🎵 استماع مباشر للعزف (${telemetry.durationSec.toFixed(1)}ث) — ${telemetry.uiSummaryAr}`
+      : typedHint
+        ? `${typedHint}\n🎵 ${telemetry.uiSummaryEn}`
+        : `🎵 Live Play Capture (${telemetry.durationSec.toFixed(1)}s) — ${telemetry.uiSummaryEn}`;
 
     const promptForGemini = [
       typedHint ||
-        'استمعت الآن إلى عزفي الحي من الميكروفون/الأورج. قدّم تعليقاً موسيقياً موجزاً ومفيداً بناءً على النوتات والمقام والتشريق والـ Tempo المقاسة، مع نصائح عملية للأداء.',
+        (liveIsAr
+          ? 'استمعت الآن إلى عزفي الحي من الميكروفون/الأورج. قدّم تعليقاً موسيقياً موجزاً ومفيداً بناءً على النوتات والمقام والتشريق والـ Tempo المقاسة، مع نصائح عملية للأداء.'
+          : 'You just listened to my live playing from the mic/keyboard. Give a brief, helpful musical analysis based on the measured notes, maqam, quarter-tones, and tempo, with practical playing tips.'),
       '',
       telemetry.summaryTextForGemini,
     ].join('\n');
@@ -731,7 +776,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       technicalSummaryText: telemetry.summaryTextForGemini,
       livePitchSummaryText,
       liveApplyMaqamAction: telemetry.applyMaqamAction,
-      msgLang: typedHint ? detectMessageLanguage(typedHint) : 'ar',
+      msgLang: effectiveLiveLang,
     });
   };
 
@@ -797,7 +842,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       }
       setPendingAttachment(analyzed);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'تعذر قراءة الملف المختار.';
+      const msg = err instanceof Error ? err.message : (isAr ? 'تعذر قراءة الملف المختار.' : 'Could not read the selected file.');
       setAttachmentError(msg);
     } finally {
       setIsPreparingAttachment(false);
@@ -806,15 +851,23 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
 
   const buildDefaultPromptForAttachment = (att: AnalyzedAttachment): string => {
     if (att.kind === 'image') {
-      return 'افحص هذه الصورة بدقة واقرأ النصوص أو الأزرار أو شاشة الأورج أو الكابلات الظاهرة وأخبرني بالتفاصيل والتوصيات المناسبة. إذا كانت غير واضحة فأخبرني بلطف لالتقاط صورة أوضح.';
+      return isAr
+        ? 'افحص هذه الصورة بدقة واقرأ النصوص أو الأزرار أو شاشة الأورج أو الكابلات الظاهرة وأخبرني بالتفاصيل والتوصيات المناسبة. إذا كانت غير واضحة فأخبرني بلطف لالتقاط صورة أوضح.'
+        : 'Inspect this image carefully, read any visible text, buttons, keyboard screen or cables, and tell me the details and recommendations. If unclear, kindly ask for a clearer photo.';
     }
     if (att.kind === 'video') {
-      return 'حلل هذا الفيديو واستمع إلى صوته وعزفه وإطاراته المرفقة، وحدد المقام ونغمة الركوز والإيقاع والأداء بدقة دون تخمين.';
+      return isAr
+        ? 'حلل هذا الفيديو واستمع إلى صوته وعزفه وإطاراته المرفقة، وحدد المقام ونغمة الركوز والإيقاع والأداء بدقة دون تخمين.'
+        : 'Analyze this video, listen to its audio and inspect attached frames to identify the maqam, tonic, rhythm, and performance accurately without guessing.';
     }
     if (att.kind === 'audio') {
-      return `استمع إلى هذا المقطع الصوتي (${att.fileName}) وحلّل المقام، نغمة الركوز، التشريق (-50 سنت)، ونقاوة الصوت.`;
+      return isAr
+        ? `استمع إلى هذا المقطع الصوتي (${att.fileName}) وحلّل المقام، نغمة الركوز، التشريق (-50 سنت)، ونقاوة الصوت.`
+        : `Listen to this audio clip (${att.fileName}) and analyze the maqam, tonic note, quarter-tone tuning (-50 cents), and audio clarity.`;
     }
-    return `افحص هذا الملف الموسيقي (${att.fileName}) وقيّم توافقه وجودته وكيفية تشغيله أو تحميله على الأورج والتطبيق.`;
+    return isAr
+      ? `افحص هذا الملف الموسيقي (${att.fileName}) وقيّم توافقه وجودته وكيفية تشغيله أو تحميله على الأورج والتطبيق.`
+      : `Inspect this musical file (${att.fileName}) and evaluate its compatibility, quality, and how to load or play it on the keyboard and app.`;
   };
 
   const dispatchMessageWithPayload = async (params: {
@@ -892,7 +945,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
             return;
           }
         } catch (err) {
-          const errMsg = err instanceof Error ? err.message : 'تعذر استخراج الملف من السيت.';
+          const errMsg = err instanceof Error ? err.message : (msgLang === 'ar' ? 'تعذر استخراج الملف من السيت.' : 'Could not extract file from SET.');
           setMessages((prev) => [
             ...prev,
             {
@@ -1131,15 +1184,15 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
     const displayUserText =
       rawTypedText ||
       (attached?.kind === 'image'
-        ? `📷 فحص صورة: ${attached.fileName}`
+        ? (isAr ? `📷 فحص صورة: ${attached.fileName}` : `📷 Inspect Image: ${attached.fileName}`)
         : attached?.kind === 'video'
-          ? `🎬 فحص فيديو: ${attached.fileName}`
+          ? (isAr ? `🎬 فحص فيديو: ${attached.fileName}` : `🎬 Inspect Video: ${attached.fileName}`)
           : attached?.kind === 'audio'
-            ? `🎵 فحص صوت: ${attached.fileName}`
-            : `📂 فحص ملف: ${attached?.fileName || 'ملف موسيقي'}`);
+            ? (isAr ? `🎵 فحص صوت: ${attached.fileName}` : `🎵 Inspect Audio: ${attached.fileName}`)
+            : (isAr ? `📂 فحص ملف: ${attached?.fileName || 'ملف موسيقي'}` : `📂 Inspect File: ${attached?.fileName || 'Music File'}`));
 
     const promptForModel = rawTypedText || (attached ? buildDefaultPromptForAttachment(attached) : '');
-    const msgLang = detectMessageLanguage(promptForModel);
+    const msgLang = rawTypedText ? detectMessageLanguage(promptForModel) : lang;
 
     const mediaParts: Array<MediaInlineData & { fileName?: string; kind?: string }> = [];
     if (attached?.inlineData) {
@@ -1224,7 +1277,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           speakText(res.replyText);
         }
       } catch (err) {
-        const errMsg = err instanceof Error ? err.message : 'تعذر استخراج الملف المختار.';
+        const errMsg = err instanceof Error ? err.message : (isAr ? 'تعذر استخراج الملف المختار.' : 'Could not extract the selected file.');
         setMessages((prev) => [
           ...prev,
           {
@@ -1267,7 +1320,9 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
   const handleApplyMaqamButton = (action: ApplyMaqamActionPayload) => {
     if (action.isNatural || action.quarterNotes.length === 0) {
       onResetTashreeq();
-      const confirmTxt = `تم إعادة ضبط التشريق إلى الوضع الطبيعي (0¢) — ${action.nameAr} على الأورج.`;
+      const confirmTxt = isAr
+        ? `تم إعادة ضبط التشريق إلى الوضع الطبيعي (0¢) — ${action.nameAr} على الأورج.`
+        : `Scale tuning reset to Natural (0¢) — ${action.nameAr}.`;
       setMessages((prev) => [
         ...prev,
         {
@@ -1280,7 +1335,9 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       return;
     }
     onApplyMaqam(action.quarterNotes, action.nameAr);
-    const confirmTxt = `تم تطبيق تشريق ${action.nameAr} (${action.quarterNotes.map((n) => `${n} -50¢`).join(' · ')}) على الأورج بنجاح.`;
+    const confirmTxt = isAr
+      ? `تم تطبيق تشريق ${action.nameAr} (${action.quarterNotes.map((n) => `${n} -50¢`).join(' · ')}) على الأورج بنجاح.`
+      : `Applied ${action.nameAr} quarter-tone tuning (${action.quarterNotes.map((n) => `${n} -50¢`).join(' · ')}) to keyboard.`;
     setMessages((prev) => [
       ...prev,
       {
@@ -1298,7 +1355,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
 
   return (
     <div
-      dir="rtl"
+      dir={isAr ? 'rtl' : 'ltr'}
       style={{
         unicodeBidi: 'plaintext',
         ...(viewportBox ? { top: `${viewportBox.top}px`, height: `${viewportBox.height}px` } : {}),
@@ -1314,7 +1371,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
             className="min-h-[44px] px-3 rounded-xl bg-[#131722] hover:bg-[#1B2130] border border-[#F5D061]/35 text-[#F5D061] font-bold text-xs flex items-center gap-1.5 active:scale-95 transition-all shrink-0 cursor-pointer"
             aria-label={isAr ? 'العودة للشاشة الرئيسية' : 'Back to Stage'}
           >
-            <ArrowRight className="w-4 h-4 shrink-0" />
+            {isAr ? <ArrowRight className="w-4 h-4 shrink-0" /> : <ArrowLeft className="w-4 h-4 shrink-0" />}
             <span>{isAr ? 'رجوع' : 'Back'}</span>
           </button>
 
@@ -1370,8 +1427,8 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                 ? 'bg-[#F5D061]/20 border-[#F5D061]/55 text-[#F5D061]'
                 : 'bg-[#10131C] border-neutral-800 text-neutral-400 hover:text-neutral-200'
             }`}
-            title={isSpeakingEnabled ? 'إيقاف الرد الصوتي' : 'تفعيل الرد الصوتي'}
-            aria-label={isSpeakingEnabled ? 'إيقاف الرد الصوتي' : 'تفعيل الرد الصوتي'}
+            title={isSpeakingEnabled ? (isAr ? 'إيقاف الرد الصوتي' : 'Mute Voice Reply') : (isAr ? 'تفعيل الرد الصوتي' : 'Enable Voice Reply')}
+            aria-label={isSpeakingEnabled ? (isAr ? 'إيقاف الرد الصوتي' : 'Mute Voice Reply') : (isAr ? 'تفعيل الرد الصوتي' : 'Enable Voice Reply')}
           >
             {isSpeakingEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
           </button>
@@ -1514,8 +1571,8 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                           <Sliders className="w-4 h-4 text-emerald-300 shrink-0" />
                           <span>
                             {m.applyMaqamAction.isNatural || m.applyMaqamAction.quarterNotes.length === 0
-                              ? `تطبيق ${m.applyMaqamAction.nameAr} (0¢) على الأورج`
-                              : `تطبيق تشريق ${m.applyMaqamAction.nameAr} على الأورج`}
+                              ? (isAr ? `تطبيق ${m.applyMaqamAction.nameAr} (0¢) على الأورج` : `Apply ${m.applyMaqamAction.nameAr} (0¢)`)
+                              : (isAr ? `تطبيق تشريق ${m.applyMaqamAction.nameAr} على الأورج` : `Apply ${m.applyMaqamAction.nameAr} Tuning`)}
                           </span>
                         </button>
                       </div>
@@ -1573,7 +1630,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-bold text-emerald-200 flex items-center gap-2">
-                  <span>جاري الاستماع للعزف وتحليل المقام...</span>
+                  <span>{isAr ? 'جاري الاستماع للعزف وتحليل المقام...' : 'Listening & analyzing Maqam...'}</span>
                   {musicProgress.currentNoteLabel && (
                     <span dir="ltr" className="px-2 py-0.5 rounded bg-emerald-500/25 text-white font-mono">
                       {musicProgress.currentNoteLabel}
@@ -1595,7 +1652,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#05080D] font-black text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
-              <span>تحليل الآن</span>
+              <span>{isAr ? 'تحليل الآن' : 'Analyze Now'}</span>
             </button>
           </div>
         </div>
@@ -1608,7 +1665,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
             {isPreparingAttachment && (
               <div className="flex items-center gap-2 text-xs text-[#F5D061] py-1">
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>جاري تجهيز وضغط الملف وتحليله...</span>
+                <span>{isAr ? 'جاري تجهيز وضغط الملف وتحليله...' : 'Preparing, compressing & analyzing file...'}</span>
               </div>
             )}
 
@@ -1619,7 +1676,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                   type="button"
                   onClick={() => setAttachmentError(null)}
                   className="p-1 rounded-md hover:bg-white/10 text-rose-200 shrink-0"
-                  aria-label="إغلاق التنبيه"
+                  aria-label={isAr ? 'إغلاق التنبيه' : 'Dismiss alert'}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1657,7 +1714,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-white truncate">{pendingAttachment.fileName}</div>
                     <div className="text-[11px] text-amber-200/85 truncate">
-                      {pendingAttachment.fileAnalysisReport
+                      {isAr && pendingAttachment.fileAnalysisReport
                         ? pendingAttachment.fileAnalysisReport.summaryLinesAr[0] || pendingAttachment.badgeText
                         : pendingAttachment.badgeText}
                     </div>
@@ -1668,8 +1725,8 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                   type="button"
                   onClick={() => clearPendingAttachment(true)}
                   className="w-9 h-9 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                  title="إلغاء المرفق"
-                  aria-label="إلغاء المرفق"
+                  title={isAr ? 'إلغاء المرفق' : 'Remove attachment'}
+                  aria-label={isAr ? 'إلغاء المرفق' : 'Remove attachment'}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1691,7 +1748,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 rounded-xl bg-[#19150B] hover:bg-[#261F10] text-[#FDE68A] border border-[#F5D061]/40 text-xs font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
             >
               <FileCode2 className="w-4 h-4 shrink-0" />
-              <span>ملف (SET / MIDI / صوت / مستند)</span>
+              <span>{isAr ? 'ملف (SET / MIDI / صوت / مستند)' : 'File (SET / MIDI / Audio / Doc)'}</span>
             </button>
           </div>
 
@@ -1724,7 +1781,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               onFocus={() => {
                 window.setTimeout(() => scrollToBottom(true), 120);
               }}
-              placeholder="اكتب رسالتك أو اسأل عن أي شيء..."
+              placeholder={isAr ? 'اكتب رسالتك أو اسأل عن أي شيء...' : 'Type your message or ask anything...'}
               className="flex-1 min-w-0 h-11 bg-[#000000] text-white text-sm font-medium placeholder:text-neutral-400 border border-[#F5D061]/70 focus:border-[#FDE047] rounded-xl px-4 outline-none transition-all select-text"
             />
 
@@ -1732,10 +1789,10 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               type="submit"
               disabled={(!inputText.trim() && !pendingAttachment) || isLoading || isPreparingAttachment || isMusicListening}
               className="w-11 h-11 sm:w-auto sm:px-5 rounded-xl bg-[#F5D061] hover:bg-amber-300 text-[#0B0D12] font-black text-xs disabled:opacity-45 transition-all active:scale-95 shrink-0 cursor-pointer flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(245,208,97,0.28)]"
-              aria-label="إرسال"
+              aria-label={isAr ? 'إرسال' : 'Send'}
             >
               <Send className="w-4 h-4" />
-              <span className="hidden sm:inline">إرسال</span>
+              <span className="hidden sm:inline">{isAr ? 'إرسال' : 'Send'}</span>
             </button>
           </form>
 
@@ -1754,7 +1811,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               aria-label={isAr ? 'صوت' : 'Voice'}
             >
               {isListening ? <MicOff className="w-4 h-4 shrink-0" /> : <Mic className="w-4 h-4 shrink-0" />}
-              <span>{isListening ? 'إيقاف الصوت' : 'صوت (إملاء)'}</span>
+              <span>{isListening ? (isAr ? 'إيقاف الصوت' : 'Stop Voice') : (isAr ? 'صوت (إملاء)' : 'Voice (Dictate)')}</span>
             </button>
 
             <button
@@ -1770,13 +1827,13 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               aria-label={isAr ? 'عزف حي' : 'Live Music'}
             >
               <Music2 className="w-4 h-4 shrink-0" />
-              <span>{isMusicListening ? 'تحليل الآن' : 'عزف حي (12ث)'}</span>
+              <span>{isMusicListening ? (isAr ? 'تحليل الآن' : 'Analyze Now') : (isAr ? 'عزف حي (12ث)' : 'Live Play (12s)')}</span>
             </button>
           </div>
 
           {isListening && (
             <div className="text-[11px] text-[#F5D061] text-center animate-pulse">
-              جاري الاستماع لصوتك الآن...
+              {isAr ? 'جاري الاستماع لصوتك الآن...' : 'Listening to your voice...'}
             </div>
           )}
 

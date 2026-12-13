@@ -22,6 +22,7 @@ export interface MaqamPreset {
   descriptionAr: string;
   descriptionEn: string;
   character: string; // Emotion / musical mood
+  characterEn?: string;
 }
 
 export type PadIndividualColorId =
@@ -52,6 +53,7 @@ export interface CustomPadButton {
   channel?: number | 'ch16';   // Performance channel or Ch 16
   octave?: number;             // Per-sound octave shift (-2, -1, 0, +1, +2)
   messageType?: 'bank_pc' | 'pc_only';
+  capturedRaw?: { msb: number; lsb: number; pc: number; channel: number };
   isEmpty?: boolean;
 }
 
@@ -124,6 +126,7 @@ export interface KorgModelProfile {
   hasMicrotuningSysEx: boolean;
   scaleSysExType: 'korg_pa_native' | 'midi_tuning_standard' | 'cc_controller';
   description: string;
+  descriptionAr?: string;
   arrangerChannel: number; // MIDI Channel for Arranger (typically 10 or 16)
   upper1Channel: number;   // Upper 1 (typically 1)
   upper2Channel: number;   // Upper 2 (typically 2)

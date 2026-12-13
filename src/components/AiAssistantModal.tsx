@@ -219,7 +219,10 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#000000]/88 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
-      <div className="bg-gradient-to-b from-[#0B0D14] to-[#050608] border border-[#38BDF8]/25 rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-[0_20px_60px_rgba(0,0,0,0.95)] overflow-hidden">
+      <div
+        dir={isAr ? 'rtl' : 'ltr'}
+        className="bg-gradient-to-b from-[#0B0D14] to-[#050608] border border-[#38BDF8]/25 rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-[0_20px_60px_rgba(0,0,0,0.95)] overflow-hidden"
+      >
         
         {/* Header */}
         <div className="px-4 py-3 bg-gradient-to-r from-[#0C1929] via-[#0E2A47] to-[#0A101D] border-b border-[#38BDF8]/20 flex items-center justify-between shrink-0">
@@ -463,7 +466,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                       <button
                         key={scale.id}
                         type="button"
-                        onClick={() => handleApplyScale(scale.quarterNotes, scale.nameAr)}
+                        onClick={() => handleApplyScale(scale.quarterNotes, isAr ? scale.nameAr : scale.nameEn)}
                         className={`p-2.5 rounded-xl border text-start transition-all active:scale-95 cursor-pointer ${
                           isCurrent
                             ? 'bg-[#0E2A47] border-[#38BDF8] text-[#BAE6FD] shadow-[0_0_12px_rgba(56,189,248,0.3)]'

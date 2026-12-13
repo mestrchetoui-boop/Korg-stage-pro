@@ -67,6 +67,7 @@ export const UiCustomizationDrawer: React.FC<UiCustomizationDrawerProps> = ({
 
       {/* Side Drawer Panel */}
       <aside
+        dir={isAr ? 'rtl' : 'ltr'}
         className={`relative z-10 w-80 sm:w-96 max-w-[92vw] h-full bg-[#09090D] ${activeTheme.panelBorder} shadow-[-18px_0_48px_rgba(0,0,0,0.92)] flex flex-col overflow-hidden`}
       >
         {/* Header */}

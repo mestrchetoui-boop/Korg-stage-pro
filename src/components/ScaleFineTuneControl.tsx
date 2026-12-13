@@ -112,6 +112,7 @@ export const ScaleFineTuneControl: React.FC<ScaleFineTuneControlProps> = ({
 
   return (
     <div
+      dir={isAr ? 'rtl' : 'ltr'}
       data-no-taptic="true"
       className={`${
         floating
@@ -122,7 +123,7 @@ export const ScaleFineTuneControl: React.FC<ScaleFineTuneControlProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="px-2 py-0.5 rounded-md bg-[#050507] border border-white/10 font-mono font-black text-white text-[11px]">
-            {note} · {arName}
+            {isAr ? `${note} · ${arName}` : note}
           </span>
           <span
             dir="ltr"
@@ -183,7 +184,7 @@ export const ScaleFineTuneControl: React.FC<ScaleFineTuneControlProps> = ({
           onPointerUp={stopHoldRepeat}
           onPointerLeave={stopHoldRepeat}
           onPointerCancel={stopHoldRepeat}
-          aria-label="Decrease cents"
+          aria-label={isAr ? 'إنقاص سنت' : 'Decrease cents'}
           className="w-8 h-8 rounded-lg hardware-keycap-dark text-white hover:text-[#BAE6FD] flex items-center justify-center shrink-0 active-press"
         >
           <Minus className="w-4 h-4" />
@@ -220,7 +221,7 @@ export const ScaleFineTuneControl: React.FC<ScaleFineTuneControlProps> = ({
           onPointerUp={stopHoldRepeat}
           onPointerLeave={stopHoldRepeat}
           onPointerCancel={stopHoldRepeat}
-          aria-label="Increase cents"
+          aria-label={isAr ? 'زيادة سنت' : 'Increase cents'}
           className="w-8 h-8 rounded-lg hardware-keycap-dark text-white hover:text-[#BAE6FD] flex items-center justify-center shrink-0 active-press"
         >
           <Plus className="w-4 h-4" />

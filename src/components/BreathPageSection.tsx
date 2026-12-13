@@ -291,7 +291,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
           <div className="flex flex-wrap items-center gap-2">
             {/* Auto-Zero vs Hold Mode Toggle */}
             <div
-              dir="ltr"
+              dir={isAr ? 'rtl' : 'ltr'}
               className="inline-flex rounded-xl overflow-hidden bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.9)] p-0.5 text-xs font-mono font-black"
             >
               <button
@@ -308,7 +308,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Auto-Zero
+                {isAr ? 'تصفير تلقائي' : 'Auto-Zero'}
               </button>
               <button
                 type="button"
@@ -319,7 +319,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Hold
+                {isAr ? 'تثبيت' : 'Hold'}
               </button>
             </div>
 
@@ -330,7 +330,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
               className="px-3 py-1.5 rounded-xl bg-[#0D0E14] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.18),0_4px_10px_rgba(0,0,0,0.65)] text-[#7DD3FC] font-mono font-black text-xs flex items-center gap-1.5 active:scale-95 transition-all"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset 0</span>
+              <span>{isAr ? 'تصفير 0' : 'Reset 0'}</span>
             </button>
           </div>
 
@@ -445,8 +445,8 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
               </span>
             </div>
 
-            <span dir="ltr" className="text-[11px] font-mono text-slate-400">
-              {isMicActive ? `AIRFLOW: ${micLevelPct}%` : 'Ch 1 · [CC 2] & [CC 11]'}
+            <span dir={isMicActive && isAr ? 'rtl' : 'ltr'} className="text-[11px] font-mono text-slate-400">
+              {isMicActive ? (isAr ? `تدفق الهواء: ${micLevelPct}%` : `AIRFLOW: ${micLevelPct}%`) : 'Ch 1 · [CC 2] & [CC 11]'}
             </span>
           </div>
 
@@ -464,7 +464,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[10px] font-mono">
               <span className="text-slate-400 font-bold">
-                {isAr ? 'مقياس تدفق الهواء (Live Airflow VU)' : 'LIVE AIRFLOW VU METER'}
+                {isAr ? 'مقياس تدفق الهواء المباشر (VU)' : 'LIVE AIRFLOW VU METER'}
               </span>
               <span dir="ltr" className="text-[#BAE6FD] font-black">
                 {activeAirflowPct}%

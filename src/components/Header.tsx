@@ -389,7 +389,7 @@ export const Header: React.FC<HeaderProps> = ({
     {
       id: 'stage',
       labelAr: 'شاشة المسرح',
-      labelEn: 'Stage (Arbec)',
+      labelEn: 'Stage',
       icon: <LayoutGrid className="w-5 h-5" />,
       isActive: activeTab === 'stage',
       onClick: () => setActiveTab('stage'),
@@ -404,15 +404,15 @@ export const Header: React.FC<HeaderProps> = ({
     },
     {
       id: 'pitch',
-      labelAr: 'بيتش (Pitch)',
-      labelEn: 'Pitch (بيتش)',
+      labelAr: 'بيتش باند',
+      labelEn: 'Pitch Bend',
       icon: <MoveHorizontal className="w-5 h-5 text-[#7DD3FC]" />,
       isActive: activeTab === 'pitch',
       onClick: () => setActiveTab('pitch'),
     },
     {
       id: 'karaoke',
-      labelAr: 'كاريوكي (Karaoke)',
+      labelAr: 'كاريوكي',
       labelEn: 'Karaoke',
       icon: <Mic className="w-5 h-5 text-[#E2E8F0]" />,
       isActive: activeTab === 'karaoke',
@@ -420,7 +420,7 @@ export const Header: React.FC<HeaderProps> = ({
     },
     {
       id: 'bass',
-      labelAr: 'عازف الباز (Auto-Bass)',
+      labelAr: 'الباز التلقائي',
       labelEn: 'Auto-Bass',
       icon: <Activity className="w-5 h-5 text-[#38BDF8]" />,
       isActive: activeTab === 'bass',
@@ -428,15 +428,15 @@ export const Header: React.FC<HeaderProps> = ({
     },
     {
       id: 'breath',
-      labelAr: 'نفخ بالميكرو',
-      labelEn: 'Breath (نفخ)',
+      labelAr: 'النفخ بالميكرو',
+      labelEn: 'Breath Control',
       icon: <Wind className="w-5 h-5 text-[#38BDF8]" />,
       isActive: activeTab === 'breath',
       onClick: () => setActiveTab('breath'),
     },
     {
       id: 'effects',
-      labelAr: 'الماسترينغ (MAXX EQ)',
+      labelAr: 'الميكسر والـ EQ',
       labelEn: 'MAXX EQ & Audio',
       icon: <Sparkles className="w-5 h-5 text-[#BAE6FD]" />,
       isActive: activeTab === 'effects',
@@ -535,21 +535,21 @@ export const Header: React.FC<HeaderProps> = ({
                   : 'px-2.5 py-1 text-[11px] max-w-[155px] sm:max-w-[210px]'
               }`}
             >
-              <optgroup label="── KORG PA Series ──" className="bg-[#0B0B0E] text-[#F5D061]">
+              <optgroup label={isAr ? '── عائلة KORG PA ──' : '── KORG PA Series ──'} className="bg-[#0B0B0E] text-[#F5D061]">
                 {SMART_MODELS.filter((m) => m.category === 'korg_pa').map((m) => (
                   <option key={m.id} value={m.id} className="bg-[#0B0B0E] text-white">
                     {m.label}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="── Yamaha Oriental & Arranger ──" className="bg-[#0B0B0E] text-[#38BDF8]">
+              <optgroup label={isAr ? '── أورغات ياماها الشرقية ──' : '── Yamaha Oriental & Arranger ──'} className="bg-[#0B0B0E] text-[#38BDF8]">
                 {SMART_MODELS.filter((m) => m.category === 'yamaha').map((m) => (
                   <option key={m.id} value={m.id} className="bg-[#0B0B0E] text-white">
                     {m.label}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="── Synthesizers (MTS + PB) ──" className="bg-[#0B0B0E] text-emerald-400">
+              <optgroup label={isAr ? '── السينثسايزر (MTS + PB) ──' : '── Synthesizers (MTS + PB) ──'} className="bg-[#0B0B0E] text-emerald-400">
                 {SMART_MODELS.filter((m) => m.category === 'synth').map((m) => (
                   <option key={m.id} value={m.id} className="bg-[#0B0B0E] text-white">
                     {m.label}
@@ -594,7 +594,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'hardware-keycap-gold text-[#0B0D12] shadow-[0_0_12px_rgba(245,208,97,0.35)]'
                   : 'text-slate-400 hover:text-white'
               }`}
-              title="KORG PA Arranger Mode (Universal Scale SysEx + Ch 16 Performance & Style)"
+              title={isAr ? 'وضع أورغات KORG PA (تشريق SysEx + استدعاء البيرفورمانس والإيقاعات على قناة 16)' : 'KORG PA Arranger Mode (Universal Scale SysEx + Ch 16 Performance & Style)'}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
@@ -623,7 +623,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'crystal-sapphire-jewel-active text-[#030508] shadow-[0_0_16px_rgba(56,189,248,0.65)]'
                   : 'text-slate-400 hover:text-white'
               }`}
-              title="Synthesizer Mode (MTS Real-Time SysEx + Pitch Bend & Bank+PC Ch1)"
+              title={isAr ? 'وضع السينثسايزر (تشريق MTS + بيتش باند و Bank+PC على قناة 1)' : 'Synthesizer Mode (MTS Real-Time SysEx + Pitch Bend & Bank+PC Ch1)'}
             >
               <span>Synth</span>
             </button>
@@ -653,7 +653,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'hardware-keycap-gold text-[#0B0D12] shadow-[0_0_12px_rgba(245,208,97,0.35)]'
                   : 'text-slate-400 hover:text-white'
               }`}
-              title="Yamaha Oriental & Arranger Mode (Yamaha Scale Tune SysEx & XG Banks)"
+              title={isAr ? 'وضع أورغات ياماها الشرقية (تشريق Yamaha Scale Tune و بنوك XG)' : 'Yamaha Oriental & Arranger Mode (Yamaha Scale Tune SysEx & XG Banks)'}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
@@ -814,7 +814,7 @@ export const Header: React.FC<HeaderProps> = ({
             className={`${
               isCompactLandscape ? 'px-1.5 py-[1px] text-[9px] leading-tight' : 'px-2.5 py-1 text-[11px]'
             } font-bold text-white crystal-sapphire-jewel hover:brightness-110 rounded-lg transition-all active:scale-95 whitespace-nowrap`}
-            title="Switch Language / تغيير اللغة"
+            title={isAr ? 'تبديل اللغة إلى الإنجليزية' : 'Switch Language to Arabic'}
           >
             {lang === 'ar' ? 'EN' : 'عربي'}
           </button>
@@ -828,7 +828,7 @@ export const Header: React.FC<HeaderProps> = ({
             title={isAr ? 'كتم فوري لجميع الأصوات (Panic)' : 'Mute all sounds immediately (Panic)'}
           >
             <ShieldAlert className={isCompactLandscape ? 'w-2.5 h-2.5 text-rose-100' : 'w-3.5 h-3.5 text-rose-100'} />
-            <span>PANIC</span>
+            <span>{isAr ? 'طوارئ' : 'PANIC'}</span>
           </button>
 
           {onOpenAppUpdate && (
@@ -962,8 +962,8 @@ export const Header: React.FC<HeaderProps> = ({
             {isMidiConnected && selectedOutputName && (
               <span
                 className={`${
-                  isCompactLandscape ? 'text-[8.5px] max-w-[88px]' : 'text-[10px] max-w-[115px] sm:max-w-[160px]'
-                } font-mono font-bold text-emerald-200/95 truncate`}
+                  isCompactLandscape ? 'text-[8.5px] max-w-[135px]' : 'text-[10px] max-w-[140px] sm:max-w-[200px]'
+                } font-mono font-bold text-emerald-300 truncate`}
               >
                 · {selectedOutputName}
               </span>
@@ -979,11 +979,12 @@ export const Header: React.FC<HeaderProps> = ({
             } rounded-lg bg-[#0D0E13] shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_0_10px_rgba(245,208,97,0.12)]`}
           >
             <span
+              dir={isAr ? 'rtl' : 'ltr'}
               className={`${
                 isCompactLandscape ? 'text-[8.5px]' : 'text-[10px]'
               } font-mono font-bold text-[#F5D061] truncate`}
             >
-              Active: {activeSoundName}
+              {isAr ? `النشط: ${activeSoundName}` : `Active: ${activeSoundName}`}
             </span>
           </div>
         </div>
@@ -1011,7 +1012,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => scrollTabsBy(-180)}
-                aria-label="Scroll tabs left"
+                aria-label={isAr ? 'تمرير التبويبات لليسار' : 'Scroll tabs left'}
                 className="pointer-events-auto w-6 h-6 rounded-full bg-[#0D0E13]/95 text-[#F5D061] flex items-center justify-center shadow-[0_4px_12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(245,208,97,0.2)] active:scale-90"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -1058,7 +1059,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => scrollTabsBy(180)}
-                aria-label="Scroll tabs right"
+                aria-label={isAr ? 'تمرير التبويبات لليمين' : 'Scroll tabs right'}
                 className="pointer-events-auto w-6 h-6 rounded-full bg-[#0D0E13]/95 text-[#F5D061] flex items-center justify-center shadow-[0_0_12px_rgba(245,208,97,0.28),inset_0_1px_0_rgba(245,208,97,0.22)] active:scale-90"
               >
                 <ChevronRight className="w-3.5 h-3.5" />

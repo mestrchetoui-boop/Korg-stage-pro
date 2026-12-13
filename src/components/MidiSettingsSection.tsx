@@ -754,15 +754,17 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               ))}
             </select>
             <p className="text-[11px] text-neutral-400">
-              {currentModel.description}
+              {isAr ? (currentModel.descriptionAr || currentModel.description) : currentModel.description}
             </p>
             {(currentModel.id === 'pa5x' || smartModelId === 'korg_pa5x') && (
               <div
-                dir="rtl"
+                dir={isAr ? 'rtl' : 'ltr'}
                 role="status"
                 className="mt-2 rounded-lg bg-gradient-to-r from-[#1A1305]/95 via-[#261C07]/95 to-[#1A1305]/95 border border-[#F5D061]/55 shadow-[0_4px_14px_rgba(245,208,97,0.16),inset_0_1px_0_rgba(253,230,138,0.24)] px-2.5 py-2 text-[11px] font-bold text-[#FDE68A] leading-relaxed"
               >
-                💡 لتشغيل Pa5X بنجاح: وصل الكابل في منفذ (USB DEVICE) الخلفي، ومن شاشة الأورغ اختر: SETTINGS &gt; Menu &gt; MIDI &gt; General Controls وحدد (Default).
+                {isAr
+                  ? '💡 لتشغيل Pa5X بنجاح: وصل الكابل في منفذ (USB DEVICE) الخلفي، ومن شاشة الأورغ اختر: SETTINGS > Menu > MIDI > General Controls وحدد (Default).'
+                  : '💡 For Pa5X setup: Connect the cable to the rear (USB DEVICE) port, and on the keyboard screen go to SETTINGS > Menu > MIDI > General Controls and select (Default).'}
               </div>
             )}
           </div>
@@ -1022,7 +1024,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               setLogs([]);
             }}
             className="p-1.5 text-neutral-400 hover:text-white bg-[#141418] hover:bg-[#1E1E24] rounded transition-colors text-xs flex items-center gap-1"
-            title="Clear Log"
+            title={isAr ? 'مسح السجل' : 'Clear Log'}
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{isAr ? 'مسح السجل' : 'Clear'}</span>
@@ -1030,7 +1032,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         </div>
 
         {/* Log Viewer Console */}
-        <div className="bg-[#050507] rounded-lg p-3 font-mono text-xs h-64 overflow-y-auto shadow-[inset_0_2px_10px_rgba(0,0,0,0.88)] space-y-1.5 scrollbar-thin">
+        <div dir="ltr" className="bg-[#050507] rounded-lg p-3 font-mono text-xs h-64 overflow-y-auto shadow-[inset_0_2px_10px_rgba(0,0,0,0.88)] space-y-1.5 scrollbar-thin">
           {logs.length === 0 ? (
             <div className="text-neutral-600 text-center py-10">
               {isAr ? 'السجل فارغ حالياً — تظهر رسائل MIDI المرسلة والمستقبلة هنا.' : 'No events yet. MIDI traffic will appear here in real time.'}

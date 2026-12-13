@@ -623,6 +623,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                     if (e.key === 'Escape') setIsSavingPreset(false);
                   }}
                   placeholder={isAr ? 'اسم البريسيت...' : 'Preset name...'}
+                  dir="auto"
                   className="bg-transparent px-2 py-1 text-xs text-white placeholder-neutral-500 focus:outline-none w-28 sm:w-36"
                   autoFocus
                 />
@@ -650,7 +651,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               className="px-3 py-2 rounded-xl hardware-keycap-dark text-[11px] font-black text-sky-200 hover:text-white flex items-center gap-1.5"
             >
               <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
-              <span>Default Preset</span>
+              <span>{isAr ? 'الإعداد الافتراضي' : 'Default Preset'}</span>
             </button>
 
             {/* Master EQ / MaxxAudio On-Off LED Toggle */}
@@ -671,11 +672,11 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
               <span>
                 {subTab === 'maxx_eq'
                   ? state.masterEqEnabled
-                    ? 'EQ ON'
-                    : 'EQ OFF'
+                    ? (isAr ? 'تشغيل EQ' : 'EQ ON')
+                    : (isAr ? 'إيقاف EQ' : 'EQ OFF')
                   : state.maxxAudio.enabled
-                    ? 'MAXX ON'
-                    : 'MAXX OFF'}
+                    ? (isAr ? 'MAXX يعمل' : 'MAXX ON')
+                    : (isAr ? 'MAXX متوقف' : 'MAXX OFF')}
               </span>
             </button>
 
@@ -727,7 +728,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-black tracking-wide text-[#BAE6FD] uppercase">
-                  7-Band Master Parametric EQ Curve
+                  {isAr ? 'منحنى المعادل الاحترافي 7 نطاقات (7-Band EQ)' : '7-Band Master Parametric EQ Curve'}
                 </span>
                 <span className="text-[10px] font-mono text-neutral-400">
                   20Hz – 20kHz · ±12.0 dB
@@ -982,13 +983,13 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                           : 'bg-[#09090D] text-neutral-500'
                       }`}
                     >
-                      {band.enabled ? 'ON' : 'OFF'}
+                      {band.enabled ? (isAr ? 'تشغيل' : 'ON') : (isAr ? 'إيقاف' : 'OFF')}
                     </button>
                   </div>
 
                   {/* GAIN Readout & Quick Reset to 0dB */}
                   <div className="flex items-center justify-center sm:justify-between bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] rounded-lg px-1 sm:px-2 py-0.5 sm:py-1">
-                    <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">GAIN</span>
+                    <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">{isAr ? 'الربح' : 'GAIN'}</span>
                     <button
                       type="button"
                       title={isAr ? 'تصفير 0.0 dB' : 'Reset to 0.0 dB'}
@@ -1129,7 +1130,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   {/* FREQ Control */}
                   <div className="bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] rounded-lg sm:rounded-xl p-1 sm:p-1.5 space-y-0.5 sm:space-y-1">
                     <div className="flex items-center justify-center sm:justify-between">
-                      <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">FREQ</span>
+                      <span className="hidden sm:inline text-[9px] font-bold text-neutral-400 uppercase">{isAr ? 'التردد' : 'FREQ'}</span>
                       <button
                         type="button"
                         title={
@@ -1255,7 +1256,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                       : 'bg-[#09090D] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] text-neutral-400'
                   }`}
                 >
-                  {state.maxxAudio.limiterEnabled ? 'LIMITER: ON' : 'LIMITER: OFF'}
+                  {state.maxxAudio.limiterEnabled ? (isAr ? 'المحدد: يعمل' : 'LIMITER: ON') : (isAr ? 'المحدد: متوقف' : 'LIMITER: OFF')}
                 </button>
               </div>
             </div>
@@ -1510,14 +1511,14 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                         }`}
                       >
                         {tr.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-                        <span>{tr.muted ? 'MUTE' : 'ON'}</span>
+                        <span>{tr.muted ? (isAr ? 'كتم' : 'MUTE') : (isAr ? 'تشغيل' : 'ON')}</span>
                       </button>
                     </div>
 
                     {/* Volume Slider (CC#7) */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[10px] font-mono">
-                        <span className="text-neutral-400">VOL CC#7</span>
+                        <span className="text-neutral-400">{isAr ? 'الصوت CC#7' : 'VOL CC#7'}</span>
                         <span className="font-black text-amber-300">
                           {tr.volume} ({volPct}%)
                         </span>
@@ -1537,7 +1538,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                     {/* Pan Slider (CC#10) */}
                     <div className="space-y-1 pt-1 border-t border-white/5">
                       <div className="flex items-center justify-between text-[10px] font-mono">
-                        <span className="text-neutral-400">PAN CC#10</span>
+                        <span className="text-neutral-400">{isAr ? 'التوزيع CC#10' : 'PAN CC#10'}</span>
                         <span className="font-black text-sky-300">{panDisplay}</span>
                       </div>
                       <input
@@ -1593,7 +1594,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <div className="flex justify-between text-[10px] font-mono text-neutral-400 mb-1">
-                      <span>Cutoff CC#74</span>
+                      <span>{isAr ? 'القطع CC#74' : 'Cutoff CC#74'}</span>
                       <span className="text-amber-300">{suiteState.cutoff}</span>
                     </div>
                     <input
@@ -1608,7 +1609,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                   </div>
                   <div>
                     <div className="flex justify-between text-[10px] font-mono text-neutral-400 mb-1">
-                      <span>Resonance CC#71</span>
+                      <span>{isAr ? 'الرنين CC#71' : 'Resonance CC#71'}</span>
                       <span className="text-sky-300">{suiteState.resonance}</span>
                     </div>
                     <input
@@ -1626,7 +1627,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
 
               <div className="oled-subpanel rounded-2xl p-3.5 grid grid-cols-3 gap-2 items-center">
                 <div className="bg-[#050507] rounded-xl p-2 text-center space-y-1">
-                  <div className="text-[10px] font-bold text-neutral-400 uppercase">TRANSPOSE</div>
+                  <div className="text-[10px] font-bold text-neutral-400 uppercase">{isAr ? 'نقل الطبقة' : 'TRANSPOSE'}</div>
                   <div className="text-sm font-mono font-black text-amber-300">
                     {suiteState.transpose > 0 ? `+${suiteState.transpose}` : suiteState.transpose}
                   </div>
@@ -1656,7 +1657,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 </div>
 
                 <div className="bg-[#050507] rounded-xl p-2 text-center space-y-1">
-                  <div className="text-[10px] font-bold text-neutral-400 uppercase">OCTAVE</div>
+                  <div className="text-[10px] font-bold text-neutral-400 uppercase">{isAr ? 'الأوكتاف' : 'OCTAVE'}</div>
                   <div className="text-sm font-mono font-black text-sky-300">
                     {suiteState.octave > 0 ? `+${suiteState.octave}` : suiteState.octave}
                   </div>
@@ -1686,7 +1687,7 @@ export const EffectsMixerSection: React.FC<EffectsMixerSectionProps> = ({ lang }
                 </div>
 
                 <div className="bg-[#050507] rounded-xl p-2 text-center space-y-1">
-                  <div className="text-[10px] font-bold text-neutral-400 uppercase">TEMPO</div>
+                  <div className="text-[10px] font-bold text-neutral-400 uppercase">{isAr ? 'السرعة' : 'TEMPO'}</div>
                   <div className="text-sm font-mono font-black text-emerald-300">
                     {suiteState.tempoBpm} BPM
                   </div>

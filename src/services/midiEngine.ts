@@ -15,6 +15,7 @@ import {
   getEffectiveNoteCents,
   getKorgScaleCentsByte,
 } from '../utils/scaleTuning';
+import { resolveCapturedMidiName } from '../data/midiInstrumentDb';
 
 export const NativeMidi = (() => {
   try {
@@ -96,9 +97,28 @@ export interface MidiRxStats {
   rxMessages: number;
 }
 
+export interface CapturedMidiEvent {
+  id: string;
+  timestamp: number;
+  channel: number;
+  kind: 'program_change' | 'cc' | 'pitch_bend' | 'sysex';
+  msb: number;
+  lsb: number;
+  pc: number;
+  ccNumber?: number;
+  ccValue?: number;
+  pitchBend14?: number;
+  rawHex: string;
+  resolvedName?: string;
+  isUserBank: boolean;
+  userBankLabel?: string;
+  bankCategory?: 'gm' | 'korg_perf' | 'korg_kb_set' | 'korg_style' | 'yamaha_xg' | 'user';
+}
+
 type MidiLogCallback = (message: MidiLogMessage) => void;
 type NoteEventCallback = (note: number, velocity: number, isNoteOn: boolean, channel?: number) => void;
 type MidiRawInCallback = (bytes: number[], channel: number) => void;
+type CapturedMidiCallback = (event: CapturedMidiEvent) => void;
 type StateChangeCallback = () => void;
 type RxStatsCallback = (stats: MidiRxStats) => void;
 
@@ -119,6 +139,7 @@ class MidiEngine {
   private logCallbacks: Set<MidiLogCallback> = new Set();
   private noteCallbacks: Set<NoteEventCallback> = new Set();
   private rawMidiInCallbacks: Set<MidiRawInCallback> = new Set();
+  private capturedMidiCallbacks: Set<CapturedMidiCallback> = new Set();
   private stateCallbacks: Set<StateChangeCallback> = new Set();
   private rxCallbacks: Set<RxStatsCallback> = new Set();
   private activityCallbacks: Set<(dir: 'tx' | 'rx') => void> = new Set();
@@ -140,15 +161,21 @@ class MidiEngine {
   private sysexTimers: number[] = [];
   private soundTimers: number[] = [];
   private styleTimers: number[] = [];
+  private lastPa5xStyleSelectMs: number = 0;
+  private activePa5xPlayerFocus: 1 = 1;
+  private static readonly PA5X_STYLE_DEBOUNCE_MS = 150;
   private pendingOpenPromise: Promise<void> | null = null;
   private openQueuedMessages: Array<{ output: MIDIOutput; bytes: number[] }> = [];
   private stateChangeTimer: number | null = null;
+  private recoveryWatchdogTimer: number | null = null;
   private isAutoConnecting: boolean = false;
   private lastCapturedSysEx: string[] = [];
+  private lastCapturedMidiEvent: CapturedMidiEvent | null = null;
   private recentLogs: MidiLogMessage[] = [];
   private nativeMidiInBound: boolean = false;
   private lastNativeMidiInMs: number = 0;
   private lastPitchBendLogMs: number = 0;
+  private lastRxPitchBendLogMs: number = 0;
   private rxStats: MidiRxStats = { rxBytes: 0, rxNotes: 0, rxMessages: 0 };
   private nativeStreamParser: MidiStreamParserState = {
     runningStatus: 0,
@@ -1004,6 +1031,14 @@ class MidiEngine {
           try {
             if (e && e.port && e.port.state === 'connected') {
               void bleMidiService.handleUsbMidiPlugged().catch(() => {});
+            } else if (e && e.port && e.port.state === 'disconnected') {
+              if (this.selectedOutput && this.selectedOutput.id === e.port.id) {
+                this.selectedOutput = null;
+              }
+              if (this.selectedInput && this.selectedInput.id === e.port.id) {
+                this.selectedInput = null;
+              }
+              this.notifyStateCallbacks();
             }
             if (this.stateChangeTimer !== null) {
               clearTimeout(this.stateChangeTimer);
@@ -1011,8 +1046,8 @@ class MidiEngine {
             this.stateChangeTimer = window.setTimeout(async () => {
               this.stateChangeTimer = null;
               try {
-                await this.autoConnectPorts(false);
-                this.log('system', 'in', 'تم اكتشاف تغيير في كابل/أجهزة MIDI المتصلة.', 'STATE_CHANGE');
+                await this.autoConnectPorts(true);
+                this.log('system', 'in', 'تم اكتشاف تغيير وإعادة ربط كابل MIDI تلقائياً.', 'STATE_CHANGE');
                 this.notifyStateCallbacks();
               } catch {}
             }, 120);
@@ -1021,8 +1056,34 @@ class MidiEngine {
       }
     } catch {}
 
+    this.startRecoveryWatchdog();
     this.notifyStateCallbacks();
     return { success: true, sysex: this.sysexEnabled };
+  }
+
+  private startRecoveryWatchdog() {
+    if (typeof window === 'undefined' || !this.midiAccess) return;
+    if (this.recoveryWatchdogTimer !== null) return;
+    this.recoveryWatchdogTimer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (!this.midiAccess || this.isAutoConnecting) return;
+      try {
+        const outputs = this.midiAccess.outputs ? Array.from(this.midiAccess.outputs.values()) : [];
+        const connectedOut = outputs.filter((o) => o.state === 'connected');
+        const currentOutValid =
+          this.selectedOutput && connectedOut.some((o) => o.id === this.selectedOutput?.id);
+
+        if ((this.selectedOutput && !currentOutValid) || (!this.selectedOutput && connectedOut.length > 0)) {
+          if (this.selectedOutput && !currentOutValid) {
+            this.selectedOutput = null;
+            this.notifyStateCallbacks();
+          }
+          void this.autoConnectPorts(true).then(() => {
+            this.notifyStateCallbacks();
+          }).catch(() => {});
+        }
+      } catch {}
+    }, 2000);
   }
 
   private async autoConnectPorts(forceResync: boolean) {
@@ -1125,6 +1186,19 @@ class MidiEngine {
 
   public getModel(): KorgModelProfile {
     return this.korgModel || KORG_MODELS.find(m => m.id === 'pa600') || KORG_MODELS[3];
+  }
+
+  public isPa5xModelActive(): boolean {
+    if (this.korgModel?.id === 'pa5x') return true;
+    try {
+      return localStorage.getItem('korg_smart_model_id_v1') === 'korg_pa5x';
+    } catch {
+      return false;
+    }
+  }
+
+  public getPa5xPlayerFocus(): 1 {
+    return this.activePa5xPlayerFocus;
   }
 
   public getChannels(): MidiChannelSettings {
@@ -1465,10 +1539,30 @@ class MidiEngine {
 
     this.notifyRawMidiInCallbacks(bytes, channel);
 
+    let activeBrand: 'korg' | 'yamaha' = 'korg';
+    try {
+      if (localStorage.getItem('korg_active_brand') === 'yamaha') {
+        activeBrand = 'yamaha';
+      }
+    } catch {}
+
     if (status === 0xF0) {
-      // Capture incoming SysEx for inspection ONLY — never update tuning UI or echo back (prevents MIDI Loopback)
+      // Capture incoming SysEx for inspection ONLY — never echo back (prevents MIDI Loopback)
       this.lastCapturedSysEx = [hex, ...this.lastCapturedSysEx.filter(h => h !== hex)].slice(0, 12);
-      this.log('sysex', 'in', `SysEx وارد من الأورغ (${bytes.length} bytes)`, hex);
+      const mfg = bytes[1] === 0x42 ? 'KORG SysEx' : bytes[1] === 0x43 ? 'Yamaha SysEx' : 'SysEx';
+      this.log('sysex', 'in', `${mfg} وارد من الأورغ (${bytes.length} bytes)`, hex);
+      this.emitCapturedMidi({
+        id: Math.random().toString(36).slice(2, 9),
+        timestamp: Date.now(),
+        channel: 16,
+        kind: 'sysex',
+        msb: 0,
+        lsb: 0,
+        pc: 0,
+        rawHex: hex,
+        resolvedName: `${mfg} (${bytes.length}B)`,
+        isUserBank: false,
+      });
       this.notifyStateCallbacks();
     } else if (command === 0x90 && data2 > 0) {
       this.rxStats.rxNotes++;
@@ -1478,24 +1572,92 @@ class MidiEngine {
       this.log('note_off', 'in', `[${sourceLabel} · Ch ${channel}] Note Off: Key ${data1}`, hex, channel);
       this.notifyNoteCallbacks(data1, 0, false, channel);
     } else if (command === 0xB0) {
+      let ccDesc = `CC #${data1} = ${data2}`;
       if (data1 === 0) {
         this.pendingChannelBankMsb.set(channel, data2);
+        ccDesc = `CC 0 (Bank MSB) = ${data2}`;
       } else if (data1 === 32) {
         this.pendingChannelBankLsb.set(channel, data2);
+        ccDesc = `CC 32 (Bank LSB) = ${data2}`;
+      } else if (data1 === 1) {
+        ccDesc = `CC 1 (Modulation) = ${data2}`;
+      } else if (data1 === 7) {
+        ccDesc = `CC 7 (Volume) = ${data2}`;
+      } else if (data1 === 11) {
+        ccDesc = `CC 11 (Expression) = ${data2}`;
       }
-      this.log('cc', 'in', `[${sourceLabel} · Ch ${channel}] CC #${data1} = ${data2}`, hex, channel);
+      this.log('cc', 'in', `[${sourceLabel} · Ch ${channel}] ${ccDesc}`, hex, channel);
+      this.emitCapturedMidi({
+        id: Math.random().toString(36).slice(2, 9),
+        timestamp: Date.now(),
+        channel,
+        kind: 'cc',
+        msb: this.pendingChannelBankMsb.get(channel) ?? 0,
+        lsb: this.pendingChannelBankLsb.get(channel) ?? 0,
+        pc: 0,
+        ccNumber: data1,
+        ccValue: data2,
+        rawHex: hex,
+        isUserBank: false,
+      });
     } else if (command === 0xC0) {
       const msb = this.pendingChannelBankMsb.get(channel) ?? 0;
       const lsb = this.pendingChannelBankLsb.get(channel) ?? 0;
+      const resolved = resolveCapturedMidiName({
+        msb,
+        lsb,
+        pc: data1,
+        channel,
+        brand: activeBrand,
+      });
       this.channelSoundSnapshots.set(channel, {
         channel,
         msb,
         lsb,
         pc: data1,
-        soundName: `Program #${data1 + 1}`,
+        soundName: resolved.name,
         routingMode: 'direct_channel',
       });
-      this.log('pc', 'in', `[${sourceLabel} · Ch ${channel}] Program Change: ${data1}`, hex, channel);
+      this.log(
+        'pc',
+        'in',
+        `[${sourceLabel} · Ch ${channel}] ${resolved.name} (MSB=${msb}, LSB=${lsb}, PC=${data1})`,
+        hex,
+        channel
+      );
+      this.emitCapturedMidi({
+        id: Math.random().toString(36).slice(2, 9),
+        timestamp: Date.now(),
+        channel,
+        kind: 'program_change',
+        msb,
+        lsb,
+        pc: data1,
+        rawHex: hex,
+        resolvedName: resolved.name,
+        isUserBank: resolved.isUserBank,
+        userBankLabel: resolved.userBankLabel,
+        bankCategory: resolved.bankCategory,
+      });
+    } else if (command === 0xE0) {
+      const pb14 = ((data2 & 0x7F) << 7) | (data1 & 0x7F);
+      const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (pb14 === 8192 || nowPerf - this.lastRxPitchBendLogMs >= 80) {
+        this.lastRxPitchBendLogMs = nowPerf;
+        this.log('system', 'in', `[${sourceLabel} · Ch ${channel}] Pitch Bend = ${pb14}`, hex, channel);
+      }
+      this.emitCapturedMidi({
+        id: Math.random().toString(36).slice(2, 9),
+        timestamp: Date.now(),
+        channel,
+        kind: 'pitch_bend',
+        msb: this.pendingChannelBankMsb.get(channel) ?? 0,
+        lsb: this.pendingChannelBankLsb.get(channel) ?? 0,
+        pc: 0,
+        pitchBend14: pb14,
+        rawHex: hex,
+        isUserBank: false,
+      });
     }
   }
 
@@ -1514,6 +1676,15 @@ class MidiEngine {
     return () => this.rawMidiInCallbacks.delete(cb);
   }
 
+  public subscribeCapturedMidi(cb: CapturedMidiCallback): () => void {
+    this.capturedMidiCallbacks.add(cb);
+    return () => this.capturedMidiCallbacks.delete(cb);
+  }
+
+  public getLastCapturedMidi(): CapturedMidiEvent | null {
+    return this.lastCapturedMidiEvent;
+  }
+
   public subscribeState(cb: StateChangeCallback): () => void {
     this.stateCallbacks.add(cb);
     return () => this.stateCallbacks.delete(cb);
@@ -1528,6 +1699,13 @@ class MidiEngine {
   private notifyRawMidiInCallbacks(bytes: number[], channel: number) {
     this.rawMidiInCallbacks.forEach(cb => {
       try { cb(bytes, channel); } catch (e) { console.error(e); }
+    });
+  }
+
+  private emitCapturedMidi(event: CapturedMidiEvent) {
+    this.lastCapturedMidiEvent = event;
+    this.capturedMidiCallbacks.forEach(cb => {
+      try { cb(event); } catch (e) { console.error(e); }
     });
   }
 
@@ -1664,19 +1842,42 @@ class MidiEngine {
     this.styleTimers = [];
   }
 
+  public clearPendingSysexQueues() {
+    this.sysexTimers.forEach(t => clearTimeout(t));
+    this.sysexTimers = [];
+  }
+
   public scheduleSoundAction(delayMs: number, fn: () => void) {
+    if (delayMs <= 0) {
+      fn();
+      return;
+    }
     const t = window.setTimeout(fn, delayMs);
     this.soundTimers.push(t);
   }
 
   public scheduleStyleAction(delayMs: number, fn: () => void) {
+    if (delayMs <= 0) {
+      fn();
+      return;
+    }
     const t = window.setTimeout(fn, delayMs);
     this.styleTimers.push(t);
   }
 
+  public scheduleSysexAction(delayMs: number, fn: () => void) {
+    if (delayMs <= 0) {
+      fn();
+      return;
+    }
+    const t = window.setTimeout(fn, delayMs);
+    this.sysexTimers.push(t);
+  }
+
   /**
-   * Sends Bank Select MSB (CC#0), Bank Select LSB (CC#32), and Program Change (PC)
-   * with safe 4ms USB-OTG pacing so hardware & CH345/Android cables never drop or swap banks.
+   * Zero-Drop Sequential Bank Select & Program Change Transmission:
+   * Strictly sends [CC 0 (MSB)] -> wait 5ms -> [CC 32 (LSB)] -> wait 5ms -> [Program Change (PC)]
+   * so legacy and flagship Korg/Yamaha hardware never drop bank packets over USB-OTG or BLE.
    */
   private sendBankAndProgramOrdered(
     targetCh: number,
@@ -1697,8 +1898,8 @@ class MidiEngine {
     const safePc = Math.max(0, Math.min(127, Math.round(Number(pc) || 0)));
 
     const schedule = (delay: number, fn: () => void) => {
-      if (delay <= 0 || bucket === 'sound') {
-        fn();
+      if (bucket === 'sound') {
+        this.scheduleSoundAction(delay, fn);
       } else {
         this.scheduleStyleAction(delay, fn);
       }
@@ -1708,12 +1909,52 @@ class MidiEngine {
     schedule(baseDelayMs, () => {
       this.sendRaw([ccStatus, 0, safeMsb], `${prefix} Bank Select MSB #${safeMsb}`, 'cc', targetCh);
     });
-    schedule(baseDelayMs + (bucket === 'sound' ? 0 : 4), () => {
+    schedule(baseDelayMs + 5, () => {
       this.sendRaw([ccStatus, 32, safeLsb], `${prefix} Bank Select LSB #${safeLsb}`, 'cc', targetCh);
     });
-    schedule(baseDelayMs + (bucket === 'sound' ? 0 : 8), () => {
+    schedule(baseDelayMs + 10, () => {
       this.sendRaw([pcStatus, safePc], `${prefix} ${soundName} (PC #${safePc})`, 'pc', targetCh);
     });
+  }
+
+  public sendCapturedVoiceOrdered(
+    targetCh: number,
+    msb: number,
+    lsb: number,
+    pc: number,
+    soundName: string,
+    octaveShift?: number
+  ) {
+    this.clearPendingSoundQueues();
+    const rawCh = Math.max(1, Math.min(16, Math.round(Number(targetCh) || 1)));
+    const safeMsb = Math.max(0, Math.min(127, Math.round(Number(msb) || 0)));
+    const safeLsb = Math.max(0, Math.min(127, Math.round(Number(lsb) || 0)));
+    const safePc = Math.max(0, Math.min(127, Math.round(Number(pc) || 0)));
+    // Strict Sound/Style isolation: MSB=0 on Ch 16 targets Styles on Korg PA,
+    // so redirect to Upper 1 sound channel if MSB=0 was captured on Ch 16.
+    const safeCh = rawCh === 16 && safeMsb === 0 ? (this.channels.upper1 || 1) : rawCh;
+
+    this.lastStageSoundSnapshot = {
+      channel: safeCh,
+      msb: safeMsb,
+      lsb: safeLsb,
+      pc: safePc,
+      soundName,
+      routingMode: safeCh === 16 ? 'korg_perf' : 'direct_channel',
+      octaveShift,
+    };
+    this.channelSoundSnapshots.set(safeCh, { ...this.lastStageSoundSnapshot });
+
+    this.sendBankAndProgramOrdered(safeCh, safeMsb, safeLsb, safePc, soundName, 'sound', 0, safeCh === 16);
+
+    if (octaveShift !== undefined && octaveShift !== 0) {
+      const octChannels = safeCh === 16
+        ? [this.channels.upper1 || 1, this.channels.upper2 || 2, this.channels.upper3 || 3]
+        : [safeCh];
+      this.scheduleSoundAction(15, () => {
+        this.sendRpnOctaveBurst(octaveShift, octChannels);
+      });
+    }
   }
 
   public sendQuarterToneScale(tunings: Record<NoteName, NoteTuning>): { sent: boolean; sysexBlocked: boolean } {
@@ -2072,28 +2313,36 @@ class MidiEngine {
       };
       this.channelSoundSnapshots.set(1, { ...this.lastStageSoundSnapshot });
 
-      // Synth Mode (Kronos / M3 / Triton): direct on Ch 1 Global ONLY (NEVER Ch 16 Control)
-      this.sendRaw(
-        [0xB0, 0x00, 0x00],
-        `[Ch 1 Global · ${modelLabel}] Bank MSB = 0`,
-        'cc',
-        1
-      );
-      this.sendRaw(
-        [0xB0, 0x20, safeBank],
-        `[Ch 1 Global · ${modelLabel}] Bank LSB = ${safeBank}`,
-        'cc',
-        1
-      );
-      this.sendRaw(
-        [0xC0, safePc],
-        `[Ch 1 Global · ${modelLabel}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
-        'pc',
-        1
-      );
+      // Synth Mode (Kronos / M3 / Triton): strict 5ms sequential Bank -> PC on Ch 1 Global ONLY (NEVER Ch 16 Control)
+      this.scheduleSoundAction(0, () => {
+        this.sendRaw(
+          [0xB0, 0x00, 0x00],
+          `[Ch 1 Global · ${modelLabel}] Bank MSB = 0`,
+          'cc',
+          1
+        );
+      });
+      this.scheduleSoundAction(5, () => {
+        this.sendRaw(
+          [0xB0, 0x20, safeBank],
+          `[Ch 1 Global · ${modelLabel}] Bank LSB = ${safeBank}`,
+          'cc',
+          1
+        );
+      });
+      this.scheduleSoundAction(10, () => {
+        this.sendRaw(
+          [0xC0, safePc],
+          `[Ch 1 Global · ${modelLabel}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
+          'pc',
+          1
+        );
+      });
 
       if (octaveShift !== undefined && octaveShift !== 0) {
-        this.sendRpnOctaveBurst(octaveShift, [1]);
+        this.scheduleSoundAction(15, () => {
+          this.sendRpnOctaveBurst(octaveShift, [1]);
+        });
       }
       return;
     }
@@ -2112,7 +2361,8 @@ class MidiEngine {
     };
     this.channelSoundSnapshots.set(this.channels.upper1 || 1, { ...this.lastStageSoundSnapshot });
 
-    // All Korg PA Arrangers & Yamaha Arrangers: fast synchronous Pa3X-style burst on Ch 16 Control
+    // All Korg PA Arrangers & Yamaha Arrangers: Zero-Drop 5ms Sequential Protocol on Ch 16 Control
+    // [CC 0 MSB=1] -> 5ms -> [CC 32 LSB=Bank] -> 5ms -> [PC=Perf-1]
     // MSB = 1 strictly guarantees Styles (MSB = 0) are never modified.
     const modeTag =
       options.mode === 'korg_kb_set'
@@ -2121,21 +2371,29 @@ class MidiEngine {
         ? `Ch 16 Control · ${modelLabel} Reg/Voice`
         : `Ch 16 Control · ${modelLabel} Perf`;
 
-    this.sendRaw([0xBF, 0x00, 0x01], `[${modeTag}] Bank Select MSB = 1`, 'cc', 16);
-    this.sendRaw([0xBF, 0x20, safeBank], `[${modeTag}] Bank Select LSB = ${safeBank}`, 'cc', 16);
-    this.sendRaw(
-      [0xCF, safePc],
-      `[${modeTag}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
-      'pc',
-      16
-    );
+    this.scheduleSoundAction(0, () => {
+      this.sendRaw([0xBF, 0x00, 0x01], `[${modeTag}] Bank Select MSB = 1`, 'cc', 16);
+    });
+    this.scheduleSoundAction(5, () => {
+      this.sendRaw([0xBF, 0x20, safeBank], `[${modeTag}] Bank Select LSB = ${safeBank}`, 'cc', 16);
+    });
+    this.scheduleSoundAction(10, () => {
+      this.sendRaw(
+        [0xCF, safePc],
+        `[${modeTag}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
+        'pc',
+        16
+      );
+    });
 
     if (octaveShift !== undefined && octaveShift !== 0) {
       const octChannels =
         options.mode === 'yamaha'
           ? [this.channels.upper1 || 1]
           : [this.channels.upper1 || 1, this.channels.upper2 || 2, this.channels.upper3 || 3];
-      this.sendRpnOctaveBurst(octaveShift, octChannels);
+      this.scheduleSoundAction(15, () => {
+        this.sendRpnOctaveBurst(octaveShift, octChannels);
+      });
     }
   }
 
@@ -2233,15 +2491,27 @@ class MidiEngine {
       const safeBank = Math.max(0, Math.min(15, Math.round(Number(lockedSound.bankNumber ?? safeLsb) || 0)));
       const safePerf = Math.max(1, Math.min(40, Math.round(Number(lockedSound.performanceNumber) || safePc + 1)));
       const perfPc = safePerf - 1;
-      this.sendRaw([0xBF, 0x00, 0x01], `[Locked Solo Stage] Bank MSB = 1 (${label})`, 'cc', 16);
-      this.sendRaw([0xBF, 0x20, safeBank], `[Locked Solo Stage] Bank LSB = ${safeBank} (${label})`, 'cc', 16);
-      this.sendRaw([0xCF, perfPc], `[Locked Solo Stage] ${label} (PC ${perfPc})`, 'pc', 16);
+      this.scheduleSoundAction(0, () => {
+        this.sendRaw([0xBF, 0x00, 0x01], `[Locked Solo Stage] Bank MSB = 1 (${label})`, 'cc', 16);
+      });
+      this.scheduleSoundAction(5, () => {
+        this.sendRaw([0xBF, 0x20, safeBank], `[Locked Solo Stage] Bank LSB = ${safeBank} (${label})`, 'cc', 16);
+      });
+      this.scheduleSoundAction(10, () => {
+        this.sendRaw([0xCF, perfPc], `[Locked Solo Stage] ${label} (PC ${perfPc})`, 'pc', 16);
+      });
       return;
     }
 
-    this.sendRaw([0xB0 | chIdx, 0x00, safeMsb], `[Locked Solo Ch ${safeCh}] Bank MSB = ${safeMsb}`, 'cc', safeCh);
-    this.sendRaw([0xB0 | chIdx, 0x20, safeLsb], `[Locked Solo Ch ${safeCh}] Bank LSB = ${safeLsb}`, 'cc', safeCh);
-    this.sendRaw([0xC0 | chIdx, safePc], `[Locked Solo Ch ${safeCh}] ${label} (PC ${safePc})`, 'pc', safeCh);
+    this.scheduleSoundAction(0, () => {
+      this.sendRaw([0xB0 | chIdx, 0x00, safeMsb], `[Locked Solo Ch ${safeCh}] Bank MSB = ${safeMsb}`, 'cc', safeCh);
+    });
+    this.scheduleSoundAction(5, () => {
+      this.sendRaw([0xB0 | chIdx, 0x20, safeLsb], `[Locked Solo Ch ${safeCh}] Bank LSB = ${safeLsb}`, 'cc', safeCh);
+    });
+    this.scheduleSoundAction(10, () => {
+      this.sendRaw([0xC0 | chIdx, safePc], `[Locked Solo Ch ${safeCh}] ${label} (PC ${safePc})`, 'pc', safeCh);
+    });
   }
 
   public sendSTS(stsNumber: 1 | 2 | 3 | 4, forceCh16: boolean = false) {
@@ -2323,31 +2593,64 @@ class MidiEngine {
     lsb: number,
     pc: number,
     styleName: string,
-    options?: { singleNumberOnly?: boolean; forceCh16?: boolean; autoStart?: boolean }
-  ) {
+    options?: { singleNumberOnly?: boolean; forceCh16?: boolean; autoStart?: boolean; isPa5x?: boolean }
+  ): boolean {
+    const isPa5x = options?.isPa5x ?? this.isPa5xModelActive();
+    if (isPa5x) {
+      const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (nowPerf - this.lastPa5xStyleSelectMs < MidiEngine.PA5X_STYLE_DEBOUNCE_MS) {
+        return false;
+      }
+      this.lastPa5xStyleSelectMs = nowPerf;
+    }
+
+    // Strict isolation: clear ONLY pending style timers; never disturb Sound queues or Ch 1 voices.
     this.clearPendingStyleQueues();
 
     const targetCh = options?.forceCh16 ? 16 : this.clampChannel(this.channels.arranger, 16);
     const chIdx = Math.max(0, Math.min(15, targetCh - 1));
     const safePc = Math.max(0, Math.min(127, Math.round(Number(pc) || 0)));
+    let baseDelayMs = 0;
+
+    if (isPa5x) {
+      this.activePa5xPlayerFocus = 1;
+      // Korg Pa5X Single Player Focus Lock:
+      // 1) Set Crossfader / Balance (CC#8) strictly to 0 = Player 1 only (zero Player 2 mix).
+      // 2) Send Dual-Switch Stop (CC#83 = 0) to prevent dual-player follow/overlap before selecting the Style.
+      this.sendRaw(
+        [0xB0 | chIdx, 8, 0],
+        `[Pa5X Player 1 Lock] Crossfader / Balance = 0 (Player 1 Only)`,
+        'cc',
+        targetCh
+      );
+      this.sendRaw(
+        [0xB0 | chIdx, 83, 0],
+        `[Pa5X Player 1 Lock] Stop Dual-Player Switching`,
+        'cc',
+        targetCh
+      );
+      baseDelayMs = 4;
+    }
 
     if (options?.singleNumberOnly) {
       // Mode 1 (Single Number Only): send ONLY [0xCF, pc] on Ch 16 without altering banks
-      this.sendRaw(
-        [0xC0 | chIdx, safePc],
-        `تغيير الإيقاع مباشرة: ${styleName} (PC #${safePc} [Ch ${targetCh}])`,
-        'pc',
-        targetCh
-      );
+      this.scheduleStyleAction(baseDelayMs, () => {
+        this.sendRaw(
+          [0xC0 | chIdx, safePc],
+          `تغيير الإيقاع مباشرة: ${styleName} (PC #${safePc} [Ch ${targetCh}])`,
+          'pc',
+          targetCh
+        );
+      });
       if (options?.autoStart) {
-        this.scheduleStyleAction(35, () => {
+        this.scheduleStyleAction(baseDelayMs + 35, () => {
           this.sendArrangerCommand('start');
         });
       }
-      return;
+      return true;
     }
 
-    // Mode 2 (Factory / User Bank + Number): ordered MSB -> +4ms LSB -> +8ms PC
+    // Mode 2 (Factory / User Bank + Number): ordered MSB -> +5ms LSB -> +10ms PC strictly on Style Ch 16
     this.sendBankAndProgramOrdered(
       targetCh,
       msb,
@@ -2355,15 +2658,16 @@ class MidiEngine {
       safePc,
       `تغيير الإيقاع: ${styleName}`,
       'style',
-      0,
+      baseDelayMs,
       true
     );
 
     if (options?.autoStart) {
-      this.scheduleStyleAction(48, () => {
+      this.scheduleStyleAction(baseDelayMs + 48, () => {
         this.sendArrangerCommand('start');
       });
     }
+    return true;
   }
 
   public sendPartControl(channel: number, type: 'volume' | 'pan' | 'reverb' | 'chorus' | 'expression', value: number) {
@@ -2562,6 +2866,8 @@ class MidiEngine {
   }
 
   public sendTranspose(semitones: number) {
+    const safeSemi = Math.max(-24, Math.min(24, Math.round(Number(semitones) || 0)));
+    const coarseVal = Math.max(0, Math.min(127, 64 + safeSemi));
     const uniqueChs = Array.from(new Set([
       this.channels.upper1 - 1,
       this.channels.upper2 - 1,
@@ -2569,9 +2875,25 @@ class MidiEngine {
       this.channels.lower - 1,
     ]));
     for (const ch of uniqueChs) {
-      this.sendRaw([0xB0 | ch, 101, 0], `RPN MSB (Coarse Tune)`, 'cc', ch + 1);
-      this.sendRaw([0xB0 | ch, 100, 2], `RPN LSB (Coarse Tune)`, 'cc', ch + 1);
-      this.sendRaw([0xB0 | ch, 6, 64 + semitones], `Transpose: ${semitones > 0 ? '+' : ''}${semitones} st`, 'cc', ch + 1);
+      const safeIdx = Math.max(0, Math.min(14, ch));
+      this.sendRaw([0xB0 | safeIdx, 101, 0], `RPN MSB (Coarse Tune)`, 'cc', safeIdx + 1);
+      this.sendRaw([0xB0 | safeIdx, 100, 2], `RPN LSB (Coarse Tune)`, 'cc', safeIdx + 1);
+      this.sendRaw([0xB0 | safeIdx, 6, coarseVal], `Transpose: ${safeSemi > 0 ? '+' : ''}${safeSemi} st`, 'cc', safeIdx + 1);
+      this.sendRaw([0xB0 | safeIdx, 101, 127], `RPN Null MSB`, 'cc', safeIdx + 1);
+      this.sendRaw([0xB0 | safeIdx, 100, 127], `RPN Null LSB`, 'cc', safeIdx + 1);
+    }
+
+    // Yamaha XG Master Transpose SysEx (F0 43 10 4C 00 00 06 [64+semitones] F7) when Yamaha mode is active
+    let isYamaha = false;
+    try {
+      isYamaha = localStorage.getItem('korg_active_brand') === 'yamaha';
+    } catch {}
+    if (isYamaha) {
+      this.sendRaw(
+        [0xF0, 0x43, 0x10, 0x4C, 0x00, 0x00, 0x06, coarseVal, 0xF7],
+        `Yamaha XG Master Transpose: ${safeSemi > 0 ? '+' : ''}${safeSemi} st`,
+        'sysex'
+      );
     }
   }
 

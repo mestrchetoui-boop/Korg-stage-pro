@@ -308,7 +308,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.dir = 'ltr';
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
     try { localStorage.setItem('korg_lang', lang); } catch {}
   }, [lang]);
@@ -705,9 +705,9 @@ export default function App() {
           const scanReport = runAutoScanAndPreIndexOnConnect();
           const currentLang = (() => {
             try {
-              return localStorage.getItem('korg_lang') === 'en' ? 'en' : 'ar';
+              return localStorage.getItem('korg_lang') === 'ar' ? 'ar' : 'en';
             } catch {
-              return 'ar';
+              return 'en';
             }
           })();
           setProtocolNotice(
@@ -764,7 +764,7 @@ export default function App() {
       if (savedLang === 'ar' || savedLang === 'en') {
         nextLang = savedLang;
         setLang(savedLang);
-        document.documentElement.dir = 'ltr';
+        document.documentElement.dir = savedLang === 'ar' ? 'rtl' : 'ltr';
         document.documentElement.lang = savedLang;
       }
     } catch {}
@@ -1179,7 +1179,7 @@ export default function App() {
 
   return (
     <div
-      dir="ltr"
+      dir={isAr ? 'rtl' : 'ltr'}
       onContextMenu={(e) => {
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
@@ -1188,7 +1188,7 @@ export default function App() {
       }}
       className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto [@media(orientation:landscape)]:h-screen [@media(orientation:landscape)]:h-[100dvh] [@media(orientation:landscape)]:overflow-hidden w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
-      <div dir="ltr" className="flex-1 min-h-0 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] [@media(orientation:landscape)]:overflow-hidden">
+      <div dir={isAr ? 'rtl' : 'ltr'} className="flex-1 min-h-0 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] [@media(orientation:landscape)]:overflow-hidden">
       
       {/* Top Header */}
       <Header
@@ -1248,13 +1248,15 @@ export default function App() {
       {/* Sleek Compact Gold Alert Card for Korg Pa5X */}
       {smartModelId === 'korg_pa5x' && !isPa5xAlertDismissed && (
         <div
-          dir="rtl"
+          dir={isAr ? 'rtl' : 'ltr'}
           role="status"
           className="w-full shrink-0 px-1.5 sm:px-2.5 pt-1 pb-0.5 [@media(orientation:landscape)]:pt-0.5 [@media(orientation:landscape)]:pb-0"
         >
           <div className="max-w-4xl mx-auto rounded-xl bg-gradient-to-r from-[#1A1305]/95 via-[#261C07]/95 to-[#1A1305]/95 border border-[#F5D061]/55 shadow-[0_6px_18px_rgba(245,208,97,0.18),inset_0_1px_0_rgba(253,230,138,0.28)] px-2.5 py-1.5 [@media(orientation:landscape)]:px-2.5 [@media(orientation:landscape)]:py-1 flex items-center justify-between gap-2">
             <p className="text-[11px] sm:text-xs [@media(orientation:landscape)]:text-[10px] font-bold text-[#FDE68A] leading-snug [@media(orientation:landscape)]:leading-tight">
-              💡 لتشغيل Pa5X بنجاح: وصل الكابل في منفذ (USB DEVICE) الخلفي، ومن شاشة الأورغ اختر: SETTINGS &gt; Menu &gt; MIDI &gt; General Controls وحدد (Default).
+              {isAr
+                ? '💡 لتشغيل Pa5X بنجاح: وصل الكابل في منفذ (USB DEVICE) الخلفي، ومن شاشة الأورغ اختر: SETTINGS > Menu > MIDI > General Controls وحدد (Default).'
+                : '💡 To run Pa5X successfully: connect the cable to the rear (USB DEVICE) port, and on the keyboard screen select: SETTINGS > Menu > MIDI > General Controls and set (Default).'}
             </p>
             <button
               type="button"
@@ -1270,7 +1272,7 @@ export default function App() {
 
       {/* Permanent Background Stage Workspace (Always Active & Ready) */}
       <main
-        dir="ltr"
+        dir={isAr ? 'rtl' : 'ltr'}
         key={restoreRevision}
         style={{
           paddingLeft: 'max(4px, env(safe-area-inset-left, 0px))',
@@ -1533,7 +1535,7 @@ export default function App() {
                     isTabWinMaximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div dir={isAr ? 'rtl' : 'ltr'} className="flex items-center gap-1.5 min-w-0">
                     <GripHorizontal className="w-3.5 h-3.5 text-[#CBD5E1]/75 shrink-0" />
                     <span className="shrink-0 flex items-center justify-center">
                       {activeTabMeta.icon}
@@ -1620,6 +1622,7 @@ export default function App() {
               >
                 <div
                   ref={tabWinScaleRef}
+                  dir={isAr ? 'rtl' : 'ltr'}
                   style={
                     tabScale < 0.999
                       ? {
@@ -1723,7 +1726,10 @@ export default function App() {
 
       {/* Panic Feedback Toast */}
       {panicToast && (
-        <div className="fixed top-20 start-1/2 -translate-x-1/2 z-50 bg-red-950/95 text-red-100 px-6 py-3 rounded-xl shadow-[0_14px_36px_rgba(0,0,0,0.9),0_0_20px_rgba(239,68,68,0.28)] flex items-center gap-2.5 text-xs font-bold">
+        <div
+          dir={isAr ? 'rtl' : 'ltr'}
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-red-950/95 text-red-100 px-6 py-3 rounded-xl shadow-[0_14px_36px_rgba(0,0,0,0.9),0_0_20px_rgba(239,68,68,0.28)] flex items-center gap-2.5 text-xs font-bold"
+        >
           <ShieldAlert className="w-5 h-5 text-red-400" />
           <span>
             {isAr 
@@ -1735,7 +1741,7 @@ export default function App() {
 
       {/* Subtle Hardware Footer (visible in Portrait scroll mode; hidden exclusively in Landscape mode) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer dir="ltr" className="bg-[#050507] py-4 px-2 sm:px-4 mt-auto shadow-[0_-10px_28px_rgba(0,0,0,0.8)] [@media(orientation:landscape)]:hidden">
+        <footer dir={isAr ? 'rtl' : 'ltr'} className="bg-[#050507] py-4 px-2 sm:px-4 mt-auto shadow-[0_-10px_28px_rgba(0,0,0,0.8)] [@media(orientation:landscape)]:hidden">
           <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
             <div>
               <span className="font-extrabold text-[#F5D061]">Korg &amp; Yamaha Pro</span>
