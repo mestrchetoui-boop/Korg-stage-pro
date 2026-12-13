@@ -1197,18 +1197,6 @@ class MidiEngine {
     }
   }
 
-  public isPa4xOrPa5xOrPa700Model(): boolean {
-    const mId = this.korgModel?.id;
-    if (mId === 'pa4x' || mId === 'pa5x' || mId === 'pa700' || mId === 'pa1000') return true;
-    try {
-      const smartId = localStorage.getItem('korg_smart_model_id_v1');
-      if (smartId === 'korg_pa4x' || smartId === 'korg_pa5x' || smartId === 'korg_pa700' || smartId === 'korg_pa1000') {
-        return true;
-      }
-    } catch {}
-    return false;
-  }
-
   public getPa5xPlayerFocus(): 1 {
     return this.activePa5xPlayerFocus;
   }
@@ -2359,52 +2347,6 @@ class MidiEngine {
       return;
     }
 
-    if (options.mode === 'korg_kb_set' || options.mode === 'yamaha') {
-      const targetCh = this.channels.upper1 || 1;
-      const chIdx = targetCh - 1;
-      const modeTag =
-        options.mode === 'korg_kb_set'
-          ? `Ch ${targetCh} Upper · ${modelLabel} Keyboard Set`
-          : `Ch ${targetCh} Right · ${modelLabel} Voice`;
-
-      this.lastStageSoundSnapshot = {
-        channel: targetCh,
-        msb: 1,
-        lsb: safeBank,
-        pc: safePc,
-        soundId: activeSoundId,
-        soundName,
-        bankNumber: safeBank,
-        performanceNumber: safePerf,
-        routingMode: options.mode,
-        octaveShift,
-      };
-      this.channelSoundSnapshots.set(targetCh, { ...this.lastStageSoundSnapshot });
-
-      this.scheduleSoundAction(0, () => {
-        this.sendRaw([0xB0 | chIdx, 0x00, 0x01], `[${modeTag}] Bank Select MSB = 1`, 'cc', targetCh);
-      });
-      this.scheduleSoundAction(5, () => {
-        this.sendRaw([0xB0 | chIdx, 0x20, safeBank], `[${modeTag}] Bank Select LSB = ${safeBank}`, 'cc', targetCh);
-      });
-      this.scheduleSoundAction(10, () => {
-        this.sendRaw(
-          [0xC0 | chIdx, safePc],
-          `[${modeTag}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
-          'pc',
-          targetCh
-        );
-      });
-
-      if (octaveShift !== undefined && octaveShift !== 0) {
-        const octChannels = [targetCh];
-        this.scheduleSoundAction(15, () => {
-          this.sendRpnOctaveBurst(octaveShift, octChannels);
-        });
-      }
-      return;
-    }
-
     this.lastStageSoundSnapshot = {
       channel: 16,
       msb: 1,
@@ -2419,8 +2361,15 @@ class MidiEngine {
     };
     this.channelSoundSnapshots.set(this.channels.upper1 || 1, { ...this.lastStageSoundSnapshot });
 
-    // Korg PA3X Performance Arrangers: Zero-Drop 5ms Sequential Protocol on Ch 16 Control
-    const modeTag = `Ch 16 Control · ${modelLabel} Perf`;
+    // All Korg PA Arrangers & Yamaha Arrangers: Zero-Drop 5ms Sequential Protocol on Ch 16 Control
+    // [CC 0 MSB=1] -> 5ms -> [CC 32 LSB=Bank] -> 5ms -> [PC=Perf-1]
+    // MSB = 1 strictly guarantees Styles (MSB = 0) are never modified.
+    const modeTag =
+      options.mode === 'korg_kb_set'
+        ? `Ch 16 Control · ${modelLabel} Keyboard Set`
+        : options.mode === 'yamaha'
+        ? `Ch 16 Control · ${modelLabel} Reg/Voice`
+        : `Ch 16 Control · ${modelLabel} Perf`;
 
     this.scheduleSoundAction(0, () => {
       this.sendRaw([0xBF, 0x00, 0x01], `[${modeTag}] Bank Select MSB = 1`, 'cc', 16);
@@ -2438,7 +2387,10 @@ class MidiEngine {
     });
 
     if (octaveShift !== undefined && octaveShift !== 0) {
-      const octChannels = [this.channels.upper1 || 1, this.channels.upper2 || 2, this.channels.upper3 || 3];
+      const octChannels =
+        options.mode === 'yamaha'
+          ? [this.channels.upper1 || 1]
+          : [this.channels.upper1 || 1, this.channels.upper2 || 2, this.channels.upper3 || 3];
       this.scheduleSoundAction(15, () => {
         this.sendRpnOctaveBurst(octaveShift, octChannels);
       });
@@ -2641,7 +2593,7 @@ class MidiEngine {
     lsb: number,
     pc: number,
     styleName: string,
-    options?: { singleNumberOnly?: boolean; forceCh16?: boolean; isPa5x?: boolean }
+    options?: { singleNumberOnly?: boolean; forceCh16?: boolean; autoStart?: boolean; isPa5x?: boolean }
   ): boolean {
     const isPa5x = options?.isPa5x ?? this.isPa5xModelActive();
     if (isPa5x) {
@@ -2690,29 +2642,19 @@ class MidiEngine {
           targetCh
         );
       });
+      if (options?.autoStart) {
+        this.scheduleStyleAction(baseDelayMs + 35, () => {
+          this.sendArrangerCommand('start');
+        });
+      }
       return true;
     }
 
     // Mode 2 (Factory / User Bank + Number): ordered MSB -> +5ms LSB -> +10ms PC strictly on Style Ch 16
-    let officialMsb = Math.max(0, Math.min(127, Math.round(Number(msb) || 0)));
-    let officialLsb = Math.max(0, Math.min(127, Math.round(Number(lsb) || 0)));
-
-    if (this.isPa4xOrPa5xOrPa700Model()) {
-      officialMsb = 0;
-      if (officialLsb === 27) officialLsb = 64; // User 1
-      else if (officialLsb === 26) officialLsb = 65; // User 2
-      else if (officialLsb === 29) officialLsb = 66; // User 3
-      else if (officialLsb >= 15 && officialLsb <= 22) {
-        officialLsb = 32 + (officialLsb - 15); // Favorite 1..8 -> 32..39
-      } else {
-        officialLsb = Math.max(0, Math.min(17, officialLsb)); // Factory Styles 0..17
-      }
-    }
-
     this.sendBankAndProgramOrdered(
       targetCh,
-      officialMsb,
-      officialLsb,
+      msb,
+      lsb,
       safePc,
       `تغيير الإيقاع: ${styleName}`,
       'style',
@@ -2720,6 +2662,11 @@ class MidiEngine {
       true
     );
 
+    if (options?.autoStart) {
+      this.scheduleStyleAction(baseDelayMs + 48, () => {
+        this.sendArrangerCommand('start');
+      });
+    }
     return true;
   }
 
