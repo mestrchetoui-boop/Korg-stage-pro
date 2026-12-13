@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 
-export type KorgTargetModelId = 'pa3x' | 'pa4x' | 'pa5x' | 'pa600' | 'pa700' | 'pa900' | 'pa1000';
+export type KorgTargetModelId = 'pa3x' | 'pa4x' | 'pa600' | 'pa700' | 'pa900' | 'pa1000';
 
 export type KorgFolderName =
   | 'STYLE'
@@ -57,18 +57,6 @@ export const KORG_TARGET_MODELS: Record<KorgTargetModelId, KorgTargetModelSpec> 
     supportsCompressedPcm: true,
     headerTag: 'Pa4X',
     modelByteCode: 0x40,
-  },
-  pa5x: {
-    id: 'pa5x',
-    name: 'Korg Pa5X',
-    ramMb: 4000,
-    ramCompressedMb: 8000,
-    maxSamples: 4000,
-    ramSummaryAr: '4 GB RAM / حتى 8 GB مضغوط · دعم كامل لملفات KST و STY و PCG',
-    ramSummaryEn: '4 GB RAM / up to 8 GB compressed · Full KST, STY & PCG support',
-    supportsCompressedPcm: true,
-    headerTag: 'Pa5X',
-    modelByteCode: 0x50,
   },
   pa600: {
     id: 'pa600',
@@ -380,13 +368,6 @@ function classifyFolderFromSegments(
   const upperFolders = new Set<string>(KORG_CANONICAL_FOLDERS);
   for (let i = 0; i < segments.length - 1; i++) {
     const segUpper = segments[i].toUpperCase();
-    if (segUpper === 'KEYBOARDSET' || segUpper === 'KEYBSET') {
-      const subSegments = segments.slice(i + 1);
-      return {
-        folder: 'PERFORM',
-        normalizedRelPath: `PERFORM/${subSegments.join('/')}`,
-      };
-    }
     if (upperFolders.has(segUpper)) {
       const subSegments = segments.slice(i + 1);
       return {
@@ -422,12 +403,7 @@ function extractSetNameFromPaths(paths: string[], fallbackName: string): string 
   }
   if (paths.length > 0) {
     const firstSeg = paths[0].replace(/\\/g, '/').split('/').filter(Boolean)[0];
-    if (
-      firstSeg &&
-      firstSeg.toUpperCase() !== 'KEYBOARDSET' &&
-      !KORG_CANONICAL_FOLDERS.includes(firstSeg.toUpperCase() as KorgFolderName) &&
-      !firstSeg.includes('.')
-    ) {
+    if (firstSeg && !KORG_CANONICAL_FOLDERS.includes(firstSeg.toUpperCase() as KorgFolderName) && !firstSeg.includes('.')) {
       return normalizeSetName(firstSeg);
     }
   }
@@ -1190,7 +1166,7 @@ export function patchKorgHeaderFirst32Bytes(
     // only when reserved/zero or carrying an explicit PaOS compatibility byte, preserving chunk sizes (0x04..0x0F).
     const slot = 0x1c;
     const currentVal = patchedBytes[slot];
-    const knownModelBytes = new Set([0x00, 0x26, 0x29, 0x30, 0x40, 0x47, 0x4a, 0x50]);
+    const knownModelBytes = new Set([0x00, 0x26, 0x29, 0x30, 0x40, 0x47, 0x4a]);
     if (knownModelBytes.has(currentVal) && currentVal !== spec.modelByteCode) {
       patchedBytes[slot] = spec.modelByteCode;
       wasPatched = true;
@@ -2119,31 +2095,6 @@ export interface IndexedCopilotSetItem {
   soundEntry: IndividualSoundEntry;
 }
 
-export interface SeparatedSetStyleEntry {
-  id: string;
-  bucket: 'style';
-  targetChannel: 16;
-  name: string;
-  sourcePath: string;
-  sourceFileName: string;
-  msb: 0;
-  lsb: number;
-  pc: number;
-}
-
-export interface SeparatedSetSoundEntry {
-  id: string;
-  bucket: 'sound';
-  name: string;
-  sourcePath: string;
-  sourceFileName: string;
-  msb: number;
-  lsb: number;
-  pc: number;
-  programNumber: number;
-  isKeyboardSetOrPerf: boolean;
-}
-
 export interface IndexedSetCatalog {
   setName: string;
   totalFiles: number;
@@ -2163,11 +2114,6 @@ export interface IndexedSetCatalog {
   wavCount: number;
   sngCount: number;
   sampleNamesPreview: string[];
-  /** Strict in-memory separation of Sounds (PCG/KST/PRF) vs Styles (STY) for Pa4X / Pa5X */
-  separatedMemory: {
-    sounds: SeparatedSetSoundEntry[];
-    styles: SeparatedSetStyleEntry[];
-  };
 }
 
 export interface CopilotSetExportResult {
@@ -2795,48 +2741,6 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
     }
   }
 
-  // Strict Pa4X / Pa5X Automatic In-Memory Separation:
-  // - separatedSounds strictly holds Sound & Keyboard Set / Performance entries (never MSB=0 Style entries)
-  // - separatedStyles strictly holds Style entries routed exclusively to Ch 16 Control (MSB=0)
-  const separatedSounds: SeparatedSetSoundEntry[] = [
-    ...sounds.map((s) => ({
-      id: s.id,
-      bucket: 'sound' as const,
-      name: s.name,
-      sourcePath: s.sourcePath,
-      sourceFileName: s.sourceFileName,
-      msb: s.msb === 0 ? 121 : s.msb,
-      lsb: s.lsb,
-      pc: s.pc,
-      programNumber: s.programNumber,
-      isKeyboardSetOrPerf: false,
-    })),
-    ...combis.map((c) => ({
-      id: c.id,
-      bucket: 'sound' as const,
-      name: c.name,
-      sourcePath: c.sourcePath,
-      sourceFileName: c.sourceFileName,
-      msb: 1,
-      lsb: c.lsb,
-      pc: c.pc,
-      programNumber: c.programNumber,
-      isKeyboardSetOrPerf: true,
-    })),
-  ];
-
-  const separatedStyles: SeparatedSetStyleEntry[] = styleEntries.map((st, idx) => ({
-    id: `sep_sty_${idx}_${st.id}`,
-    bucket: 'style' as const,
-    targetChannel: 16 as const,
-    name: stripExt(st.fileName).slice(0, 18) || st.fileName,
-    sourcePath: st.relativePath,
-    sourceFileName: st.fileName,
-    msb: 0 as const,
-    lsb: Math.min(127, Math.floor(idx / 32) + 1),
-    pc: idx % 128,
-  }));
-
   const catalog: IndexedSetCatalog = {
     setName: loadedSet.setName,
     totalFiles: loadedSet.files.length,
@@ -2860,10 +2764,6 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
     wavCount: wavEntries.length,
     sngCount: sngEntries.length,
     sampleNamesPreview: sampleNamesPreview.slice(0, 40),
-    separatedMemory: {
-      sounds: separatedSounds,
-      styles: separatedStyles,
-    },
   };
 
   indexedSetCatalogCache.set(loadedSet, catalog);
