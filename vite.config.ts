@@ -19,6 +19,21 @@ function collectDistFiles(dir: string, baseDir: string, out: string[] = []): str
   return out;
 }
 
+function legacyImportMetaCompatPlugin(): Plugin {
+  return {
+    name: 'korg-legacy-import-meta-compat',
+    apply: 'build',
+    enforce: 'post',
+    renderChunk(code) {
+      if (!code.includes('import.meta')) return null;
+      const next = code
+        .replace(/\bimport\.meta\.resolve\b/g, 'void 0')
+        .replace(/\bimport\.meta\.url\b/g, '(typeof window!=="undefined"&&window.location?window.location.href:"")');
+      return { code: next, map: null };
+    },
+  };
+}
+
 function korgAutoVersionAndOfflinePlugin(rootDir: string): Plugin {
   return {
     name: 'korg-auto-version-and-offline',
@@ -90,7 +105,7 @@ export default defineConfig(({ mode }) => {
       define: {
         'process.env.NODE_ENV': JSON.stringify('production'),
       },
-      plugins: [react(), tailwindcss(), viteSingleFile()],
+      plugins: [react(), tailwindcss(), legacyImportMetaCompatPlugin(), viteSingleFile()],
       resolve: {
         alias: {
           '@': path.resolve(import.meta.dirname, '.'),
@@ -99,7 +114,7 @@ export default defineConfig(({ mode }) => {
       build: {
         outDir: 'standalone',
         emptyOutDir: true,
-        target: ['es2015', 'chrome60', 'safari11'],
+        target: ['es2017', 'chrome60', 'safari11'],
         cssTarget: ['chrome60', 'safari11'],
         sourcemap: false,
         minify: 'terser',
@@ -125,6 +140,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      legacyImportMetaCompatPlugin(),
       viteSingleFile(),
       korgAutoVersionAndOfflinePlugin(import.meta.dirname),
     ],
@@ -136,7 +152,7 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
-      target: ['es2015', 'chrome60', 'safari11'],
+      target: ['es2017', 'chrome60', 'safari11'],
       cssTarget: ['chrome60', 'safari11'],
       sourcemap: false,
       minify: 'terser',

@@ -41,7 +41,7 @@
 
     <script>
       (function () {
-        // 0. Pre-module ES5 polyfills for legacy Android WebView (Chrome 60+) & Safari 11+
+        // 0. Pre-module ES5 polyfills & safe API shims for legacy Android WebView (Chrome 60+) & Safari 11+
         try {
           if (typeof globalThis === 'undefined') {
             try { Object.defineProperty(window, 'globalThis', { value: window, configurable: true, writable: true }); } catch (_) { window.globalThis = window; }
@@ -51,6 +51,9 @@
               Promise.resolve().then(cb).catch(function (err) { setTimeout(function () { throw err; }, 0); });
             };
           }
+          if (typeof window.reportError !== 'function') {
+            window.reportError = function () {};
+          }
           if (typeof Array.prototype.at !== 'function') {
             Object.defineProperty(Array.prototype, 'at', {
               value: function (n) {
@@ -58,6 +61,41 @@
                 var k = Math.trunc ? Math.trunc(Number(n)) || 0 : parseInt(n, 10) || 0;
                 if (k < 0) k += len;
                 return (k < 0 || k >= len) ? undefined : this[k];
+              },
+              writable: true,
+              configurable: true
+            });
+          }
+          if (typeof Array.prototype.flat !== 'function') {
+            Object.defineProperty(Array.prototype, 'flat', {
+              value: function (depth) {
+                var d = depth === undefined ? 1 : Number(depth);
+                if (isNaN(d)) d = 0;
+                var flatten = function (arr, lvl) {
+                  var out = [];
+                  for (var i = 0; i < arr.length; i++) {
+                    if (i in arr) {
+                      var item = arr[i];
+                      if (Array.isArray(item) && lvl > 0) {
+                        var sub = flatten(item, lvl - 1);
+                        for (var j = 0; j < sub.length; j++) out.push(sub[j]);
+                      } else {
+                        out.push(item);
+                      }
+                    }
+                  }
+                  return out;
+                };
+                return flatten(Array.prototype.slice.call(this), d);
+              },
+              writable: true,
+              configurable: true
+            });
+          }
+          if (typeof Array.prototype.flatMap !== 'function') {
+            Object.defineProperty(Array.prototype, 'flatMap', {
+              value: function (cb, thisArg) {
+                return this.map(cb, thisArg).flat(1);
               },
               writable: true,
               configurable: true
@@ -82,14 +120,66 @@
               configurable: true
             });
           }
-          if (typeof Object.hasOwn !== 'function') {
-            Object.defineProperty(Object, 'hasOwn', {
-              value: function (obj, prop) {
-                return obj != null && Object.prototype.hasOwnProperty.call(Object(obj), prop);
+          if (typeof String.prototype.matchAll !== 'function') {
+            Object.defineProperty(String.prototype, 'matchAll', {
+              value: function (regex) {
+                var str = String(this);
+                var flags = regex.flags || '';
+                if (flags.indexOf('g') === -1) flags += 'g';
+                var re = new RegExp(regex.source, flags);
+                var matches = [];
+                var m;
+                while ((m = re.exec(str)) !== null) {
+                  matches.push(m);
+                  if (m[0] === '') re.lastIndex += 1;
+                }
+                var idx = 0;
+                return {
+                  next: function () {
+                    return idx < matches.length ? { value: matches[idx++], done: false } : { value: undefined, done: true };
+                  }
+                };
               },
               writable: true,
               configurable: true
             });
+          }
+          if (typeof Object.hasOwn !== 'function') {
+            Object.defineProperty(Object, 'hasOwn', {
+              value: function (obj, prop) {
+                if (obj === null || obj === undefined) {
+                  throw new TypeError('Cannot convert undefined or null to object');
+                }
+                return Object.prototype.hasOwnProperty.call(Object(obj), prop);
+              },
+              writable: true,
+              configurable: true
+            });
+          }
+          if (typeof Object.fromEntries !== 'function') {
+            Object.defineProperty(Object, 'fromEntries', {
+              value: function (iterable) {
+                var obj = {};
+                var arr = Array.from ? Array.from(iterable || []) : [];
+                for (var i = 0; i < arr.length; i++) {
+                  if (arr[i] && arr[i].length >= 2) obj[arr[i][0]] = arr[i][1];
+                }
+                return obj;
+              },
+              writable: true,
+              configurable: true
+            });
+          }
+          if (typeof Promise.allSettled !== 'function') {
+            Promise.allSettled = function (promises) {
+              var arr = Array.from ? Array.from(promises || []) : [];
+              return Promise.all(arr.map(function (p) {
+                return Promise.resolve(p).then(
+                  function (value) { return { status: 'fulfilled', value: value }; },
+                  function (reason) { return { status: 'rejected', reason: reason }; }
+                );
+              }));
+            };
           }
           if (typeof window.structuredClone !== 'function') {
             window.structuredClone = function (v) {
@@ -110,7 +200,9 @@
               } else {
                 Object.defineProperty(window.crypto, 'randomUUID', { value: uuidFn, writable: true, configurable: true });
               }
-            } catch (_) {}
+            } catch (_) {
+              try { if (window.crypto) window.crypto.randomUUID = uuidFn; } catch (__) {}
+            }
           }
           if (typeof window.ResizeObserver === 'undefined') {
             window.ResizeObserver = function () {
@@ -122,10 +214,126 @@
               return { observe: function () {}, unobserve: function () {}, disconnect: function () {}, takeRecords: function () { return []; } };
             };
           }
+
+          // Safe Web MIDI guard: if navigator.requestMIDIAccess is unsupported in Android WebView,
+          // expose a non-throwing shim returning empty inputs/outputs instead of triggering Uncaught errors.
+          try {
+            if (typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess !== 'function') {
+              var safeRequestMidi = function () {
+                var emptyInputs = typeof Map !== 'undefined'
+                  ? new Map()
+                  : { size: 0, values: function () { return []; }, keys: function () { return []; }, forEach: function () {} };
+                var emptyOutputs = typeof Map !== 'undefined'
+                  ? new Map()
+                  : { size: 0, values: function () { return []; }, keys: function () { return []; }, forEach: function () {} };
+                return Promise.resolve({
+                  inputs: emptyInputs,
+                  outputs: emptyOutputs,
+                  sysexEnabled: false,
+                  onstatechange: null,
+                  addEventListener: function () {},
+                  removeEventListener: function () {},
+                  dispatchEvent: function () { return true; }
+                });
+              };
+              safeRequestMidi.__korgSafeShim = true;
+              try {
+                Object.defineProperty(navigator, 'requestMIDIAccess', {
+                  value: safeRequestMidi,
+                  writable: true,
+                  configurable: true
+                });
+              } catch (_) {
+                try { navigator.requestMIDIAccess = safeRequestMidi; } catch (__) {}
+              }
+            }
+          } catch (_) {}
+
+          // Safe AudioContext / webkitAudioContext guard for restricted/older Android WebViews
+          try {
+            if (typeof window.AudioContext === 'undefined') {
+              if (typeof window.webkitAudioContext === 'function') {
+                window.AudioContext = window.webkitAudioContext;
+              } else {
+                var makeStubNode = function () {
+                  return {
+                    connect: function () { return this; },
+                    disconnect: function () {},
+                    gain: { value: 1, setValueAtTime: function () {}, linearRampToValueAtTime: function () {}, exponentialRampToValueAtTime: function () {} },
+                    frequency: { value: 440, setValueAtTime: function () {} },
+                    Q: { value: 1, setValueAtTime: function () {} },
+                    threshold: { value: -8 },
+                    knee: { value: 12 },
+                    ratio: { value: 4 },
+                    attack: { value: 0.003 },
+                    release: { value: 0.2 },
+                    fftSize: 256,
+                    smoothingTimeConstant: 0.65,
+                    getByteFrequencyData: function () {},
+                    getByteTimeDomainData: function () {},
+                    start: function () {},
+                    stop: function () {},
+                    onended: null,
+                    onaudioprocess: null,
+                    buffer: null
+                  };
+                };
+                var SafeAudioContextFallback = function () {
+                  this.state = 'running';
+                  this.sampleRate = 44100;
+                  this.currentTime = 0;
+                  this.destination = makeStubNode();
+                };
+                SafeAudioContextFallback.__korgSafeShim = true;
+                SafeAudioContextFallback.prototype.resume = function () { return Promise.resolve(); };
+                SafeAudioContextFallback.prototype.suspend = function () { return Promise.resolve(); };
+                SafeAudioContextFallback.prototype.close = function () { this.state = 'closed'; return Promise.resolve(); };
+                SafeAudioContextFallback.prototype.createGain = makeStubNode;
+                SafeAudioContextFallback.prototype.createOscillator = makeStubNode;
+                SafeAudioContextFallback.prototype.createAnalyser = makeStubNode;
+                SafeAudioContextFallback.prototype.createBiquadFilter = makeStubNode;
+                SafeAudioContextFallback.prototype.createDynamicsCompressor = makeStubNode;
+                SafeAudioContextFallback.prototype.createChannelSplitter = makeStubNode;
+                SafeAudioContextFallback.prototype.createChannelMerger = makeStubNode;
+                SafeAudioContextFallback.prototype.createMediaElementSource = makeStubNode;
+                SafeAudioContextFallback.prototype.createMediaStreamSource = makeStubNode;
+                SafeAudioContextFallback.prototype.createBufferSource = makeStubNode;
+                SafeAudioContextFallback.prototype.createScriptProcessor = makeStubNode;
+                SafeAudioContextFallback.prototype.createBuffer = function (ch, len, sr) {
+                  return {
+                    numberOfChannels: ch || 1,
+                    length: len || 1,
+                    sampleRate: sr || 44100,
+                    duration: (len || 1) / (sr || 44100),
+                    getChannelData: function () { return new Float32Array(len || 1); },
+                    copyToChannel: function () {}
+                  };
+                };
+                SafeAudioContextFallback.prototype.decodeAudioData = function (_buf, ok, err) {
+                  var empty = this.createBuffer(1, 1, 44100);
+                  if (typeof ok === 'function') { ok(empty); return; }
+                  return Promise.resolve(empty);
+                };
+                window.AudioContext = SafeAudioContextFallback;
+                if (typeof window.webkitAudioContext === 'undefined') {
+                  window.webkitAudioContext = SafeAudioContextFallback;
+                }
+              }
+            }
+          } catch (_) {}
         } catch (_) {}
 
-        // 1. Safe localStorage / sessionStorage guard ONLY when WebView denies access
+        // 1. Safe localStorage / sessionStorage guard inside try/catch (prevents SecurityError / Uncaught in restricted WebViews)
         function ensureSafeStorage(propName) {
+          var mem = {};
+          var memStorage = {
+            get length() { return Object.keys(mem).length; },
+            key: function (i) { return Object.keys(mem)[i] || null; },
+            getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, String(k)) ? mem[String(k)] : null; },
+            setItem: function (k, v) { mem[String(k)] = String(v); },
+            removeItem: function (k) { delete mem[String(k)]; },
+            clear: function () { mem = {}; }
+          };
           try {
             var s = window[propName];
             if (s) {
@@ -134,23 +342,50 @@
               s.removeItem(probe);
               return;
             }
+          } catch (_) {}
+          try {
+            Object.defineProperty(window, propName, { value: memStorage, configurable: true });
           } catch (_) {
             try {
-              var mem = {};
-              var memStorage = {
-                get length() { return Object.keys(mem).length; },
-                key: function (i) { return Object.keys(mem)[i] || null; },
-                getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, String(k)) ? mem[String(k)] : null; },
-                setItem: function (k, v) { mem[String(k)] = String(v); },
-                removeItem: function (k) { delete mem[String(k)]; },
-                clear: function () { mem = {}; }
-              };
-              Object.defineProperty(window, propName, { value: memStorage, configurable: true });
+              if (typeof Window !== 'undefined' && Window.prototype) {
+                Object.defineProperty(Window.prototype, propName, { value: memStorage, configurable: true });
+              }
             } catch (__) {}
           }
         }
         ensureSafeStorage('localStorage');
         ensureSafeStorage('sessionStorage');
+
+        try {
+          if (typeof Storage !== 'undefined' && Storage.prototype) {
+            var origGet = Storage.prototype.getItem;
+            var origSet = Storage.prototype.setItem;
+            var origRemove = Storage.prototype.removeItem;
+            var storageFallbackMap = {};
+            Storage.prototype.getItem = function (k) {
+              try {
+                return origGet.call(this, k);
+              } catch (_) {
+                var keyStr = String(k);
+                return Object.prototype.hasOwnProperty.call(storageFallbackMap, keyStr) ? storageFallbackMap[keyStr] : null;
+              }
+            };
+            Storage.prototype.setItem = function (k, v) {
+              try {
+                origSet.call(this, k, v);
+              } catch (_) {
+                storageFallbackMap[String(k)] = String(v);
+              }
+            };
+            Storage.prototype.removeItem = function (k) {
+              try {
+                origRemove.call(this, k);
+              } catch (_) {
+                delete storageFallbackMap[String(k)];
+              }
+            };
+          }
+        } catch (_) {}
 
         // 2. Royal Boot Splash controller (guaranteed hide <= 900ms)
         var splashHidden = false;
@@ -181,41 +416,98 @@
 
         window.setTimeout(hideBootSplash, 900);
 
-        // 3. Global pre-React error & unsupported-API shield (prevents Black Screen on old tablets)
+        // 3. Global pre-React error & unsupported-API shield (never shows bare "Uncaught"; includes Force Open)
         function isNonFatalApiError(msg) {
           if (!msg) return false;
-          return /requestMIDIAccess|Web\s*MIDI|MIDI|AudioContext|webkitAudioContext|wakeLock|requestFullscreen|ResizeObserver|ServiceWorker|localStorage|sessionStorage|indexedDB|WebSocket|Script error|AbortError|NotAllowedError|SecurityError/i.test(String(msg));
+          return /requestMIDIAccess|Web\s*MIDI|MIDI|AudioContext|webkitAudioContext|wakeLock|requestFullscreen|fullscreen|ResizeObserver|IntersectionObserver|ServiceWorker|localStorage|sessionStorage|indexedDB|WebSocket|Script error|AbortError|NotAllowedError|SecurityError|QuotaExceededError|NetworkError|Failed to fetch/i.test(String(msg));
         }
 
-        function renderFatalFallback(detailText) {
+        function escapeHtml(s) {
+          return String(s || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        }
+
+        function removeFatalOverlay() {
+          try {
+            var ov = document.getElementById('korg-fatal-overlay');
+            if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+          } catch (_) {}
+        }
+        window.__removeFatalOverlay = removeFatalOverlay;
+
+        window.__korgForceOpenBoot = function () {
+          window.__korgForceOpenBypass = true;
+          hideBootSplash();
+          removeFatalOverlay();
+          try {
+            if (typeof window.__korgRetryMount === 'function') {
+              window.__korgRetryMount();
+            }
+          } catch (_) {}
+        };
+
+        function renderFatalFallback(detailText, stackText) {
+          if (window.__korgForceOpenBypass) return;
           hideBootSplash();
           var root = document.getElementById('root');
-          if (!root || root.childElementCount > 0) return;
+          if (root && root.childElementCount > 0) return;
+          if (document.getElementById('korg-fatal-overlay')) return;
           try {
-            root.innerHTML =
-              '<div style="min-height:100vh;width:100%;display:flex;align-items:center;justify-content:center;padding:20px;background:#050507;color:#F8FAFC;font-family:Cairo,-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;" dir="rtl">' +
-                '<div style="max-width:420px;width:100%;border-radius:16px;background:linear-gradient(180deg,#0E0E13,#050507);border:1px solid rgba(245,208,97,0.45);padding:22px;box-shadow:0 18px 46px rgba(0,0,0,0.92);">' +
-                  '<div style="color:#F5D061;font-weight:900;font-size:17px;margin-bottom:8px;">Korg &amp; Yamaha Pro</div>' +
-                  '<div style="color:#FDE68A;font-weight:700;font-size:13px;margin-bottom:8px;">حدث تعثّر مؤقت أثناء تحميل الواجهة على هذا المتصفح</div>' +
-                  '<div style="color:#CBD5E1;font-size:12px;line-height:1.6;margin-bottom:16px;">جميع إعدادات القنوات والأصوات والتفعيل محفوظة بأمان. اضغط إعادة التحميل السريع للمتابعة.</div>' +
-                  (detailText ? '<div style="margin-bottom:14px;padding:8px;border-radius:10px;background:#050507;color:#94A3B8;font-size:10px;word-break:break-word;direction:ltr;">' + String(detailText).replace(/</g, '&lt;').slice(0, 180) + '</div>' : '') +
-                  '<button type="button" onclick="try{window.location.reload()}catch(e){}" style="cursor:pointer;padding:10px 20px;border-radius:12px;border:none;background:linear-gradient(180deg,#FDE68A,#D4AF37);color:#0B0D12;font-weight:900;font-size:13px;">إعادة تحميل سريع · Reload</button>' +
+            var ov = document.createElement('div');
+            ov.id = 'korg-fatal-overlay';
+            ov.setAttribute('dir', 'rtl');
+            ov.style.cssText = 'position:fixed;inset:0;z-index:99998;min-height:100vh;width:100%;display:flex;align-items:center;justify-content:center;padding:16px;background:#050507;color:#F8FAFC;font-family:Cairo,-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;overflow-y:auto;';
+            var safeDetail = escapeHtml(detailText || 'Runtime initialization error (details unavailable)');
+            var safeStack = escapeHtml(stackText || '');
+            ov.innerHTML =
+              '<div style="max-width:460px;width:100%;border-radius:16px;background:linear-gradient(180deg,#0E0E13,#050507);border:1px solid rgba(245,208,97,0.45);padding:20px;box-shadow:0 18px 46px rgba(0,0,0,0.92);">' +
+                '<div style="color:#F5D061;font-weight:900;font-size:17px;margin-bottom:6px;">Korg &amp; Yamaha Pro</div>' +
+                '<div style="color:#FDE68A;font-weight:800;font-size:14px;margin-bottom:6px;">حدث تعثر مؤقت أثناء تحميل الواجهة</div>' +
+                '<div style="color:#CBD5E1;font-size:12px;line-height:1.6;margin-bottom:12px;">جميع إعدادات القنوات والأصوات والتفعيل محفوظة بأمان.</div>' +
+                '<div style="margin-bottom:14px;padding:10px;border-radius:10px;background:#050507;border:1px solid rgba(245,208,97,0.22);color:#E2E8F0;font-family:monospace;font-size:11px;line-height:1.45;word-break:break-word;text-align:left;direction:ltr;max-height:170px;overflow-y:auto;">' +
+                  '<div style="color:#FDE68A;font-weight:bold;">' + safeDetail + '</div>' +
+                  (safeStack ? '<pre style="margin:6px 0 0 0;white-space:pre-wrap;word-break:break-all;font-size:10px;color:#94A3B8;">' + safeStack + '</pre>' : '') +
+                '</div>' +
+                '<div style="display:flex;flex-direction:column;gap:8px;width:100%;">' +
+                  '<button type="button" onclick="try{window.location.reload()}catch(e){}" style="cursor:pointer;width:100%;padding:10px 18px;border-radius:12px;border:none;background:linear-gradient(180deg,#FDE68A,#D4AF37);color:#0B0D12;font-weight:900;font-size:13px;">إعادة تحميل سريع · Reload</button>' +
+                  '<button type="button" onclick="try{window.__korgForceOpenBoot && window.__korgForceOpenBoot()}catch(e){}" style="cursor:pointer;width:100%;padding:10px 18px;border-radius:12px;border:1px solid rgba(245,208,97,0.4);background:#12131A;color:#F5D061;font-weight:800;font-size:12px;">تجاهل ومتابعة الدخول (Force Open)</button>' +
                 '</div>' +
               '</div>';
+            (document.body || document.documentElement).appendChild(ov);
           } catch (_) {}
         }
         window.__renderBootFallback = renderFatalFallback;
 
         window.addEventListener('error', function (event) {
           try {
-            var msg = (event && (event.message || (event.error && event.error.message))) || '';
-            if (isNonFatalApiError(msg)) {
+            // Ignore non-fatal asset load errors (<link> font, <img>, etc.)
+            if (event && event.target && event.target !== window) {
+              return false;
+            }
+            var errObj = event && event.error;
+            var rawMsg = (event && event.message) || (errObj && errObj.message) || '';
+            var errName = (errObj && errObj.name) ? String(errObj.name) : '';
+            var errMsg = (errObj && errObj.message) ? String(errObj.message) : '';
+            var combinedMsg = (errName && errMsg) ? (errName + ': ' + errMsg) : (errMsg || rawMsg);
+            var loc = (event && event.filename)
+              ? (String(event.filename) + ':' + (event.lineno || 0) + ':' + (event.colno || 0))
+              : '';
+            var stackText = (errObj && errObj.stack) ? String(errObj.stack) : '';
+            if (!stackText && loc) stackText = 'at ' + loc;
+
+            if (isNonFatalApiError(combinedMsg + ' ' + stackText)) {
               if (event && typeof event.preventDefault === 'function') event.preventDefault();
               return true;
             }
+
+            if (!combinedMsg || /^uncaught$/i.test(String(combinedMsg).trim())) {
+              combinedMsg = (errName || 'Error') + (loc ? (' @ ' + loc) : ' during browser script evaluation');
+            }
             var root = document.getElementById('root');
             if (!root || root.childElementCount === 0) {
-              renderFatalFallback(msg);
+              renderFatalFallback(combinedMsg, stackText);
             }
           } catch (_) {}
           return false;
@@ -224,17 +516,28 @@
         window.addEventListener('unhandledrejection', function (event) {
           try {
             var reason = event && event.reason;
-            var msg = reason && reason.message ? reason.message : String(reason || '');
-            if (isNonFatalApiError(msg) || !document.getElementById('root') || document.getElementById('root').childElementCount > 0) {
+            var msg = '';
+            var stack = '';
+            if (reason && typeof reason === 'object') {
+              msg = (reason.name ? (reason.name + ': ') : '') + (reason.message || String(reason));
+              stack = reason.stack ? String(reason.stack) : '';
+            } else {
+              msg = String(reason || '');
+            }
+            var root = document.getElementById('root');
+            if (isNonFatalApiError(msg + ' ' + stack) || !root || root.childElementCount > 0) {
               if (event && typeof event.preventDefault === 'function') event.preventDefault();
             } else {
               if (event && typeof event.preventDefault === 'function') event.preventDefault();
-              renderFatalFallback(msg);
+              if (!msg || /^uncaught$/i.test(msg.trim())) {
+                msg = 'Unhandled Promise Rejection';
+              }
+              renderFatalFallback(msg, stack);
             }
           } catch (_) {}
         });
       })();
     </script>
-    <script type="module" src="/src/main.tsx" onerror="window.__renderBootFallback && window.__renderBootFallback('Module load failed')"></script>
+    <script type="module" src="/src/main.tsx" onerror="window.__renderBootFallback && window.__renderBootFallback('Module load failed in this browser', 'Failed to load /src/main.tsx')"></script>
   </body>
 </html>

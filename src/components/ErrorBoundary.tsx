@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, RotateCcw, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -11,8 +11,10 @@ interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
   errorDetail: string;
+  errorStack: string;
   isNonCritical: boolean;
   recoveryAttempts: number;
+  forceOpened: boolean;
 }
 
 const NON_CRITICAL_ERROR_RE =
@@ -21,13 +23,15 @@ const NON_CRITICAL_ERROR_RE =
 function extractDetailedErrorInfo(error: unknown): {
   summary: string;
   detail: string;
+  stack: string;
   isNonCritical: boolean;
 } {
   try {
     if (error instanceof Error) {
       const name = (error.name || 'Error').trim();
       const rawMsg = (error.message || '').trim();
-      const stackLines = (error.stack || '')
+      const fullStack = (error.stack || '').trim();
+      const stackLines = fullStack
         .split('\n')
         .map((l) => l.trim())
         .filter(Boolean);
@@ -36,11 +40,13 @@ function extractDetailedErrorInfo(error: unknown): {
         rawMsg && !/^uncaught$/i.test(rawMsg)
           ? rawMsg
           : firstStack || `${name} (no message provided)`;
-      const summary = name && !meaningfulMsg.startsWith(name) ? `${name}: ${meaningfulMsg}` : meaningfulMsg;
-      const combined = `${summary} ${firstStack}`;
+      const summary =
+        name && !meaningfulMsg.startsWith(name) ? `${name}: ${meaningfulMsg}` : meaningfulMsg;
+      const combined = `${summary} ${fullStack}`;
       return {
         summary,
         detail: firstStack && firstStack !== summary ? firstStack : summary,
+        stack: fullStack,
         isNonCritical: NON_CRITICAL_ERROR_RE.test(combined),
       };
     }
@@ -48,16 +54,18 @@ function extractDetailedErrorInfo(error: unknown): {
     const summary =
       rawStr && !/^uncaught$/i.test(rawStr)
         ? rawStr
-        : 'Unexpected UI exception (details unavailable)';
+        : 'Unexpected UI exception (no detailed message provided by WebView)';
     return {
       summary,
       detail: summary,
+      stack: '',
       isNonCritical: NON_CRITICAL_ERROR_RE.test(summary),
     };
   } catch {
     return {
       summary: 'Unexpected runtime exception',
       detail: '',
+      stack: '',
       isNonCritical: false,
     };
   }
@@ -70,8 +78,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     hasError: false,
     errorMessage: '',
     errorDetail: '',
+    errorStack: '',
     isNonCritical: false,
     recoveryAttempts: 0,
+    forceOpened: false,
   };
 
   public static getDerivedStateFromError(error: unknown): Partial<ErrorBoundaryState> {
@@ -80,6 +90,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       hasError: true,
       errorMessage: info.summary,
       errorDetail: info.detail,
+      errorStack: info.stack,
       isNonCritical: info.isNonCritical,
     };
   }
@@ -89,14 +100,9 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       console.error('[ErrorBoundary] Safe UI recovery caught error:', error, info?.componentStack);
     } catch {}
 
-    const componentLine = (info?.componentStack || '')
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .slice(0, 2)
-      .join(' | ');
+    const componentStack = (info?.componentStack || '').trim();
 
-    if (this.state.isNonCritical && this.state.recoveryAttempts < 2) {
+    if ((this.state.isNonCritical && this.state.recoveryAttempts < 2) || this.state.forceOpened) {
       if (this.autoRecoveryTimer !== null) {
         window.clearTimeout(this.autoRecoveryTimer);
       }
@@ -110,9 +116,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       return;
     }
 
-    if (componentLine) {
+    if (componentStack) {
       this.setState((prev) => ({
-        errorDetail: prev.errorDetail ? `${prev.errorDetail}\n${componentLine}` : componentLine,
+        errorStack: prev.errorStack
+          ? `${prev.errorStack}\n\nComponent Stack:\n${componentStack}`
+          : componentStack,
       }));
     }
   }
@@ -124,8 +132,15 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     }
   }
 
-  private handleReset = () => {
-    this.setState({ hasError: false, errorMessage: '', errorDetail: '', isNonCritical: false });
+  private handleForceOpen = () => {
+    this.setState({
+      hasError: false,
+      errorMessage: '',
+      errorDetail: '',
+      errorStack: '',
+      isNonCritical: false,
+      forceOpened: true,
+    });
   };
 
   private handleSafeReload = () => {
@@ -157,6 +172,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     }
 
     const isAr = this.resolveIsAr();
+    const fullTrace =
+      this.state.errorStack ||
+      (this.state.errorDetail && this.state.errorDetail !== this.state.errorMessage
+        ? this.state.errorDetail
+        : '');
 
     return (
       <div
@@ -170,44 +190,44 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
           <div className="space-y-1.5">
             <h2 className="text-base font-black text-[#F5D061]">
-              {isAr ? 'تم تفعيل الحماية التلقائية للواجهة' : 'Safe Display Protection Active'}
+              {isAr ? 'حدث تعثر مؤقت أثناء تحميل الواجهة' : 'Temporary UI Loading Issue'}
             </h2>
             <p className="text-xs text-[#FDE68A]/85 leading-relaxed">
               {isAr
-                ? 'تم احتواء خطأ عرض مؤقت بأمان لمنع الشاشة السوداء. جميع أصواتك وإيقاعاتك وإعدادات القنوات والتفعيل محفوظة بالكامل 100%.'
-                : 'A temporary display error was safely contained to prevent a black screen. All your sounds, styles, channels, and activation remain 100% preserved.'}
+                ? 'جميع أصواتك وإيقاعاتك وإعدادات القنوات والتفعيل محفوظة بالكامل 100%.'
+                : 'All your sounds, styles, channels, and activation remain 100% preserved.'}
             </p>
-            {this.state.errorMessage && (
+            {(this.state.errorMessage || fullTrace) && (
               <div
                 dir="ltr"
-                className="mt-2 px-3 py-1.5 rounded-lg bg-[#050507] border border-[#F5D061]/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[10px] font-mono text-neutral-300 break-words text-left"
+                className="mt-2 px-3 py-2 rounded-lg bg-[#050507] border border-[#F5D061]/25 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[10px] font-mono text-neutral-200 break-words text-left max-h-44 overflow-y-auto"
               >
-                <div>{this.state.errorMessage}</div>
-                {this.state.errorDetail && this.state.errorDetail !== this.state.errorMessage && (
-                  <div className="mt-1 text-[9px] text-neutral-500 whitespace-pre-wrap break-all">
-                    {this.state.errorDetail}
-                  </div>
+                <div className="text-[#FDE68A] font-bold">{this.state.errorMessage}</div>
+                {fullTrace && (
+                  <pre className="mt-1.5 text-[9px] text-neutral-400 whitespace-pre-wrap break-all font-mono">
+                    {fullTrace}
+                  </pre>
                 )}
               </div>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={this.handleReset}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] hardware-keycap-gold text-[#0B0D12] shadow-[0_6px_16px_rgba(245,208,97,0.3)] text-xs font-black active:scale-95"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{isAr ? 'استعادة الواجهة' : 'Restore View'}</span>
-            </button>
+          <div className="flex flex-col gap-2.5 w-full pt-1">
             <button
               type="button"
               onClick={this.handleSafeReload}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#12131A] hover:bg-[#1A1C26] border border-[#F5D061]/30 text-[#F5D061] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.75)] text-xs font-black active:scale-95"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[12px] hardware-keycap-gold text-[#0B0D12] shadow-[0_6px_16px_rgba(245,208,97,0.3)] text-xs font-black active:scale-95"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>{isAr ? 'إعادة تحميل سريع' : 'Quick Reload'}</span>
+              <span>{isAr ? 'إعادة تحميل سريع (Reload)' : 'Quick Reload'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={this.handleForceOpen}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[12px] bg-[#12131A] hover:bg-[#1A1C26] border border-[#F5D061]/35 text-[#F5D061] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.75)] text-xs font-black active:scale-95"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{isAr ? 'تجاهل ومتابعة الدخول (Force Open)' : 'Force Open (Ignore & Continue)'}</span>
             </button>
           </div>
         </div>

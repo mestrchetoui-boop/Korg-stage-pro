@@ -859,7 +859,8 @@ class MidiEngine {
         typeof window !== 'undefined' &&
         typeof navigator !== 'undefined' &&
         'requestMIDIAccess' in navigator &&
-        typeof navigator.requestMIDIAccess === 'function'
+        typeof navigator.requestMIDIAccess === 'function' &&
+        !(navigator.requestMIDIAccess as { __korgSafeShim?: boolean }).__korgSafeShim
       ) {
         this.isSupported = true;
         return true;

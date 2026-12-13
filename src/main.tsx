@@ -80,12 +80,16 @@ const rootEl =
 
 const dismissBootSplash = () => {
   try {
-    const win = window as Window & { __hideBootSplash?: () => void };
+    const win = window as Window & {
+      __hideBootSplash?: () => void;
+      __removeFatalOverlay?: () => void;
+    };
     win.__hideBootSplash?.();
+    win.__removeFatalOverlay?.();
   } catch {}
 };
 
-try {
+const mountApp = () => {
   createRoot(rootEl).render(
     <ErrorBoundary>
       <App />
@@ -96,13 +100,28 @@ try {
   } else {
     dismissBootSplash();
   }
+};
+
+try {
+  (window as Window & { __korgRetryMount?: () => void }).__korgRetryMount = () => {
+    try {
+      mountApp();
+    } catch {}
+  };
+  mountApp();
 } catch (bootErr) {
   dismissBootSplash();
   try {
-    const msg = bootErr instanceof Error ? bootErr.message : String(bootErr || 'Mount failed');
-    const win = window as Window & { __renderBootFallback?: (msg?: string) => void };
+    const msg =
+      bootErr instanceof Error
+        ? `${bootErr.name ? bootErr.name + ': ' : ''}${bootErr.message || 'Mount failed'}`
+        : String(bootErr || 'Mount failed');
+    const stack = bootErr instanceof Error && bootErr.stack ? bootErr.stack : '';
+    const win = window as Window & {
+      __renderBootFallback?: (msg?: string, stack?: string) => void;
+    };
     if (win.__renderBootFallback) {
-      win.__renderBootFallback(msg);
+      win.__renderBootFallback(msg, stack);
     } else {
       rootEl.innerHTML =
         '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050507;color:#F5D061;font-family:sans-serif;text-align:center;padding:24px;"><div><p style="font-weight:bold;margin-bottom:12px;">Korg &amp; Yamaha Pro</p><button onclick="window.location.reload()" style="padding:10px 18px;border-radius:10px;border:none;background:#F5D061;color:#050507;font-weight:bold;">Reload</button></div></div>';
