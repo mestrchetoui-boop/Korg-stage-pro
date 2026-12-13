@@ -368,19 +368,30 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
   const probeAudioDurationSec = async (blob: Blob): Promise<number> => {
     try {
+      const win = window as unknown as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      };
       const Ctx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (Ctx) {
+        typeof win.AudioContext !== 'undefined'
+          ? win.AudioContext
+          : typeof win.webkitAudioContext !== 'undefined'
+          ? win.webkitAudioContext
+          : undefined;
+      if (typeof Ctx === 'function') {
         const ctx = new Ctx();
         try {
           const arr = await blob.arrayBuffer();
           const decoded = await ctx.decodeAudioData(arr.slice(0));
           const dur = Number(decoded.duration) || 0;
-          await ctx.close().catch(() => {});
+          if (typeof ctx.close === 'function') {
+            await Promise.resolve(ctx.close()).catch(() => {});
+          }
           if (dur > 0) return dur;
         } catch {
-          await ctx.close().catch(() => {});
+          if (typeof ctx.close === 'function') {
+            await Promise.resolve(ctx.close()).catch(() => {});
+          }
         }
       }
     } catch {}

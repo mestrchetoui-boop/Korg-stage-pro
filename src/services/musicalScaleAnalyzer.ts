@@ -796,13 +796,22 @@ export function startLiveMusicalListening(options: {
           cleanup();
           return;
         }
+        const win = window as unknown as {
+          AudioContext?: typeof AudioContext;
+          webkitAudioContext?: typeof AudioContext;
+        };
         const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
+          typeof win.AudioContext !== 'undefined'
+            ? win.AudioContext
+            : typeof win.webkitAudioContext !== 'undefined'
+            ? win.webkitAudioContext
+            : undefined;
+        if (typeof AudioCtx === 'function') {
           audioCtx = new AudioCtx();
-          if (audioCtx.state === 'suspended') {
-            void audioCtx.resume().catch(() => {});
+          if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+            try {
+              void Promise.resolve(audioCtx.resume()).catch(() => {});
+            } catch {}
           }
           capturedSampleRate = audioCtx.sampleRate || 44100;
           sourceNode = audioCtx.createMediaStreamSource(stream);

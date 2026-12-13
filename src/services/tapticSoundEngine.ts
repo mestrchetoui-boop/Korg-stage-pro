@@ -80,36 +80,46 @@ class TapticSoundEngine {
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined' || this.pureMidiZeroAudio) return null;
-    if (!this.ctx) {
-      const Ctx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Ctx) return null;
-      try {
-        this.ctx = new Ctx({ latencyHint: 'interactive' });
-      } catch {
+    try {
+      if (!this.ctx) {
+        const win = window as unknown as {
+          AudioContext?: typeof AudioContext;
+          webkitAudioContext?: typeof AudioContext;
+        };
+        const Ctx =
+          typeof win.AudioContext !== 'undefined'
+            ? win.AudioContext
+            : typeof win.webkitAudioContext !== 'undefined'
+            ? win.webkitAudioContext
+            : undefined;
+        if (typeof Ctx === 'undefined') return null;
         try {
-          this.ctx = new Ctx();
+          this.ctx = new Ctx({ latencyHint: 'interactive' });
         } catch {
-          return null;
+          try {
+            this.ctx = new Ctx();
+          } catch {
+            return null;
+          }
         }
       }
-    }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
-    }
-    if (!this.noiseBuffer && this.ctx) {
-      const length = Math.max(128, Math.floor(this.ctx.sampleRate * 0.014));
-      const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i++) {
-        // Exponentially shaped crisp micro-impulse
-        const env = Math.pow(1 - i / length, 2.8);
-        data[i] = (Math.random() * 2 - 1) * env;
+      if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+        Promise.resolve(this.ctx.resume()).catch(() => {});
       }
-      this.noiseBuffer = buffer;
+      if (!this.noiseBuffer && this.ctx) {
+        const length = Math.max(128, Math.floor(this.ctx.sampleRate * 0.014));
+        const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < length; i++) {
+          const env = Math.pow(1 - i / length, 2.8);
+          data[i] = (Math.random() * 2 - 1) * env;
+        }
+        this.noiseBuffer = buffer;
+      }
+      return this.ctx;
+    } catch {
+      return null;
     }
-    return this.ctx;
   }
 
   public playClick(): void {

@@ -10,19 +10,77 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  errorDetail: string;
+  isNonCritical: boolean;
+  recoveryAttempts: number;
+}
+
+const NON_CRITICAL_ERROR_RE =
+  /requestMIDIAccess|Web\s*MIDI|MIDI|AudioContext|webkitAudioContext|ResizeObserver|IntersectionObserver|wakeLock|requestFullscreen|fullscreen|ServiceWorker|localStorage|sessionStorage|indexedDB|matchMedia|AbortController|NotAllowedError|SecurityError|QuotaExceededError|NetworkError|Failed to fetch|Script error/i;
+
+function extractDetailedErrorInfo(error: unknown): {
+  summary: string;
+  detail: string;
+  isNonCritical: boolean;
+} {
+  try {
+    if (error instanceof Error) {
+      const name = (error.name || 'Error').trim();
+      const rawMsg = (error.message || '').trim();
+      const stackLines = (error.stack || '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const firstStack = stackLines.slice(0, 3).join(' | ');
+      const meaningfulMsg =
+        rawMsg && !/^uncaught$/i.test(rawMsg)
+          ? rawMsg
+          : firstStack || `${name} (no message provided)`;
+      const summary = name && !meaningfulMsg.startsWith(name) ? `${name}: ${meaningfulMsg}` : meaningfulMsg;
+      const combined = `${summary} ${firstStack}`;
+      return {
+        summary,
+        detail: firstStack && firstStack !== summary ? firstStack : summary,
+        isNonCritical: NON_CRITICAL_ERROR_RE.test(combined),
+      };
+    }
+    const rawStr = typeof error === 'string' ? error.trim() : JSON.stringify(error || '');
+    const summary =
+      rawStr && !/^uncaught$/i.test(rawStr)
+        ? rawStr
+        : 'Unexpected UI exception (details unavailable)';
+    return {
+      summary,
+      detail: summary,
+      isNonCritical: NON_CRITICAL_ERROR_RE.test(summary),
+    };
+  } catch {
+    return {
+      summary: 'Unexpected runtime exception',
+      detail: '',
+      isNonCritical: false,
+    };
+  }
 }
 
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  private autoRecoveryTimer: number | null = null;
+
   public state: ErrorBoundaryState = {
     hasError: false,
     errorMessage: '',
+    errorDetail: '',
+    isNonCritical: false,
+    recoveryAttempts: 0,
   };
 
-  public static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
-    const message = error instanceof Error ? error.message : String(error || 'Unexpected UI error');
+  public static getDerivedStateFromError(error: unknown): Partial<ErrorBoundaryState> {
+    const info = extractDetailedErrorInfo(error);
     return {
       hasError: true,
-      errorMessage: message,
+      errorMessage: info.summary,
+      errorDetail: info.detail,
+      isNonCritical: info.isNonCritical,
     };
   }
 
@@ -30,10 +88,44 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     try {
       console.error('[ErrorBoundary] Safe UI recovery caught error:', error, info?.componentStack);
     } catch {}
+
+    const componentLine = (info?.componentStack || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(' | ');
+
+    if (this.state.isNonCritical && this.state.recoveryAttempts < 2) {
+      if (this.autoRecoveryTimer !== null) {
+        window.clearTimeout(this.autoRecoveryTimer);
+      }
+      this.autoRecoveryTimer = window.setTimeout(() => {
+        this.autoRecoveryTimer = null;
+        this.setState((prev) => ({
+          hasError: false,
+          recoveryAttempts: prev.recoveryAttempts + 1,
+        }));
+      }, 0);
+      return;
+    }
+
+    if (componentLine) {
+      this.setState((prev) => ({
+        errorDetail: prev.errorDetail ? `${prev.errorDetail}\n${componentLine}` : componentLine,
+      }));
+    }
+  }
+
+  public componentWillUnmount(): void {
+    if (this.autoRecoveryTimer !== null) {
+      window.clearTimeout(this.autoRecoveryTimer);
+      this.autoRecoveryTimer = null;
+    }
   }
 
   private handleReset = () => {
-    this.setState({ hasError: false, errorMessage: '' });
+    this.setState({ hasError: false, errorMessage: '', errorDetail: '', isNonCritical: false });
   };
 
   private handleSafeReload = () => {
@@ -86,8 +178,16 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                 : 'A temporary display error was safely contained to prevent a black screen. All your sounds, styles, channels, and activation remain 100% preserved.'}
             </p>
             {this.state.errorMessage && (
-              <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#050507] border border-[#F5D061]/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[10px] font-mono text-neutral-400 break-words">
-                {this.state.errorMessage}
+              <div
+                dir="ltr"
+                className="mt-2 px-3 py-1.5 rounded-lg bg-[#050507] border border-[#F5D061]/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[10px] font-mono text-neutral-300 break-words text-left"
+              >
+                <div>{this.state.errorMessage}</div>
+                {this.state.errorDetail && this.state.errorDetail !== this.state.errorMessage && (
+                  <div className="mt-1 text-[9px] text-neutral-500 whitespace-pre-wrap break-all">
+                    {this.state.errorDetail}
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -139,18 +139,35 @@ class AudioEngine {
   }
 
   private initContext() {
-    if (!this.internalAudioAllowed) {
+    if (!this.internalAudioAllowed || typeof window === 'undefined') {
       return;
     }
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new AudioCtx();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(0.7, this.ctx.currentTime);
-      this.masterGain.connect(this.ctx.destination);
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+    try {
+      if (!this.ctx) {
+        const win = window as unknown as {
+          AudioContext?: typeof AudioContext;
+          webkitAudioContext?: typeof AudioContext;
+        };
+        const AudioCtx =
+          typeof win.AudioContext !== 'undefined'
+            ? win.AudioContext
+            : typeof win.webkitAudioContext !== 'undefined'
+            ? win.webkitAudioContext
+            : undefined;
+        if (typeof AudioCtx === 'undefined') {
+          return;
+        }
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.setValueAtTime(0.7, this.ctx.currentTime);
+        this.masterGain.connect(this.ctx.destination);
+      }
+      if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+        Promise.resolve(this.ctx.resume()).catch(() => {});
+      }
+    } catch {
+      this.ctx = null;
+      this.masterGain = null;
     }
   }
 
@@ -164,7 +181,9 @@ class AudioEngine {
 
   public setMasterVolume(vol: number) {
     if (!this.internalAudioAllowed || !this.ctx || !this.masterGain) return;
-    this.masterGain.gain.setValueAtTime(Math.max(0, Math.min(1, vol / 127)), this.ctx.currentTime);
+    try {
+      this.masterGain.gain.setValueAtTime(Math.max(0, Math.min(1, vol / 127)), this.ctx.currentTime);
+    } catch {}
   }
 
   /**

@@ -99,8 +99,8 @@ export default defineConfig(({ mode }) => {
       build: {
         outDir: 'standalone',
         emptyOutDir: true,
-        target: ['es2019', 'chrome79', 'safari13'],
-        cssTarget: ['chrome79', 'safari13'],
+        target: ['es2015', 'chrome60', 'safari11'],
+        cssTarget: ['chrome60', 'safari11'],
         sourcemap: false,
         minify: 'terser',
         cssMinify: true,
@@ -136,8 +136,8 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
-      target: ['es2019', 'chrome79', 'safari13'],
-      cssTarget: ['chrome79', 'safari13'],
+      target: ['es2015', 'chrome60', 'safari11'],
+      cssTarget: ['chrome60', 'safari11'],
       sourcemap: false,
       minify: 'terser',
       cssMinify: true,

@@ -167,13 +167,28 @@ class InstrumentLoopEngine {
 
   private ensureContext(): AudioContext {
     if (!this.audioCtx) {
+      if (typeof window === 'undefined') {
+        throw new Error('Web Audio API unavailable');
+      }
+      const win = window as unknown as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      };
       const Ctx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        typeof win.AudioContext !== 'undefined'
+          ? win.AudioContext
+          : typeof win.webkitAudioContext !== 'undefined'
+          ? win.webkitAudioContext
+          : undefined;
+      if (typeof Ctx !== 'function') {
+        throw new Error('Web Audio API unavailable');
+      }
       this.audioCtx = new Ctx();
     }
-    if (this.audioCtx.state === 'suspended') {
-      void this.audioCtx.resume().catch(() => {});
+    if (this.audioCtx.state === 'suspended' && typeof this.audioCtx.resume === 'function') {
+      try {
+        void Promise.resolve(this.audioCtx.resume()).catch(() => {});
+      } catch {}
     }
     return this.audioCtx;
   }

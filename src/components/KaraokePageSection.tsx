@@ -415,18 +415,29 @@ export const KaraokePageSection: React.FC<KaraokePageSectionProps> = ({
     el.volume = 1.0;
 
     if (audioGraphRef.current) {
-      await audioGraphRef.current.ctx.resume().catch(() => {});
+      if (typeof audioGraphRef.current.ctx.resume === 'function') {
+        await Promise.resolve(audioGraphRef.current.ctx.resume()).catch(() => {});
+      }
       return audioGraphRef.current;
     }
 
     try {
+      const win = window as unknown as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      };
       const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return null;
+        typeof win.AudioContext !== 'undefined'
+          ? win.AudioContext
+          : typeof win.webkitAudioContext !== 'undefined'
+          ? win.webkitAudioContext
+          : undefined;
+      if (typeof AudioCtx !== 'function') return null;
 
       const ctx = new AudioCtx();
-      await ctx.resume().catch(() => {});
+      if (typeof ctx.resume === 'function') {
+        await Promise.resolve(ctx.resume()).catch(() => {});
+      }
 
       const source = ctx.createMediaElementSource(el);
       const splitter = ctx.createChannelSplitter(2);

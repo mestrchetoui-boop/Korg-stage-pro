@@ -93,13 +93,18 @@ export async function ensureNativeAudioPermission(): Promise<boolean> {
 export function createAndUnlockAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const win = window as unknown as NativeAudioWindow;
-  const AudioCtx = window.AudioContext || win.webkitAudioContext;
-  if (!AudioCtx) return null;
+  const AudioCtx =
+    typeof window.AudioContext !== 'undefined'
+      ? window.AudioContext
+      : typeof win.webkitAudioContext !== 'undefined'
+      ? win.webkitAudioContext
+      : undefined;
+  if (typeof AudioCtx !== 'function') return null;
 
   try {
     const ctx = new AudioCtx();
-    if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      void Promise.resolve(ctx.resume()).catch(() => {});
     }
     return ctx;
   } catch {

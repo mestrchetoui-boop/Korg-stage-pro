@@ -397,15 +397,25 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       try {
         stopWavPreview();
         const fallbackToken = previewSessionCounterRef.current;
+        const win = window as unknown as {
+          AudioContext?: typeof AudioContext;
+          webkitAudioContext?: typeof AudioContext;
+        };
         const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          typeof win.AudioContext !== 'undefined'
+            ? win.AudioContext
+            : typeof win.webkitAudioContext !== 'undefined'
+            ? win.webkitAudioContext
+            : undefined;
+        if (typeof AudioCtx !== 'function') {
+          throw new Error('Web Audio API unavailable');
+        }
         if (!previewCtxRef.current) {
           previewCtxRef.current = new AudioCtx();
         }
         const ctx = previewCtxRef.current;
-        if (ctx.state === 'suspended') {
-          await ctx.resume();
+        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+          await Promise.resolve(ctx.resume()).catch(() => {});
         }
         if (previewSessionCounterRef.current !== fallbackToken) return;
         const decoded = await ctx.decodeAudioData(sample.wavBytes.slice().buffer);

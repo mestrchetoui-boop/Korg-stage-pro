@@ -56,12 +56,35 @@ export function isVideoLikeFile(file: File): boolean {
  * so iOS Safari / WKWebView & Android WebView do not leave AudioContext suspended.
  */
 export function ensureUnlockedAudioContext(existingCtx?: AudioContext | null): AudioContext {
+  if (existingCtx && existingCtx.state !== 'closed') {
+    if (existingCtx.state === 'suspended' && typeof existingCtx.resume === 'function') {
+      try {
+        void Promise.resolve(existingCtx.resume()).catch(() => {});
+      } catch {}
+    }
+    return existingCtx;
+  }
+  if (typeof window === 'undefined') {
+    throw new Error('Web Audio API unavailable');
+  }
+  const win = window as unknown as {
+    AudioContext?: typeof AudioContext;
+    webkitAudioContext?: typeof AudioContext;
+  };
   const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = existingCtx && existingCtx.state !== 'closed' ? existingCtx : new AudioCtx();
-  if (ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+    typeof win.AudioContext !== 'undefined'
+      ? win.AudioContext
+      : typeof win.webkitAudioContext !== 'undefined'
+      ? win.webkitAudioContext
+      : undefined;
+  if (typeof AudioCtx !== 'function') {
+    throw new Error('Web Audio API unavailable');
+  }
+  const ctx = new AudioCtx();
+  if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+    try {
+      void Promise.resolve(ctx.resume()).catch(() => {});
+    } catch {}
   }
   return ctx;
 }
@@ -1372,9 +1395,9 @@ export async function exportSelectedMediaSegmentToWav(
   signal?: AbortSignal
 ): Promise<CroppedWavResult> {
   const ctx = ensureUnlockedAudioContext(sharedCtx);
-  if (ctx.state === 'suspended') {
+  if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
     await Promise.race([
-      ctx.resume().catch(() => {}),
+      Promise.resolve(ctx.resume()).catch(() => {}),
       new Promise<void>((resolve) => window.setTimeout(resolve, 800)),
     ]);
   }

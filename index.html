@@ -41,6 +41,89 @@
 
     <script>
       (function () {
+        // 0. Pre-module ES5 polyfills for legacy Android WebView (Chrome 60+) & Safari 11+
+        try {
+          if (typeof globalThis === 'undefined') {
+            try { Object.defineProperty(window, 'globalThis', { value: window, configurable: true, writable: true }); } catch (_) { window.globalThis = window; }
+          }
+          if (typeof window.queueMicrotask !== 'function') {
+            window.queueMicrotask = function (cb) {
+              Promise.resolve().then(cb).catch(function (err) { setTimeout(function () { throw err; }, 0); });
+            };
+          }
+          if (typeof Array.prototype.at !== 'function') {
+            Object.defineProperty(Array.prototype, 'at', {
+              value: function (n) {
+                var len = this.length >>> 0;
+                var k = Math.trunc ? Math.trunc(Number(n)) || 0 : parseInt(n, 10) || 0;
+                if (k < 0) k += len;
+                return (k < 0 || k >= len) ? undefined : this[k];
+              },
+              writable: true,
+              configurable: true
+            });
+          }
+          if (typeof String.prototype.replaceAll !== 'function') {
+            Object.defineProperty(String.prototype, 'replaceAll', {
+              value: function (search, replacement) {
+                var str = String(this);
+                if (search instanceof RegExp) {
+                  if (!search.global) throw new TypeError('replaceAll requires global RegExp');
+                  return str.replace(search, replacement);
+                }
+                var s = String(search);
+                if (typeof replacement === 'function') {
+                  var esc = s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                  return str.replace(new RegExp(esc, 'g'), replacement);
+                }
+                return str.split(s).join(String(replacement));
+              },
+              writable: true,
+              configurable: true
+            });
+          }
+          if (typeof Object.hasOwn !== 'function') {
+            Object.defineProperty(Object, 'hasOwn', {
+              value: function (obj, prop) {
+                return obj != null && Object.prototype.hasOwnProperty.call(Object(obj), prop);
+              },
+              writable: true,
+              configurable: true
+            });
+          }
+          if (typeof window.structuredClone !== 'function') {
+            window.structuredClone = function (v) {
+              if (v === null || typeof v !== 'object') return v;
+              try { return JSON.parse(JSON.stringify(v)); } catch (_) { return v; }
+            };
+          }
+          if (!window.crypto || typeof window.crypto.randomUUID !== 'function') {
+            var uuidFn = function () {
+              return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                var r = Math.random() * 16 | 0;
+                return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+              });
+            };
+            try {
+              if (!window.crypto) {
+                Object.defineProperty(window, 'crypto', { value: { randomUUID: uuidFn }, configurable: true });
+              } else {
+                Object.defineProperty(window.crypto, 'randomUUID', { value: uuidFn, writable: true, configurable: true });
+              }
+            } catch (_) {}
+          }
+          if (typeof window.ResizeObserver === 'undefined') {
+            window.ResizeObserver = function () {
+              return { observe: function () {}, unobserve: function () {}, disconnect: function () {} };
+            };
+          }
+          if (typeof window.IntersectionObserver === 'undefined') {
+            window.IntersectionObserver = function () {
+              return { observe: function () {}, unobserve: function () {}, disconnect: function () {}, takeRecords: function () { return []; } };
+            };
+          }
+        } catch (_) {}
+
         // 1. Safe localStorage / sessionStorage guard ONLY when WebView denies access
         function ensureSafeStorage(propName) {
           try {
