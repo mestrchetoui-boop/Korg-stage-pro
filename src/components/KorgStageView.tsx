@@ -52,7 +52,6 @@ import {
   getEffectiveNoteCents,
   isNoteDetuned,
 } from '../utils/scaleTuning';
-import { StagePhotoAlbumBox } from './StagePhotoAlbumBox';
 import { StageImageCropModal } from './StageImageCropModal';
 import {
   StageAlbumImage,
@@ -631,6 +630,94 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     return 'all';
   });
 
+  const [bankTabMode, setBankTabMode] = useState<'factory' | 'user'>('factory');
+
+  const renderQuickBankSwitcherBox = (compact = false) => {
+    return (
+      <div className={`w-full h-full flex flex-col ${compact ? 'p-1 gap-1' : 'p-2 gap-1.5'} bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[12px] overflow-hidden`}>
+        {/* Header with Factory / User Toggle */}
+        <div className="flex items-center justify-between shrink-0">
+          <span className="font-mono font-black text-[10px] sm:text-xs text-[#F5D061] uppercase tracking-wider flex items-center gap-1">
+            <Music className="w-3 h-3 text-[#F5D061]" />
+            <span>{isAr ? 'بنوك الأورغ (Factory & User)' : 'Organ Banks (Factory & User)'}</span>
+          </span>
+          <div className="flex items-center bg-[#050507] p-0.5 rounded-lg border border-[#F5D061]/30">
+            <button
+              type="button"
+              onClick={() => setBankTabMode('factory')}
+              className={`px-2 py-0.5 rounded text-[9px] font-black font-mono transition-all ${
+                bankTabMode === 'factory'
+                  ? 'bg-[#F5D061] text-black shadow-[0_0_10px_rgba(245,208,97,0.5)]'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              {isAr ? 'مصنع (Factory)' : 'Factory'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBankTabMode('user')}
+              className={`px-2 py-0.5 rounded text-[9px] font-black font-mono transition-all ${
+                bankTabMode === 'user'
+                  ? 'bg-[#F5D061] text-black shadow-[0_0_10px_rgba(245,208,97,0.5)]'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              {isAr ? 'يوزر (User)' : 'User'}
+            </button>
+          </div>
+        </div>
+
+        {/* Bank Buttons Grid */}
+        <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-4 sm:grid-cols-7 gap-1 content-start">
+          {bankTabMode === 'factory' ? (
+            Array.from({ length: 13 }, (_, i) => i + 1).map((bNum) => {
+              const isSelected = activeSoundBank === bNum;
+              return (
+                <button
+                  key={`fact_b_${bNum}`}
+                  type="button"
+                  onClick={() => {
+                    jumpToSoundBank(bNum);
+                    showToast(isAr ? `تم اختيار بنك مصنع ${bNum}` : `Factory Bank ${bNum} Selected`);
+                  }}
+                  className={`py-1 px-0.5 rounded-md text-[9px] sm:text-[10px] font-mono font-black transition-all active-press ${
+                    isSelected
+                      ? 'bg-[#F5D061] text-black ring-1 ring-[#F5D061] shadow-[0_0_12px_rgba(245,208,97,0.6)]'
+                      : 'bg-[#12141C] text-slate-200 hover:bg-[#1C1F2D] hover:text-[#F5D061] border border-[#F5D061]/20'
+                  }`}
+                >
+                  F{bNum}
+                </button>
+              );
+            })
+          ) : (
+            [14, 15, 16].map((bNum, idx) => {
+              const userNum = idx + 1;
+              const isSelected = activeSoundBank === bNum;
+              return (
+                <button
+                  key={`user_b_${bNum}`}
+                  type="button"
+                  onClick={() => {
+                    jumpToSoundBank(bNum);
+                    showToast(isAr ? `تم اختيار بنك يوزر ${userNum}` : `User Bank ${userNum} Selected`);
+                  }}
+                  className={`py-1.5 px-2 rounded-md text-[9px] sm:text-[10px] font-mono font-black transition-all active-press col-span-1 sm:col-span-1 flex items-center justify-center gap-1 ${
+                    isSelected
+                      ? 'bg-[#F5D061] text-black ring-1 ring-[#F5D061] shadow-[0_0_12px_rgba(245,208,97,0.6)]'
+                      : 'bg-[#12141C] text-[#F5D061] hover:bg-[#1C1F2D] border border-[#F5D061]/30'
+                  }`}
+                >
+                  <span>U{userNum}</span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+  };
+
   // Active Sound Bank (B1..B16) & Style Bank (B1..B8)
   const [activeSoundBank, setActiveSoundBank] = useState<number>(() => {
     try {
@@ -720,6 +807,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     } catch {}
     return null;
   });
+  const lastPa5xStylePressMsRef = useRef<number>(0);
   const [isPlayingRhythm, setIsPlayingRhythm] = useState<boolean>(false);
   const [activeVariation, setActiveVariation] = useState<1 | 2 | 3 | 4>(1);
 
@@ -1186,10 +1274,23 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       }
 
       // 2. Stage Auto-Capture directly into the currently active Sound or Style pad
+      // Strict Sound vs Style separation:
+      // - Ch 1..15 Voices or MSB=1/120/121 Keyboard Sets/Programs MUST always capture into Sounds.
+      // - Ch 16 Style bank (MSB=0) or korg_style MUST always capture into Styles.
+      const isExplicitSoundEvent =
+        (ev.channel >= 1 && ev.channel <= 15) ||
+        ev.msb === 1 ||
+        ev.msb === 120 ||
+        ev.msb === 121 ||
+        ev.bankCategory === 'korg_perf' ||
+        ev.bankCategory === 'korg_kb_set' ||
+        ev.bankCategory === 'yamaha_xg';
+
       const isIncomingStyle =
-        (ev.channel === 16 && ev.msb === 0) ||
-        ev.bankCategory === 'korg_style' ||
-        ctx.stageViewMode === 'styles_scale';
+        !isExplicitSoundEvent &&
+        ((ev.channel === 16 && ev.msb === 0) ||
+          ev.bankCategory === 'korg_style' ||
+          (ctx.stageViewMode === 'styles_scale' && ev.channel === 16));
 
       if (isIncomingStyle) {
         const targetStyle =
@@ -1389,12 +1490,30 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     );
   };
 
-  const sendStylePadToKorg = (pad: CustomPadButton, autoStart: boolean = true) => {
+  const tryAcquirePa5xStyleLock = (): boolean => {
+    const isPa5xActive =
+      activeBrand !== 'yamaha' &&
+      (smartModelId === 'korg_pa5x' || midiEngine.isPa5xModelActive());
+    if (!isPa5xActive) return true;
+    const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowPerf - lastPa5xStylePressMsRef.current < 150) {
+      return false;
+    }
+    lastPa5xStylePressMsRef.current = nowPerf;
+    return true;
+  };
+
+  const sendStylePadToKorg = (
+    pad: CustomPadButton,
+    autoStart: boolean = true,
+    lockPreAcquired: boolean = false
+  ): boolean => {
+    if (!lockPreAcquired && !tryAcquirePa5xStyleLock()) {
+      return false;
+    }
+
     const normalizedStyle = normalizeStylePad(pad);
     const isSingleNumber = normalizedStyle.messageType === 'pc_only';
-    if (autoStart) {
-      setIsPlayingRhythm(true);
-    }
     if (activeBrand === 'yamaha') {
       sendYamahaStyleSelect(
         normalizedStyle.msb,
@@ -1403,40 +1522,43 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         normalizedStyle.name,
         yamahaModel
       );
-      if (autoStart) {
-        midiEngine.scheduleStyleAction(35, () => {
-          sendYamahaStyleStartStop('start', yamahaModel);
-        });
-      }
       const spec = getYamahaModelSpec(yamahaModel);
       showToast(
         isAr
           ? `إيقاع ${spec.shortLabel}: ${normalizedStyle.name}`
           : `${spec.shortLabel} Style: ${normalizedStyle.name}`
       );
-      return;
+      return true;
     }
-    midiEngine.sendStyleSelect(normalizedStyle.msb, normalizedStyle.lsb, normalizedStyle.pc, normalizedStyle.name, {
+
+    const isPa5xActive = smartModelId === 'korg_pa5x' || midiEngine.isPa5xModelActive();
+    const sent = midiEngine.sendStyleSelect(normalizedStyle.msb, normalizedStyle.lsb, normalizedStyle.pc, normalizedStyle.name, {
       singleNumberOnly: isSingleNumber,
       forceCh16: true,
-      autoStart,
+      isPa5x: isPa5xActive,
     });
+    if (!sent) {
+      return false;
+    }
     showToast(
       isSingleNumber
         ? (isAr ? `إيقاع مباشر (PC ${normalizedStyle.pc}): ${normalizedStyle.name}` : `Direct Style (PC ${normalizedStyle.pc}): ${normalizedStyle.name}`)
         : (isAr ? `تغيير الإيقاع: ${normalizedStyle.name}` : `Style: ${normalizedStyle.name}`)
     );
+    return true;
   };
 
   const aiStageSyncRef = useRef({
     stylesPads,
     sendStylePadToKorg,
+    tryAcquirePa5xStyleLock,
     jumpToSoundBank,
     jumpToStyleBank,
   });
   aiStageSyncRef.current = {
     stylesPads,
     sendStylePadToKorg,
+    tryAcquirePa5xStyleLock,
     jumpToSoundBank,
     jumpToStyleBank,
   };
@@ -1447,10 +1569,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       if (!detail?.padId) return;
       const targetPad = aiStageSyncRef.current.stylesPads.find((p) => p.id === detail.padId);
       if (!targetPad) return;
+      if (!aiStageSyncRef.current.tryAcquirePa5xStyleLock()) return;
       const page = typeof detail.page === 'number' ? detail.page : targetPad.page ?? 1;
-      setActiveStyleId(targetPad.id);
+      // Deselect previous active style button cleanly before activating the new single-player style
+      setActiveStyleId(null);
       aiStageSyncRef.current.jumpToStyleBank(page);
-      aiStageSyncRef.current.sendStylePadToKorg(targetPad, detail.autoStart !== false);
+      setActiveStyleId(targetPad.id);
+      aiStageSyncRef.current.sendStylePadToKorg(targetPad, detail.autoStart !== false, true);
     };
 
     const onSelectBank = (ev: Event) => {
@@ -1508,9 +1633,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       setActiveSoundId(pad.id);
       sendSoundPadToKorg(pad);
     } else {
+      if (!tryAcquirePa5xStyleLock()) {
+        return;
+      }
+      // Deselect previously active style button cleanly before activating the new style on Player 1
+      setActiveStyleId(null);
       setActiveStyleBank(pad.page ?? 1);
       setActiveStyleId(pad.id);
-      sendStylePadToKorg(pad, true);
+      sendStylePadToKorg(pad, true, true);
     }
   };
 
@@ -2693,72 +2823,20 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {/* Smooth Scrollable Style Buttons */}
             {render64StylesScrollGrid('landscape', true)}
 
-            {/* Variations / Main A-D & Break */}
-            <div className="text-[9px] sm:text-[10px] flex items-center justify-between gap-0.5 sm:gap-1 font-mono shrink-0 touch-pan-y">
-              {([1, 2, 3, 4] as const).map(v => {
-                const isVarActive = activeVariation === v;
-                const varLabel = activeBrand === 'yamaha' ? ['A', 'B', 'C', 'D'][v - 1] : `V${v}`;
-                const ptrKey = `l_vars_${v}`;
-                return (
-                  <button
-                    key={v}
-                    {...getPressProps(ptrKey, () => {
-                      setActiveVariation(v);
-                      if (activeBrand === 'yamaha') {
-                        sendYamahaStyleControl('variation', v, yamahaModel);
-                        showToast(`Main ${['A', 'B', 'C', 'D'][v - 1]}`);
-                      } else {
-                        midiEngine.sendStyleElement('variation', v);
-                        showToast(`Variation ${v}`);
-                      }
-                    })}
-                    className={`relative flex-1 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} font-black text-center active-press touch-pan-y ${
-                      isVarActive
-                        ? 'crystal-sapphire-jewel-active text-[#FFFFFF]'
-                        : 'crystal-sapphire-jewel text-sky-100'
-                    }`}
-                  >
-                    {varLabel}
-                  </button>
-                );
-              })}
-              <button
-                {...getPressProps('l_brks', () => {
-                  if (activeBrand === 'yamaha') {
-                    sendYamahaStyleControl('break', 1, yamahaModel);
-                  } else {
-                    midiEngine.sendStyleElement('break', 1);
-                  }
-                  showToast('Break');
-                })}
-                className={`px-2 sm:px-2.5 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y`}
-              >
-                {isAr ? 'بريك' : 'BRK'}
-              </button>
-            </div>
           </div>
           )}
 
           {/* SCALE BOX + CUSTOM PADS COLUMN (Two Independent Vertical Cards in All-in-One; Single Bottom-Right Card in Sounds+Scale & Styles+Scale) */}
           {stageViewMode === 'all' ? (
             <div className={`h-full min-h-0 flex flex-col ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
-              {/* 1. TOP INDEPENDENT SECTION: Dedicated Photo Album Frame (~15% shorter so bottom Scale Tuning expands) */}
+              {/* 1. TOP INDEPENDENT SECTION: Quick Organ Banks Switcher */}
               <div
                 ref={landscapeAlbumSlotRef}
                 className={`w-full basis-0 ${
-                  isCompactLandscape ? 'flex-[31] min-h-[66px] p-1' : 'flex-[44] min-h-[120px] p-1.5'
-                } bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[12px] flex flex-col overflow-hidden`}
+                  isCompactLandscape ? 'flex-[31] min-h-[66px]' : 'flex-[44] min-h-[120px]'
+                } rounded-[12px] flex flex-col overflow-hidden`}
               >
-                <StagePhotoAlbumBox
-                  images={albumImages}
-                  currentIndex={albumIndex}
-                  onChangeIndex={setAlbumIndex}
-                  onAddImagesClick={triggerOpenAlbumPicker}
-                  onDeleteCurrentImage={handleDeleteCurrentAlbumImage}
-                  heightClass="flex-1 min-h-0"
-                  compact={isCompactLandscape}
-                  isAr={isAr}
-                />
+                {renderQuickBankSwitcherBox(isCompactLandscape)}
               </div>
 
               {/* 2. BOTTOM INDEPENDENT SECTION: Expanded Complete Scale Tuning + Piano Keys + P0-P7 + M1-M4 */}
@@ -3009,26 +3087,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 {/* Compact 12-Key Blue & Black Scale Box OR Rectangular Swipe Photo Album (Exact Same Dimensions) */}
                 <div ref={landscapeAlbumSlotRef} className="w-full shrink-0">
                   {centerDisplayMode === 'album' ? (
-                    <StagePhotoAlbumBox
-                      images={albumImages}
-                      currentIndex={albumIndex}
-                      onChangeIndex={setAlbumIndex}
-                      onAddImagesClick={triggerOpenAlbumPicker}
-                      onDeleteCurrentImage={handleDeleteCurrentAlbumImage}
-                      heightClass={isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]'}
-                      compact={isCompactLandscape}
-                      isAr={isAr}
-                      transparentScaleOverlay={
-                        transparentScaleOnAlbum
-                          ? renderBlueBlackScaleKeys(
-                              'h-full',
-                              'h-[58%]',
-                              isCompactLandscape,
-                              { opacity: albumScaleOpacity / 100 }
-                            )
-                          : undefined
-                      }
-                    />
+                    <div className={isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]'}>
+                      {renderQuickBankSwitcherBox(isCompactLandscape)}
+                    </div>
                   ) : (
                     renderBlueBlackScaleKeys(
                       isCompactLandscape ? 'h-[94px]' : 'h-[138px] lg:h-[158px]',
@@ -3237,49 +3298,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {/* Smooth Scrollable 64 Style Buttons */}
             {render64StylesScrollGrid('landscape', false)}
 
-            {/* Variations / Main A-D & Break */}
-            <div className="text-[9px] sm:text-[10px] flex items-center justify-between gap-0.5 sm:gap-1 font-mono shrink-0 touch-pan-y">
-              {([1, 2, 3, 4] as const).map(v => {
-                const isVarActive = activeVariation === v;
-                const varLabel = activeBrand === 'yamaha' ? ['A', 'B', 'C', 'D'][v - 1] : `V${v}`;
-                const ptrKey = `l_var_${v}`;
-                return (
-                  <button
-                    key={v}
-                    {...getPressProps(ptrKey, () => {
-                      setActiveVariation(v);
-                      if (activeBrand === 'yamaha') {
-                        sendYamahaStyleControl('variation', v, yamahaModel);
-                        showToast(`Main ${['A', 'B', 'C', 'D'][v - 1]}`);
-                      } else {
-                        midiEngine.sendStyleElement('variation', v);
-                        showToast(`Variation ${v}`);
-                      }
-                    })}
-                    className={`relative flex-1 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} font-black text-center active-press touch-pan-y ${
-                      isVarActive
-                        ? 'crystal-sapphire-jewel-active text-[#FFFFFF]'
-                        : 'crystal-sapphire-jewel text-sky-100'
-                    }`}
-                  >
-                    {varLabel}
-                  </button>
-                );
-              })}
-              <button
-                {...getPressProps('l_brk', () => {
-                  if (activeBrand === 'yamaha') {
-                    sendYamahaStyleControl('break', 1, yamahaModel);
-                  } else {
-                    midiEngine.sendStyleElement('break', 1);
-                  }
-                  showToast('Break');
-                })}
-                className={`px-1.5 sm:px-2.5 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} crystal-cyan-jewel text-cyan-100 font-black text-center active-press touch-pan-y`}
-              >
-                {isAr ? 'بريك' : 'BRK'}
-              </button>
-            </div>
           </div>
           )}
 
@@ -3740,25 +3758,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {/* Vertical Mode Blue & Black Scale Box OR Rectangular Swipe Photo Album (Exact Same Dimensions) */}
             <div ref={portraitAlbumSlotRef} className="w-full shrink-0">
               {centerDisplayMode === 'album' ? (
-                <StagePhotoAlbumBox
-                  images={albumImages}
-                  currentIndex={albumIndex}
-                  onChangeIndex={setAlbumIndex}
-                  onAddImagesClick={triggerOpenAlbumPicker}
-                  onDeleteCurrentImage={handleDeleteCurrentAlbumImage}
-                  heightClass="h-36 sm:h-40"
-                  isAr={isAr}
-                  transparentScaleOverlay={
-                    transparentScaleOnAlbum
-                      ? renderBlueBlackScaleKeys(
-                          'h-full',
-                          'h-[58%]',
-                          false,
-                          { opacity: albumScaleOpacity / 100 }
-                        )
-                      : undefined
-                  }
-                />
+                <div className="h-36 sm:h-40">
+                  {renderQuickBankSwitcherBox(false)}
+                </div>
               ) : (
                 renderBlueBlackScaleKeys('h-36 sm:h-40', 'h-[58%]')
               )}

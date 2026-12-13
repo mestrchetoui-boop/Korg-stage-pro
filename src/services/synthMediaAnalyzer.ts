@@ -1137,6 +1137,7 @@ export async function analyzeSelectedFileForCopilot(
   const isStandaloneKorgSetContainer =
     !isZipSetContainer &&
     (ext === 'set' ||
+      ext === 'sty' ||
       ext === 'pcg' ||
       ext === 'prg' ||
       ext === 'prf' ||
@@ -1154,7 +1155,9 @@ export async function analyzeSelectedFileForCopilot(
         loadedSet = await readSetFromZip(file);
       } else {
         const canonicalFolder =
-          ext === 'pcg' || ext === 'prg'
+          ext === 'sty'
+            ? 'STYLE'
+            : ext === 'pcg' || ext === 'prg'
             ? 'SOUND'
             : ext === 'prf' || ext === 'kst' || ext === 'cmb'
               ? 'PERFORM'

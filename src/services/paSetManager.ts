@@ -115,6 +115,23 @@ export interface PcmMemoryReport {
   exceedsExpanded: boolean;
 }
 
+export interface SeparatedPaSoundEntry extends ExtractedSoundBankEntry {
+  bucket: 'sound';
+  targetRouting: 'sound';
+  isKeyboardSetOrPerf: boolean;
+}
+
+export interface SeparatedPaStyleEntry extends ExtractedStyleEntry {
+  bucket: 'style';
+  targetChannel: 16;
+}
+
+export interface SeparatedPa4xPa5xMemory {
+  isPa4xOrPa5xSource: boolean;
+  sounds: SeparatedPaSoundEntry[];
+  styles: SeparatedPaStyleEntry[];
+}
+
 export interface ParsedPaSet {
   setName: string;
   totalSizeBytes: number;
@@ -132,6 +149,7 @@ export interface ParsedPaSet {
   reclaimableBytes: number;
   extractedSounds: ExtractedSoundBankEntry[];
   extractedStyles: ExtractedStyleEntry[];
+  separatedMemory: SeparatedPa4xPa5xMemory;
   rawFilesMap: Map<string, Uint8Array>;
 }
 
@@ -516,7 +534,7 @@ function analyzeRawFilesMap(
     }
   }
 
-  // Extract styles metadata
+  // Extract styles metadata strictly on Control Channel 16 (MSB = 0)
   const extractedStyles: ExtractedStyleEntry[] = assets
     .filter((a) => a.kind === 'style')
     .map((styleAsset, idx) => ({
@@ -527,6 +545,57 @@ function analyzeRawFilesMap(
       lsb: Math.floor(idx / 32) + 1,
       pc: (idx % 128),
     }));
+
+  // Strict automatic memory separation for Pa4X / Pa5X sets:
+  // - Sounds bucket: .PCG Sound banks + .KST/.PRF Keyboard Sets/Performances (never MSB=0 Style entries)
+  // - Styles bucket: .STY Style files routed exclusively to Channel 16 Control (never Sound channel voices)
+  const isPa4xOrPa5xSource =
+    /pa4x|pa5x/i.test(setName) ||
+    assets.some(
+      (a) =>
+        a.fileName.toUpperCase().endsWith('.KST') ||
+        a.path.toUpperCase().includes('KEYBOARDSET') ||
+        /pa4x|pa5x/i.test(a.path)
+    );
+
+  const separatedSounds: SeparatedPaSoundEntry[] = extractedSounds.map((snd) => ({
+    ...snd,
+    msb: snd.msb === 0 ? 121 : snd.msb,
+    bucket: 'sound',
+    targetRouting: 'sound',
+    isKeyboardSetOrPerf: false,
+  }));
+
+  assets
+    .filter((a) => a.kind === 'performance')
+    .forEach((pa, idx) => {
+      const perfNames = pa.extractedNames.length > 0 ? pa.extractedNames.slice(0, 24) : [stripExtension(pa.fileName)];
+      const bankIdx = Math.max(0, Math.min(15, idx % 16));
+      perfNames.forEach((rawName, slotIdx) => {
+        separatedSounds.push({
+          id: `ext_kset_${idx}_${slotIdx}`,
+          name: rawName.slice(0, 18),
+          sourceFile: pa.fileName,
+          bankType: 'user_sound',
+          userBankIndex: (bankIdx % 8) + 1,
+          msb: 1,
+          lsb: bankIdx,
+          pc: slotIdx % 40,
+          isUsedInSet: true,
+          hasLinkedSamples: false,
+          bucket: 'sound',
+          targetRouting: 'sound',
+          isKeyboardSetOrPerf: true,
+        });
+      });
+    });
+
+  const separatedStyles: SeparatedPaStyleEntry[] = extractedStyles.map((st) => ({
+    ...st,
+    msb: 0,
+    bucket: 'style',
+    targetChannel: 16,
+  }));
 
   const pcmTotalBytes = assets
     .filter((a) => a.kind === 'pcm' || a.kind === 'multisample')
@@ -549,6 +618,11 @@ function analyzeRawFilesMap(
     reclaimableBytes,
     extractedSounds,
     extractedStyles,
+    separatedMemory: {
+      isPa4xOrPa5xSource,
+      sounds: separatedSounds,
+      styles: separatedStyles,
+    },
     rawFilesMap,
   };
 }
@@ -1739,7 +1813,8 @@ export function buildExtractableSetItems(parsedSet: ParsedPaSet | null): Extract
     names.forEach((rawName, j) => {
       const displayName = rawName.slice(0, 22);
       const triplet = pa.referencedTriplets[j] || pa.referencedTriplets[0];
-      const msb = triplet ? triplet.msb : 0;
+      // Strict isolation: Keyboard Sets / Performances NEVER use MSB = 0 (which selects Styles on Ch 16)
+      const msb = triplet && triplet.msb !== 0 ? triplet.msb : 1;
       const lsb = triplet ? triplet.lsb : (idx % 16);
       const pc = triplet ? triplet.pc : (j % 40);
       items.push({
@@ -1762,6 +1837,66 @@ export function buildExtractableSetItems(parsedSet: ParsedPaSet | null): Extract
   });
 
   return items;
+}
+
+/**
+ * Converts a parsed Korg Pa4X/Pa5X SET into strictly separated Stage Sound & Style pad lists.
+ * Sounds only route to Sound banks/channels; Styles only route to Channel 16 Control (MSB=0).
+ */
+export function buildSeparatedStagePadsFromParsedSet(parsedSet: ParsedPaSet): {
+  soundPads: CustomPadButton[];
+  stylePads: CustomPadButton[];
+} {
+  const colors: CustomPadButton['color'][] = ['amber', 'cyan', 'emerald', 'purple', 'blue', 'orange', 'red', 'pink'];
+  const soundPads: CustomPadButton[] = parsedSet.separatedMemory.sounds.slice(0, 640).map((snd, idx) => {
+    const bankIdx = Math.floor(idx / 40);
+    const slotIdx = idx % 40;
+    return {
+      id: `pa_sep_snd_${idx}`,
+      slotIndex: slotIdx,
+      page: bankIdx + 1,
+      subPage: Math.floor(slotIdx / 8) + 1,
+      type: 'sound',
+      name: snd.name,
+      msb: snd.isKeyboardSetOrPerf ? 1 : (snd.msb === 0 ? 121 : snd.msb),
+      lsb: snd.isKeyboardSetOrPerf ? bankIdx : snd.lsb,
+      pc: snd.isKeyboardSetOrPerf ? slotIdx : snd.pc,
+      bankNumber: bankIdx,
+      performanceNumber: slotIdx + 1,
+      color: colors[idx % colors.length],
+      channel: snd.isKeyboardSetOrPerf ? 'ch16' : 1,
+      capturedRaw: snd.isKeyboardSetOrPerf
+        ? undefined
+        : {
+            channel: 1,
+            msb: snd.msb === 0 ? 121 : snd.msb,
+            lsb: snd.lsb,
+            pc: snd.pc,
+          },
+      isEmpty: false,
+    };
+  });
+
+  const stylePads: CustomPadButton[] = parsedSet.separatedMemory.styles.slice(0, 64).map((st, idx) => {
+    const bankIdx = Math.floor(idx / 8);
+    const slotIdx = idx % 8;
+    return {
+      id: `pa_sep_sty_${idx}`,
+      slotIndex: slotIdx,
+      page: bankIdx + 1,
+      type: 'style',
+      name: st.name,
+      msb: 0,
+      lsb: st.lsb,
+      pc: st.pc,
+      messageType: 'bank_pc',
+      color: colors[(idx + 2) % colors.length],
+      channel: 16,
+      isEmpty: false,
+    };
+  });
+
+  return { soundPads, stylePads };
 }
 
 function addTokensFromString(target: Set<string>, text: string) {
