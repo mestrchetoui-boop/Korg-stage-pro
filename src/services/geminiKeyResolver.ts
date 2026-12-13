@@ -34,8 +34,8 @@ export function getBuiltInDefaultGeminiKey(): string {
 }
 
 function readLocalStorageGeminiKey(): string {
-  if (typeof window === 'undefined' || !window.localStorage) return '';
   try {
+    if (typeof window === 'undefined' || !window.localStorage) return '';
     for (const storageKey of LEGACY_STORAGE_KEYS) {
       const val = window.localStorage.getItem(storageKey);
       if (isValidApiKey(val)) {
@@ -106,8 +106,8 @@ export function hasValidGeminiApiKey(): boolean {
 }
 
 export function saveResolvedGeminiApiKey(key: string): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
   try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
     const trimmed = (key || '').trim();
     if (!trimmed) {
       window.localStorage.removeItem(LOCAL_GEMINI_KEY_STORAGE);

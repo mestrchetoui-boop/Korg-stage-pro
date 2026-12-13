@@ -91,11 +91,11 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
     };
 
     updateSize();
-    const ro = new ResizeObserver(updateSize);
-    ro.observe(el);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
+    ro?.observe(el);
     window.addEventListener('resize', updateSize);
     return () => {
-      ro.disconnect();
+      ro?.disconnect();
       window.removeEventListener('resize', updateSize);
     };
   }, []);

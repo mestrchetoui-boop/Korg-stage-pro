@@ -184,8 +184,8 @@ class AppAutoUpdateManager {
     if (window.location.pathname.endsWith('korg-offline.html')) return;
 
     const boot = async () => {
-      if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-        try {
+      try {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
           const registration = await navigator.serviceWorker.register('./sw.js', {
             updateViaCache: 'none',
           });
@@ -198,45 +198,55 @@ class AppAutoUpdateManager {
             const installing = registration.installing;
             if (!installing) return;
             installing.addEventListener('statechange', () => {
-              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              if (installing.state === 'installed' && navigator.serviceWorker?.controller) {
                 installing.postMessage({ type: 'SKIP_WAITING' });
               }
             });
           });
-        } catch {
-          // Silently ignore if SW registration is unavailable
         }
+      } catch {
+        // Silently ignore if SW registration is unavailable
       }
 
       // Check immediately on startup
-      void this.checkNow(true);
+      try {
+        void this.checkNow(true);
+      } catch {}
     };
 
-    if (document.readyState === 'complete') {
-      void boot();
-    } else {
-      window.addEventListener('load', () => void boot(), { once: true });
-    }
-
-    // Silent background check every 3 minutes when online
-    window.setInterval(() => {
-      if (navigator.onLine && !this.state.isUpdating) {
-        void this.checkNow(false);
+    try {
+      if (document.readyState === 'complete') {
+        void boot();
+      } else {
+        window.addEventListener('load', () => void boot(), { once: true });
       }
-    }, CHECK_INTERVAL_MS);
 
-    // Silent re-check when connection is restored or app returns to foreground
-    window.addEventListener('online', () => {
-      void this.checkNow(false);
-    });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        const now = Date.now();
-        if (now - this.lastCheckAt >= 20_000) {
+      // Silent background check every 3 minutes when online
+      window.setInterval(() => {
+        try {
+          if (navigator.onLine && !this.state.isUpdating) {
+            void this.checkNow(false);
+          }
+        } catch {}
+      }, CHECK_INTERVAL_MS);
+
+      // Silent re-check when connection is restored or app returns to foreground
+      window.addEventListener('online', () => {
+        try {
           void this.checkNow(false);
-        }
-      }
-    });
+        } catch {}
+      });
+      document.addEventListener('visibilitychange', () => {
+        try {
+          if (document.visibilityState === 'visible') {
+            const now = Date.now();
+            if (now - this.lastCheckAt >= 20_000) {
+              void this.checkNow(false);
+            }
+          }
+        } catch {}
+      });
+    } catch {}
   }
 
   private async fetchVersionFromBase(baseUrl: string): Promise<Partial<AppVersionPayload> | null> {

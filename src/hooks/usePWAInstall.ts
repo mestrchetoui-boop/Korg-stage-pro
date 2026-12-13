@@ -12,15 +12,20 @@ export function usePWAInstall() {
 
   useEffect(() => {
     // Detect standalone mode (already running as installed PWA)
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
+    try {
+      const hasMatchMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function';
+      const isStandalone =
+        (hasMatchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        (window.navigator as unknown as { standalone?: boolean })?.standalone === true;
+      setIsInstalled(Boolean(isStandalone));
+    } catch {}
 
     // Detect iOS devices (iPhone, iPad)
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
-    setIsIOS(isIOSDevice);
+    try {
+      const userAgent = (window.navigator?.userAgent || '').toLowerCase();
+      const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
+      setIsIOS(isIOSDevice);
+    } catch {}
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();

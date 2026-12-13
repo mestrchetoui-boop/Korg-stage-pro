@@ -19,37 +19,39 @@ export const FULL_BACKUP_FILENAME = 'Korg_Yamaha_Pro_Backup.json';
 export function createBackupPayload(): KorgBackupPayload {
   const settings: Record<string, string> = {};
 
-  if (typeof window !== 'undefined' && window.localStorage) {
-    // Ensure core engine state is flushed to localStorage before collecting all keys
-    try {
-      const model = midiEngine.getModel();
-      const protocol = midiEngine.getTuningProtocol();
-      const channels = midiEngine.getChannels();
-      if (!localStorage.getItem('korg_selected_model_id')) {
-        localStorage.setItem('korg_selected_model_id', model.id);
-      }
-      if (!localStorage.getItem('korg_tuning_protocol')) {
-        localStorage.setItem('korg_tuning_protocol', protocol);
-      }
-      if (!localStorage.getItem('korg_midi_channels')) {
-        localStorage.setItem('korg_midi_channels', JSON.stringify(channels));
-      }
-      const bassState = autoBassEngine.getState();
-      if (!localStorage.getItem('korg_auto_bass_channel_v2')) {
-        localStorage.setItem('korg_auto_bass_channel_v2', String(bassState.channel));
-      }
-    } catch (_) {}
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      // Ensure core engine state is flushed to localStorage before collecting all keys
+      try {
+        const model = midiEngine.getModel();
+        const protocol = midiEngine.getTuningProtocol();
+        const channels = midiEngine.getChannels();
+        if (!localStorage.getItem('korg_selected_model_id')) {
+          localStorage.setItem('korg_selected_model_id', model.id);
+        }
+        if (!localStorage.getItem('korg_tuning_protocol')) {
+          localStorage.setItem('korg_tuning_protocol', protocol);
+        }
+        if (!localStorage.getItem('korg_midi_channels')) {
+          localStorage.setItem('korg_midi_channels', JSON.stringify(channels));
+        }
+        const bassState = autoBassEngine.getState();
+        if (!localStorage.getItem('korg_auto_bass_channel_v2')) {
+          localStorage.setItem('korg_auto_bass_channel_v2', String(bassState.channel));
+        }
+      } catch (_) {}
 
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(BACKUP_KEY_PREFIX) && !EXCLUDED_KEYS.has(key)) {
-        const value = localStorage.getItem(key);
-        if (value !== null) {
-          settings[key] = value;
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(BACKUP_KEY_PREFIX) && !EXCLUDED_KEYS.has(key)) {
+          const value = localStorage.getItem(key);
+          if (value !== null) {
+            settings[key] = value;
+          }
         }
       }
     }
-  }
+  } catch (_) {}
 
   return {
     app: 'KORG Oriental Commander',

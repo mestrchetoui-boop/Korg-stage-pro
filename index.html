@@ -19,8 +19,139 @@
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" />
   </head>
-  <body class="bg-[#050507] text-[#F8FAFC] antialiased selection:bg-[#38BDF8]/30 selection:text-[#BAE6FD] min-h-[100dvh] h-auto w-[100vw] m-0 p-0 border-0">
-    <div id="root" class="min-h-[100dvh] h-auto w-[100vw] m-0 p-0 border-0 rounded-none bg-[#050507]"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body class="bg-[#050507] text-[#F8FAFC] antialiased selection:bg-[#38BDF8]/30 selection:text-[#BAE6FD] min-h-screen min-h-[100dvh] h-auto w-[100vw] m-0 p-0 border-0">
+    <!-- Instant Royal Black & Gold Boot Splash (auto-dismissed on mount or max 900ms) -->
+    <div
+      id="korg-boot-splash"
+      style="position:fixed;inset:0;z-index:99999;background:radial-gradient(circle at 50% 42%,rgba(245,208,97,0.12) 0%,#050507 62%);background-color:#050507;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;transition:opacity 0.22s ease;pointer-events:none;"
+    >
+      <div style="width:54px;height:54px;border-radius:16px;background:linear-gradient(145deg,#181307,#09090D);border:1px solid rgba(245,208,97,0.45);box-shadow:0 0 28px rgba(245,208,97,0.22),inset 0 1px 0 rgba(253,230,138,0.25);display:flex;align-items:center;justify-content:center;">
+        <span style="color:#F5D061;font-family:Cairo,-apple-system,BlinkMacSystemFont,sans-serif;font-weight:900;font-size:20px;letter-spacing:0.5px;">K&amp;Y</span>
+      </div>
+      <div style="text-align:center;font-family:Cairo,-apple-system,BlinkMacSystemFont,sans-serif;">
+        <div style="color:#F5D061;font-weight:900;font-size:17px;letter-spacing:0.4px;">Korg &amp; Yamaha Pro</div>
+        <div style="color:#D4AF37;font-weight:700;font-size:10px;letter-spacing:2.4px;margin-top:3px;">WAEL CHETOUI</div>
+      </div>
+      <div style="width:128px;height:3px;border-radius:999px;background:rgba(245,208,97,0.16);overflow:hidden;">
+        <div id="korg-boot-bar" style="width:45%;height:100%;border-radius:999px;background:linear-gradient(90deg,#B4831D,#F5D061,#FDE68A);transform:translateX(-20%);transition:transform 0.75s ease;"></div>
+      </div>
+    </div>
+
+    <div id="root" class="min-h-screen min-h-[100dvh] h-auto w-[100vw] m-0 p-0 border-0 rounded-none bg-[#050507]"></div>
+
+    <script>
+      (function () {
+        // 1. Safe localStorage / sessionStorage guard ONLY when WebView denies access
+        function ensureSafeStorage(propName) {
+          try {
+            var s = window[propName];
+            if (s) {
+              var probe = '__korg_probe__';
+              s.setItem(probe, '1');
+              s.removeItem(probe);
+              return;
+            }
+          } catch (_) {
+            try {
+              var mem = {};
+              var memStorage = {
+                get length() { return Object.keys(mem).length; },
+                key: function (i) { return Object.keys(mem)[i] || null; },
+                getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, String(k)) ? mem[String(k)] : null; },
+                setItem: function (k, v) { mem[String(k)] = String(v); },
+                removeItem: function (k) { delete mem[String(k)]; },
+                clear: function () { mem = {}; }
+              };
+              Object.defineProperty(window, propName, { value: memStorage, configurable: true });
+            } catch (__) {}
+          }
+        }
+        ensureSafeStorage('localStorage');
+        ensureSafeStorage('sessionStorage');
+
+        // 2. Royal Boot Splash controller (guaranteed hide <= 900ms)
+        var splashHidden = false;
+        function hideBootSplash() {
+          if (splashHidden) return;
+          splashHidden = true;
+          var el = document.getElementById('korg-boot-splash');
+          if (!el) return;
+          try {
+            el.style.opacity = '0';
+            window.setTimeout(function () {
+              try {
+                if (el && el.parentNode) el.parentNode.removeChild(el);
+              } catch (_) {}
+            }, 240);
+          } catch (_) {}
+        }
+        window.__hideBootSplash = hideBootSplash;
+
+        try {
+          var bar = document.getElementById('korg-boot-bar');
+          if (bar) {
+            window.setTimeout(function () {
+              try { bar.style.transform = 'translateX(135%)'; } catch (_) {}
+            }, 30);
+          }
+        } catch (_) {}
+
+        window.setTimeout(hideBootSplash, 900);
+
+        // 3. Global pre-React error & unsupported-API shield (prevents Black Screen on old tablets)
+        function isNonFatalApiError(msg) {
+          if (!msg) return false;
+          return /requestMIDIAccess|Web\s*MIDI|MIDI|AudioContext|webkitAudioContext|wakeLock|requestFullscreen|ResizeObserver|ServiceWorker|localStorage|sessionStorage|indexedDB|WebSocket|Script error|AbortError|NotAllowedError|SecurityError/i.test(String(msg));
+        }
+
+        function renderFatalFallback(detailText) {
+          hideBootSplash();
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0) return;
+          try {
+            root.innerHTML =
+              '<div style="min-height:100vh;width:100%;display:flex;align-items:center;justify-content:center;padding:20px;background:#050507;color:#F8FAFC;font-family:Cairo,-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;" dir="rtl">' +
+                '<div style="max-width:420px;width:100%;border-radius:16px;background:linear-gradient(180deg,#0E0E13,#050507);border:1px solid rgba(245,208,97,0.45);padding:22px;box-shadow:0 18px 46px rgba(0,0,0,0.92);">' +
+                  '<div style="color:#F5D061;font-weight:900;font-size:17px;margin-bottom:8px;">Korg &amp; Yamaha Pro</div>' +
+                  '<div style="color:#FDE68A;font-weight:700;font-size:13px;margin-bottom:8px;">حدث تعثّر مؤقت أثناء تحميل الواجهة على هذا المتصفح</div>' +
+                  '<div style="color:#CBD5E1;font-size:12px;line-height:1.6;margin-bottom:16px;">جميع إعدادات القنوات والأصوات والتفعيل محفوظة بأمان. اضغط إعادة التحميل السريع للمتابعة.</div>' +
+                  (detailText ? '<div style="margin-bottom:14px;padding:8px;border-radius:10px;background:#050507;color:#94A3B8;font-size:10px;word-break:break-word;direction:ltr;">' + String(detailText).replace(/</g, '&lt;').slice(0, 180) + '</div>' : '') +
+                  '<button type="button" onclick="try{window.location.reload()}catch(e){}" style="cursor:pointer;padding:10px 20px;border-radius:12px;border:none;background:linear-gradient(180deg,#FDE68A,#D4AF37);color:#0B0D12;font-weight:900;font-size:13px;">إعادة تحميل سريع · Reload</button>' +
+                '</div>' +
+              '</div>';
+          } catch (_) {}
+        }
+        window.__renderBootFallback = renderFatalFallback;
+
+        window.addEventListener('error', function (event) {
+          try {
+            var msg = (event && (event.message || (event.error && event.error.message))) || '';
+            if (isNonFatalApiError(msg)) {
+              if (event && typeof event.preventDefault === 'function') event.preventDefault();
+              return true;
+            }
+            var root = document.getElementById('root');
+            if (!root || root.childElementCount === 0) {
+              renderFatalFallback(msg);
+            }
+          } catch (_) {}
+          return false;
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (event) {
+          try {
+            var reason = event && event.reason;
+            var msg = reason && reason.message ? reason.message : String(reason || '');
+            if (isNonFatalApiError(msg) || !document.getElementById('root') || document.getElementById('root').childElementCount > 0) {
+              if (event && typeof event.preventDefault === 'function') event.preventDefault();
+            } else {
+              if (event && typeof event.preventDefault === 'function') event.preventDefault();
+              renderFatalFallback(msg);
+            }
+          } catch (_) {}
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx" onerror="window.__renderBootFallback && window.__renderBootFallback('Module load failed')"></script>
   </body>
 </html>

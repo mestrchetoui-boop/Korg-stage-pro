@@ -49,55 +49,65 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     }
   };
 
+  private resolveIsAr(): boolean {
+    if (this.props.lang === 'ar') return true;
+    if (this.props.lang === 'en') return false;
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('korg_lang') === 'ar';
+    } catch {
+      return true;
+    }
+  }
+
   public render(): React.ReactNode {
     if (!this.state.hasError) {
       return this.props.children;
     }
 
-    const isAr = this.props.lang === 'ar';
+    const isAr = this.resolveIsAr();
 
     return (
       <div
         dir={isAr ? 'rtl' : 'ltr'}
-        className="min-h-[260px] w-full flex items-center justify-center p-4 bg-[#050507] text-[#F8FAFC]"
+        className="min-h-screen min-h-[100dvh] w-full flex items-center justify-center p-4 bg-[#050507] text-[#F8FAFC]"
       >
-        <div className="max-w-md w-full rounded-[14px] bg-gradient-to-b from-[#09090D] to-[#050507] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_16px_40px_rgba(0,0,0,0.9)] space-y-4 text-center">
-          <div className="w-12 h-12 mx-auto rounded-xl bg-amber-500/15 shadow-[inset_0_1px_0_rgba(251,191,36,0.22)] flex items-center justify-center text-amber-400">
+        <div className="max-w-md w-full rounded-[16px] bg-gradient-to-b from-[#121008] via-[#0B0B0F] to-[#050507] border border-[#F5D061]/45 p-5 shadow-[inset_0_1px_0_rgba(253,230,138,0.22),0_18px_46px_rgba(0,0,0,0.92)] space-y-4 text-center">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-[#F5D061]/15 border border-[#F5D061]/35 shadow-[0_0_18px_rgba(245,208,97,0.22),inset_0_1px_0_rgba(253,230,138,0.25)] flex items-center justify-center text-[#F5D061]">
             <AlertTriangle className="w-6 h-6" />
           </div>
 
           <div className="space-y-1.5">
-            <h2 className="text-base font-black text-[#F8FAFC]">
+            <h2 className="text-base font-black text-[#F5D061]">
               {isAr ? 'تم تفعيل الحماية التلقائية للواجهة' : 'Safe Display Protection Active'}
             </h2>
-            <p className="text-xs text-neutral-300 leading-relaxed">
+            <p className="text-xs text-[#FDE68A]/85 leading-relaxed">
               {isAr
-                ? 'تم احتواء خطأ عرض مؤقت بأمان دون إغلاق التطبيق. جميع أصواتك وإيقاعاتك وألوانك وإعدادات الـ MIDI محفوظة بالكامل 100%.'
-                : 'A temporary display error was safely contained. All your sounds, styles, colors, and MIDI settings remain 100% preserved.'}
+                ? 'تم احتواء خطأ عرض مؤقت بأمان لمنع الشاشة السوداء. جميع أصواتك وإيقاعاتك وإعدادات القنوات والتفعيل محفوظة بالكامل 100%.'
+                : 'A temporary display error was safely contained to prevent a black screen. All your sounds, styles, channels, and activation remain 100% preserved.'}
             </p>
             {this.state.errorMessage && (
-              <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[10px] font-mono text-neutral-400 break-words">
+              <div className="mt-2 px-3 py-1.5 rounded-lg bg-[#050507] border border-[#F5D061]/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[10px] font-mono text-neutral-400 break-words">
                 {this.state.errorMessage}
               </div>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={this.handleReset}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_6px_16px_rgba(16,185,129,0.28)] text-xs font-black active:scale-95"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] hardware-keycap-gold text-[#0B0D12] shadow-[0_6px_16px_rgba(245,208,97,0.3)] text-xs font-black active:scale-95"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>{isAr ? 'إعادة المحاولة' : 'Try Again'}</span>
+              <span>{isAr ? 'استعادة الواجهة' : 'Restore View'}</span>
             </button>
             <button
               type="button"
               onClick={this.handleSafeReload}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#12131A] hover:bg-[#1A1C26] text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.75)] text-xs font-black active:scale-95"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#12131A] hover:bg-[#1A1C26] border border-[#F5D061]/30 text-[#F5D061] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.75)] text-xs font-black active:scale-95"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>{isAr ? 'إعادة تحميل آمنة' : 'Safe Reload'}</span>
+              <span>{isAr ? 'إعادة تحميل سريع' : 'Quick Reload'}</span>
             </button>
           </div>
         </div>

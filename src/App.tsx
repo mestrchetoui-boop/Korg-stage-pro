@@ -301,6 +301,13 @@ export default function App() {
 
   // Persist user settings automatically (keep structural layout LTR across all languages)
   useEffect(() => {
+    try {
+      const win = window as Window & { __hideBootSplash?: () => void };
+      win.__hideBootSplash?.();
+    } catch {}
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dir = 'ltr';
     document.documentElement.lang = lang;
     try { localStorage.setItem('korg_lang', lang); } catch {}
@@ -1179,7 +1186,7 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto [@media(orientation:landscape)]:h-[100dvh] [@media(orientation:landscape)]:overflow-hidden w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
+      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto [@media(orientation:landscape)]:h-screen [@media(orientation:landscape)]:h-[100dvh] [@media(orientation:landscape)]:overflow-hidden w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
     >
       <div dir="ltr" className="flex-1 min-h-0 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] [@media(orientation:landscape)]:overflow-hidden">
       

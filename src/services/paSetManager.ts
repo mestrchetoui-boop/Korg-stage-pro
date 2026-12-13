@@ -1356,9 +1356,9 @@ export function importSelectedSoundsToStageBank(
   targetPage: number = 1
 ): number {
   const safePage = Math.max(1, Math.min(16, Math.round(Number(targetPage) || 1)));
-  const existingRaw = localStorage.getItem('korg_arabscale_sounds');
   let existingPads: CustomPadButton[] = [];
   try {
+    const existingRaw = localStorage.getItem('korg_arabscale_sounds');
     if (existingRaw) {
       const parsed = JSON.parse(existingRaw);
       if (Array.isArray(parsed)) existingPads = parsed;
@@ -1414,7 +1414,9 @@ export function importSelectedSoundsToStageBank(
   });
 
   const otherBankPads = existingPads.filter((p) => (p.page ?? 1) !== safePage);
-  localStorage.setItem('korg_arabscale_sounds', JSON.stringify([...updatedTargetPads, ...otherBankPads]));
+  try {
+    localStorage.setItem('korg_arabscale_sounds', JSON.stringify([...updatedTargetPads, ...otherBankPads]));
+  } catch {}
   return slice.length;
 }
 

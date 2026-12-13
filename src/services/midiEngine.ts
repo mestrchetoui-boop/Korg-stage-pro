@@ -16,7 +16,13 @@ import {
   getKorgScaleCentsByte,
 } from '../utils/scaleTuning';
 
-export const NativeMidi = registerPlugin<any>('NativeMidi');
+export const NativeMidi = (() => {
+  try {
+    return registerPlugin<any>('NativeMidi');
+  } catch {
+    return null;
+  }
+})();
 
 export type TuningProtocol =
   | 'korg_pa3x_gs'
@@ -939,12 +945,26 @@ class MidiEngine {
     }
 
     try {
+      if (
+        typeof navigator === 'undefined' ||
+        !('requestMIDIAccess' in navigator) ||
+        typeof navigator.requestMIDIAccess !== 'function'
+      ) {
+        throw new Error('Web MIDI API unsupported');
+      }
       this.midiAccess = await navigator.requestMIDIAccess({ sysex: true });
       this.sysexEnabled = true;
       this.isSimulationMode = false;
       this.log('system', 'in', 'تم تهيئة اتصال MIDI بنجاح مع صلاحية SysEx الكاملة!', 'INIT_SYSEX_OK');
     } catch (sysexErr: unknown) {
       try {
+        if (
+          typeof navigator === 'undefined' ||
+          !('requestMIDIAccess' in navigator) ||
+          typeof navigator.requestMIDIAccess !== 'function'
+        ) {
+          throw new Error('Web MIDI API unsupported');
+        }
         this.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
         this.sysexEnabled = false;
         this.isSimulationMode = false;
