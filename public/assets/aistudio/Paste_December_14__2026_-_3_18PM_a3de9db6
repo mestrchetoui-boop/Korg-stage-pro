@@ -1,0 +1,655 @@
+في ملفات src/services/midiEngine.ts و src/services/protocolRouter.ts
+
+أ) في src/services/midiEngine.ts
+
+1) دالة إرسال الأصوات الموحدة (sendUnifiedSoundBurst — ببروتوكول Pa700 الموحّد على Ch 16 لجميع موديلات Korg Pa):
+
+Ts
+/**
+   * Unified Pa700-Style Zero-Latency Sound Recall Engine (Applies to ALL Korg PA models):
+   * - korg_perf / korg_kb_set (Pa5X, Pa4X, Pa3X, Pa1000, Pa700, Pa600, Pa900, Pa800, Pa500, Pa300):
+   *   Ch 16 Control · Bank Select MSB=1 -> LSB=Bank -> PC=Perf-1.
+   * - yamaha (PSR-A5000 / Genos / SX / A3000 / OR700): Ch 16 Control · Registration / Voice (MSB=1, LSB=Bank, PC=Perf-1).
+   * - synth (Kronos / Triton / M3 / Roland / Nord): Ch 1 Global ONLY · Program / Combi (MSB=0, LSB=Bank, PC=Perf-1), NO Ch 16.
+   * Never sends MSB=0 on Ch 16 so Styles are strictly untouched.
+   */
+  public sendUnifiedSoundBurst(options: {
+    mode: 'korg_perf' | 'korg_kb_set' | 'yamaha' | 'synth';
+    modelLabel: string;
+    bankNumber: number;
+    performanceNumber: number;
+    soundId?: string;
+    soundName?: string;
+    octaveShift?: number;
+    msb?: number;
+  }) {
+    this.clearPendingSoundQueues();
+
+    const safeBank = Math.max(0, Math.min(15, Math.round(Number(options.bankNumber) || 0)));
+    const safePerf = Math.max(1, Math.min(40, Math.round(Number(options.performanceNumber) || 1)));
+    const safePc = safePerf - 1;
+    const soundName = options.soundName || 'Sound';
+    const modelLabel = options.modelLabel || this.getActiveMonitorModelLabel() || 'Keyboard';
+    const octaveShift = options.octaveShift;
+
+    let activeSoundId = options.soundId;
+    if (!activeSoundId) {
+      try {
+        activeSoundId = localStorage.getItem('korg_stage_active_sound_id') || undefined;
+      } catch {}
+    }
+
+    if (options.mode === 'synth') {
+      this.lastStageSoundSnapshot = {
+        channel: 1,
+        msb: 0,
+        lsb: safeBank,
+        pc: safePc,
+        soundId: activeSoundId,
+        soundName,
+        bankNumber: safeBank,
+        performanceNumber: safePerf,
+        routingMode: 'synth',
+        octaveShift,
+      };
+      this.channelSoundSnapshots.set(1, { ...this.lastStageSoundSnapshot });
+
+      // Synth Mode (Kronos / M3 / Triton): strict 5ms sequential Bank -> PC on Ch 1 Global ONLY (NEVER Ch 16 Control)
+      this.scheduleSoundAction(0, () => {
+        this.sendRaw(
+          [0xB0, 0x00, 0x00],
+          `[Ch 1 Global · ${modelLabel}] Bank MSB = 0`,
+          'cc',
+          1
+        );
+      });
+      this.scheduleSoundAction(5, () => {
+        this.sendRaw(
+          [0xB0, 0x20, safeBank],
+          `[Ch 1 Global · ${modelLabel}] Bank LSB = ${safeBank}`,
+          'cc',
+          1
+        );
+      });
+      this.scheduleSoundAction(10, () => {
+        this.sendRaw(
+          [0xC0, safePc],
+          `[Ch 1 Global · ${modelLabel}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
+          'pc',
+          1
+        );
+      });
+
+      if (octaveShift !== undefined && octaveShift !== 0) {
+        this.scheduleSoundAction(15, () => {
+          this.sendRpnOctaveBurst(octaveShift, [1]);
+        });
+      }
+
+      const monFormatted = `MIDI Out: Ch 1 | MSB: 0 | LSB: ${safeBank} | PC: ${safePc} (Sound)`;
+      this.notifyMidiOutMonitor({
+        channel: 1,
+        msb: 0,
+        lsb: safeBank,
+        pc: safePc,
+        category: 'Sound',
+        modelLabel,
+        formatted: monFormatted,
+        name: soundName,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
+    // Unified Korg PA (Pa5X, Pa4X, Pa3X, Pa1000, Pa700, Pa600, Pa900, Pa800, Pa500, Pa300) & Yamaha Arrangers:
+    // Exact Pa700 sequential MSB 1 -> LSB safeBank -> PC safePc on Ch 16 Control
+    this.lastStageSoundSnapshot = {
+      channel: 16,
+      msb: 1,
+      lsb: safeBank,
+      pc: safePc,
+      soundId: activeSoundId,
+      soundName,
+      bankNumber: safeBank,
+      performanceNumber: safePerf,
+      routingMode: options.mode,
+      octaveShift,
+    };
+    this.channelSoundSnapshots.set(this.channels.upper1 || 1, { ...this.lastStageSoundSnapshot });
+
+    const modeTag =
+      options.mode === 'korg_kb_set'
+        ? `Ch 16 Control · ${modelLabel} Keyboard Set`
+        : options.mode === 'yamaha'
+        ? `Ch 16 Control · ${modelLabel} Reg/Voice`
+        : `Ch 16 Control · ${modelLabel} Perf`;
+
+    this.scheduleSoundAction(0, () => {
+      this.sendRaw([0xBF, 0x00, 0x01], `[${modeTag}] Bank Select MSB = 1`, 'cc', 16);
+    });
+    this.scheduleSoundAction(5, () => {
+      this.sendRaw([0xBF, 0x20, safeBank], `[${modeTag}] Bank Select LSB = ${safeBank}`, 'cc', 16);
+    });
+    this.scheduleSoundAction(10, () => {
+      this.sendRaw(
+        [0xCF, safePc],
+        `[${modeTag}] ${soundName} (Bank ${safeBank} · #${safePerf} → PC ${safePc})`,
+        'pc',
+        16
+      );
+    });
+
+    if (octaveShift !== undefined && octaveShift !== 0) {
+      const octChannels =
+        options.mode === 'yamaha'
+          ? [this.channels.upper1 || 1]
+          : [this.channels.upper1 || 1, this.channels.upper2 || 2, this.channels.upper3 || 3];
+      this.scheduleSoundAction(15, () => {
+        this.sendRpnOctaveBurst(octaveShift, octChannels);
+      });
+    }
+
+    const monFormatted = `MIDI Out: Ch 16 | MSB: 1 | LSB: ${safeBank} | PC: ${safePc} (Sound)`;
+    this.notifyMidiOutMonitor({
+      channel: 16,
+      msb: 1,
+      lsb: safeBank,
+      pc: safePc,
+      category: 'Sound',
+      modelLabel,
+      formatted: monFormatted,
+      name: soundName,
+      timestamp: Date.now(),
+    });
+  }
+2) دالة إرسال الإيقاعات المعزولة على Ch 16 (sendStyleSelect) والدالة المساعدة التي تستدعيها (sendBankAndProgramOrdered):
+
+Ts
+private sendBankAndProgramOrdered(
+    targetCh: number,
+    msb: number,
+    lsb: number,
+    pc: number,
+    soundName: string,
+    bucket: 'sound' | 'style' = 'sound',
+    baseDelayMs: number = 0,
+    channelMax16: boolean = false
+  ) {
+    const maxOffset = channelMax16 ? 15 : 14;
+    const chOffset = Math.max(0, Math.min(maxOffset, targetCh - 1));
+    const ccStatus = 0xB0 | chOffset;
+    const pcStatus = 0xC0 | chOffset;
+    const safeMsb = Math.max(0, Math.min(127, Math.round(Number(msb) || 0)));
+    const safeLsb = Math.max(0, Math.min(127, Math.round(Number(lsb) || 0)));
+    const safePc = Math.max(0, Math.min(127, Math.round(Number(pc) || 0)));
+
+    const schedule = (delay: number, fn: () => void) => {
+      if (bucket === 'sound') {
+        this.scheduleSoundAction(delay, fn);
+      } else {
+        this.scheduleStyleAction(delay, fn);
+      }
+    };
+
+    const prefix = bucket === 'style' ? `Style [Ch ${targetCh}]` : `[Ch ${targetCh}]`;
+    schedule(baseDelayMs, () => {
+      this.sendRaw([ccStatus, 0, safeMsb], `${prefix} Bank Select MSB #${safeMsb}`, 'cc', targetCh);
+    });
+    schedule(baseDelayMs + 5, () => {
+      this.sendRaw([ccStatus, 32, safeLsb], `${prefix} Bank Select LSB #${safeLsb}`, 'cc', targetCh);
+    });
+    schedule(baseDelayMs + 10, () => {
+      this.sendRaw([pcStatus, safePc], `${prefix} ${soundName} (PC #${safePc})`, 'pc', targetCh);
+    });
+
+    const category = bucket === 'style' ? 'Style' : 'Sound';
+    const monFormatted = `MIDI Out: Ch ${targetCh} | MSB: ${safeMsb} | LSB: ${safeLsb} | PC: ${safePc} (${category})`;
+    this.notifyMidiOutMonitor({
+      channel: targetCh,
+      msb: safeMsb,
+      lsb: safeLsb,
+      pc: safePc,
+      category,
+      modelLabel: this.getActiveMonitorModelLabel(),
+      formatted: monFormatted,
+      name: soundName,
+      timestamp: Date.now(),
+    });
+  }
+Ts
+public sendStyleSelect(
+    msb: number,
+    lsb: number,
+    pc: number,
+    styleName: string,
+    options?: {
+      singleNumberOnly?: boolean;
+      forceCh16?: boolean;
+      autoStart?: boolean;
+    }
+  ): boolean {
+    // Strict isolation: clear ONLY pending style timers; never disturb Sound queues or Ch 1 voices.
+    this.clearPendingStyleQueues();
+
+    const targetCh = options?.forceCh16 ? 16 : this.clampChannel(this.channels.arranger, 16);
+    const chIdx = Math.max(0, Math.min(15, targetCh - 1));
+    const safePc = Math.max(0, Math.min(127, Math.round(Number(pc) || 0)));
+
+    if (options?.singleNumberOnly) {
+      // Mode 1 (Single Number Only): send ONLY [0xCF, pc] on Ch 16 without altering banks
+      this.sendRaw(
+        [0xC0 | chIdx, safePc],
+        `تغيير الإيقاع مباشرة: ${styleName} (PC #${safePc} [Ch ${targetCh}])`,
+        'pc',
+        targetCh
+      );
+      if (options?.autoStart) {
+        this.scheduleStyleAction(35, () => {
+          this.sendArrangerCommand('start');
+        });
+      }
+      const monFormatted = `MIDI Out: Ch ${targetCh} | PC: ${safePc} (Style)`;
+      this.notifyMidiOutMonitor({
+        channel: targetCh,
+        pc: safePc,
+        category: 'Style',
+        modelLabel: this.getActiveMonitorModelLabel(),
+        formatted: monFormatted,
+        name: styleName,
+        timestamp: Date.now(),
+      });
+      return true;
+    }
+
+    // Unified Pa700 Logic for ALL Korg PA models:
+    // Ordered MSB -> +5ms LSB -> +10ms PC strictly on Style Ch 16
+    this.sendBankAndProgramOrdered(
+      targetCh,
+      msb,
+      lsb,
+      safePc,
+      `تغيير الإيقاع: ${styleName}`,
+      'style',
+      0,
+      true
+    );
+
+    if (options?.autoStart) {
+      this.scheduleStyleAction(48, () => {
+        this.sendArrangerCommand('start');
+      });
+    }
+    return true;
+  }
+ب) في src/services/protocolRouter.ts
+
+دالة التوجيه (resolveUnifiedSoundRouting) التي تمرّر الـ mode وmodelLabel إلى sendUnifiedSoundBurst، مع نص دليل korg_pa5x المحدّث لبروتوكول Pa700 الموحّد:
+
+Ts
+export type UnifiedSoundRoutingMode = 'korg_perf' | 'korg_kb_set' | 'yamaha' | 'synth';
+
+const KORG_KEYBOARD_SET_MODELS: ReadonlySet<SmartModelId> = new Set([
+  'korg_pa4x',
+  'korg_pa5x',
+  'korg_pa700',
+  'korg_pa1000',
+]);
+
+export interface UnifiedSoundRoutingInfo {
+  mode: UnifiedSoundRoutingMode;
+  modelId: SmartModelId;
+  modelLabel: string;
+  channel: 1 | 16;
+}
+
+/**
+ * Resolves the background MIDI routing target for Stage sound buttons
+ * based on the active Smart Keyboard Model (Plug & Play Auto-Routing).
+ */
+export function resolveUnifiedSoundRouting(
+  smartModelId?: SmartModelId | string | null,
+  activeBrand?: 'korg' | 'yamaha',
+  keyboardMode?: KeyboardEngineMode
+): UnifiedSoundRoutingInfo {
+  const effectiveId = (smartModelId || loadSavedSmartModelId()) as SmartModelId;
+  const spec = getSmartModelSpec(effectiveId);
+
+  if (keyboardMode === 'kronos' || spec.category === 'synth' || effectiveId.startsWith('synth_')) {
+    return {
+      mode: 'synth',
+      modelId: spec.id,
+      modelLabel: spec.shortLabel,
+      channel: 1,
+    };
+  }
+
+  if (activeBrand === 'yamaha' || spec.category === 'yamaha' || effectiveId.startsWith('yamaha_')) {
+    return {
+      mode: 'yamaha',
+      modelId: spec.id,
+      modelLabel: spec.shortLabel,
+      channel: 16,
+    };
+  }
+
+  if (KORG_KEYBOARD_SET_MODELS.has(spec.id)) {
+    return {
+      mode: 'korg_kb_set',
+      modelId: spec.id,
+      modelLabel: spec.shortLabel,
+      channel: 16,
+    };
+  }
+
+  return {
+    mode: 'korg_perf',
+    modelId: spec.id,
+    modelLabel: spec.shortLabel,
+    channel: 16,
+  };
+}
+وفي getSmartModelSetupGuide لـ korg_pa5x:
+
+Ts
+if (spec.id === 'korg_pa5x') {
+    return {
+      title: isAr
+        ? `دليل الربط السريع — ${spec.label}`
+        : `Quick Setup Guide — ${spec.label}`,
+      lines: [
+        {
+          title: isAr ? '1. الضبط الوحيد المطلوب في الأورج:' : '1. Only Required Keyboard Setting:',
+          detail: isAr
+            ? 'من شاشة الأورغ اختر: SETTINGS > Menu > MIDI > General Controls وحدد (Default) — مع الحفاظ على Ch16 = Control و Ch1 = Upper 1.'
+            : 'On Pa5X screen select: SETTINGS > Menu > MIDI > General Controls and choose (Default) — keeps Ch16 = Control & Ch1 = Upper 1.',
+        },
+        {
+          title: isAr ? '2. التوصيل السريع (USB / BLE):' : '2. Fast Connection (USB / BLE):',
+          detail: isAr
+            ? 'وصل الكابل في منفذ (USB DEVICE) الخلفي للأورغ وعلى الهاتف اختر USB: MIDI (أو بلوتوث BLE).'
+            : 'Connect the cable to the rear (USB DEVICE) port on the Pa5X and set phone USB mode to MIDI (or BLE).',
+        },
+        {
+          title: isAr ? '3. العمل التلقائي (Plug & Play):' : '3. Automatic Routing:',
+          detail: isAr
+            ? 'يرسل نفس منطق Pa700 الموحّد: Bank Select MSB=1 / LSB و Program Change على Ch 16 لتبديل الصوت الكامل والإيقاع بسلاسة، مع تشريق الكورج تلقائياً.'
+            : 'Uses the unified Pa700 protocol: Bank Select MSB=1 / LSB & Program Change on Ch 16 for seamless full Sound and Style switching plus Korg Scale SysEx.',
+        },
+      ],
+    };
+  }
+(ملاحظة: في sendUnifiedSoundBurst نفسها، كلا الوضعين korg_perf و korg_kb_set يرسلان الآن نفس الإشارة الموحّدة MSB = 1 -> LSB = safeBank -> PC = safePc على Ch 16 Control دون تمييز، والاختلاف بينهما في التسمية السجلّية فقط).
+
+2. في ملف src/components/KorgStageView.tsx
+
+أ) الكود الكامل لدوال وحالات وأزرار تبويب البنوك الرئيسية الثلاثة الكبيرة (USER / FACTORY / DIRECT)
+
+1) الثوابت والأنواع (بجانب باقي مفاتيح الـ Storage):
+
+Tsx
+const SOUND_BANK_CAT_STORAGE_KEY = 'korg_stage_sound_bank_cat_v1';
+const STYLE_BANK_CAT_STORAGE_KEY = 'korg_stage_style_bank_cat_v1';
+
+type StageViewMode = 'all' | 'sounds_scale' | 'styles_scale';
+type MainBankCategoryTab = 'user' | 'factory' | 'direct';
+2) الـ State والحفظ التلقائي في localStorage:
+
+Tsx
+const [soundBankCategory, setSoundBankCategory] = useState<MainBankCategoryTab>(() => {
+    try {
+      const saved = localStorage.getItem(SOUND_BANK_CAT_STORAGE_KEY);
+      if (saved === 'user' || saved === 'factory' || saved === 'direct') return saved;
+      const b = Number(localStorage.getItem('korg_stage_active_sound_bank'));
+      if (Number.isFinite(b) && b >= 14) return 'user';
+    } catch {}
+    return 'factory';
+  });
+  const [styleBankCategory, setStyleBankCategory] = useState<MainBankCategoryTab>(() => {
+    try {
+      const saved = localStorage.getItem(STYLE_BANK_CAT_STORAGE_KEY);
+      if (saved === 'user' || saved === 'factory' || saved === 'direct') return saved;
+      const b = Number(localStorage.getItem('korg_stage_active_style_bank'));
+      if (Number.isFinite(b) && b >= 2) return 'user';
+    } catch {}
+    return 'factory';
+  });
+Tsx
+useEffect(() => {
+    try { localStorage.setItem(SOUND_BANK_CAT_STORAGE_KEY, soundBankCategory); } catch {}
+  }, [soundBankCategory]);
+  useEffect(() => {
+    try { localStorage.setItem(STYLE_BANK_CAT_STORAGE_KEY, styleBankCategory); } catch {}
+  }, [styleBankCategory]);
+3) دوال التبديل بين الفئات الثلاث (selectSoundBankCategory و selectStyleBankCategory):
+
+Tsx
+const selectSoundBankCategory = (cat: MainBankCategoryTab) => {
+    setSoundBankCategory(cat);
+    if (cat === 'user' && activeSoundBank < 14) {
+      jumpToSoundBank(14);
+    } else if (cat === 'factory' && activeSoundBank >= 14) {
+      jumpToSoundBank(1);
+    }
+  };
+
+  const selectStyleBankCategory = (cat: MainBankCategoryTab) => {
+    setStyleBankCategory(cat);
+    if (cat === 'user' && activeStyleBank === 1) {
+      jumpToStyleBank(2);
+    } else if (cat === 'factory' && activeStyleBank !== 1) {
+      jumpToStyleBank(1);
+    }
+  };
+4) دوال عرض أزرار التبويب الكبيرة وشريط صفحات الأصوات (B1–B16 الذهبي و B1–B8 السماوي):
+
+Tsx
+const renderSoundCategorySelectorBar = (keyPrefix: string, isLandBar: boolean) => {
+    const compact = isLandBar && isCompactLandscape;
+    const categories: Array<{ id: MainBankCategoryTab; label: string }> = [
+      { id: 'user', label: 'USER' },
+      { id: 'factory', label: 'FACTORY' },
+      { id: 'direct', label: 'DIRECT' },
+    ];
+    return (
+      <div dir="ltr" className={`grid grid-cols-3 ${compact ? 'gap-1' : 'gap-1.5'} touch-pan-y shrink-0`}>
+        {categories.map((cat) => {
+          const isSelected = soundBankCategory === cat.id;
+          return (
+            <button
+              key={`${keyPrefix}_snd_cat_${cat.id}`}
+              type="button"
+              {...getPressProps(`${keyPrefix}_snd_cat_${cat.id}`, () => selectSoundBankCategory(cat.id))}
+              className={`relative ${
+                compact
+                  ? 'py-1 text-[10px] rounded-[7px]'
+                  : 'py-1.5 sm:py-2 text-[11px] sm:text-xs rounded-[9px]'
+              } font-mono font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-press touch-pan-y transition-all ${
+                isSelected
+                  ? 'hardware-keycap-gold-active text-[#000000] ring-1 ring-[#F5D061]/90 shadow-[0_0_16px_rgba(245,208,97,0.58)]'
+                  : 'bg-gradient-to-b from-[#14151C] to-[#08090D] text-[#F5D061]/80 hover:text-[#F5D061] shadow-[inset_0_1px_0_rgba(245,208,97,0.16),0_3px_10px_rgba(0,0,0,0.75)]'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  isSelected
+                    ? 'bg-emerald-500 ring-1 ring-emerald-950/35 shadow-[0_0_6px_#10B981]'
+                    : 'bg-slate-600/45'
+                }`}
+              />
+              <span>{cat.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderStyleCategorySelectorBar = (keyPrefix: string, isLandBar: boolean) => {
+    const compact = isLandBar && isCompactLandscape;
+    const categories: Array<{ id: MainBankCategoryTab; label: string }> = [
+      { id: 'user', label: 'USER' },
+      { id: 'factory', label: 'FACTORY' },
+      { id: 'direct', label: 'DIRECT' },
+    ];
+    return (
+      <div dir="ltr" className={`grid grid-cols-3 ${compact ? 'gap-1' : 'gap-1.5'} touch-pan-y shrink-0`}>
+        {categories.map((cat) => {
+          const isSelected = styleBankCategory === cat.id;
+          return (
+            <button
+              key={`${keyPrefix}_sty_cat_${cat.id}`}
+              type="button"
+              {...getPressProps(`${keyPrefix}_sty_cat_${cat.id}`, () => selectStyleBankCategory(cat.id))}
+              className={`relative ${
+                compact
+                  ? 'py-1 text-[10px] rounded-[7px]'
+                  : 'py-1.5 sm:py-2 text-[11px] sm:text-xs rounded-[9px]'
+              } font-mono font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-press touch-pan-y transition-all ${
+                isSelected
+                  ? 'crystal-sapphire-jewel-active text-white ring-1 ring-[#38BDF8]/90 shadow-[0_0_16px_rgba(56,189,248,0.58)]'
+                  : 'bg-gradient-to-b from-[#14151C] to-[#08090D] text-[#7DD3FC]/80 hover:text-[#BAE6FD] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_3px_10px_rgba(0,0,0,0.75)]'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  isSelected
+                    ? 'bg-emerald-400 shadow-[0_0_6px_#10B981]'
+                    : 'bg-slate-600/45'
+                }`}
+              />
+              <span>{cat.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderSoundBankSelectorBars = (keyPrefix: string) => {
+    const isLandBar = keyPrefix === 'l';
+    return (
+      <div className={`${isLandBar && isCompactLandscape ? 'space-y-0.5' : 'space-y-1'} shrink-0 touch-pan-y`}>
+        {renderSoundCategorySelectorBar(keyPrefix, isLandBar)}
+        <div dir="ltr" className={`grid grid-cols-8 ${isLandBar ? 'gap-0.5 sm:gap-1' : 'gap-1'} touch-pan-y shrink-0`}>
+          {SOUND_BANK_NUMBERS.map((bankNum) => {
+            const meta = SOUND_BANK_CATALOG_META.find((m) => m.page === bankNum);
+            const shortLabel = meta?.shortCode || `B${bankNum}`;
+            const isSelected = activeSoundBank === bankNum;
+            const customColor = bankColors[bankNum] ? BANK_COLOR_PALETTE[bankColors[bankNum]] : null;
+            return (
+              <button
+                key={`${keyPrefix}_snd_bank_${bankNum}`}
+                type="button"
+                title={getSoundBankDisplayName(bankNum, isAr)}
+                {...getPressProps(`${keyPrefix}_snd_b_${bankNum}`, () => jumpToSoundBank(bankNum))}
+                className={`relative ${isLandBar ? 'py-[2px] sm:py-0.5 text-[9px] sm:text-[9.5px]' : 'py-0.5 text-[9px]'} rounded-md font-mono font-black active-press touch-pan-y ${
+                  customColor
+                    ? isSelected
+                      ? customColor.tabActive
+                      : customColor.tabInactive
+                    : isSelected
+                    ? `${soundTheme.pillActive} font-black`
+                    : meta?.isUserBank
+                    ? 'hardware-keycap-dark text-amber-300 hover:text-amber-200'
+                    : 'hardware-keycap-dark text-slate-300 hover:text-[#BAE6FD]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 end-0.5 w-1 h-1 rounded-full ${
+                    isSelected
+                      ? 'bg-emerald-400 shadow-[0_0_5px_#34D399]'
+                      : 'bg-slate-600/40'
+                  }`}
+                />
+                {shortLabel}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+5) مواضع استدعاء الأشرطة في جميع أوضاع العرض (Landscape & Portrait):
+
+في قسم الأصوات في Landscape (يحتوي بالفعل على renderSoundCategorySelectorBar فوق B1–B16):
+Tsx
+{renderSoundBankSelectorBars('l')}
+في قسم الإيقاعات في Landscape (styles_scale):
+Tsx
+{/* Style Category + Banks Jump Switcher (USER/FACTORY/DIRECT + B1-B8) */}
+            <div className={`${isCompactLandscape ? 'space-y-0.5' : 'space-y-1'} shrink-0 touch-pan-y`}>
+              {renderStyleCategorySelectorBar('ls', true)}
+              <div className="grid grid-cols-8 gap-0.5 sm:gap-1 shrink-0 touch-pan-y">
+                {STYLE_BANK_NUMBERS.map((bankNum) => {
+                  ...
+                })}
+              </div>
+            </div>
+في قسم الإيقاعات في Landscape (all):
+Tsx
+{/* Style Category + Banks Jump Switcher (USER/FACTORY/DIRECT + B1-B8) */}
+            <div className={`${isCompactLandscape ? 'space-y-0.5' : 'space-y-1'} shrink-0 touch-pan-y`}>
+              {renderStyleCategorySelectorBar('l', true)}
+              <div className="grid grid-cols-8 gap-0.5 sm:gap-1 shrink-0 touch-pan-y">
+                {STYLE_BANK_NUMBERS.map((bankNum) => {
+                  ...
+                })}
+              </div>
+            </div>
+في الوضع الطولي Portrait (sounds_scale و styles_scale و all):
+Tsx
+{stageViewMode === 'sounds_scale' && (
+              <div className="space-y-1.5 touch-pan-y">
+                {renderSoundBankSelectorBars('p')}
+              </div>
+            )}
+
+            {stageViewMode === 'styles_scale' && (
+              <div className="space-y-1.5 touch-pan-y">
+                {renderStyleCategorySelectorBar('p', false)}
+                <div dir="ltr" className="grid grid-cols-8 gap-1 touch-pan-y">
+                  {STYLE_BANK_NUMBERS.map((bankNum) => {
+                    ...
+                  })}
+                </div>
+              </div>
+            )}
+
+            {stageViewMode === 'all' && (
+              <div className="space-y-1.5 touch-pan-y">
+                {renderSoundBankSelectorBars('all')}
+                <div className="space-y-1 touch-pan-y">
+                  {renderStyleCategorySelectorBar('p_all', false)}
+                  <div dir="ltr" className="flex items-center gap-1 touch-pan-y">
+                    <span className={`text-[9px] font-black px-1 ${styleTheme.accentText}`}>STY</span>
+                    <div className="grid grid-cols-8 gap-0.5 flex-1">
+                      {STYLE_BANK_NUMBERS.map((b) => {
+                        ...
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+ب) الأجزاء المحذوفة لإلغاء ميزة الالتقاط الذكي (Smart Capture / MIDI Learn) في src/components/KorgStageView.tsx
+
+تم حذف الميزة التفاعلية للالتقاط من الأورغ بالكامل من واجهة العزف ونافذة التعديل كالتالي:
+
+حذف مستمع MIDI الوارد وحالة الالتقاط من KorgStageView.tsx:
+
+تم حذف الـ state الخاص بتفعيل وضع الالتقاط (مثل isSmartCaptureListening / isMidiLearning) وuseEffect الذي كان يشترك في midiEngine.subscribeRawMidiIn(...) لالتقاط رسائل Bank Select (CC0/CC32) وProgram Change القادمة من الأورغ تلقائياً. (الآن subscribeRawMidiIn غير مستخدم نهائياً في KorgStageView.tsx).
+حذف زر وبانر الالتقاط الذكي من شاشة العزف الرئيسية (Stage View):
+
+تم حذف زر «الالتقاط الذكي / Smart Capture» من شريط الأدوات في واجهة العزف وكذلك أي شريط حالة/مؤشر انتظار لرسالة MIDI قادمة من الأورغ.
+حذف زر الالتقاط الذكي من نافذة تعديل الزر (editingPad Modal):
+
+في نافذة التعديل (بدءاً من editingPad), أُزيل زر «التقاط من الأورغ / Smart Capture / MIDI Learn» والوصف المرافق له، ولم يبقَ إلا الإدخال اليدوي المباشر:
+
+اسم الصوت / الإيقاع + أزرار التسمية السريعة (QUICK_ORIENTAL_WESTERN_TAGS).
+رقم البنك (0 – 15) ورقم الصوت/الأداء (1 – 40) والأوكتاف واللون، أو إعدادات الإيقاع (PC / MSB / LSB).
+ملاحظة التوافق الخلفي مع البيانات المحفوظة مسبقاً (capturedRaw):
+
+إذا كان لدى المستخدم أزرار محفوظة مسبقاً في localStorage تحتوي على pad.capturedRaw، بقي فقط دعم قراءتها ومسحها دون إمكانية التقاط جديد:
+
+عند تعديل رقم البنك أو الأداء يدوياً داخل نافذة التعديل (updatePerformanceFields) يتم مسح capturedRaw: undefined فوراً.
+إذا كان الزر يحتوي مسبقاً على editingPad.capturedRaw يظهر سطر معلوماتي مع زر تحويل لقناة 16 (Perf) لمسحها (capturedRaw: undefined)، ولا يوجد أي زر لبدء التقاط جديد

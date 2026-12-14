@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Crown, Lock, Copy, Check, MessageCircle, KeyRound, X, Sparkles, CreditCard } from 'lucide-react';
+import { Crown, Lock, Copy, Check, MessageCircle, KeyRound, X, Sparkles, CreditCard, ClipboardPaste } from 'lucide-react';
 import {
   getDeviceId,
   activateProWithCodeOrGumroad,
   GUMROAD_PRODUCT_URL,
-  getGumroadCheckoutUrl,
 } from '../services/licenseService';
 
 export const DEVELOPER_WHATSAPP_PHONE = '21653291487';
@@ -33,6 +32,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
   const [successDone, setSuccessDone] = useState<boolean>(false);
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const waFallbackTimerRef = useRef<number | null>(null);
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const clearWaTimer = () => {
@@ -94,7 +94,27 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
     }
   };
 
-  const gumroadUrl = getGumroadCheckoutUrl(deviceId);
+  const handlePasteCode = async () => {
+    setErrorMsg(null);
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+        const clipText = await navigator.clipboard.readText();
+        const cleaned = (clipText || '').replace(/\s+/g, '').toUpperCase();
+        if (cleaned) {
+          setCodeInput(cleaned);
+          return;
+        }
+        setErrorMsg(isAr ? 'الحافظة فارغة — انسخ كود التفعيل أولاً.' : 'Clipboard is empty — copy your license key first.');
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    codeInputRef.current?.focus();
+    setErrorMsg(isAr ? 'يرجى الضغط مطولاً داخل خانة الكود واختيار لصق.' : 'Long-press inside the input box and choose Paste.');
+  };
+
+  const gumroadUrl = GUMROAD_PRODUCT_URL;
 
   const handleGumroadClick = () => {
     navigator.clipboard?.writeText(deviceId).catch(() => {});
@@ -160,7 +180,7 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
     <div className="fixed inset-0 z-50 bg-[#000000]/88 backdrop-blur-sm flex items-center justify-center p-4">
       <div
         dir={isAr ? 'rtl' : 'ltr'}
-        className="bg-gradient-to-b from-[#09090D] to-[#050507] rounded-2xl max-w-md w-full shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_24px_60px_rgba(0,0,0,0.96)] overflow-hidden"
+        className="bg-gradient-to-b from-[#09090D] to-[#050507] rounded-2xl max-w-md w-full max-h-[92vh] overflow-y-auto shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_24px_60px_rgba(0,0,0,0.96)]"
       >
         
         {/* Header */}
@@ -288,13 +308,21 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
 
           {/* Activation Code Form */}
           <form onSubmit={handleActivate} className="space-y-2.5 pt-1">
+            {/* Prominent Red Alert Box Above Input */}
+            <div className="rounded-xl border-2 border-red-500 bg-red-950/90 px-3.5 py-2.5 text-white font-bold text-xs leading-relaxed shadow-[0_0_16px_rgba(239,68,68,0.28)]">
+              {isAr
+                ? '🚨🚨🚨 تنبيه هام: بعد الشراء من Gumroad، انسخ كود التفعيل من صفحة الفاتورة والصقه هنا لفتح التطبيق فوراً!'
+                : '🚨🚨🚨 Important Notice: After purchasing on Gumroad, copy the activation code from your receipt page and paste it here to unlock immediately!'}
+            </div>
+
             <label className="text-xs font-bold text-neutral-200 flex items-center gap-1.5">
               <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>{isAr ? 'أدخل كود التفعيل (Activation Code):' : 'Enter Activation Code:'}</span>
             </label>
 
-            <div className="flex gap-2">
+            <div className="flex gap-1.5 sm:gap-2">
               <input
+                ref={codeInputRef}
                 type="text"
                 dir="ltr"
                 value={codeInput}
@@ -302,13 +330,22 @@ export const ProActivationModal: React.FC<ProActivationModalProps> = ({
                   setCodeInput(e.target.value.toUpperCase());
                   if (errorMsg) setErrorMsg(null);
                 }}
-                placeholder="XXXX-XXXX"
-                className="flex-1 bg-[#050507] text-[#BAE6FD] font-mono font-bold text-sm tracking-widest text-center shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-xl px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#38BDF8] uppercase"
+                placeholder={isAr ? 'الصق كود Gumroad هنا...' : 'Paste Gumroad key here...'}
+                className="flex-1 min-w-0 bg-[#050507] text-[#BAE6FD] font-mono font-bold text-xs sm:text-sm tracking-wider text-center shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-xl px-2.5 py-2.5 focus:outline-none focus:ring-1 focus:ring-[#38BDF8] uppercase placeholder:normal-case placeholder:tracking-normal placeholder:text-neutral-500"
               />
+              <button
+                type="button"
+                onClick={handlePasteCode}
+                className="px-2.5 py-2.5 rounded-xl bg-[#151722] hover:bg-[#1E2130] border border-[#38BDF8]/30 text-[#BAE6FD] font-bold text-[11px] transition-all active:scale-95 shrink-0 flex items-center justify-center gap-1"
+                title={isAr ? 'لصق الكود من الحافظة' : 'Paste code from clipboard'}
+              >
+                <ClipboardPaste className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'لصق الكود (Paste)' : 'Paste'}</span>
+              </button>
               <button
                 type="submit"
                 disabled={!codeInput.trim() || successDone || isVerifying}
-                className="px-4 py-2.5 rounded-xl hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-black text-xs transition-all active:scale-95 shrink-0 flex items-center justify-center min-w-[72px]"
+                className="px-3.5 py-2.5 rounded-xl hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-black text-xs transition-all active:scale-95 shrink-0 flex items-center justify-center min-w-[68px]"
               >
                 {isVerifying ? (
                   <span className="w-4 h-4 border-2 border-[#0B0D12] border-t-transparent rounded-full animate-spin" />

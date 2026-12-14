@@ -624,8 +624,8 @@ export function getSmartModelSetupGuide(
         {
           title: isAr ? '3. العمل التلقائي (Plug & Play):' : '3. Automatic Routing:',
           detail: isAr
-            ? 'يعمل بنفس منطق Pa4X و Pa3X: إرسال Bank Select MSB/LSB و Program Change للأصوات على Ch 1، والتحكم والإيقاعات على Ch 16 مع تشريق الكورج تلقائياً.'
-            : 'Uses the same Pa4X & Pa3X MIDI logic: Bank Select MSB/LSB & Program Change for sounds (Ch 1), Control & Styles (Ch 16), plus Korg Scale SysEx.',
+            ? 'يرسل نفس منطق Pa700 الموحّد: Bank Select MSB=1 / LSB و Program Change على Ch 16 لتبديل الصوت الكامل والإيقاع بسلاسة، مع تشريق الكورج تلقائياً.'
+            : 'Uses the unified Pa700 protocol: Bank Select MSB=1 / LSB & Program Change on Ch 16 for seamless full Sound and Style switching plus Korg Scale SysEx.',
         },
       ],
     };

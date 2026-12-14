@@ -115,10 +115,23 @@ export interface CapturedMidiEvent {
   bankCategory?: 'gm' | 'korg_perf' | 'korg_kb_set' | 'korg_style' | 'yamaha_xg' | 'user';
 }
 
+export interface MidiOutMonitorEvent {
+  channel: number;
+  msb?: number;
+  lsb?: number;
+  pc: number;
+  category: 'Sound' | 'Style';
+  modelLabel: string;
+  formatted: string;
+  name: string;
+  timestamp: number;
+}
+
 type MidiLogCallback = (message: MidiLogMessage) => void;
 type NoteEventCallback = (note: number, velocity: number, isNoteOn: boolean, channel?: number) => void;
 type MidiRawInCallback = (bytes: number[], channel: number) => void;
 type CapturedMidiCallback = (event: CapturedMidiEvent) => void;
+type MidiOutMonitorCallback = (event: MidiOutMonitorEvent) => void;
 type StateChangeCallback = () => void;
 type RxStatsCallback = (stats: MidiRxStats) => void;
 
@@ -140,6 +153,7 @@ class MidiEngine {
   private noteCallbacks: Set<NoteEventCallback> = new Set();
   private rawMidiInCallbacks: Set<MidiRawInCallback> = new Set();
   private capturedMidiCallbacks: Set<CapturedMidiCallback> = new Set();
+  private midiOutMonitorCallbacks: Set<MidiOutMonitorCallback> = new Set();
   private stateCallbacks: Set<StateChangeCallback> = new Set();
   private rxCallbacks: Set<RxStatsCallback> = new Set();
   private activityCallbacks: Set<(dir: 'tx' | 'rx') => void> = new Set();
@@ -161,9 +175,7 @@ class MidiEngine {
   private sysexTimers: number[] = [];
   private soundTimers: number[] = [];
   private styleTimers: number[] = [];
-  private lastPa5xStyleSelectMs: number = 0;
   private activePa5xPlayerFocus: 1 = 1;
-  private static readonly PA5X_STYLE_DEBOUNCE_MS = 150;
   private pendingOpenPromise: Promise<void> | null = null;
   private openQueuedMessages: Array<{ output: MIDIOutput; bytes: number[] }> = [];
   private stateChangeTimer: number | null = null;
@@ -171,6 +183,7 @@ class MidiEngine {
   private isAutoConnecting: boolean = false;
   private lastCapturedSysEx: string[] = [];
   private lastCapturedMidiEvent: CapturedMidiEvent | null = null;
+  private lastMidiOutMonitorEvent: MidiOutMonitorEvent | null = null;
   private recentLogs: MidiLogMessage[] = [];
   private nativeMidiInBound: boolean = false;
   private lastNativeMidiInMs: number = 0;
@@ -1197,6 +1210,18 @@ class MidiEngine {
     }
   }
 
+  public isPa4xOrPa5xOrPa700Model(): boolean {
+    const mId = this.korgModel?.id;
+    if (mId === 'pa4x' || mId === 'pa5x' || mId === 'pa700' || mId === 'pa1000') return true;
+    try {
+      const smartId = localStorage.getItem('korg_smart_model_id_v1');
+      if (smartId === 'korg_pa4x' || smartId === 'korg_pa5x' || smartId === 'korg_pa700' || smartId === 'korg_pa1000') {
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
   public getPa5xPlayerFocus(): 1 {
     return this.activePa5xPlayerFocus;
   }
@@ -1685,6 +1710,36 @@ class MidiEngine {
     return this.lastCapturedMidiEvent;
   }
 
+  public subscribeMidiOutMonitor(cb: MidiOutMonitorCallback): () => void {
+    this.midiOutMonitorCallbacks.add(cb);
+    if (this.lastMidiOutMonitorEvent) {
+      try { cb(this.lastMidiOutMonitorEvent); } catch (e) { console.error(e); }
+    }
+    return () => this.midiOutMonitorCallbacks.delete(cb);
+  }
+
+  public getLastMidiOutMonitor(): MidiOutMonitorEvent | null {
+    return this.lastMidiOutMonitorEvent;
+  }
+
+  private getActiveMonitorModelLabel(): string {
+    try {
+      const smartId = localStorage.getItem('korg_smart_model_id_v1');
+      if (smartId) {
+        const cleaned = smartId.replace(/^(korg_|yamaha_|synth_)/, '').toUpperCase();
+        if (cleaned) return cleaned;
+      }
+    } catch {}
+    return this.korgModel?.name || 'Korg PA';
+  }
+
+  private notifyMidiOutMonitor(event: MidiOutMonitorEvent) {
+    this.lastMidiOutMonitorEvent = event;
+    this.midiOutMonitorCallbacks.forEach(cb => {
+      try { cb(event); } catch (e) { console.error(e); }
+    });
+  }
+
   public subscribeState(cb: StateChangeCallback): () => void {
     this.stateCallbacks.add(cb);
     return () => this.stateCallbacks.delete(cb);
@@ -1874,11 +1929,6 @@ class MidiEngine {
     this.sysexTimers.push(t);
   }
 
-  /**
-   * Zero-Drop Sequential Bank Select & Program Change Transmission:
-   * Strictly sends [CC 0 (MSB)] -> wait 5ms -> [CC 32 (LSB)] -> wait 5ms -> [Program Change (PC)]
-   * so legacy and flagship Korg/Yamaha hardware never drop bank packets over USB-OTG or BLE.
-   */
   private sendBankAndProgramOrdered(
     targetCh: number,
     msb: number,
@@ -1914,6 +1964,20 @@ class MidiEngine {
     });
     schedule(baseDelayMs + 10, () => {
       this.sendRaw([pcStatus, safePc], `${prefix} ${soundName} (PC #${safePc})`, 'pc', targetCh);
+    });
+
+    const category = bucket === 'style' ? 'Style' : 'Sound';
+    const monFormatted = `MIDI Out: Ch ${targetCh} | MSB: ${safeMsb} | LSB: ${safeLsb} | PC: ${safePc} (${category})`;
+    this.notifyMidiOutMonitor({
+      channel: targetCh,
+      msb: safeMsb,
+      lsb: safeLsb,
+      pc: safePc,
+      category,
+      modelLabel: this.getActiveMonitorModelLabel(),
+      formatted: monFormatted,
+      name: soundName,
+      timestamp: Date.now(),
     });
   }
 
@@ -2266,9 +2330,9 @@ class MidiEngine {
   }
 
   /**
-   * Unified Pa3X-Style Zero-Latency Sound Recall Engine (Auto-Routed by Selected Model):
-   * - korg_perf (Pa3X / Pa600 / Pa900 / Pa800 / Pa500 / Pa300): Ch 16 Control · Performance (MSB=1, LSB=Bank, PC=Perf-1).
-   * - korg_kb_set (Pa4X / Pa5X / Pa700 / Pa1000): Ch 16 Control · Keyboard Set Library (MSB=1, LSB=Bank, PC=Perf-1).
+   * Unified Pa700-Style Zero-Latency Sound Recall Engine (Applies to ALL Korg PA models):
+   * - korg_perf / korg_kb_set (Pa5X, Pa4X, Pa3X, Pa1000, Pa700, Pa600, Pa900, Pa800, Pa500, Pa300):
+   *   Ch 16 Control · Bank Select MSB=1 -> LSB=Bank -> PC=Perf-1.
    * - yamaha (PSR-A5000 / Genos / SX / A3000 / OR700): Ch 16 Control · Registration / Voice (MSB=1, LSB=Bank, PC=Perf-1).
    * - synth (Kronos / Triton / M3 / Roland / Nord): Ch 1 Global ONLY · Program / Combi (MSB=0, LSB=Bank, PC=Perf-1), NO Ch 16.
    * Never sends MSB=0 on Ch 16 so Styles are strictly untouched.
@@ -2281,6 +2345,7 @@ class MidiEngine {
     soundId?: string;
     soundName?: string;
     octaveShift?: number;
+    msb?: number;
   }) {
     this.clearPendingSoundQueues();
 
@@ -2288,7 +2353,7 @@ class MidiEngine {
     const safePerf = Math.max(1, Math.min(40, Math.round(Number(options.performanceNumber) || 1)));
     const safePc = safePerf - 1;
     const soundName = options.soundName || 'Sound';
-    const modelLabel = options.modelLabel || 'Keyboard';
+    const modelLabel = options.modelLabel || this.getActiveMonitorModelLabel() || 'Keyboard';
     const octaveShift = options.octaveShift;
 
     let activeSoundId = options.soundId;
@@ -2344,9 +2409,24 @@ class MidiEngine {
           this.sendRpnOctaveBurst(octaveShift, [1]);
         });
       }
+
+      const monFormatted = `MIDI Out: Ch 1 | MSB: 0 | LSB: ${safeBank} | PC: ${safePc} (Sound)`;
+      this.notifyMidiOutMonitor({
+        channel: 1,
+        msb: 0,
+        lsb: safeBank,
+        pc: safePc,
+        category: 'Sound',
+        modelLabel,
+        formatted: monFormatted,
+        name: soundName,
+        timestamp: Date.now(),
+      });
       return;
     }
 
+    // Unified Korg PA (Pa5X, Pa4X, Pa3X, Pa1000, Pa700, Pa600, Pa900, Pa800, Pa500, Pa300) & Yamaha Arrangers:
+    // Exact Pa700 sequential MSB 1 -> LSB safeBank -> PC safePc on Ch 16 Control
     this.lastStageSoundSnapshot = {
       channel: 16,
       msb: 1,
@@ -2361,9 +2441,6 @@ class MidiEngine {
     };
     this.channelSoundSnapshots.set(this.channels.upper1 || 1, { ...this.lastStageSoundSnapshot });
 
-    // All Korg PA Arrangers & Yamaha Arrangers: Zero-Drop 5ms Sequential Protocol on Ch 16 Control
-    // [CC 0 MSB=1] -> 5ms -> [CC 32 LSB=Bank] -> 5ms -> [PC=Perf-1]
-    // MSB = 1 strictly guarantees Styles (MSB = 0) are never modified.
     const modeTag =
       options.mode === 'korg_kb_set'
         ? `Ch 16 Control · ${modelLabel} Keyboard Set`
@@ -2395,6 +2472,19 @@ class MidiEngine {
         this.sendRpnOctaveBurst(octaveShift, octChannels);
       });
     }
+
+    const monFormatted = `MIDI Out: Ch 16 | MSB: 1 | LSB: ${safeBank} | PC: ${safePc} (Sound)`;
+    this.notifyMidiOutMonitor({
+      channel: 16,
+      msb: 1,
+      lsb: safeBank,
+      pc: safePc,
+      category: 'Sound',
+      modelLabel,
+      formatted: monFormatted,
+      name: soundName,
+      timestamp: Date.now(),
+    });
   }
 
   public sendSound(
@@ -2593,64 +2683,47 @@ class MidiEngine {
     lsb: number,
     pc: number,
     styleName: string,
-    options?: { singleNumberOnly?: boolean; forceCh16?: boolean; autoStart?: boolean; isPa5x?: boolean }
-  ): boolean {
-    const isPa5x = options?.isPa5x ?? this.isPa5xModelActive();
-    if (isPa5x) {
-      const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (nowPerf - this.lastPa5xStyleSelectMs < MidiEngine.PA5X_STYLE_DEBOUNCE_MS) {
-        return false;
-      }
-      this.lastPa5xStyleSelectMs = nowPerf;
+    options?: {
+      singleNumberOnly?: boolean;
+      forceCh16?: boolean;
+      autoStart?: boolean;
     }
-
+  ): boolean {
     // Strict isolation: clear ONLY pending style timers; never disturb Sound queues or Ch 1 voices.
     this.clearPendingStyleQueues();
 
     const targetCh = options?.forceCh16 ? 16 : this.clampChannel(this.channels.arranger, 16);
     const chIdx = Math.max(0, Math.min(15, targetCh - 1));
     const safePc = Math.max(0, Math.min(127, Math.round(Number(pc) || 0)));
-    let baseDelayMs = 0;
-
-    if (isPa5x) {
-      this.activePa5xPlayerFocus = 1;
-      // Korg Pa5X Single Player Focus Lock:
-      // 1) Set Crossfader / Balance (CC#8) strictly to 0 = Player 1 only (zero Player 2 mix).
-      // 2) Send Dual-Switch Stop (CC#83 = 0) to prevent dual-player follow/overlap before selecting the Style.
-      this.sendRaw(
-        [0xB0 | chIdx, 8, 0],
-        `[Pa5X Player 1 Lock] Crossfader / Balance = 0 (Player 1 Only)`,
-        'cc',
-        targetCh
-      );
-      this.sendRaw(
-        [0xB0 | chIdx, 83, 0],
-        `[Pa5X Player 1 Lock] Stop Dual-Player Switching`,
-        'cc',
-        targetCh
-      );
-      baseDelayMs = 4;
-    }
 
     if (options?.singleNumberOnly) {
       // Mode 1 (Single Number Only): send ONLY [0xCF, pc] on Ch 16 without altering banks
-      this.scheduleStyleAction(baseDelayMs, () => {
-        this.sendRaw(
-          [0xC0 | chIdx, safePc],
-          `تغيير الإيقاع مباشرة: ${styleName} (PC #${safePc} [Ch ${targetCh}])`,
-          'pc',
-          targetCh
-        );
-      });
+      this.sendRaw(
+        [0xC0 | chIdx, safePc],
+        `تغيير الإيقاع مباشرة: ${styleName} (PC #${safePc} [Ch ${targetCh}])`,
+        'pc',
+        targetCh
+      );
       if (options?.autoStart) {
-        this.scheduleStyleAction(baseDelayMs + 35, () => {
+        this.scheduleStyleAction(35, () => {
           this.sendArrangerCommand('start');
         });
       }
+      const monFormatted = `MIDI Out: Ch ${targetCh} | PC: ${safePc} (Style)`;
+      this.notifyMidiOutMonitor({
+        channel: targetCh,
+        pc: safePc,
+        category: 'Style',
+        modelLabel: this.getActiveMonitorModelLabel(),
+        formatted: monFormatted,
+        name: styleName,
+        timestamp: Date.now(),
+      });
       return true;
     }
 
-    // Mode 2 (Factory / User Bank + Number): ordered MSB -> +5ms LSB -> +10ms PC strictly on Style Ch 16
+    // Unified Pa700 Logic for ALL Korg PA models:
+    // Ordered MSB -> +5ms LSB -> +10ms PC strictly on Style Ch 16
     this.sendBankAndProgramOrdered(
       targetCh,
       msb,
@@ -2658,12 +2731,12 @@ class MidiEngine {
       safePc,
       `تغيير الإيقاع: ${styleName}`,
       'style',
-      baseDelayMs,
+      0,
       true
     );
 
     if (options?.autoStart) {
-      this.scheduleStyleAction(baseDelayMs + 48, () => {
+      this.scheduleStyleAction(48, () => {
         this.sendArrangerCommand('start');
       });
     }
