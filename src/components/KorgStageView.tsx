@@ -1301,7 +1301,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       soundId: pad.id,
       soundName: norm.name,
       octaveShift,
-      smartModelId: effectiveSmartId,
     });
 
     if (routing.mode === 'synth') {
@@ -1323,16 +1322,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     }
 
     if (routing.mode === 'korg_kb_set') {
-      if (midiEngine.isPa4xOrPa5xOnly(effectiveSmartId)) {
-        const upperCh = channels.upper1 === 16 ? 1 : (channels.upper1 || 1);
-        const paLsb = bankNumber >= 13 ? Math.max(64, Math.min(71, 64 + (bankNumber - 13))) : 0;
-        showToast(
-          isAr
-            ? `${routing.modelLabel} Ch ${upperCh} · MSB 121 · LSB ${paLsb} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
-            : `${routing.modelLabel} Ch ${upperCh} · MSB 121 · LSB ${paLsb} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
-        );
-        return;
-      }
       showToast(
         isAr
           ? `${routing.modelLabel} Ch 16 · Keyboard Set ${bankNumber} · #${performanceNumber}: ${norm.name}${octLabel}`
@@ -1389,27 +1378,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       return true;
     }
 
-    const effectiveSmartId = (smartModelId || loadSavedSmartModelId()) as SmartModelId;
-    const padPage = Math.max(1, Number(normalizedStyle.page) || 1);
-    const padSlot = Math.max(0, Math.min(7, Number(normalizedStyle.slotIndex) || 0));
-    const songBookEntryNumber = isSingleNumber
-      ? Math.max(0, Math.min(9999, Math.round(Number(normalizedStyle.pc) || 0)))
-      : (padPage - 1) * PADS_PER_BANK + padSlot + 1;
-
     const sent = midiEngine.sendStyleSelect(normalizedStyle.msb, normalizedStyle.lsb, normalizedStyle.pc, normalizedStyle.name, {
       singleNumberOnly: isSingleNumber,
       forceCh16: true,
-      songBookEntryNumber,
-      smartModelId: effectiveSmartId,
     });
     if (!sent) {
       return false;
-    }
-    if (midiEngine.isPa4xOrPa5xOnly(effectiveSmartId)) {
-      showToast(
-        `SongBook #${songBookEntryNumber}: ${normalizedStyle.name}`
-      );
-      return true;
     }
     showToast(
       isSingleNumber
@@ -2563,8 +2537,6 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     ? `XG · Ch${channels.upper1 || 1}`
                     : keyboardMode === 'kronos'
                     ? 'Ch 1 · Prog'
-                    : midiEngine.isPa4xOrPa5xOnly(smartModelId)
-                    ? `Ch ${channels.upper1 === 16 ? 1 : (channels.upper1 || 1)} · Sound`
                     : `Ch ${performanceChannel} · Perf`}
                 </span>
               </div>
@@ -2619,11 +2591,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   key={sts}
                   {...getPressProps(ptrKey, () => {
                     midiEngine.sendSTS(sts as any);
-                    showToast(
-                      midiEngine.isPa4xOrPa5xOnly(smartModelId)
-                        ? `KBD Set ${sts} · Ch 16 PC ${63 + sts}`
-                        : `STS ${sts}`
-                    );
+                    showToast(`STS ${sts}`);
                   })}
                   className={`flex-1 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} bg-[#101219] border border-[#F5D061]/30 hover:bg-[#191C26] text-[#F5D061] font-bold text-center active-press touch-pan-y`}
                 >

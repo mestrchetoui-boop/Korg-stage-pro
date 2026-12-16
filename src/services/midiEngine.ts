@@ -1222,37 +1222,6 @@ class MidiEngine {
     return false;
   }
 
-  public isPa4xOrPa5xOnly(smartModelIdOverride?: string | null): boolean {
-    let activeBrand = 'korg';
-    let kbMode = 'pa_series';
-    let smartId = smartModelIdOverride || '';
-    try {
-      activeBrand = localStorage.getItem('korg_active_brand') || 'korg';
-      kbMode = localStorage.getItem('korg_stage_keyboard_mode_v1') || 'pa_series';
-      if (!smartId) {
-        smartId = localStorage.getItem('korg_smart_model_id_v1') || '';
-      }
-    } catch {}
-
-    if (activeBrand === 'yamaha' || kbMode === 'kronos') return false;
-    if (smartId.startsWith('yamaha_') || smartId.startsWith('synth_')) return false;
-
-    if (smartId === 'korg_pa4x' || smartId === 'korg_pa5x') {
-      return true;
-    }
-    // Pa3X shares korgProfileId='pa4x' in protocolRouter; never confuse Pa3X with Pa4X
-    if (smartId === 'korg_pa3x') {
-      return false;
-    }
-    if (this.korgModel?.id === 'pa5x') {
-      return true;
-    }
-    if (smartId) {
-      return false;
-    }
-    return this.korgModel?.id === 'pa4x';
-  }
-
   public getPa5xPlayerFocus(): 1 {
     return this.activePa5xPlayerFocus;
   }
@@ -2377,7 +2346,6 @@ class MidiEngine {
     soundName?: string;
     octaveShift?: number;
     msb?: number;
-    smartModelId?: string;
   }) {
     this.clearPendingSoundQueues();
 
@@ -2393,77 +2361,6 @@ class MidiEngine {
       try {
         activeSoundId = localStorage.getItem('korg_stage_active_sound_id') || undefined;
       } catch {}
-    }
-
-    // Isolated Korg Pa4X / Pa5X ONLY:
-    // Send direct Korg Sound Bank Select (MSB=121, LSB=64..71 User / 0 Factory) + PC on Upper 1 (Ch 1),
-    // strictly avoiding Ch 16 so active Rhythm/Style is never affected.
-    if (options.mode !== 'synth' && options.mode !== 'yamaha' && this.isPa4xOrPa5xOnly(options.smartModelId)) {
-      const upper1Ch = this.clampChannel(this.channels.upper1, 1);
-      const safeUpperCh = upper1Ch === 16 ? 1 : upper1Ch;
-      const chIdx = safeUpperCh - 1;
-      const isUserBank = safeBank >= 13;
-      const paMsb = 121;
-      const paLsb = isUserBank ? Math.max(64, Math.min(71, 64 + (safeBank - 13))) : 0;
-
-      this.lastStageSoundSnapshot = {
-        channel: safeUpperCh,
-        msb: paMsb,
-        lsb: paLsb,
-        pc: safePc,
-        soundId: activeSoundId,
-        soundName,
-        bankNumber: safeBank,
-        performanceNumber: safePerf,
-        routingMode: 'direct_channel',
-        octaveShift,
-      };
-      this.channelSoundSnapshots.set(safeUpperCh, { ...this.lastStageSoundSnapshot });
-
-      this.scheduleSoundAction(0, () => {
-        this.sendRaw(
-          [0xB0 | chIdx, 0x00, paMsb],
-          `[Ch ${safeUpperCh} Upper 1 · ${modelLabel}] Bank MSB = ${paMsb}`,
-          'cc',
-          safeUpperCh
-        );
-      });
-      this.scheduleSoundAction(5, () => {
-        this.sendRaw(
-          [0xB0 | chIdx, 0x20, paLsb],
-          `[Ch ${safeUpperCh} Upper 1 · ${modelLabel}] Bank LSB = ${paLsb} (${isUserBank ? 'User' : 'Factory'})`,
-          'cc',
-          safeUpperCh
-        );
-      });
-      this.scheduleSoundAction(10, () => {
-        this.sendRaw(
-          [0xC0 | chIdx, safePc],
-          `[Ch ${safeUpperCh} Upper 1 · ${modelLabel}] ${soundName} (PC ${safePc})`,
-          'pc',
-          safeUpperCh
-        );
-      });
-
-      if (octaveShift !== undefined && octaveShift !== 0) {
-        this.scheduleSoundAction(15, () => {
-          this.sendRpnOctaveBurst(octaveShift, [safeUpperCh]);
-        });
-      }
-
-      const monFormatted = `MIDI Out: Ch ${safeUpperCh} | MSB: ${paMsb} | LSB: ${paLsb} | PC: ${safePc} (Sound)`;
-      this.notifyMidiOutMonitor({
-        channel: safeUpperCh,
-        msb: paMsb,
-        lsb: paLsb,
-        pc: safePc,
-        category: 'Sound',
-        modelLabel,
-        formatted: monFormatted,
-        name: soundName,
-        timestamp: Date.now(),
-      });
-      return;
     }
 
     if (options.mode === 'synth') {
@@ -2709,12 +2606,6 @@ class MidiEngine {
 
   public sendSTS(stsNumber: 1 | 2 | 3 | 4, forceCh16: boolean = false) {
     const safeSts = Math.max(1, Math.min(4, Math.round(Number(stsNumber) || 1)));
-    if (this.isPa4xOrPa5xOnly()) {
-      // KORG Pa4X & Pa5X ONLY: KBD Set 1-4 -> PC 64, 65, 66, 67 on Channel 16
-      const pc = 63 + safeSts;
-      this.sendRaw([0xCF, pc], `[Ch 16 Control · KBD Set ${safeSts}] (PC #${pc})`, 'pc', 16);
-      return;
-    }
     const controlCh = forceCh16 ? 16 : this.clampChannel(this.channels.arranger, 16);
     const chIdx = controlCh - 1;
     // Official Korg PA Control Channel: PC 64 = STS 1, PC 65 = STS 2, PC 66 = STS 3, PC 67 = STS 4
@@ -2757,14 +2648,6 @@ class MidiEngine {
   }
 
   public sendStyleElement(type: 'variation' | 'fill' | 'intro' | 'ending' | 'break', index: number) {
-    if (type === 'variation' && this.isPa4xOrPa5xOnly()) {
-      // KORG Pa4X & Pa5X ONLY: Variations 1-4 -> Program Change 83, 84, 85, 86 on Channel 16
-      const safeVar = Math.max(1, Math.min(4, Math.round(Number(index) || 1)));
-      const pc = 82 + safeVar;
-      this.sendRaw([0xCF, pc], `[Ch 16 Control] Variation ${safeVar} (PC #${pc})`, 'pc', 16);
-      return;
-    }
-
     const ch = this.channels.arranger - 1;
     let label = '';
     let ccNum = 86;
@@ -2804,44 +2687,10 @@ class MidiEngine {
       singleNumberOnly?: boolean;
       forceCh16?: boolean;
       autoStart?: boolean;
-      songBookEntryNumber?: number;
-      smartModelId?: string;
     }
   ): boolean {
     // Strict isolation: clear ONLY pending style timers; never disturb Sound queues or Ch 1 voices.
     this.clearPendingStyleQueues();
-
-    // KORG Pa4X & Pa5X ONLY: Select SongBook Entry via official Korg NRPN on Channel 16
-    if (this.isPa4xOrPa5xOnly(options?.smartModelId)) {
-      const targetCh = 16;
-      const rawEntry =
-        typeof options?.songBookEntryNumber === 'number' && Number.isFinite(options.songBookEntryNumber)
-          ? options.songBookEntryNumber
-          : Math.max(0, Math.round(Number(pc) || 0));
-      const entryNumber = Math.max(0, Math.min(9999, Math.round(rawEntry)));
-      const dataMsb = Math.floor(entryNumber / 100);
-      const dataLsb = entryNumber % 100;
-
-      // Exact order on Ch 16: CC 99=2 -> CC 98=64 -> CC 06 -> CC 38
-      this.sendRaw([0xBF, 99, 2], `[Ch 16 SongBook] NRPN MSB = 2`, 'cc', targetCh);
-      this.sendRaw([0xBF, 98, 64], `[Ch 16 SongBook] NRPN LSB = 64`, 'cc', targetCh);
-      this.sendRaw([0xBF, 6, dataMsb], `[Ch 16 SongBook] Data Entry MSB = ${dataMsb} (Entry #${entryNumber})`, 'cc', targetCh);
-      this.sendRaw([0xBF, 38, dataLsb], `[Ch 16 SongBook] Data Entry LSB = ${dataLsb} (${styleName})`, 'cc', targetCh);
-
-      const monFormatted = `MIDI Out: Ch 16 | SongBook #${entryNumber} (NRPN MSB:${dataMsb} LSB:${dataLsb})`;
-      this.notifyMidiOutMonitor({
-        channel: targetCh,
-        msb: dataMsb,
-        lsb: dataLsb,
-        pc: entryNumber % 128,
-        category: 'Style',
-        modelLabel: this.getActiveMonitorModelLabel(),
-        formatted: monFormatted,
-        name: `${styleName} (#${entryNumber})`,
-        timestamp: Date.now(),
-      });
-      return true;
-    }
 
     const targetCh = options?.forceCh16 ? 16 : this.clampChannel(this.channels.arranger, 16);
     const chIdx = Math.max(0, Math.min(15, targetCh - 1));
