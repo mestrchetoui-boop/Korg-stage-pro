@@ -694,6 +694,7 @@ function triggerSavedPad(
     soundId: pad.id,
     soundName: pad.name,
     octaveShift: pad.octave,
+    smartModelId: smartId,
   });
 
   try {

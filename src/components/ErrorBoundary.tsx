@@ -183,8 +183,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         dir={isAr ? 'rtl' : 'ltr'}
         className="min-h-screen min-h-[100dvh] w-full flex items-center justify-center p-4 bg-[#050507] text-[#F8FAFC]"
       >
-        <div className="max-w-md w-full rounded-[16px] bg-gradient-to-b from-[#121008] via-[#0B0B0F] to-[#050507] border border-[#F5D061]/45 p-5 shadow-[inset_0_1px_0_rgba(253,230,138,0.22),0_18px_46px_rgba(0,0,0,0.92)] space-y-4 text-center">
-          <div className="w-12 h-12 mx-auto rounded-xl bg-[#F5D061]/15 border border-[#F5D061]/35 shadow-[0_0_18px_rgba(245,208,97,0.22),inset_0_1px_0_rgba(253,230,138,0.25)] flex items-center justify-center text-[#F5D061]">
+        <div className="max-w-md w-full rounded-[16px] bg-[#09090D] border border-[#F5D061]/45 p-5 space-y-4 text-center">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-[#F5D061]/15 border border-[#F5D061]/35 flex items-center justify-center text-[#F5D061]">
             <AlertTriangle className="w-6 h-6" />
           </div>
 
@@ -200,7 +200,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             {(this.state.errorMessage || fullTrace) && (
               <div
                 dir="ltr"
-                className="mt-2 px-3 py-2 rounded-lg bg-[#050507] border border-[#F5D061]/25 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[10px] font-mono text-neutral-200 break-words text-left max-h-44 overflow-y-auto"
+                className="mt-2 px-3 py-2 rounded-lg bg-[#050507] border border-[#F5D061]/25 text-[10px] font-mono text-neutral-200 break-words text-left max-h-44 overflow-y-auto"
               >
                 <div className="text-[#FDE68A] font-bold">{this.state.errorMessage}</div>
                 {fullTrace && (
@@ -216,7 +216,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleSafeReload}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[12px] hardware-keycap-gold text-[#0B0D12] shadow-[0_6px_16px_rgba(245,208,97,0.3)] text-xs font-black active:scale-95"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[12px] hardware-keycap-gold text-[#0B0D12] text-xs font-black active:scale-95"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{isAr ? 'إعادة تحميل سريع (Reload)' : 'Quick Reload'}</span>
@@ -224,7 +224,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleForceOpen}
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[12px] bg-[#12131A] hover:bg-[#1A1C26] border border-[#F5D061]/35 text-[#F5D061] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.75)] text-xs font-black active:scale-95"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[12px] bg-[#12131A] hover:bg-[#1A1C26] border border-[#F5D061]/35 text-[#F5D061] text-xs font-black active:scale-95"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{isAr ? 'تجاهل ومتابعة الدخول (Force Open)' : 'Force Open (Ignore & Continue)'}</span>

@@ -448,7 +448,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
     <div className="space-y-6">
 
       {/* Compact Bluetooth Wireless MIDI Card (BLE MIDI) */}
-      <div className="bg-[#09090D] rounded-xl p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.82)] space-y-3">
+      <div className="bg-[#09090D] rounded-xl p-4 border border-white/10 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
@@ -457,10 +457,10 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
                 {isAr ? 'الاتصال اللاسلكي عبر البلوتوث (BLE MIDI)' : 'Wireless Bluetooth MIDI (BLE MIDI)'}
               </h3>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                   bleConnected
-                    ? 'bg-emerald-500/15 shadow-[0_0_8px_rgba(16,185,129,0.25)] text-emerald-300'
-                    : 'bg-[#050507] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] text-neutral-400'
+                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                    : 'bg-[#050507] border-white/10 text-neutral-400'
                 }`}
               >
                 {bleConnected
@@ -480,7 +480,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               <button
                 type="button"
                 onClick={() => void handleOpenIosBluetoothMidi()}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0EA5E9]/20 hover:bg-[#0EA5E9]/30 border border-[#38BDF8]/40 text-[#BAE6FD] font-bold text-xs shadow-md transition-all active:scale-95"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0EA5E9]/20 hover:bg-[#0EA5E9]/30 border border-[#38BDF8]/40 text-[#BAE6FD] font-bold text-xs"
               >
                 <Bluetooth className="w-3.5 h-3.5 text-[#38BDF8]" />
                 <span>{isAr ? 'بلوتوث MIDI (iOS)' : 'Bluetooth MIDI (iOS)'}</span>
@@ -491,7 +491,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               type="button"
               disabled={bleConnecting}
               onClick={handleBleConnect}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-bold text-xs shadow-md transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-bold text-xs"
             >
               <Bluetooth className="w-3.5 h-3.5" />
               <span>
@@ -507,7 +507,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               type="button"
               disabled={!bleConnected}
               onClick={handleBleDisconnect}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-950/70 hover:bg-rose-900 disabled:opacity-40 shadow-[inset_0_1px_0_rgba(244,63,94,0.2)] text-rose-200 font-bold text-xs transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-950/70 hover:bg-rose-900 disabled:opacity-40 border border-rose-500/30 text-rose-200 font-bold text-xs"
             >
               <span>{isAr ? 'قطع الاتصال' : 'Disconnect'}</span>
             </button>
@@ -516,10 +516,10 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
 
         {/* Native BLE MIDI Device Picker (Android APK / iOS IPA) */}
         {isNativeBleApp && showNativeBleList && !bleConnected && (
-          <div className="bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg p-3 space-y-2.5">
+          <div className="bg-[#050507] border border-white/10 rounded-lg p-3 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-[#7DD3FC]">
-                <RefreshCw className={`w-3.5 h-3.5 ${bleScanning ? 'animate-spin' : ''}`} />
+                <RefreshCw className="w-3.5 h-3.5" />
                 <span>
                   {bleScanning
                     ? (isAr ? 'جاري البحث عن أجهزة BLE MIDI...' : 'Scanning for BLE MIDI devices...')
@@ -576,7 +576,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
                 {bleDevices.map((dev) => (
                   <div
                     key={dev.id}
-                    className="flex items-center justify-between gap-2 bg-[#0B0B0E] hover:bg-[#12141C] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] rounded-lg px-3 py-2"
+                    className="flex items-center justify-between gap-2 bg-[#0B0B0E] hover:bg-[#12141C] border border-white/10 rounded-lg px-3 py-2"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -601,7 +601,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
                       type="button"
                       disabled={bleConnecting}
                       onClick={() => handleSelectNativeBleDevice(dev)}
-                      className="px-3 py-1.5 rounded-lg hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-bold text-[11px] shrink-0 transition-all active:scale-95"
+                      className="px-3 py-1.5 rounded-lg hardware-keycap-gold disabled:opacity-50 text-[#0B0D12] font-bold text-[11px] shrink-0"
                     >
                       {bleConnecting
                         ? (isAr ? 'جاري الربط...' : 'Connecting...')
@@ -616,7 +616,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
 
         {bleAlertNotice && !(isNativeBleApp && /Web Bluetooth/i.test(bleAlertNotice)) && (
           <div
-            className={`px-3 py-2 rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-xs font-semibold flex items-start gap-2 ${
+            className={`px-3 py-2 rounded-lg border border-white/10 text-xs font-semibold flex items-start gap-2 ${
               bleAlertIsError
                 ? 'bg-[#38BDF8]/10 text-[#BAE6FD]'
                 : bleConnected
@@ -631,7 +631,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
       </div>
 
       {/* Hardware Connection Card */}
-      <div className="bg-[#09090D] rounded-xl p-4 sm:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.82)] space-y-4">
+      <div className="bg-[#09090D] rounded-xl p-4 sm:p-6 border border-white/10 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2">
           <div>
             <h2 className="text-xl font-bold text-white flex items-center gap-2">
@@ -651,7 +651,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             <button
               type="button"
               onClick={handleExportBackup}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-[#BAE6FD] bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 shadow-[inset_0_1px_0_rgba(56,189,248,0.22)] rounded-lg transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-[#BAE6FD] bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/30 rounded-lg"
             >
               {isPro ? <Download className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5 text-[#38BDF8]" />}
               <span>{isAr ? 'تصدير نسخة احتياطية' : 'Export Backup'}</span>
@@ -668,7 +668,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
                 }
                 importInputRef.current?.click();
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-[#E2E8F0] bg-[#CBD5E1]/15 hover:bg-[#CBD5E1]/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] rounded-lg transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-[#E2E8F0] bg-[#CBD5E1]/15 hover:bg-[#CBD5E1]/25 border border-white/15 rounded-lg"
             >
               {isPro ? <Upload className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5 text-[#38BDF8]" />}
               <span>{isAr ? 'استيراد نسخة' : 'Import Backup'}</span>
@@ -679,7 +679,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             <button
               type="button"
               onClick={() => void refreshDevices()}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-200 bg-[#141418] hover:bg-[#1E1E24] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] rounded-lg transition-all"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-neutral-200 bg-[#141418] hover:bg-[#1E1E24] border border-white/10 rounded-lg"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{isAr ? 'تحديث المنافذ' : 'Rescan Ports'}</span>
@@ -688,7 +688,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         </div>
 
         {/* Status Alert Banner */}
-        <div className={`p-3.5 rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] text-xs flex items-start gap-3 ${
+        <div className={`p-3.5 rounded-lg border border-white/10 text-xs flex items-start gap-3 ${
           isSimMode
             ? 'bg-[#38BDF8]/10 text-[#BAE6FD]'
             : hasConnectedOut
@@ -725,7 +725,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         </div>
 
         {statusMessage && (
-          <div className={`px-3 py-2 rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] text-xs font-bold ${
+          <div className={`px-3 py-2 rounded-lg border border-white/10 text-xs font-bold ${
             statusIsError
               ? 'bg-red-900/40 text-red-200'
               : 'bg-emerald-900/40 text-emerald-200'
@@ -738,14 +738,14 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
 
           {/* 1. Target KORG Model */}
-          <div className="bg-[#050507] p-4 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] space-y-2">
+          <div className="bg-[#050507] border border-white/10 p-4 rounded-lg space-y-2">
             <span className="text-xs font-bold text-white block">
               {isAr ? 'طراز أورغ كورج (KORG Model):' : 'Target KORG Model:'}
             </span>
             <select
               value={currentModel.id}
               onChange={(e) => handleModelChange(e.target.value)}
-              className="w-full bg-[#0B0B0E] text-[#7DD3FC] text-xs font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+              className="w-full bg-[#0B0B0E] text-[#7DD3FC] text-xs font-bold border border-white/10 rounded-lg p-2.5 focus:outline-none focus:border-[#38BDF8]"
             >
               {KORG_MODELS.map(m => (
                 <option key={m.id} value={m.id} className="bg-[#0B0B0E] text-white">
@@ -760,7 +760,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               <div
                 dir={isAr ? 'rtl' : 'ltr'}
                 role="status"
-                className="mt-2 rounded-lg bg-gradient-to-r from-[#1A1305]/95 via-[#261C07]/95 to-[#1A1305]/95 border border-[#F5D061]/55 shadow-[0_4px_14px_rgba(245,208,97,0.16),inset_0_1px_0_rgba(253,230,138,0.24)] px-2.5 py-2 text-[11px] font-bold text-[#FDE68A] leading-relaxed"
+                className="mt-2 rounded-lg bg-[#1F1706] border border-[#F5D061]/55 px-2.5 py-2 text-[11px] font-bold text-[#FDE68A] leading-relaxed"
               >
                 {isAr
                   ? '💡 لتشغيل Pa5X بنجاح: وصل الكابل في منفذ (USB DEVICE) الخلفي، ومن شاشة الأورغ اختر: SETTINGS > Menu > MIDI > General Controls وحدد (Default).'
@@ -770,7 +770,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
           </div>
 
           {/* 2. Tashreeq Tuning Protocol */}
-          <div className="bg-[#050507] p-4 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] space-y-2">
+          <div className="bg-[#050507] border border-white/10 p-4 rounded-lg space-y-2">
             <span className="text-xs font-bold text-white flex items-center gap-1.5">
               <Sliders className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>{isAr ? 'بروتوكول إرسال التشريق:' : 'Tashreeq Protocol:'}</span>
@@ -778,7 +778,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             <select
               value={protocol}
               onChange={(e) => handleProtocolChange(e.target.value as TuningProtocol)}
-              className="w-full bg-[#0B0B0E] text-cyan-300 text-xs font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+              className="w-full bg-[#0B0B0E] text-cyan-300 text-xs font-bold border border-white/10 rounded-lg p-2.5 focus:outline-none focus:border-[#38BDF8]"
             >
               <option value="korg_pa3x_gs" className="bg-[#0B0B0E] text-white">
                 {isAr ? 'Korg PA Native SysEx (الملتقط من الأورج)' : 'Korg PA Native SysEx (Hardware Capture)'}
@@ -795,14 +795,14 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
           </div>
 
           {/* 3. MIDI Output Port */}
-          <div className="bg-[#050507] p-4 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] space-y-2">
+          <div className="bg-[#050507] border border-white/10 p-4 rounded-lg space-y-2">
             <span className="text-xs font-bold text-white block">
               {isAr ? 'مخرج MIDI (إرسال إلى كورج):' : 'MIDI Output (Send to Korg):'}
             </span>
             <select
               value={selectedOutId}
               onChange={(e) => handleSelectOutput(e.target.value)}
-              className="w-full bg-[#0B0B0E] text-neutral-200 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+              className="w-full bg-[#0B0B0E] text-neutral-200 text-xs border border-white/10 rounded-lg p-2.5 focus:outline-none focus:border-[#38BDF8]"
             >
               <option value="" className="bg-[#0B0B0E] text-white">{isAr ? '-- اختر مخرج MIDI --' : '-- Select MIDI Output --'}</option>
               {outputs.map(out => (
@@ -819,14 +819,14 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
           </div>
 
           {/* 4. MIDI Input Port */}
-          <div className="bg-[#050507] p-4 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] space-y-2">
+          <div className="bg-[#050507] border border-white/10 p-4 rounded-lg space-y-2">
             <span className="text-xs font-bold text-white block">
               {isAr ? 'مدخل MIDI (استقبال من الكورج):' : 'MIDI Input (Receive from Korg):'}
             </span>
             <select
               value={selectedInId}
               onChange={(e) => handleSelectInput(e.target.value)}
-              className="w-full bg-[#0B0B0E] text-neutral-200 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] rounded-lg p-2.5 focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+              className="w-full bg-[#0B0B0E] text-neutral-200 text-xs border border-white/10 rounded-lg p-2.5 focus:outline-none focus:border-[#38BDF8]"
             >
               <option value="" className="bg-[#0B0B0E] text-white">{isAr ? '-- اختر مدخل MIDI --' : '-- Select MIDI Input --'}</option>
               {inputs.map(inp => (
@@ -845,7 +845,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         </div>
 
         {/* MIDI Channels Assignment (Auto-Saved) */}
-        <div className="bg-[#050507] p-4 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] space-y-3">
+        <div className="bg-[#050507] border border-white/10 p-4 rounded-lg space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-white">
               {isAr ? 'إعدادات قنوات MIDI (تُحفظ تلقائياً):' : 'MIDI Channel Routing (Auto-Saved):'}
@@ -853,7 +853,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
             <button
               type="button"
               onClick={handleResetChannels}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#0B0D12] hardware-keycap-gold rounded-lg transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#0B0D12] hardware-keycap-gold rounded-lg"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>
@@ -881,7 +881,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
                 <select
                   value={channels[item.key]}
                   onChange={(e) => handleChannelChange(item.key, Number(e.target.value))}
-                  className="w-full bg-[#0B0B0E] text-[#7DD3FC] font-mono font-bold text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                  className="w-full bg-[#0B0B0E] text-[#7DD3FC] font-mono font-bold text-xs border border-white/10 rounded-lg px-2.5 py-2 focus:outline-none focus:border-[#38BDF8]"
                 >
                   {Array.from({ length: 16 }, (_, idx) => idx + 1).map(ch => (
                     <option key={ch} value={ch} className="bg-[#0B0B0E] text-white">
@@ -895,7 +895,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         </div>
 
         {/* KORG Keyboard Connection Checklist */}
-        <div className="bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg p-3.5 text-xs space-y-1.5">
+        <div className="bg-[#050507] border border-white/10 rounded-lg p-3.5 text-xs space-y-1.5">
           <div className="font-bold text-[#BAE6FD] flex items-center gap-1.5">
             <Info className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>{isAr ? 'دليل الربط السريع بالكابل' : 'Quick USB-MIDI Guide'}</span>
@@ -917,7 +917,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
       </div>
 
       {/* Manual SysEx Sender + Live Capture */}
-      <div className="bg-[#09090D] rounded-xl p-4 sm:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.82)] space-y-4">
+      <div className="bg-[#09090D] rounded-xl p-4 sm:p-6 border border-white/10 space-y-4">
         <div className="space-y-2">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Terminal className="w-4 h-4 text-[#38BDF8]" />
@@ -930,12 +930,12 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               dir="ltr"
               value={customHex}
               onChange={(e) => setCustomHex(e.target.value)}
-              className="flex-1 bg-[#050507] text-[#7DD3FC] font-mono text-xs shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+              className="flex-1 bg-[#050507] text-[#7DD3FC] font-mono text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-[#38BDF8]"
               placeholder="F0 7E 7F 06 01 F7"
             />
             <button
               onClick={handleSendCustomHex}
-              className="px-4 py-2 hardware-keycap-gold text-[#0B0D12] font-bold text-xs rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shrink-0"
+              className="px-4 py-2 hardware-keycap-gold text-[#0B0D12] font-bold text-xs rounded-lg flex items-center gap-1.5 shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{isAr ? 'إرسال' : 'Send Hex'}</span>
@@ -944,7 +944,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         </div>
 
         {/* Live Korg SysEx Capture */}
-        <div className="bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg p-3.5 space-y-2.5">
+        <div className="bg-[#050507] border border-white/10 rounded-lg p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold text-cyan-300">
               <Radio className="w-4 h-4 text-cyan-400" />
@@ -1007,7 +1007,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
       </div>
 
       {/* Live MIDI Event Monitor Log */}
-      <div className="bg-[#09090D] rounded-xl p-4 sm:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.82)] space-y-3">
+      <div className="bg-[#09090D] rounded-xl p-4 sm:p-6 border border-white/10 space-y-3">
         <div className="flex items-center justify-between pb-2">
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold text-white">
@@ -1023,7 +1023,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
               midiEngine.clearLogs();
               setLogs([]);
             }}
-            className="p-1.5 text-neutral-400 hover:text-white bg-[#141418] hover:bg-[#1E1E24] rounded transition-colors text-xs flex items-center gap-1"
+            className="p-1.5 text-neutral-400 hover:text-white bg-[#141418] hover:bg-[#1E1E24] border border-white/10 rounded text-xs flex items-center gap-1"
             title={isAr ? 'مسح السجل' : 'Clear Log'}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -1032,7 +1032,7 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
         </div>
 
         {/* Log Viewer Console */}
-        <div dir="ltr" className="bg-[#050507] rounded-lg p-3 font-mono text-xs h-64 overflow-y-auto shadow-[inset_0_2px_10px_rgba(0,0,0,0.88)] space-y-1.5 scrollbar-thin">
+        <div dir="ltr" className="bg-[#050507] border border-white/10 rounded-lg p-3 font-mono text-xs h-64 overflow-y-auto space-y-1.5 scrollbar-thin">
           {logs.length === 0 ? (
             <div className="text-neutral-600 text-center py-10">
               {isAr ? 'السجل فارغ حالياً — تظهر رسائل MIDI المرسلة والمستقبلة هنا.' : 'No events yet. MIDI traffic will appear here in real time.'}

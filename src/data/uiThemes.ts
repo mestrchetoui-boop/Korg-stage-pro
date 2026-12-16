@@ -24,7 +24,7 @@ export interface UiCustomizationSettings {
   columns: UiColumnsCount;
   fontSize: number; // 1 (XS) to 5 (XL), default 3
   brightness: number; // 30 to 120 (%), default 100
-  theme: UiThemeId; // Locked to 'gold' (Liquid Gold outer frame)
+  theme: UiThemeId; // Locked to 'gold' (Royal Gold outer frame)
   soundColor: UiThemeId;
   styleColor: UiThemeId;
   useIndividualPadColors: boolean;
@@ -82,161 +82,137 @@ export const UI_THEME_PRESETS: Record<UiThemeId, UiThemePreset> = {
     id: 'gold',
     nameAr: 'ذهبي ملكي فاخر (Royal Gold)',
     nameEn: 'Royal Gold',
-    swatchColor: 'bg-gradient-to-br from-[#F5D061] via-[#D4AF37] to-[#B45309]',
+    swatchColor: 'bg-[#D4AF37]',
     panelBorder: 'rounded-[14px]',
     headerBorder: '',
     accentText: 'text-[#F5D061]',
     secondaryAccentText: 'text-[#FDE68A]',
-    buttonIdle:
-      'hardware-keycap-gold rounded-[12px]',
-    buttonActive:
-      'hardware-keycap-gold-active rounded-[12px] ring-2 ring-[#F5D061]/75',
+    buttonIdle: 'hardware-keycap-gold rounded-[12px]',
+    buttonActive: 'hardware-keycap-gold-active rounded-[12px] border-2 border-[#FEF08A]',
     buttonTextIdle: 'text-[#000000] font-bold',
     buttonTextActive: 'text-[#000000] font-extrabold',
-    tabActive:
-      'hardware-keycap-gold-active text-[#000000] font-extrabold rounded-[12px] shadow-[0_0_16px_rgba(245,208,97,0.58)]',
-    pillActive: 'hardware-keycap-gold-active text-[#000000] font-extrabold rounded-[12px] shadow-[0_0_14px_rgba(245,208,97,0.48)]',
-    glowBox: 'shadow-[0_0_20px_rgba(245,208,97,0.4)]',
+    tabActive: 'hardware-keycap-gold-active text-[#000000] font-extrabold rounded-[12px] border border-[#FEF08A]',
+    pillActive: 'hardware-keycap-gold-active text-[#000000] font-extrabold rounded-[12px] border border-[#FEF08A]',
+    glowBox: 'border border-[#F5D061]/60',
   },
   cyan: {
     id: 'cyan',
     nameAr: 'سافاير سماوي (Crystal Cyan)',
     nameEn: 'Crystal Cyan',
-    swatchColor: 'bg-gradient-to-br from-[#38BDF8] to-[#0284C7]',
+    swatchColor: 'bg-[#0284C7]',
     panelBorder: 'rounded-[14px]',
     headerBorder: '',
     accentText: 'text-[#38BDF8]',
     secondaryAccentText: 'text-[#7DD3FC]',
-    buttonIdle:
-      'pad-fill-cyan rounded-[12px] hover:brightness-110',
-    buttonActive:
-      'pad-fill-cyan-active rounded-[12px] ring-2 ring-[#38BDF8]/75',
-    buttonTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    buttonTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-    tabActive:
-      'bg-sky-500/20 text-sky-300 rounded-[12px] font-bold shadow-[0_0_14px_rgba(56,189,248,0.4)]',
-    pillActive: 'pad-fill-cyan-active text-[#FFFFFF] font-extrabold rounded-[12px] led-glow-cyan',
-    glowBox: 'shadow-[0_0_14px_rgba(56,189,248,0.28)]',
+    buttonIdle: 'pad-fill-cyan rounded-[12px]',
+    buttonActive: 'pad-fill-cyan-active rounded-[12px] border-2 border-[#BAE6FD]',
+    buttonTextIdle: 'text-[#FFFFFF] font-bold',
+    buttonTextActive: 'text-[#FFFFFF] font-extrabold',
+    tabActive: 'bg-[#0C4A6E] text-sky-200 rounded-[12px] font-bold border border-[#38BDF8]',
+    pillActive: 'pad-fill-cyan-active text-[#FFFFFF] font-extrabold rounded-[12px] border border-[#BAE6FD]',
+    glowBox: 'border border-[#38BDF8]/60',
   },
   emerald: {
     id: 'emerald',
     nameAr: 'زمرد كريستال (Crystal Emerald)',
     nameEn: 'Crystal Emerald',
-    swatchColor: 'bg-gradient-to-br from-[#10B981] to-[#047857]',
+    swatchColor: 'bg-[#059669]',
     panelBorder: 'rounded-[14px]',
     headerBorder: '',
     accentText: 'text-[#34D399]',
     secondaryAccentText: 'text-[#6EE7B7]',
-    buttonIdle:
-      'pad-fill-emerald rounded-[12px] hover:brightness-110',
-    buttonActive:
-      'pad-fill-emerald-active rounded-[12px] ring-2 ring-[#34D399]/75',
-    buttonTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    buttonTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-    tabActive:
-      'bg-emerald-500/20 text-emerald-300 rounded-[12px] font-bold shadow-[0_0_14px_rgba(16,185,129,0.4)]',
-    pillActive: 'pad-fill-emerald-active text-[#FFFFFF] font-extrabold rounded-[12px] led-glow-emerald',
-    glowBox: 'shadow-[0_0_14px_rgba(16,185,129,0.28)]',
+    buttonIdle: 'pad-fill-emerald rounded-[12px]',
+    buttonActive: 'pad-fill-emerald-active rounded-[12px] border-2 border-[#A7F3D0]',
+    buttonTextIdle: 'text-[#FFFFFF] font-bold',
+    buttonTextActive: 'text-[#FFFFFF] font-extrabold',
+    tabActive: 'bg-[#064E3B] text-emerald-200 rounded-[12px] font-bold border border-[#34D399]',
+    pillActive: 'pad-fill-emerald-active text-[#FFFFFF] font-extrabold rounded-[12px] border border-[#A7F3D0]',
+    glowBox: 'border border-[#34D399]/60',
   },
   purple: {
     id: 'purple',
     nameAr: 'بنفسجي ملكي (Crystal Purple)',
     nameEn: 'Crystal Purple',
-    swatchColor: 'bg-gradient-to-br from-[#A855F7] to-[#7E22CE]',
+    swatchColor: 'bg-[#7E22CE]',
     panelBorder: 'rounded-[14px]',
     headerBorder: '',
     accentText: 'text-[#C084FC]',
     secondaryAccentText: 'text-[#E9D5FF]',
-    buttonIdle:
-      'pad-fill-purple rounded-[12px] hover:brightness-110',
-    buttonActive:
-      'pad-fill-purple-active rounded-[12px] ring-2 ring-[#C084FC]/75',
-    buttonTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    buttonTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-    tabActive:
-      'bg-purple-500/20 text-purple-300 rounded-[12px] font-bold shadow-[0_0_14px_rgba(168,85,247,0.4)]',
-    pillActive: 'pad-fill-purple-active text-[#FFFFFF] font-extrabold rounded-[12px] shadow-[0_0_12px_rgba(168,85,247,0.65)]',
-    glowBox: 'shadow-[0_0_14px_rgba(168,85,247,0.28)]',
+    buttonIdle: 'pad-fill-purple rounded-[12px]',
+    buttonActive: 'pad-fill-purple-active rounded-[12px] border-2 border-[#E9D5FF]',
+    buttonTextIdle: 'text-[#FFFFFF] font-bold',
+    buttonTextActive: 'text-[#FFFFFF] font-extrabold',
+    tabActive: 'bg-[#4C1D95] text-purple-200 rounded-[12px] font-bold border border-[#C084FC]',
+    pillActive: 'pad-fill-purple-active text-[#FFFFFF] font-extrabold rounded-[12px] border border-[#E9D5FF]',
+    glowBox: 'border border-[#A855F7]/60',
   },
   red: {
     id: 'red',
     nameAr: 'ياقوت أحمر (Crystal Ruby)',
     nameEn: 'Crystal Ruby',
-    swatchColor: 'bg-gradient-to-br from-[#FB7185] to-[#881337]',
+    swatchColor: 'bg-[#E11D48]',
     panelBorder: 'rounded-[14px]',
     headerBorder: '',
     accentText: 'text-[#FDA4AF]',
     secondaryAccentText: 'text-[#FECDD3]',
-    buttonIdle:
-      'pad-fill-crimson rounded-[12px] hover:brightness-110',
-    buttonActive:
-      'pad-fill-crimson-active rounded-[12px] ring-2 ring-[#FB7185]/75',
-    buttonTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    buttonTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-    tabActive:
-      'bg-rose-500/20 text-rose-300 rounded-[12px] font-bold shadow-[0_0_14px_rgba(244,63,94,0.4)]',
-    pillActive: 'pad-fill-crimson-active text-[#FFFFFF] font-extrabold rounded-[12px] led-glow-red',
-    glowBox: 'shadow-[0_0_14px_rgba(244,63,94,0.28)]',
+    buttonIdle: 'pad-fill-crimson rounded-[12px]',
+    buttonActive: 'pad-fill-crimson-active rounded-[12px] border-2 border-[#FECDD3]',
+    buttonTextIdle: 'text-[#FFFFFF] font-bold',
+    buttonTextActive: 'text-[#FFFFFF] font-extrabold',
+    tabActive: 'bg-[#881337] text-rose-200 rounded-[12px] font-bold border border-[#FB7185]',
+    pillActive: 'pad-fill-crimson-active text-[#FFFFFF] font-extrabold rounded-[12px] border border-[#FECDD3]',
+    glowBox: 'border border-[#F43F5E]/60',
   },
   orange: {
     id: 'orange',
     nameAr: 'عنبري ناري (Amber Crystal)',
     nameEn: 'Amber Crystal',
-    swatchColor: 'bg-gradient-to-br from-[#FB923C] to-[#EA580C]',
+    swatchColor: 'bg-[#EA580C]',
     panelBorder: 'rounded-[14px]',
     headerBorder: '',
     accentText: 'text-[#FB923C]',
     secondaryAccentText: 'text-[#FDBA74]',
-    buttonIdle:
-      'pad-fill-orange rounded-[12px] hover:brightness-110',
-    buttonActive:
-      'pad-fill-orange-active rounded-[12px] ring-2 ring-[#FB923C]/75',
-    buttonTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    buttonTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-    tabActive:
-      'bg-orange-500/20 text-orange-300 rounded-[12px] font-bold shadow-[0_0_14px_rgba(249,115,22,0.4)]',
-    pillActive: 'pad-fill-orange-active text-[#FFFFFF] font-extrabold rounded-[12px] shadow-[0_0_12px_rgba(249,115,22,0.65)]',
-    glowBox: 'shadow-[0_0_14px_rgba(249,115,22,0.28)]',
+    buttonIdle: 'pad-fill-orange rounded-[12px]',
+    buttonActive: 'pad-fill-orange-active rounded-[12px] border-2 border-[#FED7AA]',
+    buttonTextIdle: 'text-[#FFFFFF] font-bold',
+    buttonTextActive: 'text-[#FFFFFF] font-extrabold',
+    tabActive: 'bg-[#7C2D12] text-orange-200 rounded-[12px] font-bold border border-[#FB923C]',
+    pillActive: 'pad-fill-orange-active text-[#FFFFFF] font-extrabold rounded-[12px] border border-[#FED7AA]',
+    glowBox: 'border border-[#F97316]/60',
   },
   pink: {
     id: 'pink',
     nameAr: 'ماجنتا كريستال (Crystal Pink)',
     nameEn: 'Crystal Magenta',
-    swatchColor: 'bg-gradient-to-br from-[#F472B6] to-[#DB2777]',
+    swatchColor: 'bg-[#DB2777]',
     panelBorder: 'rounded-[14px]',
     headerBorder: '',
     accentText: 'text-[#F472B6]',
     secondaryAccentText: 'text-[#F9A8D4]',
-    buttonIdle:
-      'pad-fill-magenta rounded-[12px] hover:brightness-110',
-    buttonActive:
-      'pad-fill-magenta-active rounded-[12px] ring-2 ring-[#F472B6]/75',
-    buttonTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    buttonTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-    tabActive:
-      'bg-pink-500/20 text-pink-300 rounded-[12px] font-bold shadow-[0_0_14px_rgba(236,72,153,0.4)]',
-    pillActive: 'pad-fill-magenta-active text-[#FFFFFF] font-extrabold rounded-[12px] shadow-[0_0_12px_rgba(236,72,153,0.65)]',
-    glowBox: 'shadow-[0_0_14px_rgba(236,72,153,0.28)]',
+    buttonIdle: 'pad-fill-magenta rounded-[12px]',
+    buttonActive: 'pad-fill-magenta-active rounded-[12px] border-2 border-[#FBCFE8]',
+    buttonTextIdle: 'text-[#FFFFFF] font-bold',
+    buttonTextActive: 'text-[#FFFFFF] font-extrabold',
+    tabActive: 'bg-[#831843] text-pink-200 rounded-[12px] font-bold border border-[#F472B6]',
+    pillActive: 'pad-fill-magenta-active text-[#FFFFFF] font-extrabold rounded-[12px] border border-[#FBCFE8]',
+    glowBox: 'border border-[#EC4899]/60',
   },
   blue: {
     id: 'blue',
     nameAr: 'سافاير ملكي (Royal Sapphire)',
     nameEn: 'Royal Sapphire',
-    swatchColor: 'bg-gradient-to-br from-[#60A5FA] to-[#1D4ED8]',
+    swatchColor: 'bg-[#1D4ED8]',
     panelBorder: 'rounded-[14px]',
     headerBorder: '',
     accentText: 'text-[#60A5FA]',
     secondaryAccentText: 'text-[#93C5FD]',
-    buttonIdle:
-      'pad-fill-amber rounded-[12px] hover:brightness-110',
-    buttonActive:
-      'pad-fill-amber-active rounded-[12px] ring-2 ring-[#60A5FA]/75',
-    buttonTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    buttonTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
-    tabActive:
-      'bg-blue-500/20 text-blue-300 rounded-[12px] font-bold shadow-[0_0_14px_rgba(59,130,246,0.4)]',
-    pillActive: 'pad-fill-amber-active text-[#FFFFFF] font-extrabold rounded-[12px] shadow-[0_0_12px_rgba(59,130,246,0.65)]',
-    glowBox: 'shadow-[0_0_14px_rgba(59,130,246,0.28)]',
+    buttonIdle: 'pad-fill-amber rounded-[12px]',
+    buttonActive: 'pad-fill-amber-active rounded-[12px] border-2 border-[#BFDBFE]',
+    buttonTextIdle: 'text-[#FFFFFF] font-bold',
+    buttonTextActive: 'text-[#FFFFFF] font-extrabold',
+    tabActive: 'bg-[#1E3A8A] text-blue-200 rounded-[12px] font-bold border border-[#60A5FA]',
+    pillActive: 'pad-fill-amber-active text-[#FFFFFF] font-extrabold rounded-[12px] border border-[#BFDBFE]',
+    glowBox: 'border border-[#3B82F6]/60',
   },
 };
 
@@ -264,7 +240,7 @@ export function loadUiSettings(): UiCustomizationSettings {
       typeof parsed.brightness === 'number' && Number.isFinite(parsed.brightness)
         ? Math.max(30, Math.min(120, Math.round(parsed.brightness)))
         : DEFAULT_UI_SETTINGS.brightness;
-    // Lock outer frame & borders permanently to Royal Liquid Gold
+    // Lock outer frame & borders permanently to Royal Gold
     const theme: UiThemeId = 'gold';
     const soundColor: UiThemeId =
       parsed.soundColor && parsed.soundColor in UI_THEME_PRESETS

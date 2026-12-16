@@ -27,7 +27,7 @@ export const ProactiveMidiSentinelBanner: React.FC<ProactiveMidiSentinelBannerPr
       dir={isAr ? 'rtl' : 'ltr'}
       className="fixed bottom-3 left-3 right-3 sm:left-auto sm:end-5 sm:max-w-lg z-[9920] pointer-events-auto"
     >
-      <div className="bg-[#0B0D14]/95 backdrop-blur-md border border-[#F5D061]/55 rounded-2xl shadow-[0_14px_36px_rgba(0,0,0,0.88)] flex items-center gap-1.5 overflow-hidden">
+      <div className="bg-[#0B0D14] border border-[#F5D061]/55 rounded-2xl flex items-center gap-1.5 overflow-hidden">
         <button
           type="button"
           onClick={() => onOpenCopilotGuide(alert)}
@@ -60,7 +60,7 @@ export const ProactiveMidiSentinelBanner: React.FC<ProactiveMidiSentinelBannerPr
           onClick={onDismiss}
           aria-label={isAr ? 'إغلاق التنبيه' : 'Dismiss alert'}
           title={isAr ? 'إغلاق التنبيه' : 'Dismiss alert'}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 cursor-pointer border-s border-[#F5D061]/20"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 active:scale-95 shrink-0 cursor-pointer border-s border-[#F5D061]/20"
         >
           <X className="w-4 h-4" />
         </button>

@@ -1363,12 +1363,12 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
       className="fixed inset-x-0 top-0 z-[10050] bg-[#05060A] text-white flex flex-col w-full h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] overflow-hidden"
     >
       {/* Dedicated Full-Screen Page Top Navigation Bar */}
-      <header className="px-3 sm:px-5 py-2.5 bg-[#0B0D14]/95 border-b border-[#F5D061]/25 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
+      <header className="px-3 sm:px-5 py-2.5 bg-[#0B0D14] border-b border-[#F5D061]/25 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={handleClose}
-            className="min-h-[44px] px-3 rounded-xl bg-[#131722] hover:bg-[#1B2130] border border-[#F5D061]/35 text-[#F5D061] font-bold text-xs flex items-center gap-1.5 active:scale-95 transition-all shrink-0 cursor-pointer"
+            className="min-h-[44px] px-3 rounded-xl bg-[#131722] hover:bg-[#1B2130] border border-[#F5D061]/35 text-[#F5D061] font-bold text-xs flex items-center gap-1.5 active:scale-95 shrink-0 cursor-pointer"
             aria-label={isAr ? 'العودة للشاشة الرئيسية' : 'Back to Stage'}
           >
             {isAr ? <ArrowRight className="w-4 h-4 shrink-0" /> : <ArrowLeft className="w-4 h-4 shrink-0" />}
@@ -1404,7 +1404,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           <button
             type="button"
             onClick={() => setVoiceLang((prev) => (prev === 'ar' ? 'en' : 'ar'))}
-            className="min-h-[44px] min-w-[48px] px-3 rounded-xl border bg-[#10131C] border-[#F5D061]/35 text-[#F5D061] text-xs font-bold active:scale-95 transition-all cursor-pointer"
+            className="min-h-[44px] min-w-[48px] px-3 rounded-xl border bg-[#10131C] border-[#F5D061]/35 text-[#F5D061] text-xs font-bold active:scale-95 cursor-pointer"
             title={isAr ? 'تبديل لغة الإملاء الصوتي' : 'Switch Dictation Language'}
           >
             {voiceLang === 'ar' ? 'عربي' : 'EN'}
@@ -1422,7 +1422,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                 return !prev;
               });
             }}
-            className={`w-11 h-11 rounded-xl border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
+            className={`w-11 h-11 rounded-xl border flex items-center justify-center active:scale-95 cursor-pointer ${
               isSpeakingEnabled
                 ? 'bg-[#F5D061]/20 border-[#F5D061]/55 text-[#F5D061]'
                 : 'bg-[#10131C] border-neutral-800 text-neutral-400 hover:text-neutral-200'
@@ -1459,7 +1459,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                   <div
                     dir={msgDir}
                     style={{ unicodeBidi: 'plaintext' }}
-                    className={`max-w-[85%] sm:max-w-[78%] px-4 py-3 rounded-2xl shadow-md leading-relaxed text-[14px] sm:text-[15px] ${
+                    className={`max-w-[85%] sm:max-w-[78%] px-4 py-3 rounded-2xl leading-relaxed text-[14px] sm:text-[15px] ${
                       isUser
                         ? 'bg-[#14233C] text-white border border-[#38BDF8]/30 rounded-ee-none'
                         : 'bg-[#11141E] text-neutral-100 border border-neutral-800 rounded-es-none'
@@ -1497,7 +1497,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                             key={opt.id}
                             type="button"
                             onClick={() => void handleChoiceSelect(opt)}
-                            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#161E31] hover:bg-[#1E2942] border border-[#38BDF8]/50 text-[#BAE6FD] text-xs font-bold active:scale-95 transition-all cursor-pointer text-start"
+                            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#161E31] hover:bg-[#1E2942] border border-[#38BDF8]/50 text-[#BAE6FD] text-xs font-bold active:scale-95 cursor-pointer text-start"
                           >
                             {opt.label}
                           </button>
@@ -1506,7 +1506,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                     )}
 
                     {!isUser && m.downloadPack && (
-                      <div className="mt-3 rounded-xl bg-[#090F1B] border border-[#F5D061]/55 p-3 space-y-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.45)]">
+                      <div className="mt-3 rounded-xl bg-[#090F1B] border border-[#F5D061]/55 p-3 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <div className="w-9 h-9 rounded-lg bg-[#F5D061]/20 border border-[#F5D061]/45 flex items-center justify-center text-[#F5D061] shrink-0">
@@ -1545,10 +1545,10 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                           type="button"
                           disabled={downloadingPackId === m.id}
                           onClick={() => void handleDownloadPack(m.id, m.downloadPack!)}
-                          className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F5D061] hover:bg-amber-300 text-[#0B0D12] font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer disabled:opacity-50 shadow-[0_0_14px_rgba(245,208,97,0.3)]"
+                          className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F5D061] hover:bg-amber-300 border border-[#FEF08A] text-[#0B0D12] font-black text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                         >
                           {downloadingPackId === m.id ? (
-                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                            <Loader2 className="w-4 h-4 shrink-0" />
                           ) : (
                             <Download className="w-4 h-4 shrink-0" />
                           )}
@@ -1566,7 +1566,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleApplyMaqamButton(m.applyMaqamAction!)}
-                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#16281E] hover:bg-[#1E3829] border border-emerald-400/60 text-emerald-200 text-xs font-extrabold flex items-center gap-2 active:scale-95 transition-all cursor-pointer shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+                          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#16281E] hover:bg-[#1E3829] border border-emerald-400/60 text-emerald-200 text-xs font-extrabold flex items-center gap-2 cursor-pointer"
                         >
                           <Sliders className="w-4 h-4 text-emerald-300 shrink-0" />
                           <span>
@@ -1590,7 +1590,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                   <Bot className="w-4 h-4" />
                 </div>
                 <div className="bg-[#11141E] border border-neutral-800 px-4 py-2.5 rounded-2xl flex items-center gap-2.5">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#F5D061]" />
+                  <Loader2 className="w-4 h-4 text-[#F5D061]" />
                   <span>{isAr ? 'جاري التحليل والرد...' : 'Thinking & analyzing...'}</span>
                 </div>
               </div>
@@ -1603,7 +1603,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           <button
             type="button"
             onClick={() => scrollToBottom(true)}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 min-h-[40px] px-4 py-2 rounded-full bg-[#131826]/95 hover:bg-[#1B2235] border border-[#F5D061]/70 text-[#F5D061] text-xs font-bold shadow-[0_8px_24px_rgba(0,0,0,0.85)] flex items-center gap-1.5 backdrop-blur-md active:scale-95 transition-all cursor-pointer"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 min-h-[40px] px-4 py-2 rounded-full bg-[#131826] hover:bg-[#1B2235] border border-[#F5D061]/70 text-[#F5D061] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowDown className="w-3.5 h-3.5" />
             <span>{isAr ? 'للأسفل' : 'Bottom'}</span>
@@ -1625,7 +1625,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
         <div className="bg-[#0E1624] border-t border-emerald-400/40 px-3 sm:px-6 py-2.5 shrink-0">
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-emerald-300 animate-pulse shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-emerald-300 shrink-0">
                 <Music2 className="w-5 h-5" />
               </div>
               <div className="min-w-0">
@@ -1639,7 +1639,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                 </div>
                 <div className="mt-1.5 w-48 sm:w-64 h-1.5 rounded-full bg-neutral-800 overflow-hidden">
                   <div
-                    className="h-full bg-emerald-400 transition-all duration-100"
+                    className="h-full bg-emerald-400"
                     style={{ width: `${listenPct}%` }}
                   />
                 </div>
@@ -1649,7 +1649,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
             <button
               type="button"
               onClick={() => musicSessionRef.current?.stopAndFinish()}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#05080D] font-black text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition-all cursor-pointer"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#05080D] font-black text-xs flex items-center gap-1.5 shrink-0 active:scale-95 cursor-pointer"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>{isAr ? 'تحليل الآن' : 'Analyze Now'}</span>
@@ -1664,7 +1664,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           <div className="max-w-3xl mx-auto">
             {isPreparingAttachment && (
               <div className="flex items-center gap-2 text-xs text-[#F5D061] py-1">
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <Loader2 className="w-4 h-4 shrink-0" />
                 <span>{isAr ? 'جاري تجهيز وضغط الملف وتحليله...' : 'Preparing, compressing & analyzing file...'}</span>
               </div>
             )}
@@ -1745,7 +1745,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               type="button"
               disabled={isLoading || isPreparingAttachment || isMusicListening}
               onClick={() => fileInputRef.current?.click()}
-              className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 rounded-xl bg-[#19150B] hover:bg-[#261F10] text-[#FDE68A] border border-[#F5D061]/40 text-xs font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+              className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 rounded-xl bg-[#19150B] hover:bg-[#261F10] text-[#FDE68A] border border-[#F5D061]/40 text-xs font-bold whitespace-nowrap active:scale-95 disabled:opacity-50 cursor-pointer"
             >
               <FileCode2 className="w-4 h-4 shrink-0" />
               <span>{isAr ? 'ملف (SET / MIDI / صوت / مستند)' : 'File (SET / MIDI / Audio / Doc)'}</span>
@@ -1782,13 +1782,13 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
                 window.setTimeout(() => scrollToBottom(true), 120);
               }}
               placeholder={isAr ? 'اكتب رسالتك أو اسأل عن أي شيء...' : 'Type your message or ask anything...'}
-              className="flex-1 min-w-0 h-11 bg-[#000000] text-white text-sm font-medium placeholder:text-neutral-400 border border-[#F5D061]/70 focus:border-[#FDE047] rounded-xl px-4 outline-none transition-all select-text"
+              className="flex-1 min-w-0 h-11 bg-[#000000] text-white text-sm font-medium placeholder:text-neutral-400 border border-[#F5D061]/70 focus:border-[#FDE047] rounded-xl px-4 outline-none select-text"
             />
 
             <button
               type="submit"
               disabled={(!inputText.trim() && !pendingAttachment) || isLoading || isPreparingAttachment || isMusicListening}
-              className="w-11 h-11 sm:w-auto sm:px-5 rounded-xl bg-[#F5D061] hover:bg-amber-300 text-[#0B0D12] font-black text-xs disabled:opacity-45 transition-all active:scale-95 shrink-0 cursor-pointer flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(245,208,97,0.28)]"
+              className="w-11 h-11 sm:w-auto sm:px-5 rounded-xl bg-[#F5D061] hover:bg-amber-300 border border-[#FEF08A] text-[#0B0D12] font-black text-xs disabled:opacity-45 shrink-0 cursor-pointer flex items-center justify-center gap-1.5"
               aria-label={isAr ? 'إرسال' : 'Send'}
             >
               <Send className="w-4 h-4" />
@@ -1802,9 +1802,9 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               type="button"
               disabled={isLoading || isPreparingAttachment || isMusicListening}
               onClick={() => handleStartListening(false)}
-              className={`min-h-[46px] px-4 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50 ${
+              className={`min-h-[46px] px-4 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
                 isListening
-                  ? 'bg-rose-600 border-rose-400 text-white animate-pulse shadow-[0_0_16px_rgba(244,63,94,0.7)]'
+                  ? 'bg-rose-600 border-rose-400 text-white'
                   : 'bg-[#0D1017] border-[#F5D061]/65 text-[#F5D061] hover:bg-[#17150C]'
               }`}
               title={isAr ? 'الإملاء الصوتي بالكلام' : 'Voice Dictation'}
@@ -1818,9 +1818,9 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
               type="button"
               disabled={isLoading || isPreparingAttachment}
               onClick={() => void handleToggleMusicListening()}
-              className={`min-h-[46px] px-4 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer disabled:opacity-50 ${
+              className={`min-h-[46px] px-4 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
                 isMusicListening
-                  ? 'bg-emerald-500 border-emerald-300 text-[#05080D] animate-pulse shadow-[0_0_16px_rgba(16,185,129,0.65)]'
+                  ? 'bg-emerald-500 border-emerald-300 text-[#05080D]'
                   : 'bg-[#0C1513] border-emerald-400/55 text-emerald-300 hover:bg-[#12221D]'
               }`}
               title={isAr ? 'استماع حي للعزف لمدة 12 ثانية وتحديد المقام والتشريق' : 'Listen to Live Playing & Detect Maqam'}
@@ -1832,7 +1832,7 @@ export const AiVoiceCopilotModal: React.FC<AiVoiceCopilotModalProps> = ({
           </div>
 
           {isListening && (
-            <div className="text-[11px] text-[#F5D061] text-center animate-pulse">
+            <div className="text-[11px] text-[#F5D061] text-center">
               {isAr ? 'جاري الاستماع لصوتك الآن...' : 'Listening to your voice...'}
             </div>
           )}

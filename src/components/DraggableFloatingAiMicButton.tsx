@@ -633,11 +633,11 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
         <div
           dir="auto"
           style={{ unicodeBidi: 'plaintext' }}
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[10040] px-3.5 py-2 rounded-full bg-[#090A0F]/95 border border-[#F5D061]/75 text-[#F5D061] text-xs font-bold shadow-[0_8px_28px_rgba(0,0,0,0.92),0_0_16px_rgba(245,208,97,0.32)] backdrop-blur-md flex items-center gap-2 max-w-[90vw] pointer-events-none"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[10040] px-3.5 py-2 rounded-full bg-[#090A0F] border border-[#F5D061]/75 text-[#F5D061] text-xs font-bold flex items-center gap-2 max-w-[90vw] pointer-events-none"
         >
           {isListening ? (
             <>
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
               <span className="truncate text-white">
                 {interimText || (isAr ? 'تكلّم الآن... (تنفيذ فوري)' : 'Speak command now...')}
               </span>
@@ -677,14 +677,14 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
               ? 'اضغط للتنفيذ الصوتي الفوري · اسحب لتحريك الزر'
               : 'Tap for instant voice MIDI command · Drag to move'
           }
-          className={`relative w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md select-none ${
+          className={`relative w-11 h-11 rounded-full flex items-center justify-center select-none ${
             isListening
-              ? 'bg-rose-600/95 border-2 border-rose-300 text-white animate-pulse shadow-[0_0_22px_rgba(244,63,94,0.85)]'
-              : 'bg-[#090A0F]/95 hover:bg-[#14120A] border border-[#F5D061]/75 text-[#F5D061] shadow-[0_6px_22px_rgba(0,0,0,0.92),0_0_14px_rgba(245,208,97,0.3)]'
+              ? 'bg-rose-600 border-2 border-rose-300 text-white'
+              : 'bg-[#090A0F] hover:bg-[#14120A] border border-[#F5D061]/75 text-[#F5D061]'
           } ${
             isDragging
-              ? 'scale-110 ring-2 ring-[#F5D061] cursor-grabbing'
-              : 'transition-transform active:scale-95 cursor-grab'
+              ? 'ring-2 ring-[#F5D061] cursor-grabbing'
+              : 'active:scale-95 cursor-grab'
           }`}
         >
           {isListening ? (
@@ -693,7 +693,7 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
             <Mic className="w-5 h-5 text-[#F5D061] pointer-events-none" />
           )}
           {isOnline && !isListening && (
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#090A0F] shadow-[0_0_6px_#34D399] pointer-events-none" />
+            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#090A0F] pointer-events-none" />
           )}
         </button>
 
@@ -707,7 +707,7 @@ export const DraggableFloatingAiMicButton: React.FC<DraggableFloatingAiMicButton
           }}
           aria-label={isAr ? 'فتح نافذة المحادثة والكتابة' : 'Open AI Chat & Text Input'}
           title={isAr ? 'فتح نافذة الكتابة والموسوعة' : 'Open Chat & Text Input'}
-          className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#0B0D14] hover:bg-[#1A1608] border border-[#F5D061]/70 text-[#F5D061] flex items-center justify-center shadow-md active:scale-90 transition-transform"
+          className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#0B0D14] hover:bg-[#1A1608] border border-[#F5D061]/70 text-[#F5D061] flex items-center justify-center active:scale-90"
         >
           <MessageSquare className="w-2.5 h-2.5" />
         </button>

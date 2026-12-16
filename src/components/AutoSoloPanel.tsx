@@ -82,7 +82,7 @@ interface SoloColorStyle {
 const SOLO_COLOR_STYLES: Record<PadIndividualColorId, SoloColorStyle> = {
   gold: {
     id: 'gold',
-    swatch: 'bg-gradient-to-br from-[#BAE6FD] via-[#38BDF8] to-[#0284C7] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]',
+    swatch: 'bg-[#38BDF8] border border-white/40',
     idle: 'hardware-keycap-gold',
     active: 'hardware-keycap-gold-active',
     textIdle: 'text-[#070B14]',
@@ -90,57 +90,57 @@ const SOLO_COLOR_STYLES: Record<PadIndividualColorId, SoloColorStyle> = {
   },
   cyan: {
     id: 'cyan',
-    swatch: 'bg-[#38BDF8] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]',
-    idle: 'bg-gradient-to-b from-[#0EA5E9] to-[#0284C7] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_rgba(0,0,0,0.65)]',
-    active: 'bg-gradient-to-b from-[#BAE6FD] to-[#38BDF8] ring-1 ring-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.45)]',
+    swatch: 'bg-[#38BDF8] border border-white/40',
+    idle: 'bg-[#0284C7] border border-[#38BDF8]',
+    active: 'bg-[#0EA5E9] border-2 border-[#BAE6FD]',
     textIdle: 'text-[#030712]',
     textActive: 'text-[#030712]',
   },
   emerald: {
     id: 'emerald',
-    swatch: 'bg-[#10B981] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]',
-    idle: 'bg-gradient-to-b from-[#10B981] to-[#059669] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_rgba(0,0,0,0.65)]',
-    active: 'bg-gradient-to-b from-[#A7F3D0] to-[#34D399] ring-1 ring-emerald-200 shadow-[0_0_14px_rgba(52,211,153,0.45)]',
+    swatch: 'bg-[#10B981] border border-white/40',
+    idle: 'bg-[#059669] border border-[#34D399]',
+    active: 'bg-[#10B981] border-2 border-[#A7F3D0]',
     textIdle: 'text-[#022C22]',
     textActive: 'text-[#022C22]',
   },
   crimson: {
     id: 'crimson',
-    swatch: 'bg-[#DC2626] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]',
-    idle: 'bg-gradient-to-b from-[#DC2626] to-[#991B1B] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.65)]',
-    active: 'bg-gradient-to-b from-[#EF4444] to-[#DC2626] ring-1 ring-white/90 shadow-[0_0_14px_rgba(239,68,68,0.45)]',
+    swatch: 'bg-[#DC2626] border border-white/35',
+    idle: 'bg-[#DC2626] border border-[#F87171]',
+    active: 'bg-[#EF4444] border-2 border-white',
     textIdle: 'text-white',
     textActive: 'text-white',
   },
   purple: {
     id: 'purple',
-    swatch: 'bg-[#9333EA] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]',
-    idle: 'bg-gradient-to-b from-[#9333EA] to-[#6B21A8] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.65)]',
-    active: 'bg-gradient-to-b from-[#C084FC] to-[#9333EA] ring-1 ring-white/90 shadow-[0_0_14px_rgba(192,132,252,0.45)]',
+    swatch: 'bg-[#9333EA] border border-white/35',
+    idle: 'bg-[#7E22CE] border border-[#A855F7]',
+    active: 'bg-[#9333EA] border-2 border-white',
     textIdle: 'text-white',
     textActive: 'text-white',
   },
   amber: {
     id: 'amber',
-    swatch: 'bg-[#E2E8F0] shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]',
-    idle: 'bg-gradient-to-b from-[#94A3B8] to-[#475569] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_12px_rgba(0,0,0,0.65)]',
-    active: 'bg-gradient-to-b from-[#F8FAFC] to-[#BAE6FD] ring-1 ring-[#38BDF8] shadow-[0_0_14px_rgba(186,230,253,0.4)]',
+    swatch: 'bg-[#E2E8F0] border border-white/50',
+    idle: 'bg-[#475569] border border-[#94A3B8]',
+    active: 'bg-[#BAE6FD] border-2 border-[#38BDF8]',
     textIdle: 'text-[#070B14]',
     textActive: 'text-[#070B14]',
   },
   silver: {
     id: 'silver',
-    swatch: 'bg-[#CBD5E1] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)]',
-    idle: 'bg-gradient-to-b from-[#CBD5E1] to-[#94A3B8] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(0,0,0,0.65)]',
-    active: 'bg-gradient-to-b from-[#F8FAFC] to-[#CBD5E1] ring-1 ring-white/90 shadow-[0_0_14px_rgba(255,255,255,0.35)]',
+    swatch: 'bg-[#CBD5E1] border border-white/55',
+    idle: 'bg-[#CBD5E1] border border-white',
+    active: 'bg-[#F8FAFC] border-2 border-[#38BDF8]',
     textIdle: 'text-[#070B14]',
     textActive: 'text-[#070B14]',
   },
   magenta: {
     id: 'magenta',
-    swatch: 'bg-[#DB2777] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]',
-    idle: 'bg-gradient-to-b from-[#DB2777] to-[#9D174D] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_12px_rgba(0,0,0,0.65)]',
-    active: 'bg-gradient-to-b from-[#F472B6] to-[#DB2777] ring-1 ring-white/90 shadow-[0_0_14px_rgba(244,114,182,0.45)]',
+    swatch: 'bg-[#DB2777] border border-white/35',
+    idle: 'bg-[#DB2777] border border-[#F472B6]',
+    active: 'bg-[#EC4899] border-2 border-white',
     textIdle: 'text-white',
     textActive: 'text-white',
   },
@@ -614,7 +614,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
           <button
             type="button"
             {...getPressProps('solo_expand', () => setIsExpanded((prev) => !prev))}
-            className="p-1.5 rounded-lg bg-[#050507] hover:bg-[#121218] shadow-[inset_0_1px_0_rgba(245,208,97,0.18)] text-[#F5D061] active-press touch-pan-y shrink-0"
+            className="p-1.5 rounded-lg bg-[#050507] hover:bg-[#121218] border border-[#F5D061]/25 text-[#F5D061] active-press touch-pan-y shrink-0"
             title={isAr ? 'طي / فتح مشغل السولو' : 'Toggle Solo MIDI Panel'}
           >
             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -625,9 +625,9 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
                   engineState.isRecording
-                    ? 'bg-rose-500 animate-pulse'
+                    ? 'bg-rose-500'
                     : engineState.isPlaying
-                    ? 'bg-emerald-400 animate-pulse'
+                    ? 'bg-emerald-400'
                     : 'bg-[#F5D061]/60'
                 }`}
               />
@@ -647,16 +647,16 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           <div
             dir="ltr"
-            className={`flex items-center gap-1 rounded-xl px-2 py-1 transition-all duration-75 ${
+            className={`flex items-center gap-1 rounded-xl px-2 py-1 border ${
               soloMidiInFlash
-                ? 'bg-emerald-950/85 ring-1 ring-emerald-400/75 shadow-[0_0_8px_rgba(16,185,129,0.65)]'
-                : 'bg-[#050507] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
+                ? 'bg-emerald-950/85 border-emerald-400/75'
+                : 'bg-[#050507] border-white/10'
             }`}
             title={isAr ? 'إشارة MIDI IN الواردة' : 'MIDI IN Signal'}
           >
             <span
               className={`w-2 h-2 rounded-full ${
-                soloMidiInFlash ? 'bg-emerald-400 shadow-[0_0_8px_#34D399]' : 'bg-emerald-950'
+                soloMidiInFlash ? 'bg-emerald-400' : 'bg-emerald-950'
               }`}
             />
             <span className={`text-[9px] font-mono font-black ${soloMidiInFlash ? 'text-emerald-300' : 'text-neutral-400'}`}>
@@ -669,7 +669,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
           <div
             dir="ltr"
-            className="flex items-center gap-1 bg-[#050507] shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] rounded-xl px-2 py-1"
+            className="flex items-center gap-1 bg-[#050507] border border-white/10 rounded-xl px-2 py-1"
           >
             <span className="text-[10px] font-mono font-bold text-[#F5D061]">SOLO CH</span>
             <select
@@ -705,10 +705,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             {...getPressProps('solo_rec', () => {
               void handleToggleRecord();
             })}
-            className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 active-press touch-pan-y ${
+            className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 active-press touch-pan-y border ${
               engineState.isRecording
-                ? 'bg-rose-600 text-white ring-1 ring-rose-300 animate-pulse'
-                : 'bg-[#0B0B0E] hover:bg-[#141418] text-rose-300 shadow-[inset_0_1px_0_rgba(244,63,94,0.22)]'
+                ? 'bg-rose-600 text-white border-rose-300'
+                : 'bg-[#0B0B0E] hover:bg-[#141418] text-rose-300 border-rose-500/30'
             }`}
           >
             <Circle className={`w-3 h-3 ${engineState.isRecording ? 'fill-white' : 'fill-rose-500 text-rose-500'}`} />
@@ -736,7 +736,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                 ? 'استيراد تقاسيم أو مقاطع آلات موسيقية (WAV, MP3, M4A, OGG)'
                 : 'Import Instrument Audio Loops (WAV, MP3, M4A, OGG)'
             }
-            className="px-2.5 py-1.5 rounded-xl bg-[#0B0B0E] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] font-bold text-[11px] flex items-center gap-1 active-press touch-pan-y disabled:opacity-60"
+            className="px-2.5 py-1.5 rounded-xl bg-[#0B0B0E] hover:bg-[#141418] border border-[#38BDF8]/25 text-[#BAE6FD] font-bold text-[11px] flex items-center gap-1 active-press touch-pan-y disabled:opacity-60"
           >
             <Upload className="w-3.5 h-3.5 text-[#38BDF8]" />
             <span>
@@ -755,8 +755,8 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             {...getPressProps('solo_stop', handleStopAllSolo)}
             className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 active-press touch-pan-y ${
               engineState.isPlaying || loopState.isPlaying
-                ? 'crystal-ruby-jewel text-white ring-1 ring-rose-400/70'
-                : 'bg-[#1A0D10] hover:bg-[#2A1016] text-rose-200 shadow-[inset_0_1px_0_rgba(244,63,94,0.2)]'
+                ? 'crystal-ruby-jewel text-white border border-rose-400/70'
+                : 'bg-[#1A0D10] hover:bg-[#2A1016] text-rose-200 border border-rose-500/25'
             }`}
           >
             <Square className="w-3.5 h-3.5 fill-current" />
@@ -767,9 +767,9 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
       {/* Live Recording Status Banner */}
       {engineState.isRecording && (
-        <div className="bg-rose-950/60 ring-1 ring-rose-400/60 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="bg-rose-950/60 border border-rose-400/60 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-rose-100 font-bold">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
             <span>
               {isAr
                 ? `تسجيل MIDI صافي على Ch ${engineState.recordChannel} فقط (Note / PitchBend / Bank+PC / Mod / Vol / Expr / Sustain / Rev / Cho)...`
@@ -787,7 +787,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
       {isExpanded && (
         <div className="space-y-2.5 touch-pan-y">
           {/* Solo Settings Strip: Lock Recorded Sound Toggle | Loop | BPM | Octave | New MIDI */}
-          <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.88)] rounded-xl p-2 flex flex-wrap items-center justify-between gap-2 touch-pan-y">
+          <div className="bg-[#050507] border border-white/10 rounded-xl p-2 flex flex-wrap items-center justify-between gap-2 touch-pan-y">
             {/* Lock Recorded Sound Toggle Button (Default OFF) */}
             <button
               type="button"
@@ -811,10 +811,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   ? 'عند التفعيل: يحفظ السولو بيانات الصوت (MSB/LSB/PC) ويعزف به فقط حتى لو غيّرت الصوت على الأورج'
                   : 'When ON: locks recorded Bank MSB/LSB & Program Change so the solo keeps its recorded sound'
               }
-              className={`min-h-[44px] px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-2 transition-all active-press touch-pan-y ${
+              className={`min-h-[44px] px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-2 active-press touch-pan-y border ${
                 engineState.lockRecordedSound
-                  ? 'bg-[#0B0B0E] ring-1 ring-[#F5D061]/80 text-[#F5D061] shadow-[0_0_12px_rgba(245,208,97,0.22)]'
-                  : 'bg-[#0B0B0E] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] text-white/85 hover:bg-[#13131A]'
+                  ? 'bg-[#0B0B0E] border-[#F5D061]/80 text-[#F5D061]'
+                  : 'bg-[#0B0B0E] border-white/10 text-white/85 hover:bg-[#13131A]'
               }`}
             >
               {engineState.lockRecordedSound ? (
@@ -844,10 +844,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             <button
               type="button"
               {...getPressProps('solo_loop', () => autoSoloEngine.setLooping(!engineState.isLooping))}
-              className={`min-h-[44px] px-2.5 py-1.5 rounded-lg font-black text-[11px] flex items-center gap-1.5 active-press touch-pan-y ${
+              className={`min-h-[44px] px-2.5 py-1.5 rounded-lg font-black text-[11px] flex items-center gap-1.5 active-press touch-pan-y border ${
                 engineState.isLooping
-                  ? 'hardware-keycap-gold-active text-[#0B0D12]'
-                  : 'bg-[#0B0B0E] text-neutral-300 shadow-[inset_0_1px_0_rgba(245,208,97,0.14)]'
+                  ? 'hardware-keycap-gold-active text-[#0B0D12] border-[#F5D061]'
+                  : 'bg-[#0B0B0E] text-neutral-300 border-[#F5D061]/20'
               }`}
             >
               <Repeat className="w-3.5 h-3.5" />
@@ -871,7 +871,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               <button
                 type="button"
                 {...getPressProps('solo_bpm_dn', () => autoSoloEngine.setBpm(engineState.bpm - 2))}
-                className="w-6 h-6 rounded bg-[#0B0B0E] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] flex items-center justify-center active-press touch-pan-y"
+                className="w-6 h-6 rounded bg-[#0B0B0E] border border-[#38BDF8]/25 text-[#BAE6FD] flex items-center justify-center active-press touch-pan-y"
               >
                 <Minus className="w-3 h-3" />
               </button>
@@ -886,7 +886,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               <button
                 type="button"
                 {...getPressProps('solo_bpm_up', () => autoSoloEngine.setBpm(engineState.bpm + 2))}
-                className="w-6 h-6 rounded bg-[#0B0B0E] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] flex items-center justify-center active-press touch-pan-y"
+                className="w-6 h-6 rounded bg-[#0B0B0E] border border-[#38BDF8]/25 text-[#BAE6FD] flex items-center justify-center active-press touch-pan-y"
               >
                 <Plus className="w-3 h-3" />
               </button>
@@ -898,7 +898,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             {/* One-Touch Octave Shift Buttons (-2 OCT / -1 OCT / 0 / +1 OCT / +2 OCT) */}
             <div
               dir="ltr"
-              className="flex items-center gap-1 bg-[#0B0B0E] shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] rounded-xl p-1"
+              className="flex items-center gap-1 bg-[#0B0B0E] border border-white/10 rounded-xl p-1"
               title={
                 isAr
                   ? 'تحويل الأوكتاف الفوري (±12 / ±24 نصف تون بدون المساس بالبيتش باند أو التشريق)'
@@ -915,7 +915,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                     {...getPressProps(`solo_oct_${opt.value}`, () =>
                       autoSoloEngine.setOctaveShift(opt.value)
                     )}
-                    className={`px-2 py-1 rounded-lg font-mono font-black text-[10px] sm:text-[11px] active-press touch-pan-y transition-colors ${
+                    className={`px-2 py-1 rounded-lg font-mono font-black text-[10px] sm:text-[11px] active-press touch-pan-y ${
                       isSelected
                         ? 'hardware-keycap-gold-active text-[#0B0D12]'
                         : 'bg-[#050507] hover:bg-[#141418] text-[#BAE6FD]'
@@ -931,7 +931,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
             <button
               type="button"
               {...getPressProps('solo_new_midi', openNewSoloModal)}
-              className="px-2 py-1.5 rounded-lg bg-[#0B0B0E] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] font-bold text-[10px] flex items-center gap-1 active-press touch-pan-y"
+              className="px-2 py-1.5 rounded-lg bg-[#0B0B0E] hover:bg-[#141418] border border-[#38BDF8]/25 text-[#BAE6FD] font-bold text-[10px] flex items-center gap-1 active-press touch-pan-y"
             >
               <Plus className="w-3 h-3" />
               <span>{isAr ? 'زر MIDI جديد' : 'New MIDI'}</span>
@@ -940,9 +940,9 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
           {/* Live MIDI Progress Bar */}
           {engineState.isPlaying && (
-            <div className="w-full h-1.5 rounded-full bg-[#0B0B0E] overflow-hidden shadow-[inset_0_1px_4px_rgba(0,0,0,0.9)]">
+            <div className="w-full h-1.5 rounded-full bg-[#0B0B0E] border border-white/10 overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-[#38BDF8] to-emerald-400 transition-all duration-75"
+                className="h-full bg-[#38BDF8]"
                 style={{ width: `${activeLoopPct}%` }}
               />
             </div>
@@ -984,7 +984,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                       >
                         <span
                           className={`absolute top-1.5 start-1.5 w-2 h-2 rounded-full ${
-                            isActive ? 'bg-emerald-400 animate-pulse shadow-[0_0_6px_#34D399]' : 'bg-[#0B0D12]/45'
+                            isActive ? 'bg-emerald-400' : 'bg-[#0B0D12]/45'
                           }`}
                         />
                         <span
@@ -1010,7 +1010,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                           stopPropagation: true,
                         })}
                         title={isAr ? `تعديل ${solo.name}` : `Edit ${solo.name}`}
-                        className="absolute top-1 end-1 p-1 rounded-md bg-[#050507]/85 hover:bg-[#14141A] shadow-[inset_0_1px_0_rgba(245,208,97,0.2)] text-[#F5D061] active-press touch-pan-y"
+                        className="absolute top-1 end-1 p-1 rounded-md bg-[#050507] hover:bg-[#14141A] border border-[#F5D061]/30 text-[#F5D061] active-press touch-pan-y"
                       >
                         <Edit3 className="w-2.5 h-2.5" />
                       </button>
@@ -1020,7 +1020,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               </div>
             </div>
           ) : (
-            <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)] rounded-xl py-4 px-4 text-center">
+            <div className="bg-[#050507] border border-white/10 rounded-xl py-4 px-4 text-center">
               <div className="text-xs sm:text-sm font-black text-[#F5D061]">
                 {isAr
                   ? `سولو MIDI جاهز · ${formatSoloChShort(selectedSoloChannel)}`
@@ -1030,7 +1030,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
           )}
 
           {/* Imported Instrument Audio Loops (WAV / MP3 / M4A / OGG) Section */}
-          <div className="bg-[#050507] shadow-[inset_0_2px_12px_rgba(0,0,0,0.88)] rounded-xl p-2.5 space-y-2.5 touch-pan-y">
+          <div className="bg-[#050507] border border-white/10 rounded-xl p-2.5 space-y-2.5 touch-pan-y">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5">
               <div className="flex items-center gap-1.5">
                 <AudioWaveform className="w-3.5 h-3.5 text-[#38BDF8]" />
@@ -1051,10 +1051,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   {...getPressProps('audio_loop_toggle', () =>
                     instrumentLoopEngine.setLoopEnabled(!loopState.loopEnabled)
                   )}
-                  className={`px-2 py-1 rounded-lg font-black text-[10px] flex items-center gap-1 active-press touch-pan-y ${
+                  className={`px-2 py-1 rounded-lg font-black text-[10px] flex items-center gap-1 active-press touch-pan-y border ${
                     loopState.loopEnabled
-                      ? 'hardware-keycap-gold-active text-[#0B0D12]'
-                      : 'bg-[#0B0B0E] text-neutral-300 shadow-[inset_0_1px_0_rgba(56,189,248,0.16)]'
+                      ? 'hardware-keycap-gold-active text-[#0B0D12] border-[#F5D061]'
+                      : 'bg-[#0B0B0E] text-neutral-300 border-[#38BDF8]/25'
                   }`}
                 >
                   <Repeat className="w-3 h-3" />
@@ -1079,10 +1079,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                       ? 'فلتر عزل الآلة تلقائياً (High-Pass ~110Hz لإزالة الطبل والبيز المنخفض)'
                       : 'Solo Instrument Filter (~110Hz High-Pass to clean drums/bass rumble)'
                   }
-                  className={`px-2 py-1 rounded-lg font-black text-[10px] flex items-center gap-1 active-press touch-pan-y ${
+                  className={`px-2 py-1 rounded-lg font-black text-[10px] flex items-center gap-1 active-press touch-pan-y border ${
                     loopState.filterEnabled
-                      ? 'crystal-emerald-jewel-active text-[#022C22]'
-                      : 'bg-[#0B0B0E] text-neutral-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
+                      ? 'crystal-emerald-jewel-active text-[#022C22] border-emerald-300'
+                      : 'bg-[#0B0B0E] text-neutral-300 border-white/10'
                   }`}
                 >
                   <Filter className="w-3 h-3" />
@@ -1104,7 +1104,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               {/* Volume Slider */}
               <div
                 dir="ltr"
-                className="flex items-center gap-2 bg-[#0B0B0E] shadow-[inset_0_2px_6px_rgba(0,0,0,0.82)] rounded-lg px-2.5 py-1.5"
+                className="flex items-center gap-2 bg-[#0B0B0E] border border-white/10 rounded-lg px-2.5 py-1.5"
               >
                 <Volume2 className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                 <span className="text-[10px] font-mono font-bold text-[#BAE6FD] shrink-0">
@@ -1127,7 +1127,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               {/* Speed / Pitch Slider */}
               <div
                 dir="ltr"
-                className="flex items-center gap-2 bg-[#0B0B0E] shadow-[inset_0_2px_6px_rgba(0,0,0,0.82)] rounded-lg px-2.5 py-1.5"
+                className="flex items-center gap-2 bg-[#0B0B0E] border border-white/10 rounded-lg px-2.5 py-1.5"
               >
                 <Gauge className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                 <span className="text-[10px] font-mono font-bold text-sky-300 shrink-0">
@@ -1146,7 +1146,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   type="button"
                   onClick={() => instrumentLoopEngine.setSpeed(1.0)}
                   title={isAr ? 'إرجاع السرعة الطبيعية 1.00x' : 'Reset 1.00x'}
-                  className="px-1.5 py-0.5 rounded bg-[#050507] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] font-mono font-black text-[10px] text-sky-300 hover:text-white"
+                  className="px-1.5 py-0.5 rounded bg-[#050507] border border-[#38BDF8]/25 font-mono font-black text-[10px] text-sky-300 hover:text-white"
                 >
                   {loopState.speed.toFixed(2)}x
                 </button>
@@ -1162,9 +1162,9 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                     {loopState.progressSec.toFixed(1)}s / {loopState.durationSec.toFixed(1)}s
                   </span>
                 </div>
-                <div className="w-full h-1.5 rounded-full bg-[#0B0B0E] overflow-hidden shadow-[inset_0_1px_4px_rgba(0,0,0,0.9)]">
+                <div className="w-full h-1.5 rounded-full bg-[#0B0B0E] border border-white/10 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-emerald-400 to-[#38BDF8] transition-all duration-75"
+                    className="h-full bg-[#38BDF8]"
                     style={{ width: `${activeAudioLoopPct}%` }}
                   />
                 </div>
@@ -1181,10 +1181,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   return (
                     <div
                       key={clip.id}
-                      className={`rounded-xl p-2 flex items-center justify-between gap-2 transition-all ${
+                      className={`rounded-xl p-2 flex items-center justify-between gap-2 border ${
                         isActive
-                          ? 'bg-[#091812] ring-1 ring-emerald-400/75 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                          : 'bg-[#0B0B0E] hover:bg-[#12131A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_6px_14px_rgba(0,0,0,0.65)]'
+                          ? 'bg-[#091812] border-emerald-400/75'
+                          : 'bg-[#0B0B0E] hover:bg-[#12131A] border-white/10'
                       }`}
                     >
                       <button
@@ -1221,7 +1221,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                         <div className="flex items-center gap-1.5">
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${
-                              isActive ? 'bg-emerald-400 animate-pulse' : 'bg-[#38BDF8]/60'
+                              isActive ? 'bg-emerald-400' : 'bg-[#38BDF8]/60'
                             }`}
                           />
                           <span className="text-xs font-black text-[#F8FAFC] truncate">
@@ -1243,7 +1243,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                           void handleDeleteAudioClip(clip);
                         })}
                         title={isAr ? `حذف ${clip.name}` : `Delete ${clip.name}`}
-                        className="p-1.5 rounded-lg bg-[#1A0D10] hover:bg-rose-950 shadow-[inset_0_1px_0_rgba(244,63,94,0.18)] text-rose-300 shrink-0 active-press touch-pan-y"
+                        className="p-1.5 rounded-lg bg-[#1A0D10] hover:bg-rose-950 border border-rose-500/25 text-rose-300 shrink-0 active-press touch-pan-y"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1252,7 +1252,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                 })}
               </div>
             ) : (
-              <div className="text-center py-3 px-2 text-[11px] text-neutral-400 bg-[#0B0B0E] rounded-lg shadow-[inset_0_1px_4px_rgba(0,0,0,0.75)]">
+              <div className="text-center py-3 px-2 text-[11px] text-neutral-400 bg-[#0B0B0E] border border-white/10 rounded-lg">
                 {isAr
                   ? 'اضغط "استيراد WAV / Audio" لإضافة تقاسيم ومقاطع الآلات (عود، قانون، كمان، ناي، زكرة) وتشغيلها بتكرار ناعم مع عزل تلقائي للآلة.'
                   : 'Tap "Import WAV / Audio" to add Oud, Qanun, Violin, Nay or Zokra loops with seamless crossfade looping and auto Solo Filter.'}
@@ -1264,10 +1264,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
 
       {/* Edit / Create MIDI Solo Modal */}
       {editingSolo && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3">
           <div
             dir={isAr ? 'rtl' : 'ltr'}
-            className="bg-[#09090D] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_rgba(0,0,0,0.95)] rounded-2xl p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto touch-pan-y space-y-3.5"
+            className="bg-[#09090D] border border-white/15 rounded-2xl p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto touch-pan-y space-y-3.5"
           >
             <div className="flex items-center justify-between pb-2">
               <h3 className="font-black text-[#BAE6FD] text-sm sm:text-base flex items-center gap-2">
@@ -1301,7 +1301,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   dir="auto"
                   value={editingSolo.name}
                   onChange={(e) => setEditingSolo({ ...editingSolo, name: e.target.value })}
-                  className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-3 py-2 text-white font-bold focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                  className="w-full bg-[#050507] border border-white/10 rounded-lg px-3 py-2 text-white font-bold focus:outline-none focus:border-[#38BDF8]"
                 />
               </div>
 
@@ -1321,7 +1321,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                             : Number(e.target.value) || DEFAULT_PURE_SOLO_CHANNEL,
                       })
                     }
-                    className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-2 text-[#BAE6FD] font-mono font-bold focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                    className="w-full bg-[#050507] border border-white/10 rounded-lg px-2 py-2 text-[#BAE6FD] font-mono font-bold focus:outline-none focus:border-[#38BDF8]"
                   >
                     <option value="all" className="bg-[#0B0B0E] text-[#F5D061] font-bold">
                       {isAr ? 'كل الطبقات (Ch 1 + 2 + 3 معاً)' : 'ALL Uppers (Ch 1 + 2 + 3)'}
@@ -1349,7 +1349,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                         bpm: Math.max(40, Math.min(240, Number(e.target.value) || 112)),
                       })
                     }
-                    className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                    className="w-full bg-[#050507] border border-white/10 rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:border-[#38BDF8]"
                   />
                 </div>
 
@@ -1369,7 +1369,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                         lengthBeats: Math.max(0.5, Number(e.target.value) || 4),
                       })
                     }
-                    className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                    className="w-full bg-[#050507] border border-white/10 rounded-lg px-2.5 py-2 text-white font-mono focus:outline-none focus:border-[#38BDF8]"
                   />
                 </div>
               </div>
@@ -1383,7 +1383,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                     type="button"
                     onClick={() => setEditNotesText('')}
                     title={isAr ? 'تفريغ خانة الدرجات' : 'Clear Notes'}
-                    className="px-2.5 py-1 rounded-lg bg-[#1A0D10] hover:bg-rose-950/90 border border-rose-500/30 text-rose-300 font-bold text-xs flex items-center gap-1 active:scale-95 transition-all cursor-pointer pointer-events-auto"
+                    className="px-2.5 py-1 rounded-lg bg-[#1A0D10] hover:bg-rose-950/90 border border-rose-500/30 text-rose-300 font-bold text-xs flex items-center gap-1 cursor-pointer pointer-events-auto"
                   >
                     <Eraser className="w-3.5 h-3.5" />
                     <span>{isAr ? 'مسح' : 'Clear'}</span>
@@ -1402,7 +1402,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                   spellCheck={false}
                   data-no-drag="true"
                   data-no-taptic="true"
-                  className="w-full bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-3 py-2 text-[#BAE6FD] font-mono text-xs focus:outline-none focus:ring-1 focus:ring-[#38BDF8] select-text resize-y"
+                  className="w-full bg-[#050507] border border-white/10 rounded-lg px-3 py-2 text-[#BAE6FD] font-mono text-xs focus:outline-none focus:border-[#38BDF8] select-text resize-y"
                 />
 
                 <div dir="ltr" className="flex flex-wrap gap-1 mt-1.5">
@@ -1413,7 +1413,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                       onClick={() =>
                         setEditNotesText((prev) => (prev.trim() ? `${prev.trim()} ${chip}` : chip))
                       }
-                      className="px-2 py-0.5 rounded bg-[#050507] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16)] text-[10px] font-mono font-bold text-[#BAE6FD]"
+                      className="px-2 py-0.5 rounded bg-[#050507] hover:bg-[#141418] border border-[#38BDF8]/25 text-[10px] font-mono font-bold text-[#BAE6FD]"
                     >
                       +{chip}
                     </button>
@@ -1422,7 +1422,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
               </div>
 
               {/* Per-Solo Recorded Sound Lock Settings */}
-              <div className="bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-xl p-2.5 space-y-2">
+              <div className="bg-[#050507] border border-white/10 rounded-xl p-2.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
@@ -1450,10 +1450,10 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                         },
                       });
                     }}
-                    className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-2 transition-colors ${
+                    className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-2 border ${
                       editingSolo.lockedSound?.enabled
-                        ? 'bg-[#0B0B0E] ring-1 ring-[#F5D061]/80 text-[#F5D061]'
-                        : 'bg-[#0B0B0E] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] text-neutral-300'
+                        ? 'bg-[#0B0B0E] border-[#F5D061]/80 text-[#F5D061]'
+                        : 'bg-[#0B0B0E] border-white/10 text-neutral-300'
                     }`}
                   >
                     {editingSolo.lockedSound?.enabled ? (
@@ -1495,7 +1495,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                             },
                           })
                         }
-                        className="w-full bg-[#0B0B0E] shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none focus:ring-1 focus:ring-[#F5D061]/60"
+                        className="w-full bg-[#0B0B0E] border border-white/10 rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none focus:border-[#F5D061]/60"
                       />
                     </div>
                     <div>
@@ -1516,7 +1516,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                             },
                           })
                         }
-                        className="w-full bg-[#0B0B0E] shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none focus:ring-1 focus:ring-[#F5D061]/60"
+                        className="w-full bg-[#0B0B0E] border border-white/10 rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none focus:border-[#F5D061]/60"
                       />
                     </div>
                     <div>
@@ -1537,7 +1537,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                             },
                           })
                         }
-                        className="w-full bg-[#0B0B0E] shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none focus:ring-1 focus:ring-[#F5D061]/60"
+                        className="w-full bg-[#0B0B0E] border border-white/10 rounded-lg px-2 py-1 text-white font-mono text-xs focus:outline-none focus:border-[#F5D061]/60"
                       />
                     </div>
                   </div>
@@ -1572,7 +1572,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleDeleteSolo(editingSolo.id)}
-                  className="px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 shadow-[inset_0_1px_0_rgba(244,63,94,0.25)] text-rose-200 font-bold text-xs flex items-center gap-1"
+                  className="px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/30 text-rose-200 font-bold text-xs flex items-center gap-1"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{isAr ? 'حذف' : 'Delete'}</span>
@@ -1603,7 +1603,7 @@ export const AutoSoloPanel: React.FC<AutoSoloPanelProps> = ({
                       notifyUser(isAr ? 'أدخل نوتات موسيقية للتشغيل' : 'Enter notes to play');
                     }
                   }}
-                  className="px-3 py-2 rounded-xl bg-[#050507] hover:bg-[#121218] shadow-[inset_0_1px_0_rgba(56,189,248,0.18)] text-[#BAE6FD] font-bold text-xs flex items-center gap-1 active:scale-95 transition-all"
+                  className="px-3 py-2 rounded-xl bg-[#050507] hover:bg-[#121218] border border-[#38BDF8]/25 text-[#BAE6FD] font-bold text-xs flex items-center gap-1"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>{isAr ? 'تشغيل' : 'Play'}</span>

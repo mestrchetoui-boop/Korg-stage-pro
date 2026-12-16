@@ -262,7 +262,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
   return (
     <div
       dir="ltr"
-      className={`w-full bg-[#080A0F] border border-white/10 rounded-2xl shadow-[0_12px_32px_rgba(0,0,0,0.85)] select-none ${
+      className={`w-full bg-[#080A0F] border border-white/10 rounded-2xl select-none ${
         compact ? 'p-3 space-y-2.5' : 'p-4 sm:p-5 space-y-3.5'
       }`}
     >
@@ -270,10 +270,10 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
       <div dir={isAr ? 'rtl' : 'ltr'} className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
         <div className="flex items-center gap-2">
           <span
-            className={`w-2.5 h-2.5 rounded-full transition-all ${
+            className={`w-2.5 h-2.5 rounded-full ${
               currentRaw14 !== 8192
-                ? 'bg-[#38BDF8] shadow-[0_0_10px_#38BDF8]'
-                : 'bg-emerald-400/80 shadow-[0_0_6px_rgba(52,211,153,0.6)]'
+                ? 'bg-[#38BDF8]'
+                : 'bg-emerald-400'
             }`}
           />
           <MoveHorizontal className="w-4 h-4 text-[#38BDF8]" />
@@ -291,7 +291,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 key={rng}
                 type="button"
                 onClick={() => handleSelectPbRange(rng)}
-                className={`px-2.5 py-1 transition-all ${
+                className={`px-2.5 py-1 ${
                   pbRange === rng
                     ? 'bg-[#38BDF8] text-[#05080F] font-black'
                     : 'text-slate-300 hover:text-white hover:bg-white/5'
@@ -310,7 +310,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 setRibbonMode('spring');
                 snapPitchToZero();
               }}
-              className={`px-3 py-1 transition-all ${
+              className={`px-3 py-1 ${
                 ribbonMode === 'spring'
                   ? 'bg-amber-400 text-[#05080F] font-black'
                   : 'text-slate-300 hover:text-white hover:bg-white/5'
@@ -322,7 +322,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             <button
               type="button"
               onClick={() => setRibbonMode('hold')}
-              className={`px-3 py-1 transition-all ${
+              className={`px-3 py-1 ${
                 ribbonMode === 'hold'
                   ? 'bg-[#38BDF8] text-[#05080F] font-black'
                   : 'text-slate-300 hover:text-white hover:bg-white/5'
@@ -337,7 +337,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           <button
             type="button"
             onClick={() => setSendAllUpper(!sendAllUpper)}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border border-white/10 transition-all ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border border-white/10 ${
               sendAllUpper
                 ? 'bg-[#38BDF8]/20 border-[#38BDF8]/50 text-[#BAE6FD]'
                 : 'bg-[#0D111A] text-slate-300'
@@ -353,9 +353,9 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               snapPitchToZero();
               snapModToZero();
             }}
-            className={`px-3 py-1 rounded-lg text-[11px] font-mono font-black flex items-center gap-1.5 transition-all border ${
+            className={`px-3 py-1 rounded-lg text-[11px] font-mono font-black flex items-center gap-1.5 border ${
               currentRaw14 !== 8192 || modulation > 0
-                ? 'bg-amber-400 hover:bg-amber-300 text-[#05080F] border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.45)]'
+                ? 'bg-amber-400 hover:bg-amber-300 text-[#05080F] border-amber-300'
                 : 'bg-[#0D111A] hover:bg-[#151B2A] text-slate-300 border-white/10'
             }`}
           >
@@ -364,7 +364,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           </button>
 
           {/* Digital Telemetry Badge */}
-          <span className="font-mono text-xs font-black text-[#38BDF8] bg-[#05080F] border border-white/10 px-2.5 py-1 rounded-lg min-w-[76px] text-center shadow-inner tabular-nums">
+          <span className="font-mono text-xs font-black text-[#38BDF8] bg-[#05080F] border border-white/10 px-2.5 py-1 rounded-lg min-w-[76px] text-center tabular-nums">
             {currentRaw14 === 8192 || Math.abs(currentSemitones) < 0.05
               ? '0.0 ST'
               : currentSemitones > 0
@@ -408,11 +408,8 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           }}
           className={`relative w-full ${
             compact ? 'h-24 sm:h-28' : 'h-28 sm:h-32 md:h-36'
-          } bg-gradient-to-b from-[#090C14] via-[#05070B] to-[#0A0D16] border-2 border-white/15 rounded-2xl cursor-ew-resize overflow-hidden touch-none shadow-[inset_0_4px_18px_rgba(0,0,0,0.95)]`}
+          } bg-[#05070B] border-2 border-white/15 rounded-2xl cursor-ew-resize overflow-hidden touch-none`}
         >
-          {/* Subtle Top Specular Sheen */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/10 to-transparent z-10" />
-
           {/* Left / Right Zone Labels */}
           <div className="pointer-events-none absolute inset-x-4 top-2 flex items-center justify-between text-[11px] font-mono font-bold text-slate-500 tracking-wider">
             <span>{isAr ? '▼ خفض (-)' : '▼ DOWN (-)'}</span>
@@ -420,14 +417,14 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             <span>{isAr ? 'رفع (+) ▲' : 'UP (+) ▲'}</span>
           </div>
 
-          {/* Active Directional Glow Band from Center (50%) to Current Position */}
+          {/* Active Directional Band from Center (50%) to Current Position */}
           {pitchBend > 0 ? (
             <div
               style={{
                 left: '50%',
                 width: `${Math.min(50, pitchBend * 50)}%`,
               }}
-              className="absolute top-0 bottom-0 bg-gradient-to-r from-[#38BDF8]/20 via-[#38BDF8]/40 to-[#38BDF8]/60 pointer-events-none border-y border-[#38BDF8]/50"
+              className="absolute top-0 bottom-0 bg-[#38BDF8]/30 pointer-events-none border-y border-[#38BDF8]/50"
             />
           ) : pitchBend < 0 ? (
             <div
@@ -435,7 +432,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                 left: `${Math.max(0, 50 + pitchBend * 50)}%`,
                 width: `${Math.min(50, Math.abs(pitchBend) * 50)}%`,
               }}
-              className="absolute top-0 bottom-0 bg-gradient-to-l from-[#38BDF8]/20 via-[#38BDF8]/40 to-[#38BDF8]/60 pointer-events-none border-y border-[#38BDF8]/50"
+              className="absolute top-0 bottom-0 bg-[#38BDF8]/30 pointer-events-none border-y border-[#38BDF8]/50"
             />
           ) : null}
 
@@ -453,14 +450,14 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
                   <div
                     className={
                       isCenter
-                        ? 'w-1 h-full bg-[#38BDF8] shadow-[0_0_12px_#38BDF8]'
+                        ? 'w-1 h-full bg-[#38BDF8]'
                         : 'w-px h-full bg-white/10'
                     }
                   />
                   <span
                     className={`font-mono text-[10px] leading-none px-1 py-0.5 rounded ${
                       isCenter
-                        ? 'bg-[#05080F] text-[#38BDF8] font-black border border-[#38BDF8]/40 shadow-sm'
+                        ? 'bg-[#05080F] text-[#38BDF8] font-black border border-[#38BDF8]/40'
                         : 'text-slate-500 font-bold'
                     }`}
                   >
@@ -474,12 +471,12 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           {/* Tactile Ergonomic Center Puck / Slider Handle */}
           <div
             style={{ left: `${pitchPercent}%` }}
-            className={`absolute top-1 bottom-1 w-9 sm:w-11 -translate-x-1/2 rounded-xl flex items-center justify-center pointer-events-none transition-shadow z-20 ${
+            className={`absolute top-1 bottom-1 w-9 sm:w-11 -translate-x-1/2 rounded-xl flex items-center justify-center pointer-events-none z-20 ${
               isPitchDragging
-                ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] ring-2 ring-white shadow-[0_0_24px_rgba(56,189,248,0.95)]'
+                ? 'bg-[#0284C7] border-2 border-white'
                 : currentRaw14 === 8192
-                ? 'bg-gradient-to-b from-[#1E293B] to-[#0F172A] border border-[#38BDF8]/60 shadow-[0_0_16px_rgba(56,189,248,0.4)]'
-                : 'bg-gradient-to-b from-[#0284C7] to-[#0369A1] border border-white/30 shadow-[0_0_16px_rgba(56,189,248,0.6)]'
+                ? 'bg-[#1E293B] border border-[#38BDF8]/60'
+                : 'bg-[#0369A1] border border-white/40'
             }`}
           >
             {/* Grip Ribs */}
@@ -491,7 +488,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
               />
               <div
                 className={`w-0.5 h-12 sm:h-14 rounded-full ${
-                  isPitchDragging ? 'bg-white shadow-[0_0_6px_#fff]' : 'bg-[#BAE6FD]'
+                  isPitchDragging ? 'bg-white' : 'bg-[#BAE6FD]'
                 }`}
               />
               <div
@@ -510,7 +507,7 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           <span className="font-bold text-amber-300 flex items-center gap-1.5">
             <span
               className={`w-2 h-2 rounded-full ${
-                modulation > 0 ? 'bg-amber-400 shadow-[0_0_8px_#FBBF24]' : 'bg-slate-600'
+                modulation > 0 ? 'bg-amber-400' : 'bg-slate-600'
               }`}
             />
             <Waves className="w-3.5 h-3.5" />
@@ -521,11 +518,11 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
             <button
               type="button"
               onClick={snapModToZero}
-              className="text-[10px] font-mono font-bold text-slate-300 hover:text-white bg-[#0D111A] border border-white/10 px-2 py-0.5 rounded transition-all"
+              className="text-[10px] font-mono font-bold text-slate-300 hover:text-white bg-[#0D111A] border border-white/10 px-2 py-0.5 rounded"
             >
               {isAr ? 'تصفير 0' : 'Mod 0'}
             </button>
-            <span className="font-mono text-xs font-black text-amber-300 bg-[#05080F] border border-white/10 px-2.5 py-0.5 rounded shadow-inner tabular-nums">
+            <span className="font-mono text-xs font-black text-amber-300 bg-[#05080F] border border-white/10 px-2.5 py-0.5 rounded tabular-nums">
               {modulation} / 127
             </span>
           </div>
@@ -558,21 +555,21 @@ export const PitchRibbon: React.FC<PitchRibbonProps> = ({ channel = 1, lang, com
           onPointerCancel={() => {
             setIsModDragging(false);
           }}
-          className="relative h-10 bg-gradient-to-b from-[#090C14] to-[#05070B] border border-white/15 rounded-xl cursor-ew-resize overflow-hidden flex items-center touch-none shadow-[inset_0_2px_8px_rgba(0,0,0,0.8)]"
+          className="relative h-10 bg-[#05070B] border border-white/15 rounded-xl cursor-ew-resize overflow-hidden flex items-center touch-none"
         >
           {/* Active Modulation Fill */}
           <div
             style={{ width: `${modPercent}%` }}
-            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-amber-500/20 via-amber-400/40 to-amber-400/60 pointer-events-none"
+            className="absolute left-0 top-0 bottom-0 bg-amber-400/35 pointer-events-none"
           />
 
           {/* Slider Puck */}
           <div
             style={{ left: `${modPercent}%` }}
-            className={`absolute top-1 bottom-1 w-8 -translate-x-1/2 rounded-lg flex items-center justify-center pointer-events-none transition-shadow ${
+            className={`absolute top-1 bottom-1 w-8 -translate-x-1/2 rounded-lg flex items-center justify-center pointer-events-none ${
               isModDragging
-                ? 'bg-amber-400 text-[#05080F] shadow-[0_0_14px_rgba(251,191,36,0.8)]'
-                : 'bg-[#1E293B] border border-amber-400/60 shadow-[0_2px_6px_rgba(0,0,0,0.8)]'
+                ? 'bg-amber-400 text-[#05080F] border border-white'
+                : 'bg-[#1E293B] border border-amber-400/60'
             }`}
           >
             <div className={`w-1 h-5 rounded-full ${isModDragging ? 'bg-[#05080F]' : 'bg-amber-400'}`} />

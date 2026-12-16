@@ -146,12 +146,12 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'gold',
     labelAr: 'ذهبي فاتح',
     labelEn: 'Light Gold',
-    swatchClass: 'bg-[#F5D061] shadow-[0_0_8px_rgba(245,208,97,0.45)]',
+    swatchClass: 'bg-[#F5D061] border border-[#FEF08A]',
     dotClass: 'bg-[#F5D061]',
-    tabActive: 'pad-fill-gold-active text-[#000000] ring-1 ring-[#F5D061]/80 shadow-[0_0_12px_rgba(245,208,97,0.55)]',
-    tabInactive: 'bg-[#121622] text-[#F5D061] hover:bg-[#191E2D] shadow-[inset_0_1px_0_rgba(245,208,97,0.16)]',
-    padIdle: 'pad-fill-gold shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.45)]',
-    padActive: 'pad-fill-gold-active ring-1 ring-[#F5D061]/90 shadow-[0_0_18px_rgba(245,208,97,0.65)]',
+    tabActive: 'pad-fill-gold-active text-[#000000]',
+    tabInactive: 'bg-[#121622] text-[#F5D061] hover:bg-[#191E2D] border border-[#F5D061]/30',
+    padIdle: 'pad-fill-gold',
+    padActive: 'pad-fill-gold-active',
     padTextIdle: 'text-[#000000] font-bold',
     padTextActive: 'text-[#000000] font-extrabold',
   },
@@ -159,77 +159,77 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'cyan',
     labelAr: 'سماوي',
     labelEn: 'Cyan',
-    swatchClass: 'bg-[#0EA5E9] shadow-[0_0_8px_rgba(56,189,248,0.45)]',
+    swatchClass: 'bg-[#0EA5E9] border border-[#7DD3FC]',
     dotClass: 'bg-[#38BDF8]',
-    tabActive: 'pad-fill-cyan-active text-[#FFFFFF] shadow-[0_0_12px_rgba(56,189,248,0.72)]',
-    tabInactive: 'bg-[#0E1726] text-[#38BDF8] hover:bg-sky-500/20 shadow-[inset_0_1px_0_rgba(56,189,248,0.16)]',
-    padIdle: 'pad-fill-cyan shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(186,230,253,0.35)]',
-    padActive: 'pad-fill-cyan-active ring-1 ring-[#38BDF8]/90 shadow-[0_0_18px_rgba(56,189,248,0.7)]',
-    padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
+    tabActive: 'pad-fill-cyan-active text-[#FFFFFF]',
+    tabInactive: 'bg-[#0E1726] text-[#38BDF8] hover:bg-[#132238] border border-[#38BDF8]/30',
+    padIdle: 'pad-fill-cyan',
+    padActive: 'pad-fill-cyan-active',
+    padTextIdle: 'text-[#FFFFFF] font-bold',
+    padTextActive: 'text-[#FFFFFF] font-extrabold',
   },
   emerald: {
     id: 'emerald',
     labelAr: 'أخضر زمردي',
     labelEn: 'Emerald',
-    swatchClass: 'bg-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.45)]',
+    swatchClass: 'bg-[#10B981] border border-[#6EE7B7]',
     dotClass: 'bg-[#10B981]',
-    tabActive: 'pad-fill-emerald-active text-[#FFFFFF] shadow-[0_0_12px_rgba(16,185,129,0.72)]',
-    tabInactive: 'bg-[#0D1A18] text-[#34D399] hover:bg-emerald-500/20 shadow-[inset_0_1px_0_rgba(52,211,153,0.16)]',
-    padIdle: 'pad-fill-emerald shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(167,243,208,0.35)]',
-    padActive: 'pad-fill-emerald-active ring-1 ring-[#34D399]/90 shadow-[0_0_18px_rgba(16,185,129,0.7)]',
-    padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
+    tabActive: 'pad-fill-emerald-active text-[#FFFFFF]',
+    tabInactive: 'bg-[#0D1A18] text-[#34D399] hover:bg-[#132924] border border-[#34D399]/30',
+    padIdle: 'pad-fill-emerald',
+    padActive: 'pad-fill-emerald-active',
+    padTextIdle: 'text-[#FFFFFF] font-bold',
+    padTextActive: 'text-[#FFFFFF] font-extrabold',
   },
   crimson: {
     id: 'crimson',
     labelAr: 'أحمر',
     labelEn: 'Crimson',
-    swatchClass: 'bg-[#DC2626] shadow-[0_0_8px_rgba(239,68,68,0.45)]',
+    swatchClass: 'bg-[#DC2626] border border-[#FCA5A5]',
     dotClass: 'bg-[#EF4444]',
-    tabActive: 'pad-fill-crimson-active text-[#FFFFFF] shadow-[0_0_12px_rgba(239,68,68,0.72)]',
-    tabInactive: 'bg-[#1C1016] text-[#FB7185] hover:bg-rose-500/20 shadow-[inset_0_1px_0_rgba(251,113,133,0.16)]',
-    padIdle: 'pad-fill-crimson shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(254,202,202,0.35)]',
-    padActive: 'pad-fill-crimson-active ring-1 ring-[#FB7185]/90 shadow-[0_0_18px_rgba(244,63,94,0.7)]',
-    padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
+    tabActive: 'pad-fill-crimson-active text-[#FFFFFF]',
+    tabInactive: 'bg-[#1C1016] text-[#FB7185] hover:bg-[#2B1520] border border-[#FB7185]/30',
+    padIdle: 'pad-fill-crimson',
+    padActive: 'pad-fill-crimson-active',
+    padTextIdle: 'text-[#FFFFFF] font-bold',
+    padTextActive: 'text-[#FFFFFF] font-extrabold',
   },
   purple: {
     id: 'purple',
     labelAr: 'بنفسجي',
     labelEn: 'Purple',
-    swatchClass: 'bg-[#9333EA] shadow-[0_0_8px_rgba(168,85,247,0.45)]',
+    swatchClass: 'bg-[#9333EA] border border-[#D8B4FE]',
     dotClass: 'bg-[#A855F7]',
-    tabActive: 'pad-fill-purple-active text-[#FFFFFF] shadow-[0_0_12px_rgba(168,85,247,0.72)]',
-    tabInactive: 'bg-[#171126] text-[#C084FC] hover:bg-purple-500/20 shadow-[inset_0_1px_0_rgba(192,132,252,0.16)]',
-    padIdle: 'pad-fill-purple shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(233,213,255,0.35)]',
-    padActive: 'pad-fill-purple-active ring-1 ring-[#C084FC]/90 shadow-[0_0_18px_rgba(168,85,247,0.7)]',
-    padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
+    tabActive: 'pad-fill-purple-active text-[#FFFFFF]',
+    tabInactive: 'bg-[#171126] text-[#C084FC] hover:bg-[#23193A] border border-[#C084FC]/30',
+    padIdle: 'pad-fill-purple',
+    padActive: 'pad-fill-purple-active',
+    padTextIdle: 'text-[#FFFFFF] font-bold',
+    padTextActive: 'text-[#FFFFFF] font-extrabold',
   },
   amber: {
     id: 'amber',
     labelAr: 'أزرق ملكي',
     labelEn: 'Royal Blue',
-    swatchClass: 'bg-[#2563EB] shadow-[0_0_8px_rgba(59,130,246,0.45)]',
+    swatchClass: 'bg-[#2563EB] border border-[#93C5FD]',
     dotClass: 'bg-[#3B82F6]',
-    tabActive: 'pad-fill-amber-active text-[#FFFFFF] shadow-[0_0_12px_rgba(59,130,246,0.72)]',
-    tabInactive: 'bg-[#0F172A] text-[#60A5FA] hover:bg-blue-500/20 shadow-[inset_0_1px_0_rgba(96,165,250,0.16)]',
-    padIdle: 'pad-fill-amber shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(191,219,254,0.35)]',
-    padActive: 'pad-fill-amber-active ring-1 ring-[#60A5FA]/90 shadow-[0_0_18px_rgba(59,130,246,0.7)]',
-    padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
+    tabActive: 'pad-fill-amber-active text-[#FFFFFF]',
+    tabInactive: 'bg-[#0F172A] text-[#60A5FA] hover:bg-[#16223E] border border-[#60A5FA]/30',
+    padIdle: 'pad-fill-amber',
+    padActive: 'pad-fill-amber-active',
+    padTextIdle: 'text-[#FFFFFF] font-bold',
+    padTextActive: 'text-[#FFFFFF] font-extrabold',
   },
   silver: {
     id: 'silver',
     labelAr: 'فضي فاتح',
     labelEn: 'Silver',
-    swatchClass: 'bg-[#E2E8F0] shadow-[0_0_8px_rgba(226,232,240,0.5)]',
+    swatchClass: 'bg-[#E2E8F0] border border-white',
     dotClass: 'bg-[#E2E8F0]',
-    tabActive: 'pad-fill-silver-active text-[#000000] shadow-[0_0_12px_rgba(226,232,240,0.68)]',
-    tabInactive: 'bg-[#161B26] text-slate-200 hover:bg-slate-400/20 shadow-[inset_0_1px_0_rgba(226,232,240,0.16)]',
-    padIdle: 'pad-fill-silver shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.65)]',
-    padActive: 'pad-fill-silver-active ring-1 ring-white/90 shadow-[0_0_18px_rgba(226,232,240,0.68)]',
+    tabActive: 'pad-fill-silver-active text-[#000000]',
+    tabInactive: 'bg-[#161B26] text-slate-200 hover:bg-[#1F2636] border border-slate-300/30',
+    padIdle: 'pad-fill-silver',
+    padActive: 'pad-fill-silver-active',
     padTextIdle: 'text-[#000000] font-bold',
     padTextActive: 'text-[#000000] font-extrabold',
   },
@@ -237,14 +237,14 @@ const BANK_COLOR_PALETTE: Record<BankColorId, BankColorTheme> = {
     id: 'magenta',
     labelAr: 'وردي',
     labelEn: 'Magenta',
-    swatchClass: 'bg-[#DB2777] shadow-[0_0_8px_rgba(236,72,153,0.45)]',
+    swatchClass: 'bg-[#DB2777] border border-[#F9A8D4]',
     dotClass: 'bg-[#EC4899]',
-    tabActive: 'pad-fill-magenta-active text-[#FFFFFF] shadow-[0_0_12px_rgba(236,72,153,0.72)]',
-    tabInactive: 'bg-[#1F101E] text-[#F472B6] hover:bg-pink-500/20 shadow-[inset_0_1px_0_rgba(244,114,182,0.16)]',
-    padIdle: 'pad-fill-magenta shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(251,207,232,0.35)]',
-    padActive: 'pad-fill-magenta-active ring-1 ring-[#F472B6]/90 shadow-[0_0_18px_rgba(236,72,153,0.7)]',
-    padTextIdle: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    padTextActive: 'text-[#FFFFFF] font-extrabold drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]',
+    tabActive: 'pad-fill-magenta-active text-[#FFFFFF]',
+    tabInactive: 'bg-[#1F101E] text-[#F472B6] hover:bg-[#2F162D] border border-[#F472B6]/30',
+    padIdle: 'pad-fill-magenta',
+    padActive: 'pad-fill-magenta-active',
+    padTextIdle: 'text-[#FFFFFF] font-bold',
+    padTextActive: 'text-[#FFFFFF] font-extrabold',
   },
 };
 
@@ -323,93 +323,93 @@ const COLOR_CLASSES: Record<string, {
 }> = {
   purple: {
     bg: 'pad-fill-purple',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(233,213,255,0.3)]',
-    text: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    glow: 'shadow-black/40',
+    border: '',
+    text: 'text-[#FFFFFF] font-bold',
+    glow: '',
     accentBar: 'bg-purple-500',
     activeBg: 'pad-fill-purple-active',
-    activeBorder: 'ring-1 ring-[#C084FC]/85',
-    activeGlow: 'shadow-[0_0_18px_rgba(168,85,247,0.65)]',
+    activeBorder: '',
+    activeGlow: '',
   },
   blue: {
     bg: 'pad-fill-amber',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(191,219,254,0.3)]',
-    text: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    glow: 'shadow-black/40',
+    border: '',
+    text: 'text-[#FFFFFF] font-bold',
+    glow: '',
     accentBar: 'bg-blue-500',
     activeBg: 'pad-fill-amber-active',
-    activeBorder: 'ring-1 ring-[#60A5FA]/85',
-    activeGlow: 'shadow-[0_0_18px_rgba(59,130,246,0.65)]',
+    activeBorder: '',
+    activeGlow: '',
   },
   cyan: {
     bg: 'pad-fill-cyan',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(186,230,253,0.3)]',
-    text: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    glow: 'shadow-black/40',
+    border: '',
+    text: 'text-[#FFFFFF] font-bold',
+    glow: '',
     accentBar: 'bg-cyan-400',
     activeBg: 'pad-fill-cyan-active',
-    activeBorder: 'ring-1 ring-[#38BDF8]/85',
-    activeGlow: 'shadow-[0_0_18px_rgba(6,182,212,0.65)]',
+    activeBorder: '',
+    activeGlow: '',
   },
   emerald: {
     bg: 'pad-fill-emerald',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(167,243,208,0.3)]',
-    text: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    glow: 'shadow-black/40',
+    border: '',
+    text: 'text-[#FFFFFF] font-bold',
+    glow: '',
     accentBar: 'bg-emerald-400',
     activeBg: 'pad-fill-emerald-active',
-    activeBorder: 'ring-1 ring-[#34D399]/85',
-    activeGlow: 'shadow-[0_0_18px_rgba(16,185,129,0.65)]',
+    activeBorder: '',
+    activeGlow: '',
   },
   green: {
     bg: 'pad-fill-emerald',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(167,243,208,0.3)]',
-    text: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    glow: 'shadow-black/40',
+    border: '',
+    text: 'text-[#FFFFFF] font-bold',
+    glow: '',
     accentBar: 'bg-green-400',
     activeBg: 'pad-fill-emerald-active',
-    activeBorder: 'ring-1 ring-[#34D399]/85',
-    activeGlow: 'shadow-[0_0_18px_rgba(34,197,94,0.65)]',
+    activeBorder: '',
+    activeGlow: '',
   },
   red: {
     bg: 'pad-fill-crimson',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(254,202,202,0.3)]',
-    text: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    glow: 'shadow-black/40',
+    border: '',
+    text: 'text-[#FFFFFF] font-bold',
+    glow: '',
     accentBar: 'bg-rose-500',
     activeBg: 'pad-fill-crimson-active',
-    activeBorder: 'ring-1 ring-[#FB7185]/85',
-    activeGlow: 'shadow-[0_0_18px_rgba(244,63,94,0.65)]',
+    activeBorder: '',
+    activeGlow: '',
   },
   orange: {
     bg: 'pad-fill-orange',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(254,215,170,0.35)]',
-    text: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    glow: 'shadow-black/40',
+    border: '',
+    text: 'text-[#FFFFFF] font-bold',
+    glow: '',
     accentBar: 'bg-orange-500',
     activeBg: 'pad-fill-orange-active',
-    activeBorder: 'ring-1 ring-[#FB923C]/85',
-    activeGlow: 'shadow-[0_0_18px_rgba(249,115,22,0.65)]',
+    activeBorder: '',
+    activeGlow: '',
   },
   pink: {
     bg: 'pad-fill-magenta',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(251,207,232,0.3)]',
-    text: 'text-[#FFFFFF] font-bold drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
-    glow: 'shadow-black/40',
+    border: '',
+    text: 'text-[#FFFFFF] font-bold',
+    glow: '',
     accentBar: 'bg-pink-500',
     activeBg: 'pad-fill-magenta-active',
-    activeBorder: 'ring-1 ring-[#F472B6]/85',
-    activeGlow: 'shadow-[0_0_18px_rgba(236,72,153,0.65)]',
+    activeBorder: '',
+    activeGlow: '',
   },
   amber: {
     bg: 'pad-fill-gold',
-    border: 'shadow-[0_4px_12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.45)]',
+    border: '',
     text: 'text-[#000000] font-bold',
-    glow: 'shadow-black/40',
+    glow: '',
     accentBar: 'bg-amber-400',
     activeBg: 'pad-fill-gold-active',
-    activeBorder: 'ring-1 ring-[#FBBF24]/85',
-    activeGlow: 'shadow-[0_0_16px_rgba(245,158,11,0.7)]',
+    activeBorder: '',
+    activeGlow: '',
   },
 };
 
@@ -637,7 +637,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
   const renderQuickBankSwitcherBox = (compact = false) => {
     return (
-      <div className={`w-full h-full flex flex-col ${compact ? 'p-1 gap-1' : 'p-2 gap-1.5'} bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[12px] overflow-hidden`}>
+      <div className={`w-full h-full flex flex-col ${compact ? 'p-1 gap-1' : 'p-2 gap-1.5'} bg-[#09090D] luxury-active-panel-gold rounded-[12px] overflow-hidden`}>
         {/* Header with Factory / User Toggle */}
         <div className="flex items-center justify-between shrink-0">
           <span className="font-mono font-black text-[10px] sm:text-xs text-[#F5D061] uppercase tracking-wider flex items-center gap-1">
@@ -648,9 +648,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             <button
               type="button"
               onClick={() => setBankTabMode('factory')}
-              className={`px-2 py-0.5 rounded text-[9px] font-black font-mono transition-all ${
+              className={`px-2 py-0.5 rounded text-[9px] font-black font-mono ${
                 bankTabMode === 'factory'
-                  ? 'bg-[#F5D061] text-black shadow-[0_0_10px_rgba(245,208,97,0.5)]'
+                  ? 'bg-[#F5D061] text-black'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -659,9 +659,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             <button
               type="button"
               onClick={() => setBankTabMode('user')}
-              className={`px-2 py-0.5 rounded text-[9px] font-black font-mono transition-all ${
+              className={`px-2 py-0.5 rounded text-[9px] font-black font-mono ${
                 bankTabMode === 'user'
-                  ? 'bg-[#F5D061] text-black shadow-[0_0_10px_rgba(245,208,97,0.5)]'
+                  ? 'bg-[#F5D061] text-black'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -683,10 +683,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     jumpToSoundBank(bNum);
                     showToast(isAr ? `تم اختيار بنك مصنع ${bNum}` : `Factory Bank ${bNum} Selected`);
                   }}
-                  className={`py-1 px-0.5 rounded-md text-[9px] sm:text-[10px] font-mono font-black transition-all active-press ${
+                  className={`py-1 px-0.5 rounded-md text-[9px] sm:text-[10px] font-mono font-black active-press ${
                     isSelected
-                      ? 'bg-[#F5D061] text-black ring-1 ring-[#F5D061] shadow-[0_0_12px_rgba(245,208,97,0.6)]'
-                      : 'bg-[#12141C] text-slate-200 hover:bg-[#1C1F2D] hover:text-[#F5D061] border border-[#F5D061]/20'
+                      ? 'bg-[#F5D061] text-black border border-[#FEF08A]'
+                      : 'bg-[#12141C] text-slate-200 hover:bg-[#1C1F2D] hover:text-[#F5D061] border border-[#F5D061]/25'
                   }`}
                 >
                   F{bNum}
@@ -705,9 +705,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     jumpToSoundBank(bNum);
                     showToast(isAr ? `تم اختيار بنك يوزر ${userNum}` : `User Bank ${userNum} Selected`);
                   }}
-                  className={`py-1.5 px-2 rounded-md text-[9px] sm:text-[10px] font-mono font-black transition-all active-press col-span-1 sm:col-span-1 flex items-center justify-center gap-1 ${
+                  className={`py-1.5 px-2 rounded-md text-[9px] sm:text-[10px] font-mono font-black active-press col-span-1 sm:col-span-1 flex items-center justify-center gap-1 ${
                     isSelected
-                      ? 'bg-[#F5D061] text-black ring-1 ring-[#F5D061] shadow-[0_0_12px_rgba(245,208,97,0.6)]'
+                      ? 'bg-[#F5D061] text-black border border-[#F5D061]'
                       : 'bg-[#12141C] text-[#F5D061] hover:bg-[#1C1F2D] border border-[#F5D061]/30'
                   }`}
                 >
@@ -1301,6 +1301,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       soundId: pad.id,
       soundName: norm.name,
       octaveShift,
+      smartModelId: effectiveSmartId,
     });
 
     if (routing.mode === 'synth') {
@@ -1322,6 +1323,16 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
     }
 
     if (routing.mode === 'korg_kb_set') {
+      if (midiEngine.isPa4xOrPa5xOnly(effectiveSmartId)) {
+        const upperCh = channels.upper1 === 16 ? 1 : (channels.upper1 || 1);
+        const paLsb = bankNumber >= 13 ? Math.max(64, Math.min(71, 64 + (bankNumber - 13))) : 0;
+        showToast(
+          isAr
+            ? `${routing.modelLabel} Ch ${upperCh} · MSB 121 · LSB ${paLsb} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
+            : `${routing.modelLabel} Ch ${upperCh} · MSB 121 · LSB ${paLsb} · PC ${performanceNumber - 1}: ${norm.name}${octLabel}`
+        );
+        return;
+      }
       showToast(
         isAr
           ? `${routing.modelLabel} Ch 16 · Keyboard Set ${bankNumber} · #${performanceNumber}: ${norm.name}${octLabel}`
@@ -1378,12 +1389,27 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       return true;
     }
 
+    const effectiveSmartId = (smartModelId || loadSavedSmartModelId()) as SmartModelId;
+    const padPage = Math.max(1, Number(normalizedStyle.page) || 1);
+    const padSlot = Math.max(0, Math.min(7, Number(normalizedStyle.slotIndex) || 0));
+    const songBookEntryNumber = isSingleNumber
+      ? Math.max(0, Math.min(9999, Math.round(Number(normalizedStyle.pc) || 0)))
+      : (padPage - 1) * PADS_PER_BANK + padSlot + 1;
+
     const sent = midiEngine.sendStyleSelect(normalizedStyle.msb, normalizedStyle.lsb, normalizedStyle.pc, normalizedStyle.name, {
       singleNumberOnly: isSingleNumber,
       forceCh16: true,
+      songBookEntryNumber,
+      smartModelId: effectiveSmartId,
     });
     if (!sent) {
       return false;
+    }
+    if (midiEngine.isPa4xOrPa5xOnly(effectiveSmartId)) {
+      showToast(
+        `SongBook #${songBookEntryNumber}: ${normalizedStyle.name}`
+      );
+      return true;
     }
     showToast(
       isSingleNumber
@@ -1847,7 +1873,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       className={`relative ${heightClass} w-full ${heightClass.includes('flex-1') ? '' : 'shrink-0'} select-none touch-pan-y ${
         transparentOverlay
           ? 'bg-transparent'
-          : 'bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_2px_10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)]'
+          : 'bg-[#09090D] border border-white/10'
       } rounded-[14px] ${compact ? 'py-1 px-2.5' : 'py-1.5 px-3'} overflow-hidden`}
     >
       {!isPro && (
@@ -1856,14 +1882,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           {...getPressProps('scale_pro_lock', () =>
             onRequirePro(isAr ? 'أزرار التشريق اليدوي المباشر' : 'Direct Manual Quarter-Tone Keys')
           )}
-          className="absolute top-1.5 end-1.5 z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#050507] shadow-[0_0_10px_rgba(56,189,248,0.35)] text-[#BAE6FD] text-[9px] font-black touch-pan-y"
+          className="absolute top-1.5 end-1.5 z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#050507] border border-[#38BDF8]/40 text-[#BAE6FD] text-[9px] font-black touch-pan-y"
         >
           <Lock className="w-2.5 h-2.5" />
           <span>PRO</span>
         </button>
       )}
 
-      {/* 7 Natural Keys (Crystal Piano Blue -> Active Ice Cyan / Exact Cents) */}
+      {/* 7 Natural Keys (Crystal Piano Blue -> Active Gold / Exact Cents) */}
       <div className="flex h-full w-full gap-1.5 sm:gap-2">
         {tunerKeys.filter(k => !k.isBlack).map(k => {
           const noteCents = getEffectiveNoteCents(tunings[k.note]);
@@ -1880,21 +1906,21 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               className={`relative flex-1 h-full rounded-b-xl rounded-t-sm flex flex-col justify-end ${compact ? 'pb-1.5' : 'pb-2 sm:pb-2.5'} items-center active-press touch-none ${
                 transparentOverlay
                   ? !isPro
-                    ? 'bg-transparent border border-black/45 ring-1 ring-inset ring-white/25 shadow-[0_2px_6px_rgba(0,0,0,0.35)] text-blue-100/90'
+                    ? 'bg-transparent border border-white/25 text-blue-100'
                     : isTuned
-                    ? `bg-transparent border border-[#070B14]/55 ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]/85'} shadow-[0_2px_8px_rgba(0,0,0,0.4)] text-[#070B14]`
-                    : `bg-transparent border border-black/45 ring-1 ring-inset ring-white/30 shadow-[0_2px_6px_rgba(0,0,0,0.35)] text-white ${isFineActive ? 'ring-2 ring-white' : ''}`
+                    ? `bg-transparent border-2 ${isFineActive ? 'border-white' : 'border-[#38BDF8]'} text-[#070B14]`
+                    : `bg-transparent border ${isFineActive ? 'border-white' : 'border-white/30'} text-white`
                   : !isPro
-                  ? 'crystal-piano-blue opacity-70 text-blue-100/80'
+                  ? 'crystal-piano-blue opacity-70 text-blue-100'
                   : isTuned
-                  ? `crystal-piano-gold ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]'} text-[#070B14]`
-                  : `crystal-piano-blue text-white ${isFineActive ? 'ring-2 ring-white' : ''}`
+                  ? `crystal-piano-gold border-2 ${isFineActive ? 'border-white' : 'border-[#38BDF8]'} text-[#070B14]`
+                  : `crystal-piano-blue text-white ${isFineActive ? 'border-2 border-white' : ''}`
               }`}
             >
               {transparentOverlay && (
                 <span
                   aria-hidden="true"
-                  style={{ opacity: transparentOverlay.opacity, filter: 'brightness(0.85)' }}
+                  style={{ opacity: transparentOverlay.opacity }}
                   className={`pointer-events-none absolute inset-0 rounded-[inherit] ${
                     !isPro
                       ? 'crystal-piano-blue opacity-70'
@@ -1907,7 +1933,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               {isTuned && (
                 <span
                   style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
-                  className={`relative z-10 ${compact ? 'w-1.5 h-1.5 mt-0.5' : 'w-2 h-2 mt-1.5'} rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] mb-auto`}
+                  className={`relative z-10 ${compact ? 'w-1.5 h-1.5 mt-0.5' : 'w-2 h-2 mt-1.5'} rounded-full bg-emerald-400 mb-auto`}
                 />
               )}
               {!isPro ? (
@@ -1918,7 +1944,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               ) : isTuned ? (
                 <span
                   style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
-                  className={`relative z-10 ${compact ? 'text-[6.5px] px-0.5 py-0 mb-0.5' : 'text-[9.5px] sm:text-[11px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507]/90 text-[#BAE6FD] rounded shadow-sm whitespace-nowrap leading-none`}
+                  className={`relative z-10 ${compact ? 'text-[6.5px] px-0.5 py-0 mb-0.5' : 'text-[9.5px] sm:text-[11px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded whitespace-nowrap leading-none`}
                 >
                   {formatCentsBadge(noteCents, 'c')}
                 </span>
@@ -1927,9 +1953,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
                 className={`relative z-10 font-black ${compact ? 'text-[9px]' : 'text-xs sm:text-sm'} font-mono tracking-tight block leading-none ${
                   isTuned && isPro
-                    ? 'text-[#070B14] drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)]'
-                    : transparentOverlay
-                    ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
+                    ? 'text-[#070B14]'
                     : 'text-white'
                 }`}
               >
@@ -1940,7 +1964,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         })}
       </div>
 
-      {/* 5 Sharp / Flat Keys overlapping at top (Obsidian Crystal -> Active Ice Cyan / Exact Cents) */}
+      {/* 5 Sharp / Flat Keys overlapping at top (Obsidian Crystal -> Active Gold / Exact Cents) */}
       <div className={`absolute ${compact ? 'inset-x-2.5 top-1' : 'inset-x-3 top-1.5'} ${blackHeightClass} pointer-events-none`}>
         {[
           { note: 'C#' as NoteName, label: 'DO#', boundary: 1 },
@@ -1964,21 +1988,21 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               className={`pointer-events-auto absolute top-0 -translate-x-1/2 h-full rounded-b-lg flex flex-col justify-end ${compact ? 'pb-1' : 'pb-1.5 sm:pb-2'} items-center z-10 active-press touch-none ${
                 transparentOverlay
                   ? !isPro
-                    ? 'bg-transparent border border-black/70 ring-1 ring-inset ring-white/20 shadow-[0_3px_8px_rgba(0,0,0,0.45)] text-slate-300'
+                    ? 'bg-transparent border border-white/25 text-slate-300'
                     : isTuned
-                    ? `bg-transparent border border-[#070B14]/65 ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]/85'} shadow-[0_3px_8px_rgba(0,0,0,0.48)] text-[#070B14]`
-                    : `bg-transparent border border-black/70 ring-1 ring-inset ring-[#BAE6FD]/30 shadow-[0_3px_8px_rgba(0,0,0,0.5)] text-slate-100 ${isFineActive ? 'ring-2 ring-white' : ''}`
+                    ? `bg-transparent border-2 ${isFineActive ? 'border-white' : 'border-[#38BDF8]'} text-[#070B14]`
+                    : `bg-transparent border ${isFineActive ? 'border-white' : 'border-[#BAE6FD]/35'} text-slate-100`
                   : !isPro
                   ? 'crystal-piano-obsidian text-slate-400'
                   : isTuned
-                  ? `crystal-piano-gold text-[#070B14] ring-2 ${isFineActive ? 'ring-white' : 'ring-[#38BDF8]'}`
-                  : `crystal-piano-obsidian hover:brightness-125 text-slate-100 ${isFineActive ? 'ring-2 ring-white' : ''}`
+                  ? `crystal-piano-gold text-[#070B14] border-2 ${isFineActive ? 'border-white' : 'border-[#38BDF8]'}`
+                  : `crystal-piano-obsidian text-slate-100 ${isFineActive ? 'border-2 border-white' : ''}`
               }`}
             >
               {transparentOverlay && (
                 <span
                   aria-hidden="true"
-                  style={{ opacity: transparentOverlay.opacity, filter: 'brightness(0.85)' }}
+                  style={{ opacity: transparentOverlay.opacity }}
                   className={`pointer-events-none absolute inset-0 rounded-[inherit] ${
                     !isPro
                       ? 'crystal-piano-obsidian'
@@ -1996,7 +2020,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               ) : isTuned ? (
                 <span
                   style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
-                  className={`relative z-10 ${compact ? 'text-[6px] px-0.5 py-0 mb-0' : 'text-[8px] sm:text-[9.5px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507]/90 text-[#BAE6FD] rounded whitespace-nowrap leading-none`}
+                  className={`relative z-10 ${compact ? 'text-[6px] px-0.5 py-0 mb-0' : 'text-[8px] sm:text-[9.5px] px-1 py-0.5 mb-1'} font-mono font-black bg-[#050507] text-[#BAE6FD] rounded whitespace-nowrap leading-none`}
                 >
                   {formatCentsBadge(noteCents, 'c')}
                 </span>
@@ -2005,9 +2029,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 style={labelOpacity !== undefined ? { opacity: labelOpacity } : undefined}
                 className={`relative z-10 ${compact ? 'text-[7.5px]' : 'text-[8.5px] sm:text-[10px]'} font-mono font-black tracking-tighter leading-none ${
                   isTuned && isPro
-                    ? 'text-[#070B14] drop-shadow-[0_1px_1px_rgba(255,255,255,0.4)]'
+                    ? 'text-[#070B14]'
                     : transparentOverlay
-                    ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]'
+                    ? 'text-white'
                     : 'text-slate-100'
                 }`}
               >
@@ -2116,17 +2140,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 compact
                   ? 'py-1 text-[10px] rounded-[7px]'
                   : 'py-1.5 sm:py-2 text-[11px] sm:text-xs rounded-[9px]'
-              } font-mono font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-press touch-pan-y transition-all ${
+              } font-mono font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-press touch-pan-y ${
                 isSelected
-                  ? 'hardware-keycap-gold-active text-[#000000] ring-1 ring-[#F5D061]/90 shadow-[0_0_16px_rgba(245,208,97,0.58)]'
-                  : 'bg-gradient-to-b from-[#14151C] to-[#08090D] text-[#F5D061]/80 hover:text-[#F5D061] shadow-[inset_0_1px_0_rgba(245,208,97,0.16),0_3px_10px_rgba(0,0,0,0.75)]'
+                  ? 'hardware-keycap-gold-active text-[#000000]'
+                  : 'bg-[#101219] border border-[#F5D061]/25 text-[#F5D061]/90 hover:text-[#F5D061]'
               }`}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   isSelected
-                    ? 'bg-emerald-500 ring-1 ring-emerald-950/35 shadow-[0_0_6px_#10B981]'
-                    : 'bg-slate-600/45'
+                    ? 'bg-emerald-600'
+                    : 'bg-slate-600'
                 }`}
               />
               <span>{cat.label}</span>
@@ -2157,17 +2181,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 compact
                   ? 'py-1 text-[10px] rounded-[7px]'
                   : 'py-1.5 sm:py-2 text-[11px] sm:text-xs rounded-[9px]'
-              } font-mono font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-press touch-pan-y transition-all ${
+              } font-mono font-black uppercase tracking-wider flex items-center justify-center gap-1.5 active-press touch-pan-y ${
                 isSelected
-                  ? 'crystal-sapphire-jewel-active text-white ring-1 ring-[#38BDF8]/90 shadow-[0_0_16px_rgba(56,189,248,0.58)]'
-                  : 'bg-gradient-to-b from-[#14151C] to-[#08090D] text-[#7DD3FC]/80 hover:text-[#BAE6FD] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_3px_10px_rgba(0,0,0,0.75)]'
+                  ? 'crystal-sapphire-jewel-active text-white'
+                  : 'bg-[#101219] border border-[#38BDF8]/25 text-[#7DD3FC]/90 hover:text-[#BAE6FD]'
               }`}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   isSelected
-                    ? 'bg-emerald-400 shadow-[0_0_6px_#10B981]'
-                    : 'bg-slate-600/45'
+                    ? 'bg-emerald-400'
+                    : 'bg-slate-600'
                 }`}
               />
               <span>{cat.label}</span>
@@ -2210,8 +2234,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <span
                   className={`absolute top-0.5 end-0.5 w-1 h-1 rounded-full ${
                     isSelected
-                      ? 'bg-emerald-400 shadow-[0_0_5px_#34D399]'
-                      : 'bg-slate-600/40'
+                      ? 'bg-emerald-400'
+                      : 'bg-slate-600'
                   }`}
                 />
                 {shortLabel}
@@ -2292,7 +2316,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     stopPropagation: true,
                   })}
                   title={isAr ? `حفظ التشريق في ${preset.slotCode}` : `Save scale to ${preset.slotCode}`}
-                  className="absolute top-0.5 end-0.5 p-0.5 rounded bg-[#050507]/85 shadow-sm active-press touch-pan-y text-[#F5D061] hover:text-white"
+                  className="absolute top-0.5 end-0.5 p-0.5 rounded bg-[#050507] border border-[#F5D061]/25 active-press touch-pan-y text-[#F5D061] hover:text-white"
                 >
                   <Save className="w-2.5 h-2.5" />
                 </button>
@@ -2348,7 +2372,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               >
                 <span
                   className={`absolute ${compactPad ? 'top-1 start-1 w-1 h-1' : 'top-1.5 start-1.5 w-1.5 h-1.5'} rounded-full ${
-                    isActive ? 'bg-emerald-400 shadow-[0_0_6px_#10B981]' : 'bg-[#0B0D12]/45'
+                    isActive ? 'bg-emerald-400' : 'bg-[#0B0D12]/60'
                   }`}
                 />
                 {isLocked && (
@@ -2411,7 +2435,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   >
                     <span
                       className={`absolute ${compactPad ? 'top-1 start-1 w-1 h-1' : 'top-1.5 start-1.5 w-1.5 h-1.5'} rounded-full ${
-                        isActive ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]' : 'bg-[#07090E]/55'
+                        isActive ? 'bg-emerald-400' : 'bg-[#07090E]/60'
                       }`}
                     />
                     <span className={`font-bold ${compactPad ? 'text-[9.5px]' : extraWide ? 'text-[11px] sm:text-xs' : btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal w-full text-center ${txtColor}`}>
@@ -2450,14 +2474,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         className="hidden"
       />
       {/* Compact Single-Row Stage View Mode Switcher */}
-      <div className={`grid grid-cols-3 gap-1 ${effectiveIsLandscape ? 'p-0.5 rounded-[8px]' : 'p-1 rounded-[12px]'} shrink-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_18px_rgba(0,0,0,0.75)] touch-pan-y`}>
+      <div className={`grid grid-cols-3 gap-1 ${effectiveIsLandscape ? 'p-0.5 rounded-[8px]' : 'p-1 rounded-[12px]'} shrink-0 bg-[#09090D] border border-white/10 touch-pan-y`}>
         <button
           type="button"
           {...getPressProps('stage_view_all', () => setStageViewMode('all'))}
           className={`${effectiveIsLandscape ? 'py-[2px] px-1.5 text-[10px] rounded-[6px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'all'
               ? 'crystal-emerald-jewel-active text-white font-black'
-              : 'bg-[#0D0E14] text-[#6EE7B7] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(52,211,153,0.12)]'
+              : 'bg-[#0D0E14] border border-white/10 text-[#6EE7B7] hover:bg-[#161822]'
           }`}
         >
           <Sparkles className={`${effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
@@ -2470,7 +2494,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           className={`${effectiveIsLandscape ? 'py-[2px] px-1.5 text-[10px] rounded-[6px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'sounds_scale'
               ? 'hardware-keycap-gold-active text-[#000000] font-black'
-              : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(245,208,97,0.12)]'
+              : 'bg-[#0D0E14] border border-white/10 text-[#F5D061] hover:bg-[#161822]'
           }`}
         >
           <Music className={`${effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
@@ -2483,7 +2507,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           className={`${effectiveIsLandscape ? 'py-[2px] px-1.5 text-[10px] rounded-[6px]' : 'py-1.5 px-2 text-[11px] sm:text-xs rounded-[9px]'} font-bold flex items-center justify-center gap-1.5 active-press touch-pan-y ${
             stageViewMode === 'styles_scale'
               ? 'crystal-sapphire-jewel-active text-white font-black'
-              : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.12)]'
+              : 'bg-[#0D0E14] border border-white/10 text-[#7DD3FC] hover:bg-[#161822]'
           }`}
         >
           <Radio className={`${effectiveIsLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} shrink-0`} />
@@ -2508,7 +2532,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
           {/* SOUNDS COLUMN (Left in All-in-One and Sounds+Scale) */}
           {stageViewMode !== 'styles_scale' && (
-          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
+          <div className={`h-full min-h-0 bg-[#09090D] luxury-active-panel-gold rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
             <div className="flex items-center justify-between shrink-0">
               <span className={`font-mono font-black text-[11px] sm:text-xs ${soundTheme.accentText} uppercase tracking-wider flex items-center gap-1`}>
                 <Music className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${soundTheme.accentText}`} />
@@ -2518,15 +2542,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsBankColorPickerOpen((prev) => !prev)}
-                  className={`px-1.5 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-1 transition-all ${
+                  className={`px-1.5 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-1 ${
                     isBankColorPickerOpen
                       ? 'crystal-sapphire-jewel-active text-white'
-                      : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(245,208,97,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                      : 'bg-[#0D0E14] border border-[#F5D061]/30 text-[#F5D061] hover:bg-[#161822]'
                   }`}
                   title={isAr ? `تلوين بنك B${activeSoundBank}` : `Pick color for Bank B${activeSoundBank}`}
                 >
                   <span
-                    className={`w-2 h-2 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
+                    className={`w-2 h-2 rounded-full border border-white/50 ${
                       bankColors[activeSoundBank]
                         ? BANK_COLOR_PALETTE[bankColors[activeSoundBank]].dotClass
                         : 'bg-[#38BDF8]'
@@ -2539,13 +2563,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     ? `XG · Ch${channels.upper1 || 1}`
                     : keyboardMode === 'kronos'
                     ? 'Ch 1 · Prog'
+                    : midiEngine.isPa4xOrPa5xOnly(smartModelId)
+                    ? `Ch ${channels.upper1 === 16 ? 1 : (channels.upper1 || 1)} · Sound`
                     : `Ch ${performanceChannel} · Perf`}
                 </span>
               </div>
             </div>
 
             {isBankColorPickerOpen && (
-              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-1 shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] border border-white/10 rounded-lg px-2 py-1 shrink-0">
                 <span className="text-[9px] font-bold text-slate-300">
                   {isAr ? `لون B${activeSoundBank}:` : `B${activeSoundBank} Color:`}
                 </span>
@@ -2558,8 +2584,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         type="button"
                         onClick={() => setCustomBankColor(activeSoundBank, opt.id)}
                         title={isAr ? opt.labelAr : opt.labelEn}
-                        className={`w-4 h-4 rounded-full transition-transform ${opt.swatchClass} ${
-                          isPicked ? 'scale-125 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
+                        className={`w-4 h-4 rounded-full ${opt.swatchClass} ${
+                          isPicked ? 'ring-2 ring-white' : 'opacity-85 hover:opacity-100'
                         }`}
                       />
                     );
@@ -2568,7 +2594,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCustomBankColor(activeSoundBank, null)}
-                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[9px] text-slate-300 hover:text-white shadow-sm"
+                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] border border-white/15 text-[9px] text-slate-300 hover:text-white"
                       title={isAr ? 'استعادة الافتراضي' : 'Reset'}
                     >
                       ↺
@@ -2593,9 +2619,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   key={sts}
                   {...getPressProps(ptrKey, () => {
                     midiEngine.sendSTS(sts as any);
-                    showToast(`STS ${sts}`);
+                    showToast(
+                      midiEngine.isPa4xOrPa5xOnly(smartModelId)
+                        ? `KBD Set ${sts} · Ch 16 PC ${63 + sts}`
+                        : `STS ${sts}`
+                    );
                   })}
-                  className={`flex-1 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} bg-gradient-to-b from-[#14151C] to-[#08090D] hover:brightness-110 shadow-[inset_0_1px_0_rgba(245,208,97,0.18),0_4px_10px_rgba(0,0,0,0.7)] text-[#F5D061] font-bold text-center active-press touch-pan-y`}
+                  className={`flex-1 ${isCompactLandscape ? 'py-[3px] rounded-md' : 'py-1 rounded-lg'} bg-[#101219] border border-[#F5D061]/30 hover:bg-[#191C26] text-[#F5D061] font-bold text-center active-press touch-pan-y`}
                 >
                   STS {sts}
                 </button>
@@ -2607,7 +2637,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
           {/* STYLES COLUMN (Left in Styles+Scale, Right in All-in-One — rendered before Scale in Styles+Scale so Scale stays bottom-right) */}
           {stageViewMode === 'styles_scale' && (
-          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
+          <div className={`h-full min-h-0 bg-[#09090D] luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
             <div className="flex items-center justify-between shrink-0">
               <span className={`font-mono font-black text-[11px] sm:text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1`}>
                 <Radio className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${styleTheme.accentText}`} />
@@ -2617,15 +2647,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsStyleBankColorPickerOpen((prev) => !prev)}
-                  className={`px-1.5 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-1 transition-all ${
+                  className={`px-1.5 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-1 ${
                     isStyleBankColorPickerOpen
                       ? 'crystal-sapphire-jewel-active text-white'
-                      : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                      : 'bg-[#0D0E14] border border-[#38BDF8]/30 text-[#7DD3FC] hover:bg-[#161822]'
                   }`}
                   title={isAr ? `تلوين بنك الإيقاع B${activeStyleBank}` : `Pick color for Style Bank B${activeStyleBank}`}
                 >
                   <span
-                    className={`w-2 h-2 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
+                    className={`w-2 h-2 rounded-full border border-white/50 ${
                       styleBankColors[activeStyleBank]
                         ? BANK_COLOR_PALETTE[styleBankColors[activeStyleBank]].dotClass
                         : 'bg-[#38BDF8]'
@@ -2645,7 +2675,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   })}
                   className={`px-2.5 py-[2px] rounded-lg text-[10px] font-black flex items-center gap-1 active-press touch-pan-y text-white ${
                     isPlayingRhythm
-                      ? 'crystal-ruby-jewel-active animate-pulse'
+                      ? 'crystal-ruby-jewel-active'
                       : 'crystal-emerald-jewel'
                   }`}
                 >
@@ -2657,7 +2687,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {isStyleBankColorPickerOpen && (
-              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-1 shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] border border-white/10 rounded-lg px-2 py-1 shrink-0">
                 <span className="text-[9px] font-bold text-slate-300">
                   {isAr ? `لون B${activeStyleBank}:` : `B${activeStyleBank} Color:`}
                 </span>
@@ -2670,8 +2700,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         type="button"
                         onClick={() => setCustomStyleBankColor(activeStyleBank, opt.id)}
                         title={isAr ? opt.labelAr : opt.labelEn}
-                        className={`w-4 h-4 rounded-full transition-transform ${opt.swatchClass} ${
-                          isPicked ? 'scale-125 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
+                        className={`w-4 h-4 rounded-full ${opt.swatchClass} ${
+                          isPicked ? 'ring-2 ring-white' : 'opacity-85 hover:opacity-100'
                         }`}
                       />
                     );
@@ -2680,7 +2710,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCustomStyleBankColor(activeStyleBank, null)}
-                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[9px] text-slate-300 hover:text-white shadow-sm"
+                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] border border-white/15 text-[9px] text-slate-300 hover:text-white"
                       title={isAr ? 'استعادة الافتراضي' : 'Reset'}
                     >
                       ↺
@@ -2716,8 +2746,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       <span
                         className={`absolute top-0.5 end-0.5 w-1 h-1 rounded-full ${
                           isSelected
-                            ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]'
-                            : 'bg-slate-600/40'
+                            ? 'bg-emerald-400'
+                            : 'bg-slate-600'
                         }`}
                       />
                       B{bankNum}
@@ -2742,24 +2772,24 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   isCompactLandscape
                     ? 'p-1.5 space-y-[2px]'
                     : 'p-2 space-y-1.5'
-                } bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] flex flex-col overflow-y-auto stage-smooth-surface`}
+                } bg-[#09090D] luxury-active-panel-blue rounded-[12px] flex flex-col overflow-y-auto stage-smooth-surface`}
               >
                 {/* LCD Readout + Quick Send SysEx + Reset */}
-                <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
+                <div className={`bg-[#0C0D12] border border-white/10 rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
                   <span className={`${isCompactLandscape ? 'text-[9.5px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
                     {getActiveMaqamLabel(activeTunedNotes, isAr)}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
-                      className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5 shadow-sm"
+                      className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 border border-[#38BDF8]/30 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5"
                       title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
                     >
                       <Send className="w-2.5 h-2.5" />
                     </button>
                     <button
                       onClick={resetTashreeq}
-                      className="px-1.5 py-[1px] rounded bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[9px] font-black shadow-sm"
+                      className="px-1.5 py-[1px] rounded bg-rose-950 border border-rose-500/35 hover:bg-rose-900 text-rose-200 text-[9px] font-black"
                       title={isAr ? 'تصفير التشريق' : 'Reset'}
                     >
                       0¢
@@ -2768,7 +2798,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </div>
 
                 {isSysExBlocked && (
-                  <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
+                  <div className="bg-red-950 border border-red-500/40 rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
                     <div>
                       {isAr
                         ? 'صلاحية SysEx محجوبة في المتصفح. افتح الرابط مباشرة في متصفح يدعم Web MIDI واضغط «سماح».'
@@ -2790,7 +2820,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           navigator.clipboard?.writeText(window.location.href).catch(() => {});
                           showToast(isAr ? 'تم نسخ الرابط' : 'URL copied');
                         }}
-                        className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] shadow-sm font-bold"
+                        className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] border border-[#38BDF8]/25 font-bold"
                       >
                         {isAr ? 'نسخ الرابط' : 'Copy URL'}
                       </button>
@@ -2827,7 +2857,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           }
                           applyCombo(c.notes, c.label);
                         })}
-                        className={`relative ${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                        className={`relative ${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y border border-white/10 ${
                           isLocked
                             ? 'bg-[#050507] text-neutral-500 opacity-75'
                             : isComboActive
@@ -2852,11 +2882,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         <button
                           key={p}
                           {...getPressProps(ptrKey, () => recallMemorySlot(p))}
-                          className={`${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                          className={`${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y border border-white/10 ${
                             isLocked
                               ? 'bg-[#050507] text-neutral-500'
                               : activeMemorySlot === p
-                              ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_10px_rgba(56,189,248,0.45)]'
+                              ? 'bg-[#38BDF8] text-[#0B0D12] font-black border-[#BAE6FD]'
                               : 'bg-[#0C0D12] text-slate-300'
                           }`}
                         >
@@ -2868,7 +2898,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   </div>
                   <button
                     {...getPressProps('l_save_mem', saveMemorySlot)}
-                    className={`${isCompactLandscape ? 'px-1.5 py-[2px] text-[7.5px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
+                    className={`${isCompactLandscape ? 'px-1.5 py-[2px] text-[7.5px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] border border-[#38BDF8]/30 text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
                     title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
                   >
                     {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
@@ -2882,9 +2912,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
           ) : (
             <div className="h-full min-h-0 flex flex-col justify-end">
-              <div className={`w-full max-h-full bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 space-y-[3px]' : 'p-2 space-y-1.5'} flex flex-col overflow-y-auto stage-smooth-surface`}>
+              <div className={`w-full max-h-full bg-[#09090D] luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 space-y-[3px]' : 'p-2 space-y-1.5'} flex flex-col overflow-y-auto stage-smooth-surface`}>
                 {/* LCD Readout + Quick Send/Reset + Photo Album Switcher */}
-                <div className={`bg-gradient-to-b from-[#0C0D12] to-[#06070A] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.65)] rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
+                <div className={`bg-[#0C0D12] border border-white/10 rounded-[8px] ${isCompactLandscape ? 'py-[2px] px-1.5' : 'py-1 px-2'} flex items-center justify-between gap-1 text-xs shrink-0`}>
                   <span className={`${isCompactLandscape ? 'text-[9.5px]' : 'text-[11px]'} ${theme.accentText} font-black truncate`}>
                     {centerDisplayMode === 'album'
                       ? (isAr
@@ -2896,7 +2926,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       type="button"
                       onClick={triggerOpenAlbumPicker}
-                      className="px-1.5 py-[1px] rounded bg-[#F5D061]/20 hover:bg-[#F5D061]/35 text-[#F5D061] text-[9px] font-bold flex items-center gap-0.5 shadow-sm active-press"
+                      className="px-1.5 py-[1px] rounded bg-[#F5D061]/20 hover:bg-[#F5D061]/35 border border-[#F5D061]/30 text-[#F5D061] text-[9px] font-bold flex items-center gap-0.5 active-press"
                       title={isAr ? 'اختيار عدة صور من المعرض' : 'Select Multiple Photos'}
                     >
                       <span>🖼️</span>
@@ -2905,9 +2935,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setTransparentScaleOnAlbum((prev) => !prev)}
-                        className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 shadow-sm active-press ${
+                        className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 active-press ${
                           transparentScaleOnAlbum
-                            ? 'bg-[#F5D061] text-[#050507]'
+                            ? 'bg-[#F5D061] text-[#050507] border border-[#FEF08A]'
                             : 'bg-[#0D0E14] hover:bg-[#161822] text-[#F5D061] border border-[#F5D061]/35'
                         }`}
                         title={isAr ? 'تشريق شفاف فوق الصورة' : 'Transparent Scale Over Photo'}
@@ -2918,9 +2948,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCenterDisplayMode((prev) => (prev === 'album' ? 'scale' : 'album'))}
-                      className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 shadow-sm active-press ${
+                      className={`px-1.5 py-[1px] rounded text-[9px] font-black flex items-center gap-0.5 active-press ${
                         centerDisplayMode === 'album'
-                          ? 'bg-[#38BDF8] text-[#050507]'
+                          ? 'bg-[#38BDF8] text-[#050507] border border-[#BAE6FD]'
                           : 'bg-[#0D0E14] hover:bg-[#161822] text-[#BAE6FD] border border-[#38BDF8]/30'
                       }`}
                       title={
@@ -2933,14 +2963,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     </button>
                     <button
                       onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'Tashreeq Sent')}
-                      className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5 shadow-sm"
+                      className="px-1.5 py-[1px] rounded bg-[#0284C7]/25 hover:bg-[#0284C7]/45 border border-[#38BDF8]/30 text-[#7DD3FC] text-[9px] font-bold flex items-center gap-0.5"
                       title={isAr ? 'إعادة إرسال SysEx للكورج' : 'Send SysEx'}
                     >
                       <Send className="w-2.5 h-2.5" />
                     </button>
                     <button
                       onClick={resetTashreeq}
-                      className="px-1.5 py-[1px] rounded bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[9px] font-black shadow-sm"
+                      className="px-1.5 py-[1px] rounded bg-rose-950 border border-rose-500/35 hover:bg-rose-900 text-rose-200 text-[9px] font-black"
                       title={isAr ? 'تصفير التشريق' : 'Reset'}
                     >
                       0¢
@@ -2951,7 +2981,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 {renderAlbumOpacityOverlayBar(isCompactLandscape)}
 
                 {isSysExBlocked && (
-                  <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
+                  <div className="bg-red-950 border border-red-500/40 rounded-lg px-2 py-1 text-[9px] text-red-100 space-y-1 shrink-0">
                     <div>
                       {isAr
                         ? 'صلاحية SysEx محجوبة في المتصفح. افتح الرابط مباشرة في متصفح يدعم Web MIDI واضغط «سماح».'
@@ -2973,7 +3003,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           navigator.clipboard?.writeText(window.location.href).catch(() => {});
                           showToast(isAr ? 'تم نسخ الرابط' : 'URL copied');
                         }}
-                        className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] shadow-sm font-bold"
+                        className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[#BAE6FD] border border-[#38BDF8]/25 font-bold"
                       >
                         {isAr ? 'نسخ الرابط' : 'Copy URL'}
                       </button>
@@ -3018,7 +3048,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           }
                           applyCombo(c.notes, c.label);
                         })}
-                        className={`relative ${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                        className={`relative ${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded-md font-mono font-black flex items-center justify-center gap-0.5 active-press touch-pan-y border border-white/10 ${
                           isLocked
                             ? 'bg-[#050507] text-neutral-500 opacity-75'
                             : isComboActive
@@ -3043,11 +3073,11 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         <button
                           key={p}
                           {...getPressProps(ptrKey, () => recallMemorySlot(p))}
-                          className={`${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                          className={`${isCompactLandscape ? 'py-[2px] text-[7.5px]' : 'py-1 text-[9px]'} rounded font-mono font-bold flex items-center justify-center gap-0.5 active-press touch-pan-y border border-white/10 ${
                             isLocked
                               ? 'bg-[#050507] text-neutral-500'
                               : activeMemorySlot === p
-                              ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_10px_rgba(56,189,248,0.45)]'
+                              ? 'bg-[#38BDF8] text-[#0B0D12] font-black border-[#BAE6FD]'
                               : 'bg-[#0C0D12] text-slate-300'
                           }`}
                         >
@@ -3059,7 +3089,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   </div>
                   <button
                     {...getPressProps('l_save_mem', saveMemorySlot)}
-                    className={`${isCompactLandscape ? 'px-1.5 py-[2px] text-[7.5px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
+                    className={`${isCompactLandscape ? 'px-1.5 py-[2px] text-[7.5px]' : 'px-2 py-1 text-[9px]'} rounded bg-[#0C0D12] hover:bg-[#141418] border border-[#38BDF8]/30 text-[#BAE6FD] font-mono font-bold flex items-center gap-0.5 shrink-0 touch-pan-y`}
                     title={isAr ? `حفظ التشريق في ${activeMemorySlot}` : `Save to ${activeMemorySlot}`}
                   >
                     {isPro ? <Save className="w-2.5 h-2.5" /> : <Lock className="w-2.5 h-2.5 text-[#38BDF8]" />}
@@ -3075,7 +3105,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
           {/* STYLES COLUMN (Right in All-in-One) */}
           {stageViewMode === 'all' && (
-          <div className={`h-full min-h-0 bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
+          <div className={`h-full min-h-0 bg-[#09090D] luxury-active-panel-blue rounded-[12px] ${isCompactLandscape ? 'p-1.5 gap-[3px]' : 'p-2 gap-1.5'} flex flex-col justify-between touch-pan-y`}>
             <div className="flex items-center justify-between shrink-0">
               <span className={`font-mono font-black text-[11px] sm:text-xs ${styleTheme.accentText} uppercase tracking-wider flex items-center gap-1`}>
                 <Radio className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${styleTheme.accentText}`} />
@@ -3085,15 +3115,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsStyleBankColorPickerOpen((prev) => !prev)}
-                  className={`px-1 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-0.5 transition-all ${
+                  className={`px-1 py-[1px] rounded-md text-[9px] font-bold flex items-center gap-0.5 ${
                     isStyleBankColorPickerOpen
                       ? 'crystal-sapphire-jewel-active text-white'
-                      : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                      : 'bg-[#0D0E14] border border-[#38BDF8]/30 text-[#7DD3FC] hover:bg-[#161822]'
                   }`}
                   title={isAr ? `تلوين بنك الإيقاع B${activeStyleBank}` : `Pick color for Style Bank B${activeStyleBank}`}
                 >
                   <span
-                    className={`w-2 h-2 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
+                    className={`w-2 h-2 rounded-full border border-white/50 ${
                       styleBankColors[activeStyleBank]
                         ? BANK_COLOR_PALETTE[styleBankColors[activeStyleBank]].dotClass
                         : 'bg-[#38BDF8]'
@@ -3113,7 +3143,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   })}
                   className={`px-2 py-[2px] rounded-lg text-[9.5px] sm:text-[10px] font-black flex items-center gap-1 active-press touch-pan-y text-white ${
                     isPlayingRhythm
-                      ? 'crystal-ruby-jewel-active animate-pulse'
+                      ? 'crystal-ruby-jewel-active'
                       : 'crystal-emerald-jewel'
                   }`}
                 >
@@ -3125,7 +3155,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {isStyleBankColorPickerOpen && (
-              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2 py-1 shrink-0">
+              <div className="flex flex-wrap items-center justify-between gap-1 bg-[#050507] border border-white/10 rounded-lg px-2 py-1 shrink-0">
                 <span className="text-[9px] font-bold text-slate-300">
                   {isAr ? `لون B${activeStyleBank}:` : `B${activeStyleBank} Color:`}
                 </span>
@@ -3138,8 +3168,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         type="button"
                         onClick={() => setCustomStyleBankColor(activeStyleBank, opt.id)}
                         title={isAr ? opt.labelAr : opt.labelEn}
-                        className={`w-4 h-4 rounded-full transition-transform ${opt.swatchClass} ${
-                          isPicked ? 'scale-125 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
+                        className={`w-4 h-4 rounded-full ${opt.swatchClass} ${
+                          isPicked ? 'ring-2 ring-white' : 'opacity-85 hover:opacity-100'
                         }`}
                       />
                     );
@@ -3148,7 +3178,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCustomStyleBankColor(activeStyleBank, null)}
-                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] text-[9px] text-slate-300 hover:text-white shadow-sm"
+                      className="px-1.5 py-0.5 rounded bg-[#0D0E14] border border-white/15 text-[9px] text-slate-300 hover:text-white"
                       title={isAr ? 'استعادة الافتراضي' : 'Reset'}
                     >
                       ↺
@@ -3184,7 +3214,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       <span
                         className={`absolute top-0.5 end-0.5 w-1 h-1 rounded-full ${
                           isSelected
-                            ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]'
+                            ? 'bg-emerald-400'
                             : 'bg-slate-600/40'
                         }`}
                       />
@@ -3209,7 +3239,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
         <div className="space-y-2.5 w-full touch-pan-y">
 
           {/* Sound / Style Button Matrix */}
-          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-gold rounded-[14px] p-2.5 sm:p-3 space-y-2 touch-pan-y">
+          <div className="bg-[#09090D] luxury-active-panel-gold rounded-[14px] p-2.5 sm:p-3 space-y-2 touch-pan-y">
 
             <div className="flex items-center justify-between text-xs pb-1">
               <span className="font-bold text-[#F8FAFC] flex items-center gap-1.5">
@@ -3238,15 +3268,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     {...getPressProps('p_color_picker', () =>
                       setIsBankColorPickerOpen((prev) => !prev)
                     )}
-                    className={`px-2 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition-all touch-pan-y ${
+                    className={`px-2 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 touch-pan-y ${
                       isBankColorPickerOpen
                         ? 'crystal-sapphire-jewel-active text-white'
-                        : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(245,208,97,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                        : 'bg-[#0D0E14] text-[#F5D061] hover:bg-[#161822] border border-[#F5D061]/25'
                     }`}
                     title={isAr ? `تلوين بنك الأصوات B${activeSoundBank}` : `Color Sound Bank B${activeSoundBank}`}
                   >
                     <span
-                      className={`w-2.5 h-2.5 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
+                      className={`w-2.5 h-2.5 rounded-full border border-white/45 ${
                         bankColors[activeSoundBank]
                           ? BANK_COLOR_PALETTE[bankColors[activeSoundBank]].dotClass
                           : 'bg-[#F5D061]'
@@ -3263,15 +3293,15 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     {...getPressProps('p_sty_color_picker', () =>
                       setIsStyleBankColorPickerOpen((prev) => !prev)
                     )}
-                    className={`px-2 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition-all touch-pan-y ${
+                    className={`px-2 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 touch-pan-y ${
                       isStyleBankColorPickerOpen
                         ? 'crystal-sapphire-jewel-active text-white'
-                        : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)]'
+                        : 'bg-[#0D0E14] text-[#7DD3FC] hover:bg-[#161822] border border-[#38BDF8]/25'
                     }`}
                     title={isAr ? `تلوين بنك الإيقاع B${activeStyleBank}` : `Color Style Bank B${activeStyleBank}`}
                   >
                     <span
-                      className={`w-2.5 h-2.5 rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.45)] ${
+                      className={`w-2.5 h-2.5 rounded-full border border-white/45 ${
                         styleBankColors[activeStyleBank]
                           ? BANK_COLOR_PALETTE[styleBankColors[activeStyleBank]].dotClass
                           : 'bg-[#38BDF8]'
@@ -3295,7 +3325,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     })}
                     className={`px-3 py-1 rounded-lg text-[11px] font-black flex items-center gap-1.5 active-press touch-pan-y text-white ${
                       isPlayingRhythm
-                        ? 'crystal-ruby-jewel-active animate-pulse'
+                        ? 'crystal-ruby-jewel-active'
                         : 'crystal-emerald-jewel'
                     }`}
                   >
@@ -3308,7 +3338,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             </div>
 
             {isBankColorPickerOpen && (stageViewMode === 'sounds_scale' || stageViewMode === 'all') && (
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2.5 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#050507] border border-white/10 rounded-lg px-2.5 py-2">
                 <span className="text-[11px] font-bold text-slate-200">
                   {isAr ? `لون بنك الأصوات B${activeSoundBank}:` : `Sound Bank B${activeSoundBank} Color:`}
                 </span>
@@ -3321,8 +3351,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         type="button"
                         onClick={() => setCustomBankColor(activeSoundBank, opt.id)}
                         title={isAr ? opt.labelAr : opt.labelEn}
-                        className={`w-5 h-5 rounded-full transition-transform ${opt.swatchClass} ${
-                          isPicked ? 'scale-125 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
+                        className={`w-5 h-5 rounded-full ${opt.swatchClass} ${
+                          isPicked ? 'ring-2 ring-white' : 'opacity-80 hover:opacity-100'
                         }`}
                       />
                     );
@@ -3331,7 +3361,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCustomBankColor(activeSoundBank, null)}
-                      className="px-2 py-0.5 rounded bg-[#0D0E14] text-[10px] font-bold text-slate-300 hover:text-white shadow-sm"
+                      className="px-2 py-0.5 rounded bg-[#0D0E14] border border-white/15 text-[10px] font-bold text-slate-300 hover:text-white"
                     >
                       {isAr ? 'افتراضي' : 'Reset'}
                     </button>
@@ -3341,7 +3371,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             )}
 
             {isStyleBankColorPickerOpen && (stageViewMode === 'styles_scale' || stageViewMode === 'all') && (
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg px-2.5 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#050507] border border-white/10 rounded-lg px-2.5 py-2">
                 <span className="text-[11px] font-bold text-slate-200">
                   {isAr ? `لون بنك الإيقاعات B${activeStyleBank}:` : `Style Bank B${activeStyleBank} Color:`}
                 </span>
@@ -3354,8 +3384,8 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         type="button"
                         onClick={() => setCustomStyleBankColor(activeStyleBank, opt.id)}
                         title={isAr ? opt.labelAr : opt.labelEn}
-                        className={`w-5 h-5 rounded-full transition-transform ${opt.swatchClass} ${
-                          isPicked ? 'scale-125 ring-2 ring-white' : 'opacity-80 hover:opacity-100'
+                        className={`w-5 h-5 rounded-full ${opt.swatchClass} ${
+                          isPicked ? 'ring-2 ring-white' : 'opacity-80 hover:opacity-100'
                         }`}
                       />
                     );
@@ -3364,7 +3394,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCustomStyleBankColor(activeStyleBank, null)}
-                      className="px-2 py-0.5 rounded bg-[#0D0E14] text-[10px] font-bold text-slate-300 hover:text-white shadow-sm"
+                      className="px-2 py-0.5 rounded bg-[#0D0E14] border border-white/15 text-[10px] font-bold text-slate-300 hover:text-white"
                     >
                       {isAr ? 'افتراضي' : 'Reset'}
                     </button>
@@ -3405,7 +3435,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         <span
                           className={`absolute top-0.5 end-0.5 w-1.5 h-1.5 rounded-full ${
                             isSelected
-                              ? 'bg-emerald-400 shadow-[0_0_6px_#10B981]'
+                              ? 'bg-emerald-400'
                               : 'bg-slate-600/40'
                           }`}
                         />
@@ -3488,7 +3518,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         >
                           <span
                             className={`absolute top-1.5 start-1.5 w-1.5 h-1.5 rounded-full ${
-                              isCurrent ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]' : 'bg-[#07090E]/55'
+                              isCurrent ? 'bg-emerald-400' : 'bg-[#07090E]/55'
                             }`}
                           />
                           {isLocked && (
@@ -3534,7 +3564,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                             >
                               <span
                                 className={`absolute top-1.5 start-1.5 w-1.5 h-1.5 rounded-full ${
-                                  isCurrent ? 'bg-emerald-400 shadow-[0_0_6px_#34D399]' : 'bg-[#07090E]/55'
+                                  isCurrent ? 'bg-emerald-400' : 'bg-[#07090E]/55'
                                 }`}
                               />
                               <span className={`font-bold ${btnFonts.title} tracking-normal leading-[1.15] line-clamp-2 break-words whitespace-normal w-full text-center ${txtColor}`}>
@@ -3553,7 +3583,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
           </div>
 
           {/* Blue/Black Scale Box + Custom Pads Directly Under It (Portrait View) */}
-          <div className="bg-gradient-to-b from-[#09090D] to-[#050507] backdrop-blur-md luxury-active-panel-blue rounded-[14px] p-2.5 space-y-1.5">
+          <div className="bg-[#09090D] luxury-active-panel-blue rounded-[14px] p-2.5 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-1">
               <span className={`font-black ${theme.accentText} text-xs sm:text-sm truncate`}>
                 {centerDisplayMode === 'album'
@@ -3567,7 +3597,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <button
                   type="button"
                   onClick={triggerOpenAlbumPicker}
-                  className="px-2 py-1 rounded-lg bg-[#F5D061]/20 hover:bg-[#F5D061]/35 text-[#F5D061] text-[11px] font-bold flex items-center gap-1 active:scale-95 shadow-sm"
+                  className="px-2 py-1 rounded-lg bg-[#F5D061]/20 hover:bg-[#F5D061]/35 text-[#F5D061] border border-[#F5D061]/30 text-[11px] font-bold flex items-center gap-1 active:scale-95"
                   title={isAr ? 'اختيار عدة صور من المعرض' : 'Select Multiple Photos'}
                 >
                   <span>🖼️</span>
@@ -3576,9 +3606,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setTransparentScaleOnAlbum((prev) => !prev)}
-                    className={`px-2 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 active:scale-95 shadow-sm ${
+                    className={`px-2 py-1 rounded-lg text-[10.5px] font-black flex items-center gap-1 active:scale-95 ${
                       transparentScaleOnAlbum
-                        ? 'bg-[#F5D061] text-[#050507]'
+                        ? 'bg-[#F5D061] text-[#050507] border border-[#F5D061]'
                         : 'bg-[#0D0E14] hover:bg-[#161822] text-[#F5D061] border border-[#F5D061]/35'
                     }`}
                     title={isAr ? 'تشريق شفاف فوق الصورة' : 'Transparent Scale Over Photo'}
@@ -3589,9 +3619,9 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCenterDisplayMode((prev) => (prev === 'album' ? 'scale' : 'album'))}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 active:scale-95 shadow-sm ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-black flex items-center gap-1 active:scale-95 ${
                     centerDisplayMode === 'album'
-                      ? 'bg-[#38BDF8] text-[#050507]'
+                      ? 'bg-[#38BDF8] text-[#050507] border border-[#38BDF8]'
                       : 'bg-[#0D0E14] hover:bg-[#161822] text-[#BAE6FD] border border-[#38BDF8]/30'
                   }`}
                   title={
@@ -3604,14 +3634,14 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 </button>
                 <button
                   onClick={() => sendScaleAndToast(tunings, isAr ? 'تم إرسال التشريق للكورج' : 'SysEx Sent')}
-                  className="px-2 py-1 rounded-lg bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] text-[11px] font-bold flex items-center gap-1 active:scale-95 shadow-sm"
+                  className="px-2 py-1 rounded-lg bg-[#0284C7]/25 hover:bg-[#0284C7]/45 text-[#7DD3FC] border border-[#38BDF8]/30 text-[11px] font-bold flex items-center gap-1 active:scale-95"
                 >
                   <Send className="w-3 h-3" />
                   <span>{isAr ? 'إرسال' : 'Send'}</span>
                 </button>
                 <button
                   onClick={resetTashreeq}
-                  className="px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-bold flex items-center gap-1 active:scale-95 shadow-sm"
+                  className="px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-500/30 text-[11px] font-bold flex items-center gap-1 active:scale-95"
                   title={isAr ? 'تصفير التشريق' : 'Reset'}
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -3622,7 +3652,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
             {renderAlbumOpacityOverlayBar(false)}
 
             {isSysExBlocked && (
-              <div className="bg-red-950/60 shadow-[inset_0_1px_0_rgba(248,113,113,0.2)] rounded-lg px-2.5 py-1.5 text-[10px] text-red-100 leading-relaxed space-y-1">
+              <div className="bg-red-950/80 border border-red-400/30 rounded-lg px-2.5 py-1.5 text-[10px] text-red-100 leading-relaxed space-y-1">
                 <div>
                   {isAr
                     ? 'صلاحية SysEx محجوبة في المتصفح. افتح التطبيق مباشرة في متصفح يدعم Web MIDI واسمح بالتحكم في أجهزة MIDI.'
@@ -3644,7 +3674,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       navigator.clipboard?.writeText(window.location.href).catch(() => {});
                       showToast(isAr ? 'تم نسخ الرابط' : 'URL copied');
                     }}
-                    className="px-2 py-1 rounded bg-[#0D0E14] text-[#BAE6FD] shadow-sm font-bold text-[10px]"
+                    className="px-2 py-1 rounded bg-[#0D0E14] text-[#BAE6FD] border border-[#38BDF8]/25 font-bold text-[10px]"
                   >
                     {isAr ? 'نسخ الرابط' : 'Copy URL'}
                   </button>
@@ -3685,7 +3715,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       }
                       applyCombo(c.notes, c.label);
                     })}
-                    className={`py-1 rounded-lg font-mono font-black text-[10px] sm:text-[11px] flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                    className={`py-1 rounded-lg font-mono font-black text-[10px] sm:text-[11px] flex items-center justify-center gap-0.5 active-press touch-pan-y border border-white/10 ${
                       isLocked
                         ? 'bg-[#050507] text-neutral-500 opacity-75'
                         : isComboActive
@@ -3710,12 +3740,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     <button
                       key={p}
                       {...getPressProps(ptrKey, () => recallMemorySlot(p))}
-                      className={`py-1 rounded font-mono font-bold text-[10px] flex items-center justify-center gap-0.5 active-press touch-pan-y shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_6px_rgba(0,0,0,0.65)] ${
+                      className={`py-1 rounded font-mono font-bold text-[10px] flex items-center justify-center gap-0.5 active-press touch-pan-y border ${
                         isLocked
-                          ? 'bg-[#050507] text-neutral-500'
+                          ? 'bg-[#050507] text-neutral-500 border-white/10'
                           : activeMemorySlot === p
-                          ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_10px_rgba(56,189,248,0.45)]'
-                          : 'bg-[#0C0D12] text-slate-300'
+                          ? 'bg-[#38BDF8] text-[#0B0D12] font-black border-[#38BDF8]'
+                          : 'bg-[#0C0D12] text-slate-300 border-white/10'
                       }`}
                     >
                       <span>{p}</span>
@@ -3726,7 +3756,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
               <button
                 {...getPressProps('p_save_mem', saveMemorySlot)}
-                className="px-2.5 py-1 rounded bg-[#0C0D12] hover:bg-[#141418] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] text-[#BAE6FD] font-mono font-bold text-[10px] flex items-center gap-1 shrink-0 touch-pan-y"
+                className="px-2.5 py-1 rounded bg-[#0C0D12] hover:bg-[#141418] border border-[#38BDF8]/25 text-[#BAE6FD] font-mono font-bold text-[10px] flex items-center gap-1 shrink-0 touch-pan-y"
               >
                 {isPro ? <Save className="w-3 h-3" /> : <Lock className="w-3 h-3 text-[#38BDF8]" />}
                 <span>{isAr ? 'حفظ' : 'SAVE'}</span>
@@ -3768,7 +3798,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
         return (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2.5 sm:p-4">
-          <div dir={isAr ? 'rtl' : 'ltr'} className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-xl w-full max-h-[92vh] overflow-y-auto touch-pan-y shadow-[0_24px_60px_rgba(0,0,0,0.96)] space-y-3.5">
+          <div dir={isAr ? 'rtl' : 'ltr'} className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-xl w-full max-h-[92vh] overflow-y-auto touch-pan-y border border-[#F5D061]/30 space-y-3.5">
 
             <div className="flex items-center justify-between pb-2">
               <h3 className="font-bold text-[#F0F6FC] text-base flex items-center gap-2">
@@ -3805,7 +3835,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       ? (isAr ? 'مثال: قانون، عود، سترينغز...' : 'Strings, Oud, Qanun...')
                       : (isAr ? 'مثال: صعيدي، مقسوم، لف...' : 'Saidi, Maqsoum, Laff...')
                   }
-                  className="w-full bg-[#050507] text-[#F0F6FC] font-bold p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                  className="w-full bg-[#050507] text-[#F0F6FC] font-bold p-2.5 rounded-lg border border-white/15 focus:outline-none focus:border-[#38BDF8]"
                 />
                 {editingPad.capturedRaw && editingPad.type === 'sound' && (
                   <div dir="ltr" className="mt-1.5 px-2.5 py-1 rounded-lg bg-[#0B1220] border border-[#38BDF8]/30 text-[10px] font-mono text-[#7DD3FC] flex items-center justify-between gap-2">
@@ -3836,7 +3866,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           key={`modal_tag_${tag.labelEn}`}
                           type="button"
                           onClick={() => setEditingPad({ ...editingPad, name: label })}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                             isPicked
                               ? 'bg-[#F5D061] text-[#050507]'
                               : tag.category === 'sound'
@@ -3853,7 +3883,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               </div>
 
               {editingPad.type === 'sound' ? (
-                <div className="space-y-3 bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] rounded-xl p-3.5">
+                <div className="space-y-3 bg-[#050507] border border-white/10 rounded-xl p-3.5">
                   <div>
                     <label className="text-neutral-300 font-bold block mb-1.5">
                       {isAr ? 'رقم البنك (0 – 15):' : 'Bank Number (0 – 15):'}
@@ -3862,7 +3892,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       <button
                         type="button"
                         onClick={() => updatePerformanceFields(bankNum - 1, perfNum)}
-                        className="min-w-[44px] h-11 rounded-xl bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-xl flex items-center justify-center active:scale-95 shadow-sm"
+                        className="min-w-[44px] h-11 rounded-xl bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-xl flex items-center justify-center active:scale-95 border border-white/10"
                       >
                         −
                       </button>
@@ -3872,12 +3902,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         max={15}
                         value={bankNum}
                         onChange={(e) => updatePerformanceFields(clampBankNumber(e.target.value, 0), perfNum)}
-                        className="flex-1 h-11 bg-[#0D0E14] text-[#38BDF8] font-mono font-black text-base text-center rounded-xl shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                        className="flex-1 h-11 bg-[#0D0E14] text-[#38BDF8] font-mono font-black text-base text-center rounded-xl border border-white/15 focus:outline-none focus:border-[#38BDF8]"
                       />
                       <button
                         type="button"
                         onClick={() => updatePerformanceFields(bankNum + 1, perfNum)}
-                        className="min-w-[44px] h-11 rounded-xl bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-xl flex items-center justify-center active:scale-95 shadow-sm"
+                        className="min-w-[44px] h-11 rounded-xl bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-xl flex items-center justify-center active:scale-95 border border-white/10"
                       >
                         +
                       </button>
@@ -3899,7 +3929,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       <button
                         type="button"
                         onClick={() => updatePerformanceFields(bankNum, perfNum - 1)}
-                        className="min-w-[44px] h-11 rounded-xl bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-xl flex items-center justify-center active:scale-95 shadow-sm"
+                        className="min-w-[44px] h-11 rounded-xl bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-xl flex items-center justify-center active:scale-95 border border-white/10"
                       >
                         −
                       </button>
@@ -3909,12 +3939,12 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         max={40}
                         value={perfNum}
                         onChange={(e) => updatePerformanceFields(bankNum, clampPerfNumber(e.target.value, 1))}
-                        className="flex-1 h-11 bg-[#0D0E14] text-[#BAE6FD] font-mono font-black text-base text-center rounded-xl shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                        className="flex-1 h-11 bg-[#0D0E14] text-[#BAE6FD] font-mono font-black text-base text-center rounded-xl border border-white/15 focus:outline-none focus:border-[#38BDF8]"
                       />
                       <button
                         type="button"
                         onClick={() => updatePerformanceFields(bankNum, perfNum + 1)}
-                        className="min-w-[44px] h-11 rounded-xl bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-xl flex items-center justify-center active:scale-95 shadow-sm"
+                        className="min-w-[44px] h-11 rounded-xl bg-[#0D0E14] hover:bg-[#161822] text-white font-black text-xl flex items-center justify-center active:scale-95 border border-white/10"
                       >
                         +
                       </button>
@@ -3939,10 +3969,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                             key={octVal}
                             type="button"
                             onClick={() => setEditingPad({ ...editingPad, octave: octVal })}
-                            className={`h-10 rounded-xl font-mono font-black text-xs active:scale-95 ${
+                            className={`h-10 rounded-xl font-mono font-black text-xs active:scale-95 border ${
                               picked
-                                ? 'bg-[#38BDF8] text-[#0B0D12] shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                                : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822]'
+                                ? 'bg-[#38BDF8] text-[#0B0D12] border-[#38BDF8]'
+                                : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822] border-white/10'
                             }`}
                           >
                             {octVal > 0 ? `+${octVal}` : octVal}
@@ -3958,7 +3988,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         </label>
                         <span
                           dir="ltr"
-                          className="bg-[#0D0E14] text-[#38BDF8] font-mono font-black text-xs px-2.5 py-1.5 rounded-lg shadow-sm"
+                          className="bg-[#0D0E14] text-[#38BDF8] font-mono font-black text-xs px-2.5 py-1.5 rounded-lg border border-white/10"
                         >
                           {isAr ? 'Ch 16 (Control · بيرفورمانس كامل)' : 'Ch 16 (Control · Full Performance)'}
                         </span>
@@ -3996,10 +4026,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                             key={`modal_clr_${opt.id}`}
                             type="button"
                             onClick={() => setCustomBankColor(targetBankPage, opt.id)}
-                            className={`px-2 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1.5 transition-all ${
+                            className={`px-2 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1.5 ${
                               isPicked
-                                ? 'bg-white/15 text-white ring-1 ring-white/70'
-                                : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822]'
+                                ? 'bg-white/15 text-white border border-white/70'
+                                : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822] border border-white/10'
                             }`}
                           >
                             <span className={`w-3 h-3 rounded-full shrink-0 ${opt.swatchClass}`} />
@@ -4045,7 +4075,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                   ];
 
                   return (
-                    <div className="space-y-3 bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] rounded-xl p-3">
+                    <div className="space-y-3 bg-[#050507] border border-white/10 rounded-xl p-3">
 
                       {/* Two Crystal-Clear Style Modes */}
                       <div className="space-y-1.5">
@@ -4061,17 +4091,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                 messageType: 'pc_only',
                               })
                             }
-                            className={`p-2.5 rounded-lg text-start transition-all ${
+                            className={`p-2.5 rounded-lg text-start border ${
                               styleMode === 'pc_only'
-                                ? 'bg-[#38BDF8]/15 text-[#BAE6FD] ring-1 ring-[#38BDF8]/65 shadow-sm'
-                                : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822]'
+                                ? 'bg-[#38BDF8]/15 text-[#BAE6FD] border-[#38BDF8]/65'
+                                : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822] border-white/10'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1">
                               <span className="font-black text-xs">
                                 {isAr ? 'رقم واحد مباشر' : 'Single Number Only'}
                               </span>
-                              <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-[inset_0_0_0_2px_currentColor] ${
+                              <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border-2 border-current ${
                                 styleMode === 'pc_only' ? 'text-[#38BDF8]' : 'text-slate-500'
                               }`}>
                                 {styleMode === 'pc_only' && <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8]" />}
@@ -4091,17 +4121,17 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                 msb: 0,
                               })
                             }
-                            className={`p-2.5 rounded-lg text-start transition-all ${
+                            className={`p-2.5 rounded-lg text-start border ${
                               styleMode === 'bank_pc'
-                                ? 'bg-[#38BDF8]/15 text-[#38BDF8] ring-1 ring-[#38BDF8]/65 shadow-sm'
-                                : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822]'
+                                ? 'bg-[#38BDF8]/15 text-[#38BDF8] border-[#38BDF8]/65'
+                                : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822] border-white/10'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1">
                               <span className="font-black text-xs">
                                 {isAr ? 'مسجل في اليوزر أو الشركة' : 'Factory / User Bank + Number'}
                               </span>
-                              <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-[inset_0_0_0_2px_currentColor] ${
+                              <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border-2 border-current ${
                                 styleMode === 'bank_pc' ? 'text-[#38BDF8]' : 'text-slate-500'
                               }`}>
                                 {styleMode === 'bank_pc' && <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8]" />}
@@ -4115,7 +4145,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       </div>
 
                       {styleMode === 'pc_only' ? (
-                        <div className="space-y-2.5 bg-[#0A0B10] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg p-3">
+                        <div className="space-y-2.5 bg-[#0A0B10] border border-white/10 rounded-lg p-3">
                           <div>
                             <label className="text-neutral-300 font-bold block mb-1">
                               {isAr ? 'رقم الإيقاع المباشر (PC: 0–127):' : 'Direct Rhythm Number (PC: 0–127):'}
@@ -4132,7 +4162,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                   pc: clampMidi(e.target.value, 0),
                                 })
                               }
-                              className="w-full bg-[#050507] text-[#BAE6FD] font-mono font-black text-base p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                              className="w-full bg-[#050507] text-[#BAE6FD] font-mono font-black text-base p-2.5 rounded-lg border border-white/15 focus:outline-none focus:border-[#38BDF8]"
                             />
                           </div>
                           <div dir="ltr" className="bg-[#050507] rounded-lg px-2.5 py-2 font-mono text-[10px] flex items-center justify-between">
@@ -4141,7 +4171,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <div className="space-y-2.5 bg-[#0A0B10] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] rounded-lg p-3">
+                        <div className="space-y-2.5 bg-[#0A0B10] border border-white/10 rounded-lg p-3">
                           {/* Clean Radio Toggle: Factory vs User / Favorite */}
                           <div className="grid grid-cols-2 gap-2">
                             <button
@@ -4154,10 +4184,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                   lsb: isUserStyleBank || safeLsb > 14 ? 0 : safeLsb,
                                 })
                               }
-                              className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                              className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 border ${
                                 !isUserStyleBank
-                                  ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                                  : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822]'
+                                  ? 'bg-[#38BDF8] text-[#0B0D12] font-black border-[#38BDF8]'
+                                  : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822] border-white/10'
                               }`}
                             >
                               <span>{isAr ? 'بنوك الشركة (Factory)' : 'Factory Banks'}</span>
@@ -4173,10 +4203,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                   lsb: isUserStyleBank ? safeLsb : 27,
                                 })
                               }
-                              className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                              className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 border ${
                                 isUserStyleBank
-                                  ? 'bg-[#38BDF8] text-[#0B0D12] font-black shadow-[0_0_12px_rgba(56,189,248,0.45)]'
-                                  : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822]'
+                                  ? 'bg-[#38BDF8] text-[#0B0D12] font-black border-[#38BDF8]'
+                                  : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822] border-white/10'
                               }`}
                             >
                               <span>{isAr ? 'بنوك اليوزر (User / Fav)' : 'User / Favorite Banks'}</span>
@@ -4198,7 +4228,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                     lsb: clampMidi(e.target.value, 0),
                                   })
                                 }
-                                className="w-full bg-[#050507] text-[#38BDF8] font-mono font-bold text-xs p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                                className="w-full bg-[#050507] text-[#38BDF8] font-mono font-bold text-xs p-2.5 rounded-lg border border-white/15 focus:outline-none focus:border-[#38BDF8]"
                               >
                                 {Array.from({ length: 15 }).map((_, idx) => (
                                   <option key={idx} value={idx}>
@@ -4222,7 +4252,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                     lsb: clampMidi(e.target.value, 27),
                                   })
                                 }
-                                className="w-full bg-[#050507] text-[#BAE6FD] font-mono font-bold text-xs p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none focus:ring-1 focus:ring-[#38BDF8]"
+                                className="w-full bg-[#050507] text-[#BAE6FD] font-mono font-bold text-xs p-2.5 rounded-lg border border-white/15 focus:outline-none focus:border-[#38BDF8]"
                               >
                                 {userBankOptions.map((opt) => (
                                   <option key={opt.id} value={opt.lsb}>
@@ -4248,7 +4278,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                     msb: clampMidi(e.target.value, 0),
                                   })
                                 }
-                                className="w-full bg-[#050507] text-slate-300 font-mono font-bold p-2 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none"
+                                className="w-full bg-[#050507] text-slate-300 font-mono font-bold p-2 rounded-lg border border-white/15 focus:outline-none"
                               />
                             </div>
                             <div>
@@ -4265,7 +4295,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                     lsb: clampMidi(e.target.value, 0),
                                   })
                                 }
-                                className="w-full bg-[#050507] text-[#38BDF8] font-mono font-bold p-2 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none"
+                                className="w-full bg-[#050507] text-[#38BDF8] font-mono font-bold p-2 rounded-lg border border-white/15 focus:outline-none"
                               />
                             </div>
                             <div>
@@ -4284,7 +4314,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                     pc: clampMidi(e.target.value, 0),
                                   })
                                 }
-                                className="w-full bg-[#050507] text-[#BAE6FD] font-mono font-bold p-2 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] focus:outline-none"
+                                className="w-full bg-[#050507] text-[#BAE6FD] font-mono font-bold p-2 rounded-lg border border-white/15 focus:outline-none"
                               />
                             </div>
                           </div>
@@ -4328,10 +4358,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                                 key={`modal_sty_clr_${opt.id}`}
                                 type="button"
                                 onClick={() => setCustomStyleBankColor(targetBankPage, opt.id)}
-                                className={`px-2 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1.5 transition-all ${
+                                className={`px-2 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1.5 border ${
                                   isPicked
-                                    ? 'bg-white/15 text-white ring-1 ring-white/70'
-                                    : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822]'
+                                    ? 'bg-white/15 text-white border-white/70'
+                                    : 'bg-[#0D0E14] text-slate-300 hover:bg-[#161822] border-white/10'
                                 }`}
                               >
                                 <span className={`w-3 h-3 rounded-full shrink-0 ${opt.swatchClass}`} />
@@ -4347,7 +4377,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               )}
 
               {/* Individual Pad Color Picker (8 Ready Colors for THIS Pad Only — Sound & Style) */}
-              <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] rounded-xl p-3 space-y-2">
+              <div className="bg-[#050507] border border-white/10 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-neutral-200 font-bold flex items-center gap-1.5">
                     <Palette className="w-3.5 h-3.5 text-[#38BDF8]" />
@@ -4376,10 +4406,10 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                         type="button"
                         onClick={() => setEditingPad({ ...editingPad, individualColor: opt.id })}
                         title={isAr ? opt.labelAr : opt.labelEn}
-                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1.5 active-press transition-all ${
+                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold flex items-center gap-1.5 active-press border ${
                           isPicked
-                            ? `${opt.padActive} ${opt.padTextActive} ring-2 ring-white`
-                            : 'bg-[#0D0E14] text-slate-200 hover:bg-[#161822]'
+                            ? `${opt.padActive} ${opt.padTextActive} border-white`
+                            : 'bg-[#0D0E14] text-slate-200 hover:bg-[#161822] border-white/10'
                         }`}
                       >
                         <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${opt.swatchClass}`} />
@@ -4395,7 +4425,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingPad(null)}
-                className="px-3 py-2 text-xs font-medium text-neutral-400 hover:text-white bg-[#0D0E14] rounded-lg shadow-sm"
+                className="px-3 py-2 text-xs font-medium text-neutral-400 hover:text-white bg-[#0D0E14] border border-white/10 rounded-lg"
               >
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
@@ -4407,7 +4437,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                       ? sendSoundPadToKorg(normalizeSoundPad(editingPad))
                       : sendStylePadToKorg(normalizeStylePad(editingPad), false)
                   }
-                  className="px-3 py-2 text-xs font-bold text-[#BAE6FD] bg-[#0D0E14] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] rounded-lg flex items-center gap-1"
+                  className="px-3 py-2 text-xs font-bold text-[#BAE6FD] bg-[#0D0E14] hover:bg-[#161822] border border-[#38BDF8]/25 rounded-lg flex items-center gap-1"
                 >
                   <Send className="w-3 h-3" />
                   <span>{isAr ? 'اختبار للأورج' : 'Test'}</span>
@@ -4430,7 +4460,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       {/* Quick Scale Preset Save / Edit Modal */}
       {editingScalePreset && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2.5 sm:p-4">
-          <div dir={isAr ? 'rtl' : 'ltr'} className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[85vh] overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.96)] border border-[#F5D061]/25 space-y-3.5 text-xs">
+          <div dir={isAr ? 'rtl' : 'ltr'} className="oled-metal-panel rounded-2xl p-4 sm:p-5 max-w-md w-full max-h-[85vh] overflow-y-auto border border-[#F5D061]/30 space-y-3.5 text-xs">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <h3 className="font-bold text-[#F5D061] text-base flex items-center gap-2">
                 <Save className="w-4 h-4 text-[#F5D061]" />
@@ -4462,7 +4492,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                     setEditingScalePreset({ ...editingScalePreset, name: e.target.value })
                   }
                   placeholder={isAr ? 'مثال: بياتي ري، راست دو...' : 'e.g. Bayati D, Rast C...'}
-                  className="w-full bg-[#050507] text-[#F5D061] font-bold p-2.5 rounded-lg shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] border border-[#F5D061]/20 focus:outline-none focus:ring-1 focus:ring-[#F5D061]"
+                  className="w-full bg-[#050507] text-[#F5D061] font-bold p-2.5 rounded-lg border border-[#F5D061]/25 focus:outline-none focus:border-[#F5D061]"
                 />
               </div>
 
@@ -4531,7 +4561,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingScalePreset(null)}
-                className="px-3 py-2 text-xs font-medium text-neutral-400 hover:text-white bg-[#0D0E14] rounded-lg shadow-sm"
+                className="px-3 py-2 text-xs font-medium text-neutral-400 hover:text-white bg-[#0D0E14] border border-white/10 rounded-lg"
               >
                 {isAr ? 'إلغاء' : 'Cancel'}
               </button>
@@ -4539,7 +4569,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleRecallScalePreset(editingScalePreset)}
-                  className="px-3 py-2 text-xs font-bold text-[#BAE6FD] bg-[#0D0E14] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.16),0_2px_8px_rgba(0,0,0,0.65)] rounded-lg flex items-center gap-1 active-press"
+                  className="px-3 py-2 text-xs font-bold text-[#BAE6FD] bg-[#0D0E14] hover:bg-[#161822] border border-[#38BDF8]/25 rounded-lg flex items-center gap-1 active-press"
                 >
                   <Send className="w-3 h-3" />
                   <span>{isAr ? 'معاينة' : 'Preview'}</span>
@@ -4608,7 +4638,7 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
 
       {/* Floating feedback toast */}
       {toast && (
-        <div className="fixed bottom-6 end-6 z-50 bg-[#09090D] shadow-[0_0_24px_rgba(56,189,248,0.28),0_12px_32px_rgba(0,0,0,0.9)] text-[#38BDF8] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+        <div className="fixed bottom-6 end-6 z-50 bg-[#09090D] border border-[#38BDF8]/40 text-[#38BDF8] px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
           <Check className="w-4 h-4 text-[#38BDF8]" />
           <span>{toast}</span>
         </div>

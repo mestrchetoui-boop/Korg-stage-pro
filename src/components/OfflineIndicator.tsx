@@ -15,7 +15,7 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({ lang }) => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-xl bg-[#09090D]/95 shadow-[inset_0_1px_0_rgba(56,189,248,0.18),0_12px_30px_rgba(0,0,0,0.88)] px-3.5 py-2 text-xs font-bold text-[#BAE6FD] backdrop-blur-md"
+      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-xl bg-[#09090D] border border-[#38BDF8]/35 px-3.5 py-2 text-xs font-bold text-[#BAE6FD]"
     >
       <WifiOff className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
       <span>

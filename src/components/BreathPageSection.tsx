@@ -267,7 +267,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
       {/* Compact Header Card */}
       <div className="oled-metal-panel rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl crystal-sapphire-jewel-active flex items-center justify-center text-[#0B0D12] shrink-0 shadow-[0_0_14px_rgba(56,189,248,0.45)]">
+          <div className="w-9 h-9 rounded-xl crystal-sapphire-jewel-active flex items-center justify-center text-[#0B0D12] shrink-0 border border-[#38BDF8]/50">
             <Wind className="w-4 h-4" />
           </div>
           <div>
@@ -278,7 +278,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
         </div>
 
         <div dir="ltr" className="flex items-center gap-2 font-mono text-xs shrink-0">
-          <span className="px-2.5 py-1 rounded-xl bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)] text-[#7DD3FC] font-black">
+          <span className="px-2.5 py-1 rounded-xl bg-[#050507] border border-white/10 text-[#7DD3FC] font-black">
             CC 2 &amp; CC 11: {breathValue} / 127
           </span>
         </div>
@@ -292,7 +292,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
             {/* Auto-Zero vs Hold Mode Toggle */}
             <div
               dir={isAr ? 'rtl' : 'ltr'}
-              className="inline-flex rounded-xl overflow-hidden bg-[#050507] shadow-[inset_0_2px_8px_rgba(0,0,0,0.9)] p-0.5 text-xs font-mono font-black"
+              className="inline-flex rounded-xl overflow-hidden bg-[#050507] border border-white/10 p-0.5 text-xs font-mono font-black"
             >
               <button
                 type="button"
@@ -302,9 +302,9 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
                     handleResetZero();
                   }
                 }}
-                className={`px-3 py-1 rounded-lg transition-all ${
+                className={`px-3 py-1 rounded-lg ${
                   breathMode === 'auto_zero'
-                    ? 'hardware-keycap-gold text-[#0B0D12] shadow-sm'
+                    ? 'hardware-keycap-gold text-[#0B0D12]'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -313,9 +313,9 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
               <button
                 type="button"
                 onClick={() => setBreathMode('hold')}
-                className={`px-3 py-1 rounded-lg transition-all ${
+                className={`px-3 py-1 rounded-lg ${
                   breathMode === 'hold'
-                    ? 'crystal-sapphire-jewel-active text-[#0B0D12] shadow-sm'
+                    ? 'crystal-sapphire-jewel-active text-[#0B0D12]'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -327,7 +327,7 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
             <button
               type="button"
               onClick={handleResetZero}
-              className="px-3 py-1.5 rounded-xl bg-[#0D0E14] hover:bg-[#161822] shadow-[inset_0_1px_0_rgba(56,189,248,0.18),0_4px_10px_rgba(0,0,0,0.65)] text-[#7DD3FC] font-mono font-black text-xs flex items-center gap-1.5 active:scale-95 transition-all"
+              className="px-3 py-1.5 rounded-xl bg-[#0D0E14] hover:bg-[#161822] border border-[#38BDF8]/25 text-[#7DD3FC] font-mono font-black text-xs flex items-center gap-1.5 active:scale-95"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{isAr ? 'تصفير 0' : 'Reset 0'}</span>
@@ -339,13 +339,13 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
             type="button"
             onClick={toggleMicSensor}
             aria-pressed={isMicActive}
-            className={`px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-2 transition-all active:scale-95 ${
+            className={`px-3.5 py-1.5 rounded-xl font-bold text-xs flex items-center gap-2 active:scale-95 ${
               isMicActive
                 ? 'crystal-emerald-jewel-active text-[#0B0D12]'
                 : 'hardware-keycap-dark text-[#BAE6FD]'
             }`}
           >
-            {isMicActive ? <Mic className="w-3.5 h-3.5 animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
+            {isMicActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
             <span>
               {isMicActive
                 ? (isAr ? 'حساس النفخ بالميكرو: يعمل' : 'Mic Breath Sensor: ON')
@@ -391,12 +391,10 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
             }}
             className="relative w-full h-16 sm:h-20 oled-subpanel rounded-2xl cursor-ew-resize overflow-hidden flex items-center touch-none"
           >
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 via-white/[0.03] to-transparent z-10" />
-
-            {/* Active Breath Fill Gradient */}
+            {/* Active Breath Fill Solid */}
             <div
               style={{ width: `${(breathValue / 127) * 100}%` }}
-              className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-[#0284C7]/35 via-[#38BDF8]/45 to-[#BAE6FD]/60 pointer-events-none"
+              className="absolute left-0 top-0 bottom-0 bg-[#0284C7]/45 pointer-events-none"
             />
 
             {/* Graduation Tick Marks (0, 32, 64, 96, 127) */}
@@ -409,8 +407,8 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
                     style={{ left: `${pct}%` }}
                     className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center justify-between py-1"
                   >
-                    <div className="w-px h-2.5 bg-slate-600/80" />
-                    <span className="px-1.5 py-0.5 rounded bg-[#050507]/90 text-[10px] font-mono font-bold text-slate-400">
+                    <div className="w-px h-2.5 bg-slate-600" />
+                    <span className="px-1.5 py-0.5 rounded bg-[#050507] border border-white/10 text-[10px] font-mono font-bold text-slate-400">
                       {tick}
                     </span>
                   </div>
@@ -423,19 +421,19 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
               style={{ left: `${(breathValue / 127) * 100}%` }}
               className={`absolute top-1.5 bottom-1.5 w-11 sm:w-12 -translate-x-1/2 rounded-xl z-20 flex items-center justify-center gap-1 pointer-events-none hardware-wheel-knurl ${
                 isDragging || isMicActive
-                  ? 'ring-2 ring-[#38BDF8]/75 led-glow-cyan'
+                  ? 'border-2 border-[#38BDF8] led-glow-cyan'
                   : 'led-glow-cyan'
               }`}
             >
               <div className="w-0.5 h-5 rounded-full bg-white/45" />
-              <div className="w-1 h-7 rounded-full bg-[#BAE6FD] shadow-[0_0_8px_rgba(56,189,248,0.85)]" />
+              <div className="w-1 h-7 rounded-full bg-[#BAE6FD]" />
               <div className="w-0.5 h-5 rounded-full bg-white/45" />
             </div>
           </div>
         </div>
 
         {/* Mic Breath Sensitivity Control & 16-Segment Live Airflow VU Meter */}
-        <div className="bg-[#050507] shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] rounded-xl p-2.5 sm:p-3 space-y-2">
+        <div className="bg-[#050507] border border-white/10 rounded-xl p-2.5 sm:p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 font-bold text-slate-200">
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
@@ -470,21 +468,21 @@ export const BreathPageSection: React.FC<BreathPageSectionProps> = ({ lang }) =>
                 {activeAirflowPct}%
               </span>
             </div>
-            <div dir="ltr" className="grid grid-cols-16 gap-1 h-4 p-1 rounded-lg bg-[#09090D] shadow-inner">
+            <div dir="ltr" className="grid grid-cols-16 gap-1 h-4 p-1 rounded-lg bg-[#09090D] border border-white/10">
               {Array.from({ length: 16 }, (_, idx) => {
                 const threshold = ((idx + 1) / 16) * 100;
                 const lit = activeAirflowPct > 0 && activeAirflowPct >= threshold - 3;
                 const segColor = !lit
                   ? 'bg-[#1D2230]'
                   : idx >= 13
-                  ? 'bg-[#F8FAFC] shadow-[0_0_8px_rgba(248,250,252,0.9)]'
+                  ? 'bg-[#F8FAFC]'
                   : idx >= 8
-                  ? 'bg-[#38BDF8] shadow-[0_0_7px_rgba(56,189,248,0.8)]'
-                  : 'bg-[#0EA5E9] shadow-[0_0_6px_rgba(14,165,233,0.65)]';
+                  ? 'bg-[#38BDF8]'
+                  : 'bg-[#0EA5E9]';
                 return (
                   <div
                     key={idx}
-                    className={`h-full rounded-sm transition-all duration-75 ${segColor}`}
+                    className={`h-full rounded-sm ${segColor}`}
                   />
                 );
               })}

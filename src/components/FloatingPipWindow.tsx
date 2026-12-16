@@ -418,14 +418,14 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
           type="button"
           onClick={() => onToggleMinimize(false)}
           aria-label={isAr ? 'فتح النافذة العائمة' : 'Open Floating PiP'}
-          className="relative w-14 h-14 rounded-full bg-[#0A0C10]/95 backdrop-blur-xl border border-[#E2E8F0]/55 ring-1 ring-inset ring-[#94A3B8]/35 shadow-[0_8px_28px_rgba(0,0,0,0.85),0_0_18px_rgba(226,232,240,0.16)] flex items-center justify-center text-[#F1F5F9] hover:border-[#F8FAFC]/80 active:scale-95 transition-transform pointer-events-auto"
+          className="relative w-14 h-14 rounded-full bg-[#0A0C10] border border-[#E2E8F0]/55 flex items-center justify-center text-[#F1F5F9] hover:border-[#F8FAFC]/80 active:scale-95 pointer-events-auto"
         >
           <span
-            className={`absolute top-1 end-1 w-3.5 h-3.5 rounded-full shadow-[0_0_0_2px_#0A0C10] ${
+            className={`absolute top-1 end-1 w-3.5 h-3.5 rounded-full border-2 border-[#0A0C10] ${
               anyRecording
-                ? 'bg-rose-500 animate-ping'
+                ? 'bg-rose-500'
                 : anyPlaying
-                ? 'bg-emerald-400 animate-pulse'
+                ? 'bg-emerald-400'
                 : 'bg-[#E2E8F0]'
             }`}
           />
@@ -435,7 +435,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
             <Activity className="w-6 h-6 text-[#F1F5F9]" />
           )}
           {anyRecording && (
-            <span className="absolute -bottom-2 px-1 rounded bg-rose-950/90 shadow-[0_2px_8px_rgba(244,63,94,0.45)] text-[9px] font-mono font-black text-rose-200 tabular-nums">
+            <span className="absolute -bottom-2 px-1 rounded bg-rose-950 border border-rose-500/40 text-[9px] font-mono font-black text-rose-200 tabular-nums">
               {showKaraoke && karaokeStatus.isRecordingMix
                 ? formatTime(karaokeStatus.recordingSeconds)
                 : 'REC'}
@@ -556,9 +556,9 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
       </div>
 
       {/* Luxury Brushed Platinum Inner Shell */}
-      <div className="w-full h-full flex flex-col rounded-3xl bg-[#0A0C10]/96 backdrop-blur-xl border border-[#E2E8F0]/55 ring-1 ring-inset ring-[#94A3B8]/35 shadow-[0_0_28px_rgba(226,232,240,0.14),0_20px_60px_rgba(0,0,0,0.95)] overflow-hidden">
+      <div className="w-full h-full flex flex-col rounded-3xl bg-[#0A0C10] border border-[#E2E8F0]/55 overflow-hidden">
         {/* Top Header Bar */}
-        <div dir={isAr ? 'rtl' : 'ltr'} className="bg-gradient-to-r from-[#131720] via-[#0A0C10] to-[#0E1117] border-b border-[#E2E8F0]/15 px-2 py-1.5 flex items-center justify-between gap-1 z-20 relative shrink-0">
+        <div dir={isAr ? 'rtl' : 'ltr'} className="bg-[#11151E] border-b border-[#E2E8F0]/15 px-2 py-1.5 flex items-center justify-between gap-1 z-20 relative shrink-0">
           <div className="flex items-center gap-1 min-w-0 flex-1 py-0.5">
             <GripVertical className="w-3.5 h-3.5 text-[#CBD5E1]/75 shrink-0" />
             <Pin className="w-3 h-3 text-[#E2E8F0] shrink-0" />
@@ -642,9 +642,9 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       bassState.isRecording
-                        ? 'bg-rose-500 animate-pulse'
+                        ? 'bg-rose-500'
                         : bassState.isPlaying
-                        ? 'bg-emerald-400 animate-pulse'
+                        ? 'bg-emerald-400'
                         : 'bg-[#CBD5E1]'
                     }`}
                   />
@@ -654,18 +654,18 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedModule('karaoke')}
-                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-black flex items-center justify-center gap-1.5 transition-colors pointer-events-auto ${
+                  className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-black flex items-center justify-center gap-1.5 pointer-events-auto ${
                     activeModule === 'karaoke'
-                      ? 'bg-[#E2E8F0]/15 ring-1 ring-[#E2E8F0]/60 text-[#F8FAFC]'
+                      ? 'bg-[#E2E8F0]/15 border border-[#E2E8F0]/60 text-[#F8FAFC]'
                       : 'bg-[#050608] border border-white/5 text-neutral-400 hover:text-white'
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
                       karaokeStatus.isRecordingMix
-                        ? 'bg-rose-500 animate-pulse'
+                        ? 'bg-rose-500'
                         : karaokeStatus.isPlaying
-                        ? 'bg-emerald-400 animate-pulse'
+                        ? 'bg-emerald-400'
                         : 'bg-[#CBD5E1]'
                     }`}
                   />
@@ -694,8 +694,8 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                           className={`w-4 h-4 rounded text-[9px] font-mono font-black flex items-center justify-center ${
                             lit
                               ? beat === 1
-                                ? 'bg-[#E2E8F0] text-[#0A0C10] shadow-[0_0_8px_rgba(226,232,240,0.65)]'
-                                : 'bg-emerald-400 text-[#0A0C10] shadow-[0_0_8px_rgba(52,211,153,0.55)]'
+                                ? 'bg-[#E2E8F0] text-[#0A0C10]'
+                                : 'bg-emerald-400 text-[#0A0C10]'
                               : 'bg-[#11151C] text-neutral-500'
                           }`}
                         >
@@ -712,7 +712,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                     onClick={() => void autoBassEngine.handleOneTapCycle()}
                     className={`py-2 px-2 rounded-xl font-black text-[11px] flex items-center justify-center gap-1 active-press pointer-events-auto ${
                       bassState.isRecording
-                        ? 'crystal-ruby-jewel-active text-white animate-pulse'
+                        ? 'crystal-ruby-jewel-active text-white'
                         : bassState.isPlaying
                         ? 'crystal-emerald-jewel-active text-[#0B0D12]'
                         : 'hardware-keycap-gold text-[#0B0D12]'
@@ -720,7 +720,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                   >
                     {bassState.isRecording ? (
                       <>
-                        <Repeat className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <Repeat className="w-3.5 h-3.5 shrink-0" />
                         <span>{isAr ? 'لوب' : 'Loop'}</span>
                       </>
                     ) : (
@@ -778,7 +778,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
             ) : (
               <div dir={isAr ? 'rtl' : 'ltr'} className="p-2.5 space-y-2">
                 {hasVideo && (
-                  <div className="relative rounded-xl overflow-hidden bg-[#050608] shadow-[0_6px_16px_rgba(0,0,0,0.7)]">
+                  <div className="relative rounded-xl overflow-hidden bg-[#050608] border border-white/10">
                     <video
                       ref={videoRef}
                       src={karaokeStatus.videoUrl!}
@@ -797,7 +797,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                   </span>
                   {karaokeStatus.isRecordingMix ? (
                     <span className="px-1.5 py-0.5 rounded bg-rose-950 text-rose-200 font-mono font-black text-[10px] shrink-0 flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                       {formatTime(karaokeStatus.recordingSeconds)}
                     </span>
                   ) : (
@@ -854,7 +854,7 @@ export const FloatingPipWindow: React.FC<FloatingPipWindowProps> = ({
                     onClick={() => karaokeActionsRef.current?.toggleRecordMix()}
                     className={`py-2 rounded-xl font-black text-[10px] flex flex-col items-center justify-center gap-0.5 active-press pointer-events-auto ${
                       karaokeStatus.isRecordingMix
-                        ? 'crystal-ruby-jewel-active text-white animate-pulse'
+                        ? 'crystal-ruby-jewel-active text-white'
                         : 'bg-[#1A0D10] border border-rose-500/20 text-rose-200'
                     }`}
                   >

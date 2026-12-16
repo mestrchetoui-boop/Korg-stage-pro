@@ -1252,7 +1252,7 @@ export default function App() {
           role="status"
           className="w-full shrink-0 px-1.5 sm:px-2.5 pt-1 pb-0.5 [@media(orientation:landscape)]:pt-0.5 [@media(orientation:landscape)]:pb-0"
         >
-          <div className="max-w-4xl mx-auto rounded-xl bg-gradient-to-r from-[#1A1305]/95 via-[#261C07]/95 to-[#1A1305]/95 border border-[#F5D061]/55 shadow-[0_6px_18px_rgba(245,208,97,0.18),inset_0_1px_0_rgba(253,230,138,0.28)] px-2.5 py-1.5 [@media(orientation:landscape)]:px-2.5 [@media(orientation:landscape)]:py-1 flex items-center justify-between gap-2">
+          <div className="max-w-4xl mx-auto rounded-xl bg-[#1A1305] border border-[#F5D061]/55 px-2.5 py-1.5 [@media(orientation:landscape)]:px-2.5 [@media(orientation:landscape)]:py-1 flex items-center justify-between gap-2">
             <p className="text-[11px] sm:text-xs [@media(orientation:landscape)]:text-[10px] font-bold text-[#FDE68A] leading-snug [@media(orientation:landscape)]:leading-tight">
               {isAr
                 ? '💡 لتشغيل Pa5X بنجاح: وصل الكابل في منفذ (USB DEVICE) الخلفي، ومن شاشة الأورغ اختر: SETTINGS > Menu > MIDI > General Controls وحدد (Default).'
@@ -1521,7 +1521,7 @@ export default function App() {
             <div
               className={
                 isTabWindowVisible
-                  ? 'w-full h-full flex flex-col rounded-2xl bg-[#0A0C10]/96 backdrop-blur-xl border border-[#E2E8F0]/55 ring-1 ring-inset ring-[#94A3B8]/35 shadow-[0_24px_64px_rgba(0,0,0,0.96),0_0_28px_rgba(226,232,240,0.14)] overflow-hidden'
+                  ? 'w-full h-full flex flex-col rounded-2xl bg-[#0A0C10] border border-[#E2E8F0]/55 overflow-hidden'
                   : 'hidden'
               }
             >
@@ -1531,7 +1531,7 @@ export default function App() {
                   style={{ touchAction: 'none', userSelect: 'none' }}
                   className={`flex items-center justify-between gap-1 ${
                     isNarrowTabWin ? 'px-1.5 py-1.5' : 'px-3 py-2'
-                  } bg-gradient-to-r from-[#131720] via-[#0A0C10] to-[#0E1117] border-b border-[#E2E8F0]/15 shrink-0 ${
+                  } bg-[#11151E] border-b border-[#E2E8F0]/20 shrink-0 ${
                     isTabWinMaximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
                   }`}
                 >
@@ -1552,7 +1552,7 @@ export default function App() {
                       aria-label={isAr ? 'تصغير الحجم' : 'Shrink Window'}
                       className={`${
                         isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
-                      } rounded-lg bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-[#E2E8F0] flex items-center justify-center active:scale-90 transition-all`}
+                      } rounded-lg bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-[#E2E8F0] flex items-center justify-center active:scale-90`}
                     >
                       <Minus className="w-3 h-3" />
                     </button>
@@ -1562,7 +1562,7 @@ export default function App() {
                       aria-label={isAr ? 'تكبير الحجم' : 'Expand Window'}
                       className={`${
                         isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
-                      } rounded-lg bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-[#E2E8F0] flex items-center justify-center active:scale-90 transition-all`}
+                      } rounded-lg bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-[#E2E8F0] flex items-center justify-center active:scale-90`}
                     >
                       <Plus className="w-3 h-3" />
                     </button>
@@ -1572,7 +1572,7 @@ export default function App() {
                       aria-label={isTabWinMinimized ? (isAr ? 'فتح النافذة' : 'Expand Bar') : (isAr ? 'طيّ النافذة' : 'Minimize Window')}
                       className={`${
                         isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
-                      } rounded-lg flex items-center justify-center active:scale-90 transition-all ${
+                      } rounded-lg flex items-center justify-center active:scale-90 ${
                         isTabWinMinimized
                           ? 'bg-[#1E2430] border border-[#E2E8F0]/45 text-[#F8FAFC]'
                           : 'bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-white'
@@ -1589,7 +1589,7 @@ export default function App() {
                       aria-label={isTabWinMaximized ? (isAr ? 'استعادة الحجم' : 'Restore Size') : (isAr ? 'ملء الشاشة' : 'Maximize Window')}
                       className={`${
                         isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
-                      } rounded-lg flex items-center justify-center active:scale-90 transition-all ${
+                      } rounded-lg flex items-center justify-center active:scale-90 ${
                         isTabWinMaximized
                           ? 'bg-[#1E2430] border border-[#E2E8F0]/45 text-[#F8FAFC]'
                           : 'bg-[#11151C] hover:bg-[#1E2430] border border-[#E2E8F0]/20 text-white'
@@ -1603,7 +1603,7 @@ export default function App() {
                       aria-label={isAr ? 'إغلاق النافذة' : 'Close Window'}
                       className={`${
                         isNarrowTabWin ? 'w-5 h-5' : 'w-7 h-7'
-                      } rounded-lg bg-rose-950/85 hover:bg-rose-900 border border-rose-400/25 text-rose-200 flex items-center justify-center active:scale-90 transition-all`}
+                      } rounded-lg bg-rose-950/85 hover:bg-rose-900 border border-rose-400/25 text-rose-200 flex items-center justify-center active:scale-90`}
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1728,7 +1728,7 @@ export default function App() {
       {panicToast && (
         <div
           dir={isAr ? 'rtl' : 'ltr'}
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-red-950/95 text-red-100 px-6 py-3 rounded-xl shadow-[0_14px_36px_rgba(0,0,0,0.9),0_0_20px_rgba(239,68,68,0.28)] flex items-center gap-2.5 text-xs font-bold"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-red-950 border border-red-500/60 text-red-100 px-6 py-3 rounded-xl flex items-center gap-2.5 text-xs font-bold"
         >
           <ShieldAlert className="w-5 h-5 text-red-400" />
           <span>
@@ -1741,7 +1741,7 @@ export default function App() {
 
       {/* Subtle Hardware Footer (visible in Portrait scroll mode; hidden exclusively in Landscape mode) */}
       {!(isFullscreen && activeTab === 'stage') && (
-        <footer dir={isAr ? 'rtl' : 'ltr'} className="bg-[#050507] py-4 px-2 sm:px-4 mt-auto shadow-[0_-10px_28px_rgba(0,0,0,0.8)] [@media(orientation:landscape)]:hidden">
+        <footer dir={isAr ? 'rtl' : 'ltr'} className="bg-[#050507] border-t border-white/10 py-4 px-2 sm:px-4 mt-auto [@media(orientation:landscape)]:hidden">
           <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400">
             <div>
               <span className="font-extrabold text-[#F5D061]">Korg &amp; Yamaha Pro</span>
@@ -1955,7 +1955,7 @@ export default function App() {
 
       {/* Auto-Protocol Switch Toast */}
       {protocolNotice && (
-        <div className="fixed bottom-6 end-6 z-50 bg-[#0B0B0E] text-[#F5D061] px-4 py-2.5 rounded-xl text-xs font-bold shadow-[0_14px_36px_rgba(0,0,0,0.92),0_0_20px_rgba(245,208,97,0.18)] max-w-md">
+        <div className="fixed bottom-6 end-6 z-50 bg-[#0B0B0E] border border-[#F5D061]/50 text-[#F5D061] px-4 py-2.5 rounded-xl text-xs font-bold max-w-md">
           {protocolNotice}
         </div>
       )}
@@ -1969,9 +1969,9 @@ export default function App() {
           <Bluetooth key="ble" className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />,
         ];
         return (
-          <div className="fixed inset-0 z-50 bg-black/88 flex items-center justify-center p-3">
-            <div className="bg-[#09090D] rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.96),0_0_24px_rgba(245,208,97,0.12),inset_0_1px_0_rgba(255,255,255,0.06)]">
-              <div className="flex items-center justify-between pb-2">
+          <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3">
+            <div className="bg-[#09090D] border border-[#F5D061]/40 rounded-2xl p-4 sm:p-5 max-w-lg w-full space-y-3.5">
+              <div className="flex items-center justify-between pb-2 border-b border-white/10">
                 <h3 className="font-black text-[#F5D061] text-sm sm:text-base flex items-center gap-2">
                   <HelpCircle className="w-4 h-4 text-[#F5D061] shrink-0" />
                   <span>{setupGuide.title}</span>
@@ -1989,7 +1989,7 @@ export default function App() {
                 {setupGuide.lines.map((line, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#050507] rounded-xl p-3 flex items-start gap-2.5 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.04)]"
+                    className="bg-[#050507] border border-white/10 rounded-xl p-3 flex items-start gap-2.5"
                   >
                     {lineIcons[idx]}
                     <div>

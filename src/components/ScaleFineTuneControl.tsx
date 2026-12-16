@@ -116,8 +116,8 @@ export const ScaleFineTuneControl: React.FC<ScaleFineTuneControlProps> = ({
       data-no-taptic="true"
       className={`${
         floating
-          ? 'fixed bottom-3 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,430px)] bg-[#09090D]/95 backdrop-blur-md border border-[#38BDF8]/45 shadow-[0_16px_44px_rgba(0,0,0,0.95),0_0_24px_rgba(56,189,248,0.2)] rounded-2xl p-2.5 sm:p-3'
-          : 'bg-[#09090D]/95 border border-[#38BDF8]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_rgba(0,0,0,0.85)] rounded-xl p-2.5 sm:p-3'
+          ? 'fixed bottom-3 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,430px)] bg-[#09090D] border border-[#38BDF8]/50 rounded-2xl p-2.5 sm:p-3'
+          : 'bg-[#09090D] border border-[#38BDF8]/35 rounded-xl p-2.5 sm:p-3'
       } space-y-2 text-xs select-none`}
     >
       <div className="flex items-center justify-between gap-2">

@@ -118,13 +118,13 @@ export const StagePhotoAlbumBox: React.FC<StagePhotoAlbumBoxProps> = ({
         data-no-taptic="true"
         className={`relative ${heightClass} w-full ${
           heightClass.includes('flex-1') ? '' : 'shrink-0'
-        } select-none bg-gradient-to-b from-[#09090D] to-[#050507] border border-[#F5D061]/25 shadow-[inset_0_2px_10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.05)] rounded-[14px] overflow-hidden flex items-center justify-center p-2`}
+        } select-none bg-[#09090D] border border-[#F5D061]/25 rounded-[14px] overflow-hidden flex items-center justify-center p-2`}
       >
         <button
           type="button"
           dir={isAr ? 'rtl' : 'ltr'}
           onClick={onAddImagesClick}
-          className="w-full h-full rounded-[10px] border border-dashed border-[#F5D061]/35 hover:border-[#F5D061]/70 bg-[#0C0D12]/80 hover:bg-[#141620] transition-all flex flex-col items-center justify-center gap-1.5 px-3 text-center active-press"
+          className="w-full h-full rounded-[10px] border border-dashed border-[#F5D061]/35 hover:border-[#F5D061]/70 bg-[#0C0D12] hover:bg-[#141620] flex flex-col items-center justify-center gap-1.5 px-3 text-center active-press"
         >
           <div
             className={`${
@@ -162,7 +162,7 @@ export const StagePhotoAlbumBox: React.FC<StagePhotoAlbumBoxProps> = ({
       onPointerCancel={(e) => finishSwipe(e, true)}
       className={`relative ${heightClass} w-full ${
         heightClass.includes('flex-1') ? '' : 'shrink-0'
-      } select-none touch-pan-y bg-[#050507] border border-[#F5D061]/30 shadow-[inset_0_2px_10px_rgba(0,0,0,0.88),0_4px_14px_rgba(0,0,0,0.7)] rounded-[14px] overflow-hidden`}
+      } select-none touch-pan-y bg-[#050507] border border-[#F5D061]/30 rounded-[14px] overflow-hidden`}
     >
       {/* Full-Bleed Rectangular Horizontal Smooth Slide + Fade Track */}
       <div
@@ -210,7 +210,7 @@ export const StagePhotoAlbumBox: React.FC<StagePhotoAlbumBoxProps> = ({
               title={isAr ? 'إضافة صور جديدة' : 'Add Photos'}
               className={`${
                 compact ? 'px-1.5 py-0.5 text-[8.5px]' : 'px-2 py-1 text-[10px]'
-              } rounded-lg bg-[#050507]/85 hover:bg-[#0B0D14] text-[#F5D061] border border-[#F5D061]/35 backdrop-blur-sm font-bold flex items-center gap-0.5 shadow-md active-press`}
+              } rounded-lg bg-[#050507] hover:bg-[#0B0D14] text-[#F5D061] border border-[#F5D061]/40 font-bold flex items-center gap-0.5 active-press`}
             >
               <Plus className={compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
               <span>{isAr ? 'صور' : 'Add'}</span>
@@ -222,20 +222,20 @@ export const StagePhotoAlbumBox: React.FC<StagePhotoAlbumBoxProps> = ({
               title={isAr ? 'حذف الصورة الحالية' : 'Delete Current Photo'}
               className={`${
                 compact ? 'p-1' : 'p-1.5'
-              } rounded-lg bg-[#050507]/85 hover:bg-rose-950/90 text-rose-300 hover:text-rose-100 border border-rose-500/35 backdrop-blur-sm shadow-md active-press`}
+              } rounded-lg bg-[#050507] hover:bg-rose-950 text-rose-300 hover:text-rose-100 border border-rose-500/40 active-press`}
             >
               <Trash2 className={compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} />
             </button>
           </div>
 
           {/* Photo Counter Badge (Top-Start) */}
-          <div className="absolute top-1.5 start-1.5 z-20 px-1.5 py-0.5 rounded-md bg-[#050507]/80 border border-white/10 backdrop-blur-sm text-[9px] font-mono font-black text-[#BAE6FD] pointer-events-none">
+          <div className="absolute top-1.5 start-1.5 z-20 px-1.5 py-0.5 rounded-md bg-[#050507] border border-white/15 text-[9px] font-mono font-black text-[#BAE6FD] pointer-events-none">
             {safeIndex + 1}/{images.length}
           </div>
 
           {/* Bottom Pagination Dots */}
           {images.length > 1 && (
-            <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-[#050507]/75 border border-white/10 backdrop-blur-sm max-w-[88%] overflow-x-auto">
+            <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-[#050507] border border-white/15 max-w-[88%] overflow-x-auto">
               {images.map((imgItem, idx) => {
                 const active = idx === safeIndex;
                 return (
@@ -244,11 +244,11 @@ export const StagePhotoAlbumBox: React.FC<StagePhotoAlbumBoxProps> = ({
                     type="button"
                     onClick={() => onChangeIndex(idx)}
                     aria-label={`Photo ${idx + 1}`}
-                    className={`rounded-full transition-all duration-200 shrink-0 ${
+                    className={`rounded-full shrink-0 ${
                       active
                         ? compact
-                          ? 'w-3 h-1.5 bg-[#F5D061] shadow-[0_0_6px_rgba(245,208,97,0.85)]'
-                          : 'w-3.5 h-1.5 bg-[#F5D061] shadow-[0_0_8px_rgba(245,208,97,0.9)]'
+                          ? 'w-3 h-1.5 bg-[#F5D061]'
+                          : 'w-3.5 h-1.5 bg-[#F5D061]'
                         : compact
                         ? 'w-1.5 h-1.5 bg-white/35 hover:bg-white/60'
                         : 'w-1.5 h-1.5 bg-white/35 hover:bg-white/65'

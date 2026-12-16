@@ -324,12 +324,12 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isAr ? 'ضبط وقص الصورة' : 'Adjust & Crop Photo'}
     >
-      <div className="oled-metal-panel rounded-2xl p-3.5 sm:p-5 max-w-lg w-full max-h-[94dvh] overflow-y-auto shadow-[0_24px_60px_rgba(0,0,0,0.96)] border border-[#F5D061]/30 space-y-3 text-xs">
+      <div className="oled-metal-panel rounded-2xl p-3.5 sm:p-5 max-w-lg w-full max-h-[94dvh] overflow-y-auto border border-[#F5D061]/30 space-y-3 text-xs">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
           <div className="flex items-center gap-2 min-w-0">
@@ -374,18 +374,18 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
               width: `min(100%, calc(42dvh * ${safeAspect.toFixed(4)}))`,
               aspectRatio: `${safeAspect.toFixed(4)} / 1`,
             }}
-            className="relative overflow-hidden rounded-[14px] bg-[#050507] border-2 border-[#F5D061]/80 shadow-[0_0_24px_rgba(245,208,97,0.22),inset_0_0_16px_rgba(0,0,0,0.85)] touch-none select-none cursor-grab active:cursor-grabbing"
+            className="relative overflow-hidden rounded-[14px] bg-[#050507] border-2 border-[#F5D061]/80 touch-none select-none cursor-grab active:cursor-grabbing"
           >
             {isPreparing && (
-              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-1.5 bg-[#050507]/90 text-[#F5D061] px-3 text-center">
-                <Loader2 className="w-5 h-5 animate-spin" />
+              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-1.5 bg-[#050507] text-[#F5D061] px-3 text-center">
+                <Loader2 className="w-5 h-5" />
                 <span className="text-[11px] font-bold">
                   {isAr ? 'جاري تجهيز وضغط الصورة...' : 'Preparing photo...'}
                 </span>
               </div>
             )}
             {!isPreparing && loadError && (
-              <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#050507]/95 text-rose-300 px-4 text-center text-[11px] font-bold">
+              <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#050507] text-rose-300 px-4 text-center text-[11px] font-bold">
                 {loadError}
               </div>
             )}
@@ -395,7 +395,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl brightness-75 pointer-events-none select-none"
+                className="absolute inset-0 w-full h-full object-cover opacity-20 pointer-events-none select-none"
               />
             )}
             {imageSrc && (
@@ -419,7 +419,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
                   top: '50%',
                   transform: `translate(calc(-50% + ${clamped.x}px), calc(-50% + ${clamped.y}px))`,
                 }}
-                className="absolute z-10 pointer-events-none select-none shadow-[0_0_24px_rgba(0,0,0,0.6)]"
+                className="absolute z-10 pointer-events-none select-none"
               />
             )}
 
@@ -504,7 +504,7 @@ export const StageImageCropModal: React.FC<StageImageCropModalProps> = ({
             type="button"
             disabled={isPreparing || Boolean(loadError) || !naturalSize || isSaving}
             onClick={handleSaveCropped}
-            className="flex-1 min-h-[44px] px-4 py-2 text-xs sm:text-sm font-black text-[#050507] bg-[#F5D061] hover:bg-[#FDE08D] disabled:opacity-50 rounded-xl flex items-center justify-center gap-1.5 shadow-[0_0_20px_rgba(245,208,97,0.3)] active-press transition-all"
+            className="flex-1 min-h-[44px] px-4 py-2 text-xs sm:text-sm font-black text-[#050507] bg-[#F5D061] hover:bg-[#FDE08D] disabled:opacity-50 rounded-xl flex items-center justify-center gap-1.5 border border-[#FDE68A] active-press"
           >
             <Check className="w-4 h-4" />
             <span>{isAr ? 'حفظ / اعتماد الصورة' : 'Save / Apply'}</span>

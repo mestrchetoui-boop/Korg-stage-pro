@@ -218,16 +218,16 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#000000]/88 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+    <div className="fixed inset-0 z-50 bg-[#000000]/92 flex items-center justify-center p-2.5 sm:p-4">
       <div
         dir={isAr ? 'rtl' : 'ltr'}
-        className="bg-gradient-to-b from-[#0B0D14] to-[#050608] border border-[#38BDF8]/25 rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-[0_20px_60px_rgba(0,0,0,0.95)] overflow-hidden"
+        className="bg-[#08090E] border border-[#38BDF8]/30 rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden"
       >
         
         {/* Header */}
-        <div className="px-4 py-3 bg-gradient-to-r from-[#0C1929] via-[#0E2A47] to-[#0A101D] border-b border-[#38BDF8]/20 flex items-center justify-between shrink-0">
+        <div className="px-4 py-3 bg-[#0B1422] border-b border-[#38BDF8]/25 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/30 flex items-center justify-center text-[#38BDF8] shadow-[0_0_12px_rgba(56,189,248,0.3)]">
+            <div className="w-8 h-8 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/30 flex items-center justify-center text-[#38BDF8]">
               <Bot className="w-4 h-4" />
             </div>
             <div>
@@ -243,7 +243,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5"
           >
             <X className="w-5 h-5" />
           </button>
@@ -254,9 +254,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('diagnostics')}
-            className={`flex-1 py-1.5 px-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${
               activeTab === 'diagnostics'
-                ? 'bg-[#0E2A47] text-[#BAE6FD] border border-[#38BDF8]/40 shadow-[0_0_10px_rgba(56,189,248,0.2)]'
+                ? 'bg-[#0E2A47] text-[#BAE6FD] border border-[#38BDF8]/40'
                 : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
@@ -267,9 +267,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('scales')}
-            className={`flex-1 py-1.5 px-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${
               activeTab === 'scales'
-                ? 'bg-[#0E2A47] text-[#BAE6FD] border border-[#38BDF8]/40 shadow-[0_0_10px_rgba(56,189,248,0.2)]'
+                ? 'bg-[#0E2A47] text-[#BAE6FD] border border-[#38BDF8]/40'
                 : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
@@ -280,9 +280,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('cables')}
-            className={`flex-1 py-1.5 px-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${
               activeTab === 'cables'
-                ? 'bg-[#0E2A47] text-[#BAE6FD] border border-[#38BDF8]/40 shadow-[0_0_10px_rgba(56,189,248,0.2)]'
+                ? 'bg-[#0E2A47] text-[#BAE6FD] border border-[#38BDF8]/40'
                 : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
@@ -293,9 +293,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('activation')}
-            className={`flex-1 py-1.5 px-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+            className={`flex-1 py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap ${
               activeTab === 'activation'
-                ? 'bg-[#0E2A47] text-[#BAE6FD] border border-[#38BDF8]/40 shadow-[0_0_10px_rgba(56,189,248,0.2)]'
+                ? 'bg-[#0E2A47] text-[#BAE6FD] border border-[#38BDF8]/40'
                 : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
@@ -323,9 +323,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   type="button"
                   onClick={handleRunDiagnostics}
                   disabled={isDiagnosing}
-                  className="px-3 py-1.5 rounded-lg bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/40 text-[#BAE6FD] font-bold text-xs flex items-center gap-1.5 transition-all active:scale-95"
+                  className="px-3 py-1.5 rounded-lg bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/40 text-[#BAE6FD] font-bold text-xs flex items-center gap-1.5 active:scale-95"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isDiagnosing ? 'animate-spin' : ''}`} />
+                  <RefreshCw className="w-3.5 h-3.5" />
                   <span>{isAr ? 'افحص مشكلتي' : 'Diagnose'}</span>
                 </button>
               </div>
@@ -408,7 +408,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               </div>
 
               {/* 1-Click Auto Fix Button */}
-              <div className="bg-gradient-to-r from-[#172554] via-[#1E3A8A] to-[#172554] border border-[#38BDF8]/40 rounded-xl p-3 text-center space-y-2">
+              <div className="bg-[#111C38] border border-[#38BDF8]/40 rounded-xl p-3 text-center space-y-2">
                 <div className="text-neutral-200 text-xs">
                   {isAr ? 'هل الصوت معلق أو انقطع الاتصال فجأة أثناء العزف؟' : 'Stuck notes or disconnected while playing?'}
                 </div>
@@ -416,7 +416,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   type="button"
                   onClick={handleAutoFix}
                   disabled={isFixing}
-                  className="w-full py-2.5 px-4 rounded-xl hardware-keycap-gold text-[#0B0D12] font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(245,158,11,0.35)] active:scale-[0.98] transition-all cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl hardware-keycap-gold text-[#0B0D12] font-black text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   <span>{isFixing ? (isAr ? 'جارٍ الإصلاح...' : 'Fixing...') : (isAr ? 'إصلاح تلقائي فوري (MIDI PANIC & Reset)' : 'Auto Fix & MIDI PANIC')}</span>
@@ -450,7 +450,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     <button
                       type="button"
                       onClick={onResetTashreeq}
-                      className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-[10px] font-bold transition-all"
+                      className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-[10px] font-bold"
                     >
                       {isAr ? 'إلغاء التشريق (طبيعي)' : 'Reset (Natural)'}
                     </button>
@@ -467,9 +467,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                         key={scale.id}
                         type="button"
                         onClick={() => handleApplyScale(scale.quarterNotes, isAr ? scale.nameAr : scale.nameEn)}
-                        className={`p-2.5 rounded-xl border text-start transition-all active:scale-95 cursor-pointer ${
+                        className={`p-2.5 rounded-xl border text-start active:scale-95 cursor-pointer ${
                           isCurrent
-                            ? 'bg-[#0E2A47] border-[#38BDF8] text-[#BAE6FD] shadow-[0_0_12px_rgba(56,189,248,0.3)]'
+                            ? 'bg-[#0E2A47] border-[#38BDF8] text-[#BAE6FD]'
                             : 'bg-[#0F131C] border-[#1E2536] text-neutral-200 hover:border-[#38BDF8]/40'
                         }`}
                       >
@@ -503,9 +503,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   <button
                     type="button"
                     onClick={handleApplyEqClarity}
-                    className={`flex-1 py-2 px-3 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer ${
+                    className={`flex-1 py-2 px-3 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 active:scale-95 cursor-pointer ${
                       eqStatus === 'clarity'
-                        ? 'bg-[#0E2A47] border-[#38BDF8] text-[#BAE6FD] shadow-[0_0_12px_rgba(56,189,248,0.4)]'
+                        ? 'bg-[#0E2A47] border-[#38BDF8] text-[#BAE6FD]'
                         : 'bg-[#151C2C] border-[#1E293B] text-neutral-200 hover:border-[#38BDF8]/40'
                     }`}
                   >
@@ -516,7 +516,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   <button
                     type="button"
                     onClick={handleResetEq}
-                    className="py-2 px-3 rounded-xl bg-neutral-900 border border-neutral-700 hover:bg-neutral-800 text-neutral-300 font-bold text-xs transition-all active:scale-95 cursor-pointer"
+                    className="py-2 px-3 rounded-xl bg-neutral-900 border border-neutral-700 hover:bg-neutral-800 text-neutral-300 font-bold text-xs active:scale-95 cursor-pointer"
                   >
                     {isAr ? 'صوت متوازن' : 'Flat Balance'}
                   </button>
@@ -590,7 +590,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyId}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#162032] hover:bg-[#1E2D45] text-neutral-100 text-[11px] font-bold transition-all active:scale-95 cursor-pointer"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#162032] hover:bg-[#1E2D45] text-neutral-100 text-[11px] font-bold active:scale-95 cursor-pointer"
                   >
                     {copiedId ? (
                       <>
@@ -615,7 +615,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={handleCopyId}
-                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:from-amber-400 hover:via-yellow-300 hover:to-amber-400 text-neutral-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(245,158,11,0.35)] active:scale-[0.98] transition-all cursor-pointer border border-amber-300/50"
+                  className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer border border-amber-300/50"
                 >
                   <CreditCard className="w-4 h-4 text-neutral-950 shrink-0" />
                   <span className="truncate">
@@ -629,7 +629,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                   href={waUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-[0_4px_14px_rgba(16,185,129,0.25)] transition-all active:scale-[0.98] cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 border border-emerald-400/40 active:scale-[0.98] cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" />
                   <span>{isAr ? 'تواصل مع المطور على واتساب (دفع يدوي D17 / Western Union)' : 'Manual Payment via WhatsApp (D17 / Western Union)'}</span>
@@ -654,7 +654,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     onClose();
                     onOpenProActivation();
                   }}
-                  className="w-full py-2 px-3 rounded-lg bg-[#0E2A47] hover:bg-[#13385E] border border-[#38BDF8]/30 text-[#BAE6FD] font-bold text-xs transition-all text-center"
+                  className="w-full py-2 px-3 rounded-lg bg-[#0E2A47] hover:bg-[#13385E] border border-[#38BDF8]/30 text-[#BAE6FD] font-bold text-xs text-center"
                 >
                   {isAr ? 'فتح نافذة إدخال كود التفعيل الآن' : 'Open Activation Code Entry Dialog'}
                 </button>
@@ -673,7 +673,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1 rounded-md bg-[#151924] hover:bg-[#1D2232] text-neutral-200 font-bold transition-all"
+            className="px-3 py-1 rounded-md bg-[#151924] hover:bg-[#1D2232] text-neutral-200 font-bold"
           >
             {isAr ? 'إغلاق' : 'Close'}
           </button>
