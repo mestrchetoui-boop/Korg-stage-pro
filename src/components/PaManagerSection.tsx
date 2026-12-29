@@ -39,16 +39,17 @@ import {
   KorgSetFileEntry,
   KorgTargetModelId,
   LoadedKorgSet,
+  SetLoadProgress,
   TargetKorgSet,
   buildTargetSetZipBlob,
   computeTargetSetStats,
-  copyIndividualSoundsIntoTargetSet,
-  copyItemsIntoTargetSet,
+  copyIndividualSoundsIntoTargetSetAsync,
+  copyItemsIntoTargetSetAsync,
   createEmptyTargetSet,
   deleteFileFromTargetSet,
   exportTargetSetZipNative,
   formatFileSize,
-  inspectIndividualSoundsInBinaryFile,
+  inspectIndividualSoundsAsync,
   isCapacitorNativePlatform,
   normalizeSetName,
   patchKorgHeaderFirst32Bytes,
@@ -60,11 +61,15 @@ import {
   writeTargetSetFolderNative,
   writeTargetSetToDirectoryHandle,
   IndividualSoundEntry,
+  calculateKorgModelMidiAddress,
+  getKorgModelParserSpec,
   getActiveLoadedKorgSet,
   setActiveLoadedKorgSet,
   subscribeActiveKorgSet,
   setActiveTargetKorgModel,
 } from '../services/korgSetEngine';
+import { midiEngine } from '../services/midiEngine';
+import { KorgLiveSyncPanel } from './KorgLiveSyncPanel';
 import {
   ExtractedKorgAudioSample,
   KorgPcmExtractionResult,
@@ -160,6 +165,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const [selectedSourcePaths, setSelectedSourcePaths] = useState<Set<string>>(new Set());
   const [includeDependencies, setIncludeDependencies] = useState<boolean>(true);
   const [isLoadingSource, setIsLoadingSource] = useState<boolean>(false);
+  const [sourceLoadProgress, setSourceLoadProgress] = useState<SetLoadProgress | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
 
   // Target New .SET state + Undo history stack
@@ -187,16 +193,21 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const [playingSampleId, setPlayingSampleId] = useState<string | null>(null);
   const [busyWavId, setBusyWavId] = useState<string | null>(null);
   const extractedSampleCacheRef = useRef<Map<string, ExtractedKorgAudioSample>>(new Map());
+  const activePreviewCacheKeyRef = useRef<string | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewObjectUrlRef = useRef<string | null>(null);
   const previewCtxRef = useRef<AudioContext | null>(null);
   const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const previewEndTimerRef = useRef<number | null>(null);
   const previewSessionCounterRef = useRef<number>(0);
 
   // Independent Workspace Tab & Standalone Kronos / Korg Pa / Yamaha Voices Extractor + External Loop Cutter
-  const [paWorkspaceTab, setPaWorkspaceTab] = useState<'manager' | 'extractor'>(() =>
-    readDualStorage(PA_WORKSPACE_TAB_KEY) === 'extractor' ? 'extractor' : 'manager'
-  );
+  const [paWorkspaceTab, setPaWorkspaceTab] = useState<'manager' | 'extractor' | 'live_sync'>(() => {
+    const saved = readDualStorage(PA_WORKSPACE_TAB_KEY);
+    if (saved === 'extractor') return 'extractor';
+    if (saved === 'live_sync') return 'live_sync';
+    return 'manager';
+  });
   const [extractorSubMode, setExtractorSubMode] = useState<'voices' | 'cutter'>(() =>
     readDualStorage(PA_EXTRACTOR_SUBMODE_KEY) === 'cutter' ? 'cutter' : 'voices'
   );
@@ -250,7 +261,46 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const loopAnimFrameRef = useRef<number | null>(null);
   const cutterDragTargetRef = useRef<'start' | 'end' | null>(null);
 
-  const stopWavPreview = () => {
+  const releasePreviousPreviewMedia = (revokeObjectUrl: boolean) => {
+    if (previewEndTimerRef.current !== null) {
+      window.clearTimeout(previewEndTimerRef.current);
+      previewEndTimerRef.current = null;
+    }
+    if (previewAudioRef.current) {
+      const prevAudio = previewAudioRef.current;
+      previewAudioRef.current = null;
+      prevAudio.onended = null;
+      prevAudio.onerror = null;
+      prevAudio.ontimeupdate = null;
+      try {
+        prevAudio.pause();
+      } catch {}
+      try {
+        prevAudio.src = '';
+        prevAudio.load();
+      } catch {}
+    }
+    if (revokeObjectUrl && previewObjectUrlRef.current) {
+      const prevUrl = previewObjectUrlRef.current;
+      previewObjectUrlRef.current = null;
+      try {
+        URL.revokeObjectURL(prevUrl);
+      } catch {}
+    }
+    if (previewSourceRef.current) {
+      const prevSrc = previewSourceRef.current;
+      previewSourceRef.current = null;
+      prevSrc.onended = null;
+      try {
+        prevSrc.stop();
+      } catch {}
+      try {
+        prevSrc.disconnect();
+      } catch {}
+    }
+  };
+
+  const stopWavPreview = (options?: { preserveCurrentMemory?: boolean }) => {
     previewSessionCounterRef.current += 1;
     if (loopAnimFrameRef.current !== null) {
       window.cancelAnimationFrame(loopAnimFrameRef.current);
@@ -261,30 +311,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         cutterMediaRef.current.pause();
       } catch {}
     }
-    if (previewAudioRef.current) {
-      try {
-        previewAudioRef.current.onended = null;
-        previewAudioRef.current.onerror = null;
-        previewAudioRef.current.pause();
-        previewAudioRef.current.src = '';
-        previewAudioRef.current.load();
-      } catch {}
-      previewAudioRef.current = null;
-    }
-    if (previewObjectUrlRef.current) {
-      try {
-        URL.revokeObjectURL(previewObjectUrlRef.current);
-      } catch {}
-      previewObjectUrlRef.current = null;
-    }
-    if (previewSourceRef.current) {
-      try {
-        previewSourceRef.current.onended = null;
-        previewSourceRef.current.stop();
-        previewSourceRef.current.disconnect();
-      } catch {}
-      previewSourceRef.current = null;
-    }
+    releasePreviousPreviewMedia(!options?.preserveCurrentMemory);
     setPlayingSampleId(null);
     setIsCutterPlaying(false);
     setCutterPlayheadMs(null);
@@ -358,13 +385,52 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     };
   }, []);
 
-  const playExtractedWavSample = async (playKey: string, sample: ExtractedKorgAudioSample) => {
-    if (playingSampleId === playKey) {
-      stopWavPreview();
+  const releaseCachedSampleExcept = (keepKey: string | null) => {
+    const cache = extractedSampleCacheRef.current;
+    for (const k of Array.from(cache.keys())) {
+      if (k !== keepKey) {
+        cache.delete(k);
+      }
+    }
+  };
+
+  const cacheExtractedSample = (key: string, sample: ExtractedKorgAudioSample) => {
+    const cache = extractedSampleCacheRef.current;
+    // Free previous sound's cached memory only when caching a new sound (never delete the active playing sound)
+    releaseCachedSampleExcept(activePreviewCacheKeyRef.current === key ? key : null);
+    if (cache.has(key)) cache.delete(key);
+    cache.set(key, sample);
+  };
+
+  const playExtractedWavSample = async (
+    playKey: string,
+    sample: ExtractedKorgAudioSample,
+    existingToken?: number
+  ) => {
+    if (existingToken === undefined && playingSampleId === playKey) {
+      // Stop playback without deleting the current sound's memory prematurely
+      stopWavPreview({ preserveCurrentMemory: true });
       return;
     }
-    stopWavPreview();
-    const myToken = previewSessionCounterRef.current;
+
+    let myToken: number;
+    if (existingToken !== undefined) {
+      if (previewSessionCounterRef.current !== existingToken) return;
+      releasePreviousPreviewMedia(true);
+      myToken = existingToken;
+    } else {
+      // Immediately stop & disconnect any previous audio before starting the new sound
+      stopWavPreview();
+      myToken = previewSessionCounterRef.current;
+    }
+
+    // Free memory of any previous sound only now that a new sound is selected
+    const prevKey = activePreviewCacheKeyRef.current;
+    if (prevKey && prevKey !== playKey) {
+      extractedSampleCacheRef.current.delete(prevKey);
+    }
+    activePreviewCacheKeyRef.current = playKey;
+    releaseCachedSampleExcept(playKey);
 
     try {
       const url = URL.createObjectURL(sample.wavBlob);
@@ -376,27 +442,55 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       }
       previewObjectUrlRef.current = url;
       const audio = new Audio(url);
+      audio.loop = false;
       previewAudioRef.current = audio;
       audio.onended = () => {
-        if (previewSessionCounterRef.current === myToken) stopWavPreview();
+        if (previewSessionCounterRef.current === myToken) {
+          // Stop cleanly after this single sound ends (NO auto-play next, keep current memory until next sound)
+          stopWavPreview({ preserveCurrentMemory: true });
+        }
       };
       audio.onerror = () => {
-        if (previewSessionCounterRef.current === myToken) stopWavPreview();
+        if (previewSessionCounterRef.current === myToken) {
+          stopWavPreview({ preserveCurrentMemory: true });
+        }
+      };
+      audio.ontimeupdate = () => {
+        if (
+          previewSessionCounterRef.current === myToken &&
+          sample.durationSeconds > 0 &&
+          audio.currentTime >= sample.durationSeconds
+        ) {
+          stopWavPreview({ preserveCurrentMemory: true });
+        }
       };
       setPlayingSampleId(playKey);
+      if (sample.durationSeconds > 0) {
+        previewEndTimerRef.current = window.setTimeout(() => {
+          if (previewSessionCounterRef.current === myToken) {
+            stopWavPreview({ preserveCurrentMemory: true });
+          }
+        }, Math.max(50, Math.ceil(sample.durationSeconds * 1000) + 40));
+      }
       await audio.play();
       if (previewSessionCounterRef.current !== myToken) {
+        audio.onended = null;
+        audio.onerror = null;
+        audio.ontimeupdate = null;
         try {
           audio.pause();
-          audio.src = '';
         } catch {}
+        try {
+          audio.src = '';
+          audio.load();
+        } catch {}
+        return;
       }
     } catch {
       if (previewSessionCounterRef.current !== myToken) return;
-      // Fallback: decode the exact WAV bytes via WebAudio AudioContext
+      // Fallback: decode the exact WAV bytes via WebAudio AudioContext without bumping myToken
+      releasePreviousPreviewMedia(true);
       try {
-        stopWavPreview();
-        const fallbackToken = previewSessionCounterRef.current;
         const win = window as unknown as {
           AudioContext?: typeof AudioContext;
           webkitAudioContext?: typeof AudioContext;
@@ -417,21 +511,30 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
           await Promise.resolve(ctx.resume()).catch(() => {});
         }
-        if (previewSessionCounterRef.current !== fallbackToken) return;
+        if (previewSessionCounterRef.current !== myToken) return;
         const decoded = await ctx.decodeAudioData(sample.wavBytes.slice().buffer);
-        if (previewSessionCounterRef.current !== fallbackToken) return;
+        if (previewSessionCounterRef.current !== myToken) return;
+        // Double-check no other source is active before creating & starting the new node
+        releasePreviousPreviewMedia(true);
         const src = ctx.createBufferSource();
         src.buffer = decoded;
+        src.loop = false;
         src.connect(ctx.destination);
+        const clipDuration =
+          sample.durationSeconds > 0 && sample.durationSeconds < decoded.duration - 0.02
+            ? sample.durationSeconds
+            : decoded.duration;
         src.onended = () => {
-          if (previewSessionCounterRef.current === fallbackToken) stopWavPreview();
+          if (previewSessionCounterRef.current === myToken) {
+            stopWavPreview({ preserveCurrentMemory: true });
+          }
         };
         previewSourceRef.current = src;
         setPlayingSampleId(playKey);
-        src.start(0);
+        src.start(0, 0, Math.max(0.01, clipDuration));
       } catch {
         if (previewSessionCounterRef.current === myToken) {
-          stopWavPreview();
+          stopWavPreview({ preserveCurrentMemory: true });
           setStatusMessage({
             type: 'err',
             text: isAr
@@ -446,25 +549,36 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const resolveSampleForEntry = async (
     entry: KorgSetFileEntry
   ): Promise<ExtractedKorgAudioSample | null> => {
-    const cached = extractedSampleCacheRef.current.get(entry.id);
+    const cacheKey = `entry_${entry.id}`;
+    const cached = extractedSampleCacheRef.current.get(cacheKey);
     if (cached) return cached;
 
-    const result =
-      entry.folder === 'PCM' || entry.ext === 'PCM'
-        ? await extractRealSamplesFromPcmEntry(entry, [], sourceSet)
-        : await extractSamplesForKmpEntry(entry, sourceSet);
+    try {
+      const result =
+        entry.folder === 'PCM' || entry.ext === 'PCM'
+          ? await extractRealSamplesFromPcmEntry(entry, [], sourceSet)
+          : await extractSamplesForKmpEntry(entry, sourceSet);
 
-    if (result.samples.length === 0) {
+      if (result.samples.length === 0) {
+        setStatusMessage({
+          type: 'warn',
+          text: isAr
+            ? result.errorAr || `لم يتم العثور على عينات PCM صالحة داخل ${entry.fileName}.`
+            : result.errorEn || `No valid PCM samples found inside ${entry.fileName}.`,
+        });
+        return null;
+      }
+      cacheExtractedSample(cacheKey, result.samples[0]);
+      return result.samples[0];
+    } catch (err) {
       setStatusMessage({
-        type: 'warn',
+        type: 'err',
         text: isAr
-          ? result.errorAr || `لم يتم العثور على عينات PCM صالحة داخل ${entry.fileName}.`
-          : result.errorEn || `No valid PCM samples found inside ${entry.fileName}.`,
+          ? `تعذر قراءة ${entry.fileName} (قد يكون تالفاً): ${err instanceof Error ? err.message : String(err)}`
+          : `Failed to read ${entry.fileName}: ${err instanceof Error ? err.message : String(err)}`,
       });
       return null;
     }
-    extractedSampleCacheRef.current.set(entry.id, result.samples[0]);
-    return result.samples[0];
   };
 
   const handleOpenPcmExtractorModal = async (entry: KorgSetFileEntry) => {
@@ -477,8 +591,15 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
       setPcmExtractorSearch('');
       setPcmExtractorResult(result);
       if (result.samples.length > 0) {
-        extractedSampleCacheRef.current.set(entry.id, result.samples[0]);
+        cacheExtractedSample(`entry_${entry.id}`, result.samples[0]);
       }
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: isAr
+          ? `تعذر فتح عينات ${entry.fileName} (قد يكون الملف تالفاً): ${err instanceof Error ? err.message : String(err)}`
+          : `Failed to extract samples from ${entry.fileName}: ${err instanceof Error ? err.message : String(err)}`,
+      });
     } finally {
       setBusyWavId(null);
     }
@@ -487,17 +608,26 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const handlePreviewEntryWav = async (entry: KorgSetFileEntry) => {
     const playKey = `entry_${entry.id}`;
     if (playingSampleId === playKey) {
-      stopWavPreview();
+      stopWavPreview({ preserveCurrentMemory: true });
       return;
+    }
+    // Immediately stop previous audio and free previous sound memory BEFORE extracting/loading the new sound
+    stopWavPreview();
+    const myToken = previewSessionCounterRef.current;
+    if (activePreviewCacheKeyRef.current && activePreviewCacheKeyRef.current !== playKey) {
+      extractedSampleCacheRef.current.delete(activePreviewCacheKeyRef.current);
+      activePreviewCacheKeyRef.current = null;
     }
     setBusyWavId(playKey);
     try {
       const sample = await resolveSampleForEntry(entry);
-      if (sample) {
-        await playExtractedWavSample(playKey, sample);
+      if (sample && previewSessionCounterRef.current === myToken) {
+        await playExtractedWavSample(playKey, sample, myToken);
       }
     } finally {
-      setBusyWavId(null);
+      if (previewSessionCounterRef.current === myToken) {
+        setBusyWavId(null);
+      }
     }
   };
 
@@ -1447,34 +1577,55 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     const cached = extractedSampleCacheRef.current.get(cacheKey);
     if (cached) return cached;
 
-    const res = await extractBestSampleForIndividualSound(snd, sourceSet);
-    if (!res.sample) {
+    try {
+      const res = await extractBestSampleForIndividualSound(snd, sourceSet, setSourceLoadProgress);
+      if (!res.sample) {
+        setStatusMessage({
+          type: 'warn',
+          text: isAr
+            ? res.errorAr || `لا توجد عينة PCM خارجية مرتبطة بالصوت ${snd.name}.`
+            : res.errorEn || `No external PCM sample linked to ${snd.name}.`,
+        });
+        return null;
+      }
+      cacheExtractedSample(cacheKey, res.sample);
+      return res.sample;
+    } catch (err) {
       setStatusMessage({
-        type: 'warn',
+        type: 'err',
         text: isAr
-          ? res.errorAr || `لا توجد عينة PCM خارجية مرتبطة بالصوت ${snd.name}.`
-          : res.errorEn || `No external PCM sample linked to ${snd.name}.`,
+          ? `تعذر قراءة عينات الصوت "${snd.name}": ${err instanceof Error ? err.message : String(err)}`
+          : `Failed reading samples for "${snd.name}": ${err instanceof Error ? err.message : String(err)}`,
       });
       return null;
+    } finally {
+      setSourceLoadProgress(null);
     }
-    extractedSampleCacheRef.current.set(cacheKey, res.sample);
-    return res.sample;
   };
 
   const handlePreviewIndividualSoundWav = async (snd: IndividualSoundEntry) => {
     const playKey = `ind_${snd.id}`;
     if (playingSampleId === playKey) {
-      stopWavPreview();
+      stopWavPreview({ preserveCurrentMemory: true });
       return;
+    }
+    // Immediately stop previous audio and free previous sound memory BEFORE extracting/loading the new sound
+    stopWavPreview();
+    const myToken = previewSessionCounterRef.current;
+    if (activePreviewCacheKeyRef.current && activePreviewCacheKeyRef.current !== playKey) {
+      extractedSampleCacheRef.current.delete(activePreviewCacheKeyRef.current);
+      activePreviewCacheKeyRef.current = null;
     }
     setBusyWavId(playKey);
     try {
       const sample = await resolveIndividualSoundWavSample(snd);
-      if (sample) {
-        await playExtractedWavSample(playKey, sample);
+      if (sample && previewSessionCounterRef.current === myToken) {
+        await playExtractedWavSample(playKey, sample, myToken);
       }
     } finally {
-      setBusyWavId(null);
+      if (previewSessionCounterRef.current === myToken) {
+        setBusyWavId(null);
+      }
     }
   };
 
@@ -1482,7 +1633,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     const busyKey = `ind_exp_${snd.id}`;
     setBusyWavId(busyKey);
     try {
-      const res = await extractBestSampleForIndividualSound(snd, sourceSet);
+      const res = await extractBestSampleForIndividualSound(snd, sourceSet, setSourceLoadProgress);
       if (!res.sample) {
         setStatusMessage({
           type: 'warn',
@@ -1492,9 +1643,20 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         });
         return;
       }
-      extractedSampleCacheRef.current.set(`ind_${snd.id}`, res.sample);
       await handleExportSampleDirectWav(res.sample);
+      // Do not delete memory of the currently playing/selected sound; only free non-active entries
+      if (activePreviewCacheKeyRef.current !== `ind_${snd.id}`) {
+        extractedSampleCacheRef.current.delete(`ind_${snd.id}`);
+      }
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: isAr
+          ? `تعذر تصدير الصوت "${snd.name}": ${err instanceof Error ? err.message : String(err)}`
+          : `Failed exporting "${snd.name}": ${err instanceof Error ? err.message : String(err)}`,
+      });
     } finally {
+      setSourceLoadProgress(null);
       setBusyWavId(null);
     }
   };
@@ -1506,6 +1668,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
   const applyLoadedSourceSet = (loaded: LoadedKorgSet) => {
     stopWavPreview();
+    activePreviewCacheKeyRef.current = null;
     extractedSampleCacheRef.current.clear();
     setSourceSet(loaded);
     setSelectedSourcePaths(new Set());
@@ -1525,11 +1688,19 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           : ` (${loaded.ignoredHiddenCount} hidden metadata files stripped)`
         : '';
 
+    const corruptedCount = loaded.corruptedFiles?.length || 0;
+    const corruptedMsg =
+      corruptedCount > 0
+        ? isAr
+          ? ` · تحذير: تم تخطي ${corruptedCount} ملف تالف`
+          : ` · Warning: skipped ${corruptedCount} corrupted file(s)`
+        : '';
+
     setStatusMessage({
-      type: 'ok',
+      type: corruptedCount > 0 ? 'warn' : 'ok',
       text: isAr
-        ? `تم فتح ${loaded.setName}: ${loaded.files.length} ملف حقيقي (${formatFileSize(loaded.totalBytes)})${hiddenMsg}.`
-        : `Opened ${loaded.setName}: ${loaded.files.length} real files (${formatFileSize(loaded.totalBytes)})${hiddenMsg}.`,
+        ? `تم فتح ${loaded.setName}: ${loaded.files.length} ملف حقيقي (${formatFileSize(loaded.totalBytes)})${hiddenMsg}${corruptedMsg}.`
+        : `Opened ${loaded.setName}: ${loaded.files.length} real files (${formatFileSize(loaded.totalBytes)})${hiddenMsg}${corruptedMsg}.`,
     });
   };
 
@@ -1543,14 +1714,23 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         const dirHandle = await win.showDirectoryPicker({ mode: 'read' });
         setIsLoadingSource(true);
         setSourceError(null);
-        const loaded = await readSetFromDirectoryHandle(dirHandle);
+        const loaded = await readSetFromDirectoryHandle(dirHandle, setSourceLoadProgress);
         applyLoadedSourceSet(loaded);
-        setIsLoadingSource(false);
         return;
       } catch (err) {
-        setIsLoadingSource(false);
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        setSourceError(
+          err instanceof Error
+            ? err.message
+            : isAr
+            ? 'تعذر قراءة مجلد السيت.'
+            : 'Failed to read .SET folder.'
+        );
+      } finally {
+        setSourceLoadProgress(null);
+        setIsLoadingSource(false);
       }
+      return;
     }
     bankFilesInputRef.current?.click();
   };
@@ -1560,7 +1740,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     setIsLoadingSource(true);
     setSourceError(null);
     try {
-      const loaded = await readSetFromFileList(files);
+      const loaded = await readSetFromFileList(files, setSourceLoadProgress);
       applyLoadedSourceSet(loaded);
     } catch (err) {
       setSourceError(
@@ -1571,6 +1751,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           : 'Failed to read .SET folder or .ZIP archive.'
       );
     } finally {
+      setSourceLoadProgress(null);
       setIsLoadingSource(false);
     }
   };
@@ -1581,7 +1762,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     setIsLoadingSource(true);
     setSourceError(null);
     try {
-      const loaded = await readSetFromZip(file);
+      const loaded = await readSetFromZip(file, setSourceLoadProgress);
       applyLoadedSourceSet(loaded);
     } catch (err) {
       setSourceError(
@@ -1592,6 +1773,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           : 'Failed to open .ZIP archive. Ensure it contains valid set files.'
       );
     } finally {
+      setSourceLoadProgress(null);
       setIsLoadingSource(false);
     }
   };
@@ -1644,13 +1826,19 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         }
         if (collected.length > 0) {
           const { readSetFromRawEntries } = await import('../services/korgSetEngine');
-          const loaded = await readSetFromRawEntries(collected, collected[0].relativePath.split('/')[0] || 'DROPPED_SET', 'folder');
+          const loaded = await readSetFromRawEntries(
+            collected,
+            collected[0].relativePath.split('/')[0] || 'DROPPED_SET',
+            'folder',
+            setSourceLoadProgress
+          );
           applyLoadedSourceSet(loaded);
           return;
         }
       } catch (err) {
         setSourceError(err instanceof Error ? err.message : 'Failed reading dropped files');
       } finally {
+        setSourceLoadProgress(null);
         setIsLoadingSource(false);
       }
     }
@@ -1728,60 +1916,74 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     });
   };
 
-  const handleCopyPathsToTarget = (pathsToCopy: string[]) => {
+  const handleCopyPathsToTarget = async (pathsToCopy: string[]) => {
     if (!sourceSet || pathsToCopy.length === 0) return;
 
-    pushUndoSnapshot(targetSet);
-    const { nextTarget, summary } = copyItemsIntoTargetSet(
-      targetSet,
-      sourceSet,
-      pathsToCopy,
-      includeDependencies
-    );
-    setTargetSet(nextTarget);
+    setIsLoadingSource(true);
+    try {
+      pushUndoSnapshot(targetSet);
+      const { nextTarget, summary } = await copyItemsIntoTargetSetAsync(
+        targetSet,
+        sourceSet,
+        pathsToCopy,
+        includeDependencies,
+        setSourceLoadProgress
+      );
+      setTargetSet(nextTarget);
 
-    // Switch target tab to match first copied primary file if target tab is empty
-    const firstCopied = sourceSet.files.find((f) => f.relativePath === pathsToCopy[0]);
-    if (firstCopied) {
-      setTargetFolderTab(firstCopied.folder);
-    }
+      // Switch target tab to match first copied primary file if target tab is empty
+      const firstCopied = sourceSet.files.find((f) => f.relativePath === pathsToCopy[0]);
+      if (firstCopied) {
+        setTargetFolderTab(firstCopied.folder);
+      }
 
-    const parts: string[] = [];
-    parts.push(
-      isAr
-        ? `تم نسخ ${summary.copiedPrimaryCount} ملف`
-        : `Copied ${summary.copiedPrimaryCount} file(s)`
-    );
-    if (summary.copiedKmpCount > 0 || summary.copiedPcmCount > 0) {
+      const parts: string[] = [];
       parts.push(
         isAr
-          ? `+ ${summary.copiedKmpCount} MULTISMP و ${summary.copiedPcmCount} PCM`
-          : `+ ${summary.copiedKmpCount} MULTISMP & ${summary.copiedPcmCount} PCM`
+          ? `تم نسخ ${summary.copiedPrimaryCount} ملف`
+          : `Copied ${summary.copiedPrimaryCount} file(s)`
       );
-    }
-    if (summary.reusedDuplicateDepsCount > 0) {
-      parts.push(
-        isAr
-          ? `(تم تفادي تكرار ${summary.reusedDuplicateDepsCount} عينة موجودة)`
-          : `(${summary.reusedDuplicateDepsCount} duplicate deps deduplicated)`
-      );
-    }
-    if (summary.renamedCollisions.length > 0) {
-      const sampleRename = summary.renamedCollisions
-        .slice(0, 2)
-        .map((r) => `${r.from.split('/').pop()} → ${r.to.split('/').pop()}`)
-        .join(', ');
-      parts.push(
-        isAr
-          ? `· إعادة تسمية تلقائية لمنع الاستبدال: ${sampleRename}`
-          : `· Auto-renamed collisions: ${sampleRename}`
-      );
-    }
+      if (summary.copiedKmpCount > 0 || summary.copiedPcmCount > 0) {
+        parts.push(
+          isAr
+            ? `+ ${summary.copiedKmpCount} MULTISMP و ${summary.copiedPcmCount} PCM`
+            : `+ ${summary.copiedKmpCount} MULTISMP & ${summary.copiedPcmCount} PCM`
+        );
+      }
+      if (summary.reusedDuplicateDepsCount > 0) {
+        parts.push(
+          isAr
+            ? `(تم تفادي تكرار ${summary.reusedDuplicateDepsCount} عينة موجودة)`
+            : `(${summary.reusedDuplicateDepsCount} duplicate deps deduplicated)`
+        );
+      }
+      if (summary.renamedCollisions.length > 0) {
+        const sampleRename = summary.renamedCollisions
+          .slice(0, 2)
+          .map((r) => `${r.from.split('/').pop()} → ${r.to.split('/').pop()}`)
+          .join(', ');
+        parts.push(
+          isAr
+            ? `· إعادة تسمية تلقائية لمنع الاستبدال: ${sampleRename}`
+            : `· Auto-renamed collisions: ${sampleRename}`
+        );
+      }
 
-    setStatusMessage({
-      type: 'ok',
-      text: parts.join(' '),
-    });
+      setStatusMessage({
+        type: 'ok',
+        text: parts.join(' '),
+      });
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: isAr
+          ? `تعذر نسخ الملفات (قد يكون أحد ملفات .KMP أو .KSF تالفاً): ${err instanceof Error ? err.message : String(err)}`
+          : `Failed copying files: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setSourceLoadProgress(null);
+      setIsLoadingSource(false);
+    }
   };
 
   const handleDeleteTargetFile = (relativePath: string) => {
@@ -1843,11 +2045,86 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     );
   }, [soundInspection, soundInspectorSearch]);
 
-  const handleOpenSoundInspector = (entry: KorgSetFileEntry) => {
-    const result = inspectIndividualSoundsInBinaryFile(entry, sourceSet);
-    setSoundInspection(result);
-    setSelectedIndividualSoundIds(new Set());
-    setSoundInspectorSearch('');
+  const handleOpenSoundInspector = async (entry: KorgSetFileEntry) => {
+    setIsLoadingSource(true);
+    try {
+      const result = await inspectIndividualSoundsAsync(
+        entry,
+        sourceSet,
+        setSourceLoadProgress,
+        targetModel
+      );
+      setSoundInspection(result);
+      setSelectedIndividualSoundIds(new Set());
+      setSoundInspectorSearch('');
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: isAr
+          ? `تعذر فحص العناصر داخل ${entry.fileName}: ${err instanceof Error ? err.message : String(err)}`
+          : `Failed inspecting items in ${entry.fileName}: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setSourceLoadProgress(null);
+      setIsLoadingSource(false);
+    }
+  };
+
+  const getLiveModelAddressForSound = (snd: IndividualSoundEntry) => {
+    const isKronosSample =
+      soundInspection?.entry.ext === 'KMP' ||
+      soundInspection?.entry.ext === 'KSF' ||
+      soundInspection?.entry.ext === 'KSC' ||
+      soundInspection?.entry.ext === 'SNG';
+    if (isKronosSample || !snd.bankType || !snd.bankIndex || !snd.itemCategory) {
+      return {
+        msb: snd.msb,
+        lsb: snd.lsb,
+        pc: snd.pc,
+        slotIndex: snd.slotNumber1to32 ?? snd.programNumber,
+        formulaLabel: snd.midiFormulaLabel || `MSB ${snd.msb} / LSB ${snd.lsb} / PC ${snd.pc}`,
+      };
+    }
+    const addr = calculateKorgModelMidiAddress(
+      targetModel,
+      snd.itemCategory,
+      snd.bankType,
+      snd.bankIndex,
+      snd.slotNumber1to32 ?? ((snd.slotIndex % 32) + 1)
+    );
+    return {
+      msb: addr.msb,
+      lsb: addr.lsb,
+      pc: addr.pc,
+      slotIndex: addr.slotIndex,
+      formulaLabel: addr.formulaLabel,
+    };
+  };
+
+  const handleSendInspectedItemMidi = (snd: IndividualSoundEntry) => {
+    const addr = getLiveModelAddressForSound(snd);
+    const category = snd.itemCategory || (snd.slotKind === 'style' ? 'style' : 'sound');
+    const existingChannels = midiEngine.getChannels();
+
+    if (category === 'style') {
+      midiEngine.sendStyleSelect(addr.msb, addr.lsb, addr.pc, snd.name, {
+        singleNumberOnly: false,
+        forceCh16: true,
+      });
+    } else if (category === 'performance' || category === 'kbdset') {
+      const ctrlCh = existingChannels.arranger || 16;
+      midiEngine.sendCapturedVoiceOrdered(ctrlCh, addr.msb, addr.lsb, addr.pc, snd.name);
+    } else {
+      const upper1Ch = existingChannels.upper1 || 1;
+      midiEngine.sendCapturedVoiceOrdered(upper1Ch, addr.msb, addr.lsb, addr.pc, snd.name);
+    }
+
+    setStatusMessage({
+      type: 'ok',
+      text: isAr
+        ? `تم إرسال ${snd.name} (${addr.formulaLabel}) · Slot ${String(addr.slotIndex).padStart(2, '0')}/32`
+        : `Sent ${snd.name} (${addr.formulaLabel}) · Slot ${String(addr.slotIndex).padStart(2, '0')}/32`,
+    });
   };
 
   const toggleIndividualSoundSelection = (soundId: string) => {
@@ -1859,48 +2136,62 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
     });
   };
 
-  const handleCopySelectedIndividualSounds = () => {
+  const handleCopySelectedIndividualSounds = async () => {
     if (!sourceSet || !soundInspection || selectedIndividualSoundIds.size === 0) return;
 
-    pushUndoSnapshot(targetSet);
-    const selectedIds = Array.from(selectedIndividualSoundIds);
-    const { nextTarget, summary } = copyIndividualSoundsIntoTargetSet(
-      targetSet,
-      sourceSet,
-      soundInspection,
-      selectedIds,
-      includeDependencies
-    );
-    setTargetSet(nextTarget);
-    setTargetFolderTab(soundInspection.entry.folder);
+    setIsLoadingSource(true);
+    try {
+      pushUndoSnapshot(targetSet);
+      const selectedIds = Array.from(selectedIndividualSoundIds);
+      const { nextTarget, summary } = await copyIndividualSoundsIntoTargetSetAsync(
+        targetSet,
+        sourceSet,
+        soundInspection,
+        selectedIds,
+        includeDependencies,
+        setSourceLoadProgress
+      );
+      setTargetSet(nextTarget);
+      setTargetFolderTab(soundInspection.entry.folder);
 
-    const parts: string[] = [];
-    parts.push(
-      isAr
-        ? `تم نسخ ${selectedIds.length} صوتاً فردياً من ${soundInspection.entry.fileName}`
-        : `Copied ${selectedIds.length} individual sound(s) from ${soundInspection.entry.fileName}`
-    );
-    if (summary.copiedKmpCount > 0 || summary.copiedPcmCount > 0) {
+      const parts: string[] = [];
       parts.push(
         isAr
-          ? `+ ${summary.copiedKmpCount} MULTISMP و ${summary.copiedPcmCount} PCM مرتبطة بها`
-          : `+ ${summary.copiedKmpCount} linked MULTISMP & ${summary.copiedPcmCount} PCM`
+          ? `تم نسخ ${selectedIds.length} صوتاً فردياً من ${soundInspection.entry.fileName}`
+          : `Copied ${selectedIds.length} individual sound(s) from ${soundInspection.entry.fileName}`
       );
-    }
-    if (summary.reusedDuplicateDepsCount > 0) {
-      parts.push(
-        isAr
-          ? `(تفادي تكرار ${summary.reusedDuplicateDepsCount} عينة موجودة)`
-          : `(${summary.reusedDuplicateDepsCount} existing samples reused)`
-      );
-    }
+      if (summary.copiedKmpCount > 0 || summary.copiedPcmCount > 0) {
+        parts.push(
+          isAr
+            ? `+ ${summary.copiedKmpCount} MULTISMP و ${summary.copiedPcmCount} PCM مرتبطة بها`
+            : `+ ${summary.copiedKmpCount} linked MULTISMP & ${summary.copiedPcmCount} PCM`
+        );
+      }
+      if (summary.reusedDuplicateDepsCount > 0) {
+        parts.push(
+          isAr
+            ? `(تفادي تكرار ${summary.reusedDuplicateDepsCount} عينة موجودة)`
+            : `(${summary.reusedDuplicateDepsCount} existing samples reused)`
+        );
+      }
 
-    setStatusMessage({
-      type: 'ok',
-      text: parts.join(' '),
-    });
-    setSoundInspection(null);
-    setSelectedIndividualSoundIds(new Set());
+      setStatusMessage({
+        type: 'ok',
+        text: parts.join(' '),
+      });
+      setSoundInspection(null);
+      setSelectedIndividualSoundIds(new Set());
+    } catch (err) {
+      setStatusMessage({
+        type: 'err',
+        text: isAr
+          ? `تعذر استخراج/نسخ الأصوات المحددة (قد يكون أحد الملفات تالفاً): ${err instanceof Error ? err.message : String(err)}`
+          : `Failed extracting/copying selected sounds: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setSourceLoadProgress(null);
+      setIsLoadingSource(false);
+    }
   };
 
   const handleWriteDirectToDisk = async () => {
@@ -2154,8 +2445,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         className="hidden"
       />
 
-      {/* Ice Cyan & Metallic Silver Two-Panel Switcher */}
-      <div className="oled-metal-panel rounded-2xl p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+      {/* Ice Cyan & Metallic Silver Three-Panel Switcher */}
+      <div className="oled-metal-panel rounded-2xl p-1.5 grid grid-cols-1 sm:grid-cols-3 gap-2">
         <button
           type="button"
           onClick={() => {
@@ -2191,7 +2482,29 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               : 'Voices WAV Extractor & Loop Cutter'}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            stopWavPreview();
+            setPaWorkspaceTab('live_sync');
+          }}
+          className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 active-press ${
+            paWorkspaceTab === 'live_sync'
+              ? 'bg-[#D4AF37] text-[#0B0D12] border border-[#F5D76E]'
+              : 'bg-[#050507] hover:bg-[#141418] text-[#F5D76E]/90 border border-[#D4AF37]/30'
+          }`}
+        >
+          <Repeat className="w-4 h-4 shrink-0" />
+          <span>
+            {isAr ? '🔄 المزامنة الحية SysEx' : '🔄 Live SysEx Full Sync'}
+          </span>
+        </button>
       </div>
+
+      {paWorkspaceTab === 'live_sync' && (
+        <KorgLiveSyncPanel lang={lang} initialModelId={targetModel} />
+      )}
 
       {paWorkspaceTab === 'manager' && (
         <>
@@ -2367,6 +2680,39 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
           </div>
         </div>
 
+        {/* Lazy / On-Demand Read & Extraction Progress Bar */}
+        {sourceLoadProgress && (
+          <div className="space-y-1 pt-1">
+            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#BAE6FD] gap-2">
+              <span className="truncate">
+                {isAr
+                  ? sourceLoadProgress.phase === 'index'
+                    ? 'جاري فهرسة الملفات...'
+                    : sourceLoadProgress.phase === 'extract'
+                    ? 'جاري استخراج العينات...'
+                    : sourceLoadProgress.phase === 'done'
+                    ? 'اكتملت العملية'
+                    : 'جاري قراءة البرامج...'
+                  : sourceLoadProgress.phase === 'index'
+                  ? 'Indexing files...'
+                  : sourceLoadProgress.phase === 'extract'
+                  ? 'Extracting samples...'
+                  : sourceLoadProgress.phase === 'done'
+                  ? 'Done'
+                  : 'Reading programs...'}{' '}
+                {sourceLoadProgress.label}
+              </span>
+              <span className="shrink-0">{sourceLoadProgress.percent}%</span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-[#050507] overflow-hidden">
+              <div
+                className="h-full bg-[#38BDF8]"
+                style={{ width: `${Math.min(100, Math.max(0, sourceLoadProgress.percent))}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Status / Error Banner */}
         {(sourceError || statusMessage) && (
           <div
@@ -2416,9 +2762,17 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   {isAr ? '1. السيت المصدر' : '1. Source .SET'}
                 </h3>
                 {sourceSet ? (
-                  <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
-                    {sourceSet.setName} · {sourceSet.files.length} {isAr ? 'ملف' : 'files'} ·{' '}
-                    {formatFileSize(sourceSet.totalBytes)}
+                  <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5 space-y-0.5">
+                    <div>
+                      {sourceSet.setName} · {sourceSet.files.length} {isAr ? 'ملف' : 'files'} ·{' '}
+                      {formatFileSize(sourceSet.totalBytes)}
+                    </div>
+                    {sourceSet.detectedModelId && (
+                      <div className="text-[10px] text-[#7DD3FC]">
+                        {getKorgModelParserSpec(sourceSet.detectedModelId).labelEn}
+                        {sourceSet.detectedModelEvidence ? ` · ${sourceSet.detectedModelEvidence}` : ''}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="text-[11px] text-slate-500 mt-0.5">
@@ -2452,6 +2806,13 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                     (folder) => {
                       const count = sourceFolderCounts[folder] || 0;
                       const active = sourceFolderTab === folder;
+                      const tabDisplayName =
+                        folder === 'PERFORM'
+                          ? sourceSet?.detectedModelFamily === 'pa4x_family' ||
+                            sourceSet?.detectedModelFamily === 'pa5x'
+                            ? 'KBDSET'
+                            : 'PERFORMANCE'
+                          : folder;
                       return (
                         <button
                           key={folder}
@@ -2463,7 +2824,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                               : 'bg-[#050507] text-slate-300 border border-white/10 hover:bg-[#121218]'
                           }`}
                         >
-                          {folder} ({count})
+                          {tabDisplayName} ({count})
                         </button>
                       );
                     }
@@ -2558,9 +2919,12 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                             <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                               {(file.folder === 'SOUND' ||
                                 file.folder === 'PERFORM' ||
+                                file.folder === 'STYLE' ||
                                 file.ext === 'PCG' ||
                                 file.ext === 'PRF' ||
-                                file.ext === 'KST') && (
+                                file.ext === 'KBD' ||
+                                file.ext === 'KST' ||
+                                file.ext === 'STY') && (
                                 <button
                                   type="button"
                                   onClick={() => handleOpenSoundInspector(file)}
@@ -2568,7 +2932,17 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                                 >
                                   <Music2 className="w-3 h-3" />
                                   <span>
-                                    {isAr ? 'استعراض الأصوات بالداخل' : 'Inspect Individual Sounds'}
+                                    {file.folder === 'STYLE' || file.ext === 'STY'
+                                      ? isAr
+                                        ? 'استعراض الإيقاعات'
+                                        : 'Inspect Styles'
+                                      : file.ext === 'KBD' || file.ext === 'KST'
+                                      ? isAr
+                                        ? 'استعراض KBDSET'
+                                        : 'Inspect KBDSET'
+                                      : isAr
+                                      ? 'استعراض الأصوات بالداخل'
+                                      : 'Inspect Individual Sounds'}
                                   </span>
                                 </button>
                               )}
@@ -3962,8 +4336,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   </span>
                 </h3>
                 <div className="text-[11px] text-slate-400 font-mono mt-0.5">
-                  {soundInspection.bankLabel} · MSB {soundInspection.msb} / LSB {soundInspection.lsb} ·{' '}
-                  {soundInspection.sounds.length} {isAr ? 'صوت مكتشف' : 'sound(s) found'}
+                  {soundInspection.bankLabel} · {KORG_TARGET_MODELS[targetModel].name} ·{' '}
+                  MSB {soundInspection.msb} / LSB {soundInspection.lsb} ·{' '}
+                  {soundInspection.sounds.length} {isAr ? 'عنصر مكتشف' : 'item(s) found'}
                 </div>
               </div>
               <button
@@ -4038,6 +4413,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                   const isPlayingThis = playingSampleId === playKey;
                   const isBusyThis =
                     busyWavId === playKey || busyWavId === `ind_exp_${snd.id}`;
+                  const liveAddr = getLiveModelAddressForSound(snd);
                   return (
                     <div
                       key={snd.id}
@@ -4063,15 +4439,25 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
                         </span>
                         <div className="min-w-0">
                           <div className="text-xs font-black text-[#BAE6FD] truncate" dir="ltr">
-                            #{String(snd.programNumber).padStart(2, '0')} · {snd.name}
+                            #{String(liveAddr.slotIndex).padStart(2, '0')} · {snd.name}
                           </div>
                           <div className="text-[10px] text-slate-400 font-mono truncate">
-                            {snd.locationLabel}
+                            {snd.bankLabel} · Slot {String(liveAddr.slotIndex).padStart(2, '0')}/32 ·{' '}
+                            {liveAddr.formulaLabel}
                           </div>
                         </div>
                       </button>
 
                       <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 font-mono tabular-nums text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => handleSendInspectedItemMidi(snd)}
+                          className="px-2 py-1 rounded-lg bg-[#0B0B0E] hover:bg-[#14141A] border border-[#38BDF8]/40 text-[#BAE6FD] font-sans font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap"
+                          title={`${liveAddr.formulaLabel}`}
+                        >
+                          <Volume2 className="w-3 h-3 text-[#38BDF8]" />
+                          <span>{isAr ? 'إرسال MIDI' : 'Send MIDI'}</span>
+                        </button>
                         {totalLinkedCount > 0 ? (
                           <>
                             <span className="px-2 py-0.5 rounded bg-[#38BDF8]/15 text-[#BAE6FD]">
@@ -4127,6 +4513,22 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               )}
             </div>
 
+            {/* Modal Lazy Read Progress Bar */}
+            {sourceLoadProgress && (
+              <div className="space-y-1 pt-1">
+                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#BAE6FD] gap-2">
+                  <span className="truncate">{sourceLoadProgress.label}</span>
+                  <span className="shrink-0">{sourceLoadProgress.percent}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#050507] overflow-hidden">
+                  <div
+                    className="h-full bg-[#38BDF8]"
+                    style={{ width: `${Math.min(100, Math.max(0, sourceLoadProgress.percent))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Footer Action */}
             <div className="pt-2.5 flex flex-wrap items-center justify-between gap-2">
               <label className="inline-flex items-center gap-1.5 text-[11px] text-[#BAE6FD] cursor-pointer select-none">
@@ -4145,7 +4547,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
 
               <button
                 type="button"
-                disabled={selectedIndividualSoundIds.size === 0}
+                disabled={selectedIndividualSoundIds.size === 0 || isLoadingSource}
                 onClick={handleCopySelectedIndividualSounds}
                 className="hardware-keycap-gold active-press px-4 py-2 rounded-xl text-[#0B0D12] font-black text-xs inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
               >

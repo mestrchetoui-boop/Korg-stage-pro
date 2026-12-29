@@ -2,6 +2,34 @@ import JSZip from 'jszip';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { indexZipCentralDirectory } from './lazyZipReader';
+import {
+  KorgParserModelFamily,
+  KorgSetBankType,
+  KorgSetItemCategory,
+  calculateKorgModelMidiAddress,
+  classifyKorgPathForAllModels,
+  cleanExtractedKorgName,
+  detectKorgSetModelFamily,
+  extractStrictSlotsFromKorgBinary,
+  parseBankLocationFromPath,
+  resolveSetEffectiveModelFamily,
+} from './korgModelSetParser';
+export {
+  calculateKorgModelMidiAddress,
+  getKorgModelParserSpec,
+  getKorgParserFamily,
+  parseBankLocationFromPath,
+  resolveSetEffectiveModelFamily,
+} from './korgModelSetParser';
+export type {
+  KorgBankLocation,
+  KorgModelMidiAddress,
+  KorgModelParserSpec,
+  KorgParserModelFamily,
+  KorgSetBankType,
+  KorgSetItemCategory,
+} from './korgModelSetParser';
 
 export type KorgTargetModelId = 'pa3x' | 'pa4x' | 'pa5x' | 'pa600' | 'pa700' | 'pa900' | 'pa1000';
 
@@ -113,6 +141,14 @@ export interface KorgHeaderInspection {
   compressionNoteEn: string | null;
 }
 
+export interface SetLoadProgress {
+  current: number;
+  total: number;
+  percent: number;
+  phase: 'index' | 'pcg' | 'extract' | 'done';
+  label: string;
+}
+
 export interface KorgSetFileEntry {
   id: string;
   folder: KorgFolderName | 'OTHER';
@@ -125,6 +161,11 @@ export interface KorgSetFileEntry {
   contentHash: string;
   header: KorgHeaderInspection;
   sourceSetName?: string;
+  originalFolderTag?: string;
+  isLazy?: boolean;
+  lazyLoadBytes?: () => Promise<Uint8Array>;
+  isCorrupted?: boolean;
+  corruptedReason?: string;
 }
 
 export interface LoadedKorgSet {
@@ -134,6 +175,11 @@ export interface LoadedKorgSet {
   ignoredHiddenCount: number;
   files: KorgSetFileEntry[];
   totalBytes: number;
+  isKronosSet?: boolean;
+  detectedModelFamily?: KorgParserModelFamily;
+  detectedModelId?: KorgTargetModelId;
+  detectedModelEvidence?: string;
+  corruptedFiles?: string[];
 }
 
 export interface TargetKorgSet {
@@ -192,7 +238,15 @@ export interface IndividualSoundEntry {
   bankLabel: string;
   locationLabel: string;
   name: string;
-  slotKind?: 'sound' | 'combi';
+  slotKind?: 'sound' | 'combi' | 'style';
+  bankType?: KorgSetBankType;
+  bankIndex?: number; // 1-based (e.g. USER01 -> 1)
+  slotNumber1to32?: number; // 1..32
+  pageNumber?: number; // 1..4
+  posInPage?: number; // 1..8
+  itemCategory?: KorgSetItemCategory;
+  sourceChunkTag?: string;
+  midiFormulaLabel?: string;
   byteOffset: number;
   byteLength: number;
   nameByteOffset: number;
@@ -205,6 +259,11 @@ export interface IndividualSoundEntry {
 export interface IndividualSoundInspectionResult {
   entry: KorgSetFileEntry;
   bankLabel: string;
+  bankType?: KorgSetBankType;
+  bankIndex?: number;
+  itemCategory?: KorgSetItemCategory;
+  modelId?: KorgTargetModelId;
+  modelFamily?: KorgParserModelFamily;
   msb: number;
   lsb: number;
   sounds: IndividualSoundEntry[];
@@ -273,6 +332,117 @@ function fnv1aHash(bytes: Uint8Array): string {
     h2 = Math.imul(h2, 0x85ebca6b);
   }
   return `${bytes.length.toString(16)}_${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}`;
+}
+
+function fnv1aHashString(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
+const LAZY_ALWAYS_EXTS = new Set(['KSF', 'PCM', 'WAV', 'AIF', 'AIFF', 'MP3', 'FLAC', 'OGG', 'M4A']);
+const LAZY_KRONOS_EXTS = new Set(['KMP', 'SNG', 'KSC']);
+const EAGER_PROGRAM_EXTS = new Set(['PCG', 'PRG', 'PRF', 'KBD', 'KST', 'CMB', 'STY', 'SND']);
+
+function detectKronosFromPaths(rawPaths: string[], setName: string): boolean {
+  if (/kronos|nautilus|oasys/i.test(setName)) return true;
+  for (const p of rawPaths) {
+    const ext = getFileExtension(p);
+    if (ext === 'KSF' || ext === 'KSC' || ext === 'SNG') return true;
+    if (/kronos|nautilus|oasys/i.test(p)) return true;
+  }
+  return false;
+}
+
+function shouldLazyLoadEntry(
+  ext: string,
+  sizeBytes: number,
+  isKronosArchive: boolean
+): boolean {
+  // Always keep heavy sample/audio payloads (.KSF/.PCM/.WAV) lazy in RAM
+  if (LAZY_ALWAYS_EXTS.has(ext)) return true;
+  // In Kronos sets, also keep .KMP/.SNG/.KSC lazy so initial open reads ONLY index + .PCG
+  if (isKronosArchive && LAZY_KRONOS_EXTS.has(ext)) return true;
+  // For non-program files larger than 2 MB, also load lazily to protect mobile WebView RAM
+  if (!EAGER_PROGRAM_EXTS.has(ext) && sizeBytes > 2 * 1024 * 1024) return true;
+  return false;
+}
+
+function buildLazyEntry(
+  rawRelPath: string,
+  sizeBytes: number,
+  sourceSetName: string,
+  isKronosArchive: boolean,
+  lazyLoadBytes: () => Promise<Uint8Array>
+): KorgSetFileEntry {
+  const cleanSegments = rawRelPath
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter((s) => Boolean(s) && s !== '.' && s !== '..');
+  const fileName = cleanSegments[cleanSegments.length - 1] || 'FILE.BIN';
+  const { folder, normalizedRelPath, originalFolderTag } = classifyFolderFromSegments(cleanSegments, fileName);
+  const ext = getFileExtension(fileName);
+  const safeSize = Math.max(0, Math.round(Number(sizeBytes) || 0));
+  const pathHash = fnv1aHashString(cleanSegments.join('/'));
+
+  return {
+    id: `${normalizedRelPath}::lazy_${safeSize.toString(16)}_${pathHash}`,
+    folder,
+    relativePath: normalizedRelPath,
+    originalPath: cleanSegments.join('/'),
+    fileName,
+    ext,
+    sizeBytes: safeSize,
+    bytes: new Uint8Array(0),
+    contentHash: `lazy_${safeSize.toString(16)}_${pathHash}`,
+    header: {
+      magic: isKronosArchive ? 'KRON' : ext || 'LAZY',
+      headerHex32: '',
+      detectedModelHint: isKronosArchive ? 'Korg Kronos' : null,
+      isPa4xCompressedOrEncrypted: false,
+      compressionNoteAr: null,
+      compressionNoteEn: null,
+    },
+    sourceSetName,
+    originalFolderTag,
+    isLazy: true,
+    lazyLoadBytes,
+  };
+}
+
+export function isEntryLazyUnloaded(entry: KorgSetFileEntry): boolean {
+  return Boolean(entry.isLazy && entry.bytes.byteLength === 0 && entry.lazyLoadBytes);
+}
+
+/**
+ * Loads raw binary bytes for a single KorgSetFileEntry strictly on demand.
+ * IMPORTANT: Does NOT store the bytes back onto `entry.bytes` for lazy entries,
+ * allowing iPhone/Android garbage collectors to reclaim RAM immediately after
+ * finishing each sound.
+ */
+export async function loadEntryBytesOnDemand(entry: KorgSetFileEntry): Promise<Uint8Array> {
+  if (entry.bytes && entry.bytes.byteLength > 0) {
+    return entry.bytes;
+  }
+  if (!entry.lazyLoadBytes) {
+    return entry.bytes || new Uint8Array(0);
+  }
+  try {
+    const loaded = await entry.lazyLoadBytes();
+    return loaded;
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Corrupted or unreadable file';
+    throw new Error(`تعذر قراءة الملف "${entry.fileName}": ${detail}`);
+  }
+}
+
+function yieldToUiThread(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
 }
 
 function readAsciiRange(bytes: Uint8Array, start: number, len: number): string {
@@ -376,39 +546,8 @@ export function inspectKorgFileHeader(
 function classifyFolderFromSegments(
   segments: string[],
   fileName: string
-): { folder: KorgFolderName | 'OTHER'; normalizedRelPath: string } {
-  const upperFolders = new Set<string>(KORG_CANONICAL_FOLDERS);
-  for (let i = 0; i < segments.length - 1; i++) {
-    const segUpper = segments[i].toUpperCase();
-    if (segUpper === 'KEYBOARDSET' || segUpper === 'KEYBSET') {
-      const subSegments = segments.slice(i + 1);
-      return {
-        folder: 'PERFORM',
-        normalizedRelPath: `PERFORM/${subSegments.join('/')}`,
-      };
-    }
-    if (upperFolders.has(segUpper)) {
-      const subSegments = segments.slice(i + 1);
-      return {
-        folder: segUpper as KorgFolderName,
-        normalizedRelPath: `${segUpper}/${subSegments.join('/')}`,
-      };
-    }
-  }
-
-  const ext = getFileExtension(fileName);
-  if (ext === 'STY') return { folder: 'STYLE', normalizedRelPath: `STYLE/${fileName}` };
-  if (ext === 'PCG' || ext === 'PRG') return { folder: 'SOUND', normalizedRelPath: `SOUND/${fileName}` };
-  if (ext === 'PRF' || ext === 'KST' || ext === 'CMB') return { folder: 'PERFORM', normalizedRelPath: `PERFORM/${fileName}` };
-  if (ext === 'PAD') return { folder: 'PAD', normalizedRelPath: `PAD/${fileName}` };
-  if (ext === 'KMP' || ext === 'KSF') return { folder: 'MULTISMP', normalizedRelPath: `MULTISMP/${fileName}` };
-  if (ext === 'PCM') return { folder: 'PCM', normalizedRelPath: `PCM/${fileName}` };
-  if (ext === 'GBL') return { folder: 'GLOBAL', normalizedRelPath: `GLOBAL/${fileName}` };
-
-  return {
-    folder: 'OTHER',
-    normalizedRelPath: segments.join('/'),
-  };
+): { folder: KorgFolderName | 'OTHER'; normalizedRelPath: string; originalFolderTag: string } {
+  return classifyKorgPathForAllModels(segments, fileName);
 }
 
 function extractSetNameFromPaths(paths: string[], fallbackName: string): string {
@@ -425,6 +564,9 @@ function extractSetNameFromPaths(paths: string[], fallbackName: string): string 
     if (
       firstSeg &&
       firstSeg.toUpperCase() !== 'KEYBOARDSET' &&
+      firstSeg.toUpperCase() !== 'KBDSET' &&
+      firstSeg.toUpperCase() !== 'KEYBSET' &&
+      firstSeg.toUpperCase() !== 'PERFORMANCE' &&
       !KORG_CANONICAL_FOLDERS.includes(firstSeg.toUpperCase() as KorgFolderName) &&
       !firstSeg.includes('.')
     ) {
@@ -444,7 +586,7 @@ function buildEntryFromRaw(
     .split('/')
     .filter((s) => Boolean(s) && s !== '.' && s !== '..');
   const fileName = cleanSegments[cleanSegments.length - 1] || 'FILE.BIN';
-  const { folder, normalizedRelPath } = classifyFolderFromSegments(cleanSegments, fileName);
+  const { folder, normalizedRelPath, originalFolderTag } = classifyFolderFromSegments(cleanSegments, fileName);
   const ext = getFileExtension(fileName);
   const header = inspectKorgFileHeader(bytes, fileName, folder);
 
@@ -460,6 +602,7 @@ function buildEntryFromRaw(
     contentHash: fnv1aHash(bytes),
     header,
     sourceSetName,
+    originalFolderTag,
   };
 }
 
@@ -475,7 +618,139 @@ function sortSetEntries(entries: KorgSetFileEntry[]): KorgSetFileEntry[] {
   });
 }
 
-export async function readSetFromZip(file: File): Promise<LoadedKorgSet> {
+function getJsZipUncompressedSize(obj: JSZip.JSZipObject): number {
+  const internal = obj as unknown as {
+    _data?: { uncompressedSize?: number; compressedContent?: { length?: number } };
+  };
+  const sz = internal?._data?.uncompressedSize;
+  if (typeof sz === 'number' && Number.isFinite(sz) && sz >= 0) return sz;
+  return 0;
+}
+
+export async function readSetFromZip(
+  file: File,
+  onProgress?: (progress: SetLoadProgress) => void
+): Promise<LoadedKorgSet> {
+  onProgress?.({
+    current: 0,
+    total: 1,
+    percent: 5,
+    phase: 'index',
+    label: `جاري قراءة فهرس الأرشيف: ${file.name}`,
+  });
+
+  // Fast, near-zero RAM path: slice ONLY the ZIP Central Directory directly from the File blob
+  const centralEntries = await indexZipCentralDirectory(file);
+  if (centralEntries && centralEntries.length > 0) {
+    const rawPaths: string[] = [];
+    const validEntries: typeof centralEntries = [];
+    let ignoredHiddenCount = 0;
+
+    for (const meta of centralEntries) {
+      if (meta.isDir) continue;
+      if (isHiddenOsMetadataPath(meta.relativePath)) {
+        ignoredHiddenCount++;
+        continue;
+      }
+      rawPaths.push(meta.relativePath);
+      validEntries.push(meta);
+    }
+
+    if (validEntries.length === 0) {
+      throw new Error('ZIP archive contains no readable Korg SET files.');
+    }
+
+    const setName = extractSetNameFromPaths(rawPaths, file.name);
+    const isKronosSet = detectKronosFromPaths(rawPaths, setName);
+    const files: KorgSetFileEntry[] = [];
+    const corruptedFiles: string[] = [];
+    let totalBytes = 0;
+
+    // Count how many files need eager reads (primarily .PCG program files)
+    const total = validEntries.length;
+    for (let i = 0; i < total; i++) {
+      const meta = validEntries[i];
+      const fileName = meta.relativePath.replace(/\\/g, '/').split('/').pop() || meta.relativePath;
+      const ext = getFileExtension(fileName);
+      const makeLazy = shouldLazyLoadEntry(ext, meta.uncompressedSize, isKronosSet);
+
+      if (makeLazy) {
+        const entry = buildLazyEntry(
+          meta.relativePath,
+          meta.uncompressedSize,
+          setName,
+          isKronosSet,
+          meta.readBytes
+        );
+        files.push(entry);
+        totalBytes += entry.sizeBytes;
+      } else {
+        try {
+          const bytes = await meta.readBytes();
+          const entry = buildEntryFromRaw(meta.relativePath, bytes, setName);
+          files.push(entry);
+          totalBytes += entry.sizeBytes;
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : 'Corrupted entry';
+          corruptedFiles.push(`${fileName}: ${reason}`);
+          const fallback = buildLazyEntry(
+            meta.relativePath,
+            meta.uncompressedSize,
+            setName,
+            isKronosSet,
+            meta.readBytes
+          );
+          fallback.isCorrupted = true;
+          fallback.corruptedReason = reason;
+          files.push(fallback);
+          totalBytes += fallback.sizeBytes;
+        }
+      }
+
+      if (i % 16 === 0 || i === total - 1) {
+        const pct = Math.min(99, Math.round(10 + ((i + 1) / total) * 88));
+        onProgress?.({
+          current: i + 1,
+          total,
+          percent: pct,
+          phase: makeLazy ? 'index' : 'pcg',
+          label: makeLazy ? `فهرسة: ${fileName}` : `قراءة: ${fileName}`,
+        });
+        await yieldToUiThread();
+      }
+    }
+
+    onProgress?.({
+      current: total,
+      total,
+      percent: 100,
+      phase: 'done',
+      label: setName,
+    });
+
+    const modelDetection = detectKorgSetModelFamily(
+      rawPaths,
+      setName,
+      files.map((f) => f.header?.detectedModelHint)
+    );
+
+    return {
+      setName,
+      sourceType: 'zip',
+      loadedAt: Date.now(),
+      ignoredHiddenCount,
+      files: sortSetEntries(files),
+      totalBytes,
+      isKronosSet,
+      detectedModelFamily: modelDetection.family,
+      detectedModelId: modelDetection.detectedModelId,
+      detectedModelEvidence: modelDetection.evidence,
+      corruptedFiles: corruptedFiles.length > 0 ? corruptedFiles : undefined,
+    };
+  }
+
+  // Fallback: JSZip (for ZIP64 or older browsers without DecompressionStream)
+  // Still keeps all .KSF/.PCM/.WAV (and .KMP in Kronos sets) lazy to avoid duplicating uncompressed RAM
   const zip = await JSZip.loadAsync(file);
   const rawPaths: string[] = [];
   const entries: Array<{ path: string; obj: JSZip.JSZipObject }> = [];
@@ -496,15 +771,78 @@ export async function readSetFromZip(file: File): Promise<LoadedKorgSet> {
   }
 
   const setName = extractSetNameFromPaths(rawPaths, file.name);
+  const isKronosSet = detectKronosFromPaths(rawPaths, setName);
   const files: KorgSetFileEntry[] = [];
+  const corruptedFiles: string[] = [];
   let totalBytes = 0;
+  const total = entries.length;
 
-  for (const item of entries) {
-    const bytes = await item.obj.async('uint8array');
-    const entry = buildEntryFromRaw(item.path, bytes, setName);
-    files.push(entry);
-    totalBytes += entry.sizeBytes;
+  for (let i = 0; i < total; i++) {
+    const item = entries[i];
+    const fileName = item.path.replace(/\\/g, '/').split('/').pop() || item.path;
+    const ext = getFileExtension(fileName);
+    const estSize = getJsZipUncompressedSize(item.obj);
+    const makeLazy = shouldLazyLoadEntry(ext, estSize, isKronosSet);
+
+    if (makeLazy) {
+      const entry = buildLazyEntry(
+        item.path,
+        estSize,
+        setName,
+        isKronosSet,
+        () => item.obj.async('uint8array')
+      );
+      files.push(entry);
+      totalBytes += entry.sizeBytes;
+    } else {
+      try {
+        const bytes = await item.obj.async('uint8array');
+        const entry = buildEntryFromRaw(item.path, bytes, setName);
+        files.push(entry);
+        totalBytes += entry.sizeBytes;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : 'Corrupted entry';
+        corruptedFiles.push(`${fileName}: ${reason}`);
+        const fallback = buildLazyEntry(
+          item.path,
+          estSize,
+          setName,
+          isKronosSet,
+          () => item.obj.async('uint8array')
+        );
+        fallback.isCorrupted = true;
+        fallback.corruptedReason = reason;
+        files.push(fallback);
+        totalBytes += fallback.sizeBytes;
+      }
+    }
+
+    if (i % 16 === 0 || i === total - 1) {
+      const pct = Math.min(99, Math.round(10 + ((i + 1) / total) * 88));
+      onProgress?.({
+        current: i + 1,
+        total,
+        percent: pct,
+        phase: makeLazy ? 'index' : 'pcg',
+        label: makeLazy ? `فهرسة: ${fileName}` : `قراءة: ${fileName}`,
+      });
+      await yieldToUiThread();
+    }
   }
+
+  onProgress?.({
+    current: total,
+    total,
+    percent: 100,
+    phase: 'done',
+    label: setName,
+  });
+
+  const modelDetection = detectKorgSetModelFamily(
+    rawPaths,
+    setName,
+    files.map((f) => f.header?.detectedModelHint)
+  );
 
   return {
     setName,
@@ -513,13 +851,19 @@ export async function readSetFromZip(file: File): Promise<LoadedKorgSet> {
     ignoredHiddenCount,
     files: sortSetEntries(files),
     totalBytes,
+    isKronosSet,
+    detectedModelFamily: modelDetection.family,
+    detectedModelId: modelDetection.detectedModelId,
+    detectedModelEvidence: modelDetection.evidence,
+    corruptedFiles: corruptedFiles.length > 0 ? corruptedFiles : undefined,
   };
 }
 
 export async function readSetFromRawEntries(
   rawEntries: Array<{ relativePath: string; file: File }>,
   fallbackName: string,
-  sourceType: 'folder' | 'picker'
+  sourceType: 'folder' | 'picker',
+  onProgress?: (progress: SetLoadProgress) => void
 ): Promise<LoadedKorgSet> {
   const valid: Array<{ relativePath: string; file: File }> = [];
   let ignoredHiddenCount = 0;
@@ -537,21 +881,83 @@ export async function readSetFromRawEntries(
     throw new Error('Selected folder contains no readable Korg SET files.');
   }
 
-  const setName = extractSetNameFromPaths(
-    valid.map((v) => v.relativePath),
-    fallbackName
-  );
+  const rawPaths = valid.map((v) => v.relativePath);
+  const setName = extractSetNameFromPaths(rawPaths, fallbackName);
+  const isKronosSet = detectKronosFromPaths(rawPaths, setName);
 
   const files: KorgSetFileEntry[] = [];
+  const corruptedFiles: string[] = [];
   let totalBytes = 0;
+  const total = valid.length;
 
-  for (const item of valid) {
-    const buf = await item.file.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    const entry = buildEntryFromRaw(item.relativePath, bytes, setName);
-    files.push(entry);
-    totalBytes += entry.sizeBytes;
+  for (let i = 0; i < total; i++) {
+    const item = valid[i];
+    const fileName = item.relativePath.replace(/\\/g, '/').split('/').pop() || item.file.name;
+    const ext = getFileExtension(fileName);
+    const makeLazy = shouldLazyLoadEntry(ext, item.file.size, isKronosSet);
+
+    if (makeLazy) {
+      const fileRef = item.file;
+      const entry = buildLazyEntry(
+        item.relativePath,
+        fileRef.size,
+        setName,
+        isKronosSet,
+        async () => new Uint8Array(await fileRef.arrayBuffer())
+      );
+      files.push(entry);
+      totalBytes += entry.sizeBytes;
+    } else {
+      try {
+        const buf = await item.file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        const entry = buildEntryFromRaw(item.relativePath, bytes, setName);
+        files.push(entry);
+        totalBytes += entry.sizeBytes;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : 'Corrupted file';
+        corruptedFiles.push(`${fileName}: ${reason}`);
+        const fileRef = item.file;
+        const fallback = buildLazyEntry(
+          item.relativePath,
+          fileRef.size,
+          setName,
+          isKronosSet,
+          async () => new Uint8Array(await fileRef.arrayBuffer())
+        );
+        fallback.isCorrupted = true;
+        fallback.corruptedReason = reason;
+        files.push(fallback);
+        totalBytes += fallback.sizeBytes;
+      }
+    }
+
+    if (i % 16 === 0 || i === total - 1) {
+      const pct = Math.min(99, Math.round(((i + 1) / total) * 100));
+      onProgress?.({
+        current: i + 1,
+        total,
+        percent: pct,
+        phase: makeLazy ? 'index' : 'pcg',
+        label: makeLazy ? `فهرسة: ${fileName}` : `قراءة: ${fileName}`,
+      });
+      await yieldToUiThread();
+    }
   }
+
+  onProgress?.({
+    current: total,
+    total,
+    percent: 100,
+    phase: 'done',
+    label: setName,
+  });
+
+  const modelDetection = detectKorgSetModelFamily(
+    rawPaths,
+    setName,
+    files.map((f) => f.header?.detectedModelHint)
+  );
 
   return {
     setName,
@@ -560,13 +966,21 @@ export async function readSetFromRawEntries(
     ignoredHiddenCount,
     files: sortSetEntries(files),
     totalBytes,
+    isKronosSet,
+    detectedModelFamily: modelDetection.family,
+    detectedModelId: modelDetection.detectedModelId,
+    detectedModelEvidence: modelDetection.evidence,
+    corruptedFiles: corruptedFiles.length > 0 ? corruptedFiles : undefined,
   };
 }
 
-export async function readSetFromFileList(fileList: FileList): Promise<LoadedKorgSet> {
+export async function readSetFromFileList(
+  fileList: FileList,
+  onProgress?: (progress: SetLoadProgress) => void
+): Promise<LoadedKorgSet> {
   const arr = Array.from(fileList);
   if (arr.length === 1 && /\.zip$/i.test(arr[0].name)) {
-    return readSetFromZip(arr[0]);
+    return readSetFromZip(arr[0], onProgress);
   }
   const entries = arr.map((file) => ({
     relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
@@ -576,11 +990,12 @@ export async function readSetFromFileList(fileList: FileList): Promise<LoadedKor
     ? stripExt(arr[0].name).replace(/\.set$/i, '')
     : 'KORG_BANK';
   const fallbackSetName = arr.length === 1 ? `${firstStem}.SET` : 'KORG_BANKS.SET';
-  return readSetFromRawEntries(entries, fallbackSetName, 'folder');
+  return readSetFromRawEntries(entries, fallbackSetName, 'folder', onProgress);
 }
 
 export async function readSetFromDirectoryHandle(
-  rootHandle: FileSystemDirectoryHandle
+  rootHandle: FileSystemDirectoryHandle,
+  onProgress?: (progress: SetLoadProgress) => void
 ): Promise<LoadedKorgSet> {
   const collected: Array<{ relativePath: string; file: File }> = [];
 
@@ -598,8 +1013,15 @@ export async function readSetFromDirectoryHandle(
     }
   };
 
+  onProgress?.({
+    current: 0,
+    total: 1,
+    percent: 5,
+    phase: 'index',
+    label: `فهرسة المجلد: ${rootHandle.name}`,
+  });
   await walk(rootHandle, `${rootHandle.name}/`);
-  return readSetFromRawEntries(collected, rootHandle.name, 'picker');
+  return readSetFromRawEntries(collected, rootHandle.name, 'picker', onProgress);
 }
 
 export function createEmptyTargetSet(setName: string = 'MY_CUSTOM.SET'): TargetKorgSet {
@@ -730,7 +1152,11 @@ export function resolveDependenciesFromSourceSet(
   const getKmpTokens = (kmp: KorgSetFileEntry) => {
     let cached = kmpTokenCache.get(kmp.relativePath);
     if (!cached) {
-      cached = extractBinaryReferenceTokens(kmp.bytes);
+      // Never touch empty lazy buffers during synchronous scan
+      cached =
+        kmp.bytes && kmp.bytes.byteLength > 0
+          ? extractBinaryReferenceTokens(kmp.bytes)
+          : { tokensUpper: new Set<string>(), explicitRefsUpper: new Set<string>() };
       kmpTokenCache.set(kmp.relativePath, cached);
     }
     return cached;
@@ -863,6 +1289,237 @@ export function resolveDependenciesFromSourceSet(
 }
 
 /**
+ * Low-RAM On-Demand Dependency Resolver & Hydrator.
+ * Reads ONLY the .KMP and .KSF/.PCM/.WAV files referenced by the selected sound(s) / primary entries
+ * without loading unrelated samples into RAM. Preserves ALL original filenames, sample numbers,
+ * indexes, and verbatim binary bytes (never truncates layers/zones).
+ */
+export async function resolveAndLoadDependenciesAsync(
+  sourceSet: LoadedKorgSet,
+  primaryEntries: KorgSetFileEntry[],
+  hydratedBytesByPath: Map<string, Uint8Array> = new Map(),
+  onProgress?: (progress: SetLoadProgress) => void
+): Promise<{
+  kmpFiles: KorgSetFileEntry[];
+  pcmFiles: KorgSetFileEntry[];
+  hydratedBytesByPath: Map<string, Uint8Array>;
+  corruptedFiles: string[];
+}> {
+  const corruptedFiles: string[] = [];
+
+  const getBytesSafe = async (entry: KorgSetFileEntry): Promise<Uint8Array> => {
+    const existing = hydratedBytesByPath.get(entry.relativePath);
+    if (existing) return existing;
+    if (entry.bytes && entry.bytes.byteLength > 0) {
+      hydratedBytesByPath.set(entry.relativePath, entry.bytes);
+      return entry.bytes;
+    }
+    const loaded = await loadEntryBytesOnDemand(entry);
+    hydratedBytesByPath.set(entry.relativePath, loaded);
+    return loaded;
+  };
+
+  // 1. Hydrate primary entries (e.g., selected .PCG / .KMP / .PRF)
+  for (let i = 0; i < primaryEntries.length; i++) {
+    try {
+      await getBytesSafe(primaryEntries[i]);
+    } catch (err) {
+      corruptedFiles.push(`${primaryEntries[i].fileName}: ${err instanceof Error ? err.message : 'Error'}`);
+    }
+  }
+
+  // 2. Build token set from hydrated primary entries
+  const sourceKmpOnly = sourceSet.files.filter((f) => f.ext === 'KMP');
+  const sourceKsfAndKmp = sourceSet.files.filter(
+    (f) => f.folder === 'MULTISMP' || f.ext === 'KMP' || f.ext === 'KSF'
+  );
+  const sourcePcmFiles = sourceSet.files.filter(
+    (f) => f.folder === 'PCM' || f.ext === 'PCM' || f.ext === 'WAV' || f.ext === 'AIF' || f.ext === 'AIFF'
+  );
+
+  const combinedTokens = new Set<string>();
+  const combinedExplicit = new Set<string>();
+  const primaryParents = new Set<string>();
+  const primaryStems = new Set<string>();
+
+  for (const primary of primaryEntries) {
+    const baseUpper = stripExt(primary.fileName).toLocaleUpperCase('en');
+    if (baseUpper.length >= 3 && !IGNORED_NOISE_TOKENS.has(baseUpper)) {
+      combinedTokens.add(baseUpper);
+    }
+    const stem = getCommonAlphaStemUpper(primary.fileName);
+    if (stem.length >= 4 && !IGNORED_NOISE_TOKENS.has(stem)) {
+      primaryStems.add(stem);
+    }
+    const parent = getParentFolderUpper(primary);
+    if (parent && !KORG_CANONICAL_FOLDERS.includes(parent as KorgFolderName) && !/\.SET$/i.test(parent)) {
+      primaryParents.add(parent);
+    }
+    const bytes = hydratedBytesByPath.get(primary.relativePath);
+    if (bytes && bytes.byteLength > 0) {
+      const { tokensUpper, explicitRefsUpper } = extractBinaryReferenceTokens(bytes);
+      tokensUpper.forEach((t) => combinedTokens.add(t));
+      explicitRefsUpper.forEach((e) => combinedExplicit.add(e));
+    }
+  }
+
+  // 3. Match candidate .KMP files first (lightweight), and lazily read ONLY matched .KMP files
+  //    to discover ALL linked .KSF / .PCM / .WAV files by their exact original filenames/numbers.
+  const matchedKmpMap = new Map<string, KorgSetFileEntry>();
+  const matchedPcmMap = new Map<string, KorgSetFileEntry>();
+
+  for (const kmp of sourceKsfAndKmp) {
+    const kmpNameUpper = kmp.fileName.toLocaleUpperCase('en');
+    const kmpBaseUpper = stripExt(kmp.fileName).toLocaleUpperCase('en');
+    const kmpParent = getParentFolderUpper(kmp);
+    const kmpStem = getCommonAlphaStemUpper(kmp.fileName);
+
+    const directMatch =
+      combinedExplicit.has(kmpNameUpper) ||
+      combinedExplicit.has(kmpBaseUpper) ||
+      (kmpParent.length > 0 && primaryParents.has(kmpParent)) ||
+      (kmpStem.length >= 4 && primaryStems.has(kmpStem)) ||
+      (kmpBaseUpper.length >= 4 &&
+        !IGNORED_NOISE_TOKENS.has(kmpBaseUpper) &&
+        combinedTokens.has(kmpBaseUpper));
+
+    if (directMatch) {
+      matchedKmpMap.set(kmp.relativePath, kmp);
+    }
+  }
+
+  // If no direct name match found yet, scan small .KMP headers only (never .KSF!) lazily
+  if (matchedKmpMap.size === 0 && sourceKmpOnly.length > 0) {
+    const kmpScanList = sourceKmpOnly.slice(0, 64);
+    for (let i = 0; i < kmpScanList.length; i++) {
+      const kmp = kmpScanList[i];
+      onProgress?.({
+        current: i + 1,
+        total: kmpScanList.length,
+        percent: Math.round(((i + 1) / kmpScanList.length) * 35),
+        phase: 'extract',
+        label: `فحص ربط Multisample: ${kmp.fileName}`,
+      });
+      try {
+        const kb = await getBytesSafe(kmp);
+        const kt = extractBinaryReferenceTokens(kb);
+        let shared = false;
+        for (const tok of kt.tokensUpper) {
+          if (tok.length >= 5 && combinedTokens.has(tok)) {
+            shared = true;
+            break;
+          }
+        }
+        if (shared) {
+          matchedKmpMap.set(kmp.relativePath, kmp);
+        }
+      } catch (err) {
+        corruptedFiles.push(`${kmp.fileName}: ${err instanceof Error ? err.message : 'Error'}`);
+      }
+      if (i % 8 === 0) await yieldToUiThread();
+    }
+  }
+
+  // 4. Hydrate matched .KMP files and follow ALL transitive references to .KSF / .PCM / .WAV
+  const searchTokens = new Set<string>(combinedTokens);
+  const searchExplicit = new Set<string>(combinedExplicit);
+  const searchStems = new Set<string>(primaryStems);
+  const searchParents = new Set<string>(primaryParents);
+
+  const initialKmpEntries = Array.from(matchedKmpMap.values());
+  for (let i = 0; i < initialKmpEntries.length; i++) {
+    const kmp = initialKmpEntries[i];
+    if (kmp.ext === 'KMP' || kmp.ext === 'KSC') {
+      try {
+        const kb = await getBytesSafe(kmp);
+        const kt = extractBinaryReferenceTokens(kb);
+        kt.tokensUpper.forEach((t) => searchTokens.add(t));
+        kt.explicitRefsUpper.forEach((e) => searchExplicit.add(e));
+      } catch (err) {
+        corruptedFiles.push(`${kmp.fileName}: ${err instanceof Error ? err.message : 'Error'}`);
+      }
+    }
+    const kbName = stripExt(kmp.fileName).toLocaleUpperCase('en');
+    if (kbName.length >= 3 && !IGNORED_NOISE_TOKENS.has(kbName)) searchTokens.add(kbName);
+    const stem = getCommonAlphaStemUpper(kmp.fileName);
+    if (stem.length >= 4 && !IGNORED_NOISE_TOKENS.has(stem)) searchStems.add(stem);
+    const parent = getParentFolderUpper(kmp);
+    if (parent && !KORG_CANONICAL_FOLDERS.includes(parent as KorgFolderName) && !/\.SET$/i.test(parent)) {
+      searchParents.add(parent);
+    }
+  }
+
+  // Transitive .KSF lookup (all linked zones, zero truncation)
+  for (const ksf of sourceKsfAndKmp) {
+    if (matchedKmpMap.has(ksf.relativePath)) continue;
+    const ksfNameUpper = ksf.fileName.toLocaleUpperCase('en');
+    const ksfBaseUpper = stripExt(ksf.fileName).toLocaleUpperCase('en');
+    const ksfParent = getParentFolderUpper(ksf);
+    const ksfStem = getCommonAlphaStemUpper(ksf.fileName);
+    if (
+      searchExplicit.has(ksfNameUpper) ||
+      searchExplicit.has(ksfBaseUpper) ||
+      (ksfParent.length > 0 && searchParents.has(ksfParent)) ||
+      (ksfStem.length >= 4 && searchStems.has(ksfStem)) ||
+      (ksfBaseUpper.length >= 4 && !IGNORED_NOISE_TOKENS.has(ksfBaseUpper) && searchTokens.has(ksfBaseUpper))
+    ) {
+      matchedKmpMap.set(ksf.relativePath, ksf);
+    }
+  }
+
+  // Match .PCM / .WAV / .AIFF
+  for (const pcm of sourcePcmFiles) {
+    const pcmNameUpper = pcm.fileName.toLocaleUpperCase('en');
+    const pcmBaseUpper = stripExt(pcm.fileName).toLocaleUpperCase('en');
+    const pcmParent = getParentFolderUpper(pcm);
+    const pcmStem = getCommonAlphaStemUpper(pcm.fileName);
+    if (
+      searchExplicit.has(pcmNameUpper) ||
+      searchExplicit.has(pcmBaseUpper) ||
+      (pcmParent.length > 0 && searchParents.has(pcmParent)) ||
+      (pcmStem.length >= 4 && searchStems.has(pcmStem)) ||
+      (pcmBaseUpper.length >= 4 && !IGNORED_NOISE_TOKENS.has(pcmBaseUpper) && searchTokens.has(pcmBaseUpper))
+    ) {
+      matchedPcmMap.set(pcm.relativePath, pcm);
+    }
+  }
+
+  // 5. Stream-load ALL matched .KMP / .KSF / .PCM files on demand with progress bar
+  const allToHydrate = [
+    ...Array.from(matchedKmpMap.values()),
+    ...Array.from(matchedPcmMap.values()),
+  ];
+  const uniqueToHydrate = Array.from(new Map(allToHydrate.map((e) => [e.relativePath, e])).values());
+
+  for (let i = 0; i < uniqueToHydrate.length; i++) {
+    const dep = uniqueToHydrate[i];
+    if (!hydratedBytesByPath.has(dep.relativePath)) {
+      try {
+        await getBytesSafe(dep);
+      } catch (err) {
+        corruptedFiles.push(`${dep.fileName}: ${err instanceof Error ? err.message : 'Error'}`);
+      }
+    }
+    const pct = Math.min(99, Math.round(35 + ((i + 1) / Math.max(1, uniqueToHydrate.length)) * 63));
+    onProgress?.({
+      current: i + 1,
+      total: uniqueToHydrate.length,
+      percent: pct,
+      phase: 'extract',
+      label: `جلب عينة: ${dep.fileName}`,
+    });
+    if (i % 4 === 0) await yieldToUiThread();
+  }
+
+  return {
+    kmpFiles: Array.from(matchedKmpMap.values()),
+    pcmFiles: Array.from(matchedPcmMap.values()),
+    hydratedBytesByPath,
+    corruptedFiles,
+  };
+}
+
+/**
  * Resolves unique non-overwriting filename inside a Korg folder (e.g. USER01.STY -> USER02.STY).
  */
 function resolveNonCollidingPath(
@@ -921,7 +1578,8 @@ export function copyItemsIntoTargetSet(
   target: TargetKorgSet,
   sourceSet: LoadedKorgSet,
   selectedPaths: string[],
-  includeDependencies: boolean = true
+  includeDependencies: boolean = true,
+  hydratedBytesByPath?: Map<string, Uint8Array>
 ): { nextTarget: TargetKorgSet; summary: CopySummary } {
   const selectedSet = new Set(selectedPaths);
   const primaryEntries = sourceSet.files.filter((f) => selectedSet.has(f.relativePath));
@@ -947,9 +1605,13 @@ export function copyItemsIntoTargetSet(
   let reusedDuplicateDepsCount = 0;
 
   const insertEntry = (entry: KorgSetFileEntry, isDependency: boolean): boolean => {
+    const rawBytes = hydratedBytesByPath?.get(entry.relativePath) ?? entry.bytes;
+    const effectiveHash =
+      rawBytes.byteLength > 0 && entry.isLazy ? fnv1aHash(rawBytes) : entry.contentHash;
+
     if (isDependency) {
       const folderHashes = existingHashesByFolder.get(entry.folder);
-      if (folderHashes && folderHashes.has(entry.contentHash)) {
+      if (folderHashes && folderHashes.has(effectiveHash)) {
         reusedDuplicateDepsCount++;
         return false;
       }
@@ -964,15 +1626,25 @@ export function copyItemsIntoTargetSet(
     if (!existingHashesByFolder.has(entry.folder)) {
       existingHashesByFolder.set(entry.folder, new Set());
     }
-    existingHashesByFolder.get(entry.folder)!.add(entry.contentHash);
+    existingHashesByFolder.get(entry.folder)!.add(effectiveHash);
 
-    const clonedBytes = new Uint8Array(entry.bytes);
+    const clonedBytes = new Uint8Array(rawBytes);
+    const effectiveHeader =
+      entry.isLazy && clonedBytes.byteLength > 0
+        ? inspectKorgFileHeader(clonedBytes, resolved.fileName, entry.folder)
+        : entry.header;
+
     nextFiles.push({
       ...entry,
-      id: `${resolved.relativePath}::${entry.contentHash}::${nextFiles.length}`,
+      id: `${resolved.relativePath}::${effectiveHash}::${nextFiles.length}`,
       relativePath: resolved.relativePath,
       fileName: resolved.fileName,
+      sizeBytes: clonedBytes.byteLength,
       bytes: clonedBytes,
+      contentHash: effectiveHash,
+      header: effectiveHeader,
+      isLazy: false,
+      lazyLoadBytes: undefined,
     });
     return true;
   };
@@ -1012,6 +1684,97 @@ export function copyItemsIntoTargetSet(
       reusedDuplicateDepsCount,
       renamedCollisions,
     },
+  };
+}
+
+/**
+ * Async low-RAM copy that lazily hydrates ONLY the selected files and ALL their linked
+ * .KMP / .KSF / .PCM dependencies verbatim (never modifying indexes or numbers).
+ */
+export async function copyItemsIntoTargetSetAsync(
+  target: TargetKorgSet,
+  sourceSet: LoadedKorgSet,
+  selectedPaths: string[],
+  includeDependencies: boolean = true,
+  onProgress?: (progress: SetLoadProgress) => void
+): Promise<{ nextTarget: TargetKorgSet; summary: CopySummary; corruptedFiles: string[] }> {
+  const selectedSet = new Set(selectedPaths);
+  const primaryEntries = sourceSet.files.filter((f) => selectedSet.has(f.relativePath));
+  const hydratedBytesByPath = new Map<string, Uint8Array>();
+  const corruptedFiles: string[] = [];
+
+  for (let i = 0; i < primaryEntries.length; i++) {
+    const p = primaryEntries[i];
+    onProgress?.({
+      current: i + 1,
+      total: primaryEntries.length,
+      percent: Math.round(((i + 1) / Math.max(1, primaryEntries.length)) * 30),
+      phase: 'extract',
+      label: `جلب ملف: ${p.fileName}`,
+    });
+    try {
+      const b = await loadEntryBytesOnDemand(p);
+      hydratedBytesByPath.set(p.relativePath, b);
+    } catch (err) {
+      corruptedFiles.push(`${p.fileName}: ${err instanceof Error ? err.message : 'Error'}`);
+    }
+  }
+
+  let extraDepPaths: string[] = [];
+  if (includeDependencies && primaryEntries.length > 0) {
+    const depCandidates = primaryEntries.filter(
+      (f) =>
+        f.folder === 'SOUND' ||
+        f.folder === 'STYLE' ||
+        f.folder === 'PAD' ||
+        f.folder === 'PERFORM' ||
+        f.ext === 'KMP' ||
+        f.ext === 'KSC' ||
+        f.ext === 'SNG'
+    );
+    if (depCandidates.length > 0) {
+      const deps = await resolveAndLoadDependenciesAsync(
+        sourceSet,
+        depCandidates,
+        hydratedBytesByPath,
+        onProgress
+      );
+      corruptedFiles.push(...deps.corruptedFiles);
+      extraDepPaths = [
+        ...deps.kmpFiles.map((k) => k.relativePath),
+        ...deps.pcmFiles.map((p) => p.relativePath),
+      ];
+    }
+  }
+
+  const allPaths = Array.from(new Set([...selectedPaths, ...extraDepPaths]));
+  const res = copyItemsIntoTargetSet(target, sourceSet, allPaths, false, hydratedBytesByPath);
+
+  onProgress?.({
+    current: allPaths.length,
+    total: allPaths.length,
+    percent: 100,
+    phase: 'done',
+    label: target.setName,
+  });
+
+  // Update summary dep counts accurately when hydrated asynchronously
+  const primaryCount = primaryEntries.length;
+  const depEntries = sourceSet.files.filter(
+    (f) => !selectedSet.has(f.relativePath) && extraDepPaths.includes(f.relativePath)
+  );
+  const kmpCount = depEntries.filter((f) => f.folder === 'MULTISMP' || f.ext === 'KMP' || f.ext === 'KSF').length;
+  const pcmCount = depEntries.filter((f) => f.folder === 'PCM' || f.ext === 'PCM' || f.ext === 'WAV').length;
+
+  return {
+    nextTarget: res.nextTarget,
+    summary: {
+      ...res.summary,
+      copiedPrimaryCount: Math.min(res.summary.copiedPrimaryCount, primaryCount),
+      copiedKmpCount: kmpCount,
+      copiedPcmCount: pcmCount,
+    },
+    corruptedFiles,
   };
 }
 
@@ -1129,7 +1892,7 @@ export function patchKorgHeaderFirst32Bytes(
   const isPatchableType =
     entry.ext === 'STY' || entry.ext === 'PCG' || entry.ext === 'PRF' || entry.ext === 'KST';
 
-  if (!isPatchableType || patchedBytes.length < 16) {
+  if (isEntryLazyUnloaded(entry) || !isPatchableType || patchedBytes.length < 16) {
     return {
       patchedBytes,
       report: {
@@ -1138,7 +1901,9 @@ export function patchKorgHeaderFirst32Bytes(
         wasPatched: false,
         beforeHex,
         afterHex: beforeHex,
-        note: 'Binary PCM/KMP/Global preserved verbatim',
+        note: isEntryLazyUnloaded(entry)
+          ? 'Lazy on-demand file (loaded only when selected)'
+          : 'Binary PCM/KMP/Global preserved verbatim',
       },
     };
   }
@@ -1261,7 +2026,11 @@ export function triggerWebBlobDownload(blob: Blob, filename: string): void {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setTimeout(() => {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {}
+  }, 1500);
 }
 
 export async function writeTargetSetToDirectoryHandle(
@@ -1318,24 +2087,34 @@ const SOUND_NAME_NOISE_TOKENS = new Set([
   'INIT PROGRAM', 'INIT COMBI', 'INIT DRUM KIT', 'NO ASSIGN', 'NEW_SAMPLE',
 ]);
 
-function inferBankCoordinatesFromEntry(entry: KorgSetFileEntry): {
+function inferBankCoordinatesFromEntry(
+  entry: KorgSetFileEntry,
+  sourceSet?: LoadedKorgSet | null,
+  targetModelOverride?: KorgTargetModelId | null
+): {
   bankLabel: string;
+  bankType: KorgSetBankType;
+  bankIndex: number;
+  itemCategory: KorgSetItemCategory;
+  modelId: KorgTargetModelId;
+  modelFamily: KorgParserModelFamily;
   msb: number;
   lsb: number;
 } {
-  const upper = entry.fileName.toUpperCase();
-  if (entry.folder === 'PERFORM' || entry.ext === 'PRF' || entry.ext === 'KST' || entry.ext === 'CMB') {
-    const numMatch = upper.match(/(\d+)/);
-    const idx = numMatch ? Math.max(1, Math.min(16, parseInt(numMatch[1], 10))) : 1;
-    return {
-      bankLabel: `PERFORM ${String(idx).padStart(2, '0')}`,
-      msb: 121,
-      lsb: Math.min(127, 63 + idx),
-    };
-  }
+  const effective = resolveSetEffectiveModelFamily(
+    sourceSet,
+    targetModelOverride ?? sourceSet?.detectedModelId ?? null
+  );
+
+  // Preserve Korg Kronos sample container coordinates verbatim
   if (entry.ext === 'KMP' || entry.ext === 'KSF') {
     return {
       bankLabel: entry.ext === 'KMP' ? 'KRONOS MULTISMP' : 'KRONOS SAMPLE',
+      bankType: 'user',
+      bankIndex: 1,
+      itemCategory: 'sound',
+      modelId: effective.modelId,
+      modelFamily: effective.family,
       msb: 121,
       lsb: 64,
     };
@@ -1343,37 +2122,39 @@ function inferBankCoordinatesFromEntry(entry: KorgSetFileEntry): {
   if (entry.ext === 'KSC' || entry.ext === 'SNG') {
     return {
       bankLabel: entry.ext === 'KSC' ? 'KSC COLLECTION' : 'KRONOS SONG',
+      bankType: 'user',
+      bankIndex: 1,
+      itemCategory: 'performance',
+      modelId: effective.modelId,
+      modelFamily: effective.family,
       msb: 121,
       lsb: 64,
     };
   }
-  if (upper.includes('DK') || upper.includes('DRUM')) {
-    const numMatch = upper.match(/(\d+)/);
-    const idx = numMatch ? Math.max(1, Math.min(8, parseInt(numMatch[1], 10))) : 1;
-    return {
-      bankLabel: `USER DK ${String(idx).padStart(2, '0')}`,
-      msb: 120,
-      lsb: Math.min(127, 63 + idx),
-    };
-  }
-  const userMatch = upper.match(/USER\s*0?(\d+)/);
-  if (userMatch) {
-    const idx = Math.max(1, Math.min(16, parseInt(userMatch[1], 10)));
-    return {
-      bankLabel: `USER ${String(idx).padStart(2, '0')}`,
-      msb: 121,
-      lsb: Math.min(127, 63 + idx),
-    };
-  }
+
+  const loc = parseBankLocationFromPath(entry, effective.modelId, 1);
+  const addr = calculateKorgModelMidiAddress(
+    effective.modelId,
+    loc.itemCategory,
+    loc.bankType,
+    loc.bankIndex,
+    1
+  );
+
   return {
-    bankLabel: stripExt(entry.fileName).toUpperCase().slice(0, 14) || 'USER 01',
-    msb: 121,
-    lsb: 64,
+    bankLabel: loc.bankLabel,
+    bankType: loc.bankType,
+    bankIndex: loc.bankIndex,
+    itemCategory: loc.itemCategory,
+    modelId: effective.modelId,
+    modelFamily: effective.family,
+    msb: addr.msb,
+    lsb: addr.lsb,
   };
 }
 
 function isValidExtractedSoundName(raw: string, allow3Chars: boolean = false): boolean {
-  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  const cleaned = cleanExtractedKorgName(raw);
   const minLen = allow3Chars ? 3 : 4;
   if (cleaned.length < minLen || cleaned.length > 24) return false;
   if (!/^[\p{L}\p{N}]/u.test(cleaned)) return false;
@@ -1444,164 +2225,209 @@ function isOffsetInsideSpans(offset: number, spans: Array<{ start: number; end: 
 
 export function inspectIndividualSoundsInBinaryFile(
   entry: KorgSetFileEntry,
-  sourceSet?: LoadedKorgSet | null
+  sourceSet?: LoadedKorgSet | null,
+  targetModelOverride?: KorgTargetModelId | null
 ): IndividualSoundInspectionResult {
   const bytes = entry.bytes;
-  const { bankLabel, msb, lsb } = inferBankCoordinatesFromEntry(entry);
+  const coords = inferBankCoordinatesFromEntry(entry, sourceSet, targetModelOverride);
+  const { bankLabel, bankType, bankIndex, itemCategory, modelId, modelFamily, msb, lsb } = coords;
+  const isKronosSampleEntry =
+    entry.ext === 'KMP' || entry.ext === 'KSF' || entry.ext === 'KSC' || entry.ext === 'SNG';
 
   interface RawSlotCandidate {
     name: string;
     nameByteOffset: number;
     nameByteLength: number;
-    slotKind: 'sound' | 'combi';
+    slotKind: 'sound' | 'combi' | 'style';
+    slotNumber1to32?: number;
+    pageNumber?: number;
+    posInPage?: number;
+    sourceChunkTag?: string;
   }
 
-  const rawCandidates: RawSlotCandidate[] = [];
-  const startOffset = Math.min(bytes.length, 24);
-  const chunkSpans = detectKorgChunkSpans(bytes);
-  const defaultSlotKind: 'sound' | 'combi' =
-    entry.folder === 'PERFORM' || entry.ext === 'PRF' || entry.ext === 'KST' || entry.ext === 'CMB' || entry.ext === 'KSC' || entry.ext === 'SNG'
-      ? 'combi'
-      : 'sound';
+  let filteredSlots: RawSlotCandidate[] = [];
 
-  const inferSlotKindAt = (offset: number): 'sound' | 'combi' => {
-    if (defaultSlotKind === 'combi') return 'combi';
-    if (isOffsetInsideSpans(offset, chunkSpans.combiSpans) && !isOffsetInsideSpans(offset, chunkSpans.programSpans)) {
-      return 'combi';
-    }
-    if (isOffsetInsideSpans(offset, chunkSpans.combiSpans)) {
-      // Inside nested PCG where CBK1 is inside CMB1, more specific check: closest span start wins
-      let bestCombi = -1;
-      let bestProg = -1;
-      for (const s of chunkSpans.combiSpans) {
-        if (offset >= s.start && offset < s.end && s.start > bestCombi) bestCombi = s.start;
-      }
-      for (const s of chunkSpans.programSpans) {
-        if (offset >= s.start && offset < s.end && s.start > bestProg) bestProg = s.start;
-      }
-      if (bestCombi > bestProg) return 'combi';
-    }
-    return 'sound';
-  };
-
-  const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }) : null;
-
-  // Pass 0: Explicit Korg MSP1 / SMP1 header name fields
-  for (const hdr of chunkSpans.headerNameOffsets) {
-    let end = hdr.offset;
-    const maxEnd = Math.min(bytes.length, hdr.offset + hdr.maxLen);
-    while (end < maxEnd && bytes[end] !== 0x00 && bytes[end] >= 0x20) {
-      end++;
-    }
-    if (end > hdr.offset) {
-      const slice = bytes.subarray(hdr.offset, end);
-      const rawText = decoder ? decoder.decode(slice) : readAsciiRange(slice, 0, slice.length);
-      const trimmed = rawText.replace(/\uFFFD+/g, '').trim().replace(/\s+/g, ' ');
-      if (isValidExtractedSoundName(trimmed, true)) {
-        rawCandidates.push({
-          name: trimmed,
-          nameByteOffset: hdr.offset,
-          nameByteLength: end - hdr.offset,
-          slotKind: hdr.kind,
-        });
-      }
-    }
+  if (!isKronosSampleEntry && (
+    entry.folder === 'STYLE' ||
+    entry.folder === 'PERFORM' ||
+    entry.folder === 'SOUND' ||
+    entry.ext === 'STY' ||
+    entry.ext === 'PRF' ||
+    entry.ext === 'KBD' ||
+    entry.ext === 'KST' ||
+    entry.ext === 'PCG' ||
+    entry.ext === 'PRG' ||
+    entry.ext === 'SND'
+  )) {
+    // Strict model-specific Korg chunk header & slot extraction (Pa3X / Pa4X+1000+700 / Pa5X)
+    const strictSlots = extractStrictSlotsFromKorgBinary(entry, modelFamily);
+    filteredSlots = strictSlots.map((s) => ({
+      name: s.name,
+      nameByteOffset: s.nameByteOffset,
+      nameByteLength: s.nameByteLength,
+      slotKind: s.slotKind,
+      slotNumber1to32: s.slotIndex,
+      pageNumber: s.pageNumber,
+      posInPage: s.posInPage,
+      sourceChunkTag: s.sourceChunkTag,
+    }));
   }
 
-  // Pass 1: Null-terminated or space-padded ASCII / UTF-8 sound/combi/sample labels (4..24 chars)
-  const scanLimit = Math.min(bytes.length, 4 * 1024 * 1024);
-  let i = startOffset;
-  while (i < scanLimit) {
-    const b = bytes[i];
-    const isAsciiStart = b >= 0x20 && b <= 0x7e;
-    const isUtf8Lead = b >= 0xc2 && b <= 0xf4;
-    if (isAsciiStart || isUtf8Lead) {
-      const prevByte = i > 0 ? bytes[i - 1] : 0;
-      const insideKnownChunk =
-        isOffsetInsideSpans(i, chunkSpans.programSpans) || isOffsetInsideSpans(i, chunkSpans.combiSpans);
-      const isCleanBoundary = prevByte === 0x00 || prevByte < 0x20 || prevByte > 0x7e || insideKnownChunk;
-      if (isCleanBoundary) {
-        let j = i;
-        while (
-          j < scanLimit &&
-          j - i < 36 &&
-          ((bytes[j] >= 0x20 && bytes[j] <= 0x7e) || (bytes[j] >= 0x80 && bytes[j] <= 0xf4))
-        ) {
-          j++;
+  // Fallback / Kronos path (preserves full Kronos MSP1/SMP1/CMB1/PRG1 inspection untouched)
+  if (filteredSlots.length === 0) {
+    const rawCandidates: RawSlotCandidate[] = [];
+    const startOffset = Math.min(bytes.length, 24);
+    const chunkSpans = detectKorgChunkSpans(bytes);
+    const defaultSlotKind: 'sound' | 'combi' | 'style' =
+      entry.folder === 'STYLE' || entry.ext === 'STY'
+        ? 'style'
+        : entry.folder === 'PERFORM' ||
+          entry.ext === 'PRF' ||
+          entry.ext === 'KBD' ||
+          entry.ext === 'KST' ||
+          entry.ext === 'CMB' ||
+          entry.ext === 'KSC' ||
+          entry.ext === 'SNG'
+        ? 'combi'
+        : 'sound';
+
+    const inferSlotKindAt = (offset: number): 'sound' | 'combi' | 'style' => {
+      if (defaultSlotKind === 'style') return 'style';
+      if (defaultSlotKind === 'combi') return 'combi';
+      if (isOffsetInsideSpans(offset, chunkSpans.combiSpans) && !isOffsetInsideSpans(offset, chunkSpans.programSpans)) {
+        return 'combi';
+      }
+      if (isOffsetInsideSpans(offset, chunkSpans.combiSpans)) {
+        let bestCombi = -1;
+        let bestProg = -1;
+        for (const s of chunkSpans.combiSpans) {
+          if (offset >= s.start && offset < s.end && s.start > bestCombi) bestCombi = s.start;
         }
-        const slice = bytes.subarray(i, j);
-        const rawStr = decoder ? decoder.decode(slice) : readAsciiRange(bytes, i, j - i);
-        const nextByte = j < scanLimit ? bytes[j] : 0x00;
-        const terminatedCleanly =
-          nextByte === 0x00 || nextByte < 0x20 || rawStr.endsWith('  ') || slice.length >= 16;
-        const trimmed = rawStr.replace(/\uFFFD+/g, '').trim().replace(/\s+/g, ' ');
-        if (terminatedCleanly && !rawStr.includes('\uFFFD') && isValidExtractedSoundName(trimmed, false)) {
+        for (const s of chunkSpans.programSpans) {
+          if (offset >= s.start && offset < s.end && s.start > bestProg) bestProg = s.start;
+        }
+        if (bestCombi > bestProg) return 'combi';
+      }
+      return 'sound';
+    };
+
+    const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }) : null;
+
+    // Pass 0: Explicit Korg MSP1 / SMP1 header name fields
+    for (const hdr of chunkSpans.headerNameOffsets) {
+      let end = hdr.offset;
+      const maxEnd = Math.min(bytes.length, hdr.offset + hdr.maxLen);
+      while (end < maxEnd && bytes[end] !== 0x00 && bytes[end] >= 0x20) {
+        end++;
+      }
+      if (end > hdr.offset) {
+        const slice = bytes.subarray(hdr.offset, end);
+        const rawText = decoder ? decoder.decode(slice) : readAsciiRange(slice, 0, slice.length);
+        const trimmed = cleanExtractedKorgName(rawText);
+        if (isValidExtractedSoundName(trimmed, true)) {
           rawCandidates.push({
             name: trimmed,
-            nameByteOffset: i,
-            nameByteLength: j - i,
-            slotKind: inferSlotKindAt(i),
+            nameByteOffset: hdr.offset,
+            nameByteLength: end - hdr.offset,
+            slotKind: hdr.kind,
           });
+        }
+      }
+    }
+
+    // Pass 1: Null-terminated or space-padded ASCII / UTF-8 labels
+    const scanLimit = Math.min(bytes.length, 4 * 1024 * 1024);
+    let i = startOffset;
+    while (i < scanLimit) {
+      const b = bytes[i];
+      const isAsciiStart = b >= 0x20 && b <= 0x7e;
+      const isUtf8Lead = b >= 0xc2 && b <= 0xf4;
+      if (isAsciiStart || isUtf8Lead) {
+        const prevByte = i > 0 ? bytes[i - 1] : 0;
+        const insideKnownChunk =
+          isOffsetInsideSpans(i, chunkSpans.programSpans) || isOffsetInsideSpans(i, chunkSpans.combiSpans);
+        const isCleanBoundary = prevByte === 0x00 || prevByte < 0x20 || prevByte > 0x7e || insideKnownChunk;
+        if (isCleanBoundary) {
+          let j = i;
+          while (
+            j < scanLimit &&
+            j - i < 36 &&
+            ((bytes[j] >= 0x20 && bytes[j] <= 0x7e) || (bytes[j] >= 0x80 && bytes[j] <= 0xf4))
+          ) {
+            j++;
+          }
+          const slice = bytes.subarray(i, j);
+          const rawStr = decoder ? decoder.decode(slice) : readAsciiRange(bytes, i, j - i);
+          const nextByte = j < scanLimit ? bytes[j] : 0x00;
+          const terminatedCleanly =
+            nextByte === 0x00 || nextByte < 0x20 || rawStr.endsWith('  ') || slice.length >= 16;
+          const trimmed = cleanExtractedKorgName(rawStr);
+          if (terminatedCleanly && !rawStr.includes('\uFFFD') && isValidExtractedSoundName(trimmed, false)) {
+            rawCandidates.push({
+              name: trimmed,
+              nameByteOffset: i,
+              nameByteLength: j - i,
+              slotKind: inferSlotKindAt(i),
+            });
+            i = j + 1;
+            continue;
+          }
           i = j + 1;
           continue;
         }
-        i = j + 1;
-        continue;
       }
+      i++;
     }
-    i++;
-  }
 
-  // Pass 2: UTF-16LE slot names (Pa4X/Pa5X) if Pass 1 yields very few slots
-  if (rawCandidates.length < 2) {
-    let u = startOffset;
-    while (u + 5 < scanLimit) {
-      if (bytes[u] >= 0x20 && bytes[u] <= 0x7e && bytes[u + 1] === 0x00) {
-        const prevLo = u >= 2 ? bytes[u - 2] : 0;
-        const prevHi = u >= 2 ? bytes[u - 1] : 0;
-        if (prevLo === 0x00 && prevHi === 0x00) {
-          let k = u;
-          let text = '';
-          while (
-            k + 1 < scanLimit &&
-            text.length < 24 &&
-            bytes[k] >= 0x20 &&
-            bytes[k] <= 0x7e &&
-            bytes[k + 1] === 0x00
-          ) {
-            text += String.fromCharCode(bytes[k]);
-            k += 2;
-          }
-          const nullTerm = k + 1 < scanLimit && bytes[k] === 0x00 && bytes[k + 1] === 0x00;
-          const trimmed = text.trim().replace(/\s+/g, ' ');
-          if (nullTerm && isValidExtractedSoundName(trimmed, true)) {
-            rawCandidates.push({
-              name: trimmed,
-              nameByteOffset: u,
-              nameByteLength: k - u,
-              slotKind: inferSlotKindAt(u),
-            });
+    // Pass 2: UTF-16LE slot names (Pa4X/Pa5X) if Pass 1 yields very few slots
+    if (rawCandidates.length < 2) {
+      let u = startOffset;
+      while (u + 5 < scanLimit) {
+        if (bytes[u] >= 0x20 && bytes[u] <= 0x7e && bytes[u + 1] === 0x00) {
+          const prevLo = u >= 2 ? bytes[u - 2] : 0;
+          const prevHi = u >= 2 ? bytes[u - 1] : 0;
+          if (prevLo === 0x00 && prevHi === 0x00) {
+            let k = u;
+            let text = '';
+            while (
+              k + 1 < scanLimit &&
+              text.length < 24 &&
+              bytes[k] >= 0x20 &&
+              bytes[k] <= 0x7e &&
+              bytes[k + 1] === 0x00
+            ) {
+              text += String.fromCharCode(bytes[k]);
+              k += 2;
+            }
+            const nullTerm = k + 1 < scanLimit && bytes[k] === 0x00 && bytes[k + 1] === 0x00;
+            const trimmed = cleanExtractedKorgName(text);
+            if (nullTerm && isValidExtractedSoundName(trimmed, true)) {
+              rawCandidates.push({
+                name: trimmed,
+                nameByteOffset: u,
+                nameByteLength: k - u,
+                slotKind: inferSlotKindAt(u),
+              });
+              u = k + 2;
+              continue;
+            }
             u = k + 2;
             continue;
           }
-          u = k + 2;
-          continue;
         }
+        u++;
       }
-      u++;
     }
-  }
 
-  // Deduplicate overlapping/adjacent slot hits & cap to realistic bank size
-  rawCandidates.sort((a, b) => a.nameByteOffset - b.nameByteOffset);
-  const filteredSlots: RawSlotCandidate[] = [];
-  for (const cand of rawCandidates) {
-    const prev = filteredSlots[filteredSlots.length - 1];
-    if (prev && Math.abs(cand.nameByteOffset - prev.nameByteOffset) < 16) {
-      continue;
+    rawCandidates.sort((a, b) => a.nameByteOffset - b.nameByteOffset);
+    for (const cand of rawCandidates) {
+      const prev = filteredSlots[filteredSlots.length - 1];
+      if (prev && Math.abs(cand.nameByteOffset - prev.nameByteOffset) < 16) {
+        continue;
+      }
+      filteredSlots.push(cand);
+      if (filteredSlots.length >= 256) break;
     }
-    filteredSlots.push(cand);
-    if (filteredSlots.length >= 256) break;
   }
 
   // Index sourceSet MULTISMP & PCM & WAV for per-sound dependency resolution
@@ -1616,7 +2442,11 @@ export function inspectIndividualSoundsInBinaryFile(
   const getKmpTokens = (kmp: KorgSetFileEntry) => {
     let cached = kmpTokenCache.get(kmp.relativePath);
     if (!cached) {
-      cached = extractBinaryReferenceTokens(kmp.bytes);
+      // Never touch empty lazy buffers during indexing — match via filename/stem/folder only
+      cached =
+        kmp.bytes && kmp.bytes.byteLength > 0
+          ? extractBinaryReferenceTokens(kmp.bytes)
+          : { tokensUpper: new Set<string>(), explicitRefsUpper: new Set<string>() };
       kmpTokenCache.set(kmp.relativePath, cached);
     }
     return cached;
@@ -1637,12 +2467,25 @@ export function inspectIndividualSoundsInBinaryFile(
       : Math.min(bytes.length, byteOffset + 8192);
     const byteLength = Math.max(slot.nameByteLength, byteEnd - byteOffset);
 
-    const pc = idx % 128;
-    const programNumber = pc + 1;
-    const pageNum = Math.floor(pc / 8) + 1;
-    const posInPage = (pc % 8) + 1;
+    const slotNumber1to32 = slot.slotNumber1to32 ?? ((idx % 32) + 1);
+    const pageNum = slot.pageNumber ?? Math.floor((slotNumber1to32 - 1) / 8) + 1;
+    const posInPage = slot.posInPage ?? ((slotNumber1to32 - 1) % 8) + 1;
+    const slotCategory: KorgSetItemCategory =
+      slot.slotKind === 'style' ? 'style' : itemCategory;
+    const midiAddr = isKronosSampleEntry
+      ? {
+          msb,
+          lsb,
+          pc: idx % 128,
+          formulaLabel: `${bankLabel} · MSB ${msb} / LSB ${lsb} / PC ${idx % 128}`,
+        }
+      : calculateKorgModelMidiAddress(modelId, slotCategory, bankType, bankIndex, slotNumber1to32);
+    const pc = midiAddr.pc;
+    const programNumber = isKronosSampleEntry ? pc + 1 : slotNumber1to32;
     const effectiveBankLabel = slot.slotKind === 'combi' && entry.ext === 'PCG' ? `KRONOS COMBI` : bankLabel;
-    const locationLabel = `${effectiveBankLabel} · P${pageNum}-#${posInPage} (PC ${pc} · MSB ${msb} / LSB ${lsb})`;
+    const locationLabel = isKronosSampleEntry
+      ? `${effectiveBankLabel} · P${pageNum}-#${posInPage} (PC ${pc} · MSB ${midiAddr.msb} / LSB ${midiAddr.lsb})`
+      : `${effectiveBankLabel} · Slot ${String(slotNumber1to32).padStart(2, '0')}/32 (P${pageNum}-#${posInPage}) · ${midiAddr.formulaLabel}`;
 
     const linkedKmpPaths: string[] = [];
     const linkedPcmPaths: string[] = [];
@@ -1764,12 +2607,20 @@ export function inspectIndividualSoundsInBinaryFile(
       slotIndex: idx,
       programNumber,
       pc,
-      msb,
-      lsb,
+      msb: midiAddr.msb,
+      lsb: midiAddr.lsb,
       bankLabel: effectiveBankLabel,
       locationLabel,
       name: slot.name,
       slotKind: slot.slotKind,
+      bankType,
+      bankIndex,
+      slotNumber1to32,
+      pageNumber: pageNum,
+      posInPage,
+      itemCategory: slotCategory,
+      sourceChunkTag: slot.sourceChunkTag,
+      midiFormulaLabel: midiAddr.formulaLabel,
       byteOffset,
       byteLength,
       nameByteOffset: slot.nameByteOffset,
@@ -1783,10 +2634,52 @@ export function inspectIndividualSoundsInBinaryFile(
   return {
     entry,
     bankLabel,
+    bankType,
+    bankIndex,
+    itemCategory,
+    modelId,
+    modelFamily,
     msb,
     lsb,
     sounds,
   };
+}
+
+/**
+ * Async wrapper around inspectIndividualSoundsInBinaryFile that lazily loads `entry`
+ * if needed (e.g. a lazy Kronos .KMP or .KSC) without loading unrelated .KSF files.
+ */
+export async function inspectIndividualSoundsAsync(
+  entry: KorgSetFileEntry,
+  sourceSet?: LoadedKorgSet | null,
+  onProgress?: (progress: SetLoadProgress) => void,
+  targetModelOverride?: KorgTargetModelId | null
+): Promise<IndividualSoundInspectionResult> {
+  if (!isEntryLazyUnloaded(entry)) {
+    return inspectIndividualSoundsInBinaryFile(entry, sourceSet, targetModelOverride);
+  }
+  onProgress?.({
+    current: 0,
+    total: 1,
+    percent: 40,
+    phase: 'pcg',
+    label: `قراءة بيانات: ${entry.fileName}`,
+  });
+  const bytes = await loadEntryBytesOnDemand(entry);
+  const tempEntry: KorgSetFileEntry = {
+    ...entry,
+    bytes,
+    sizeBytes: bytes.byteLength,
+    isLazy: false,
+  };
+  onProgress?.({
+    current: 1,
+    total: 1,
+    percent: 100,
+    phase: 'done',
+    label: entry.fileName,
+  });
+  return inspectIndividualSoundsInBinaryFile(tempEntry, sourceSet, targetModelOverride);
 }
 
 export function copyIndividualSoundsIntoTargetSet(
@@ -1794,7 +2687,8 @@ export function copyIndividualSoundsIntoTargetSet(
   sourceSet: LoadedKorgSet,
   inspection: IndividualSoundInspectionResult,
   selectedSoundIds: string[],
-  includeDependencies: boolean = true
+  includeDependencies: boolean = true,
+  hydratedBytesByPath?: Map<string, Uint8Array>
 ): { nextTarget: TargetKorgSet; summary: CopySummary } {
   const selectedIdSet = new Set(selectedSoundIds);
   const selectedSounds = inspection.sounds.filter((s) => selectedIdSet.has(s.id));
@@ -1885,8 +2779,12 @@ export function copyIndividualSoundsIntoTargetSet(
     }
 
     const insertDepEntry = (entry: KorgSetFileEntry): boolean => {
+      const rawBytes = hydratedBytesByPath?.get(entry.relativePath) ?? entry.bytes;
+      const effectiveHash =
+        rawBytes.byteLength > 0 && entry.isLazy ? fnv1aHash(rawBytes) : entry.contentHash;
+
       const folderHashes = existingHashesByFolder.get(entry.folder);
-      if (folderHashes && folderHashes.has(entry.contentHash)) {
+      if (folderHashes && folderHashes.has(effectiveHash)) {
         reusedDuplicateDepsCount++;
         return false;
       }
@@ -1900,15 +2798,25 @@ export function copyIndividualSoundsIntoTargetSet(
       if (!existingHashesByFolder.has(entry.folder)) {
         existingHashesByFolder.set(entry.folder, new Set());
       }
-      existingHashesByFolder.get(entry.folder)!.add(entry.contentHash);
+      existingHashesByFolder.get(entry.folder)!.add(effectiveHash);
 
-      const clonedBytes = new Uint8Array(entry.bytes);
+      const clonedBytes = new Uint8Array(rawBytes);
+      const effectiveHeader =
+        entry.isLazy && clonedBytes.byteLength > 0
+          ? inspectKorgFileHeader(clonedBytes, resolved.fileName, entry.folder)
+          : entry.header;
+
       nextFiles.push({
         ...entry,
-        id: `${resolved.relativePath}::${entry.contentHash}::${nextFiles.length}`,
+        id: `${resolved.relativePath}::${effectiveHash}::${nextFiles.length}`,
         relativePath: resolved.relativePath,
         fileName: resolved.fileName,
+        sizeBytes: clonedBytes.byteLength,
         bytes: clonedBytes,
+        contentHash: effectiveHash,
+        header: effectiveHeader,
+        isLazy: false,
+        lazyLoadBytes: undefined,
       });
       return true;
     };
@@ -1935,6 +2843,126 @@ export function copyIndividualSoundsIntoTargetSet(
       reusedDuplicateDepsCount,
       renamedCollisions,
     },
+  };
+}
+
+/**
+ * Low-RAM on-demand copy of selected individual sound(s) from a .PCG / .PRF / .KMP file.
+ * Hydrates ONLY the .KMP and .KSF/.PCM files belonging to the selected sound(s) verbatim
+ * (keeping ALL oscillators, multisamples, filters, loop points, effects, and original sample
+ * numbers/indexes untouched).
+ */
+export async function copyIndividualSoundsIntoTargetSetAsync(
+  target: TargetKorgSet,
+  sourceSet: LoadedKorgSet,
+  inspection: IndividualSoundInspectionResult,
+  selectedSoundIds: string[],
+  includeDependencies: boolean = true,
+  onProgress?: (progress: SetLoadProgress) => void
+): Promise<{ nextTarget: TargetKorgSet; summary: CopySummary; corruptedFiles: string[] }> {
+  const selectedIdSet = new Set(selectedSoundIds);
+  const selectedSounds = inspection.sounds.filter((s) => selectedIdSet.has(s.id));
+  const hydratedBytesByPath = new Map<string, Uint8Array>();
+  const corruptedFiles: string[] = [];
+
+  let effectiveInspection = inspection;
+  if (isEntryLazyUnloaded(inspection.entry)) {
+    const entryBytes = await loadEntryBytesOnDemand(inspection.entry);
+    hydratedBytesByPath.set(inspection.entry.relativePath, entryBytes);
+    effectiveInspection = {
+      ...inspection,
+      entry: {
+        ...inspection.entry,
+        bytes: entryBytes,
+        sizeBytes: entryBytes.byteLength,
+        isLazy: false,
+      },
+    };
+  } else if (inspection.entry.bytes.byteLength > 0) {
+    hydratedBytesByPath.set(inspection.entry.relativePath, inspection.entry.bytes);
+  }
+
+  let effectiveSounds = selectedSounds;
+
+  if (includeDependencies && selectedSounds.length > 0) {
+    const depPathSet = new Set<string>();
+    for (const s of selectedSounds) {
+      s.linkedKmpPaths.forEach((p) => depPathSet.add(p));
+      s.linkedPcmPaths.forEach((p) => depPathSet.add(p));
+    }
+
+    const sourceByPath = new Map(sourceSet.files.map((f) => [f.relativePath, f]));
+
+    // Hydrate explicitly linked KMPs/KSFs/PCMs first
+    const directEntries = Array.from(depPathSet)
+      .map((p) => sourceByPath.get(p))
+      .filter((f): f is KorgSetFileEntry => Boolean(f));
+
+    // Also run smart slice-based dependency resolution on the selected sound slot(s) inside .PCG
+    // so transitive KMP -> KSF links are NEVER missed even when .KMP was lazy during initial load!
+    const bankBytes = effectiveInspection.entry.bytes;
+    const synthSliceEntries: KorgSetFileEntry[] = selectedSounds.map((s) => {
+      const start = Math.max(0, s.byteOffset);
+      const end = Math.min(bankBytes.length, Math.max(start + 64, s.byteOffset + s.byteLength));
+      const sliceBytes = bankBytes.subarray(start, end);
+      return {
+        ...effectiveInspection.entry,
+        fileName: s.name || effectiveInspection.entry.fileName,
+        bytes: sliceBytes,
+        sizeBytes: sliceBytes.byteLength,
+        isLazy: false,
+      };
+    });
+
+    const transitive = await resolveAndLoadDependenciesAsync(
+      sourceSet,
+      [...synthSliceEntries, ...directEntries],
+      hydratedBytesByPath,
+      onProgress
+    );
+    corruptedFiles.push(...transitive.corruptedFiles);
+
+    // Attach ALL discovered KMP/KSF/PCM paths onto the first selected sound entry (copy, don't mutate original)
+    const allKmpSet = new Set<string>(transitive.kmpFiles.map((k) => k.relativePath));
+    const allPcmSet = new Set<string>(transitive.pcmFiles.map((p) => p.relativePath));
+    effectiveSounds = selectedSounds.map((s, idx) =>
+      idx === 0
+        ? {
+            ...s,
+            linkedKmpPaths: Array.from(new Set([...s.linkedKmpPaths, ...allKmpSet])),
+            linkedPcmPaths: Array.from(new Set([...s.linkedPcmPaths, ...allPcmSet])),
+          }
+        : s
+    );
+    effectiveInspection = {
+      ...effectiveInspection,
+      sounds: effectiveInspection.sounds.map((s) => {
+        const updated = effectiveSounds.find((u) => u.id === s.id);
+        return updated || s;
+      }),
+    };
+  }
+
+  const res = copyIndividualSoundsIntoTargetSet(
+    target,
+    sourceSet,
+    effectiveInspection,
+    selectedSoundIds,
+    includeDependencies,
+    hydratedBytesByPath
+  );
+
+  onProgress?.({
+    current: 1,
+    total: 1,
+    percent: 100,
+    phase: 'done',
+    label: target.setName,
+  });
+
+  return {
+    ...res,
+    corruptedFiles,
   };
 }
 
@@ -2267,10 +3295,10 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
   const seenCombiKeys = new Set<string>();
 
   const soundBankEntries = loadedSet.files.filter(
-    (f) => f.folder === 'SOUND' || f.ext === 'PCG' || f.ext === 'PRG'
+    (f) => f.folder === 'SOUND' || f.ext === 'PCG' || f.ext === 'PRG' || f.ext === 'SND'
   );
   const performEntries = loadedSet.files.filter(
-    (f) => f.folder === 'PERFORM' || f.ext === 'PRF' || f.ext === 'KST' || f.ext === 'CMB'
+    (f) => f.folder === 'PERFORM' || f.ext === 'PRF' || f.ext === 'KBD' || f.ext === 'KST' || f.ext === 'CMB'
   );
   const styleEntries = loadedSet.files.filter(
     (f) => f.folder === 'STYLE' || f.ext === 'STY'
@@ -2407,7 +3435,10 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
         const dedupeKey = `${prfEntry.relativePath}::${snd.name.toLocaleUpperCase('en')}::${snd.programNumber}`;
         if (seenCombiKeys.has(dedupeKey)) continue;
         seenCombiKeys.add(dedupeKey);
-        const combiLabel = prfEntry.ext === 'KST' ? 'KBD SET / STS' : 'COMBI / PERFORM';
+        const combiLabel =
+          prfEntry.ext === 'KST' || prfEntry.ext === 'KBD' || snd.itemCategory === 'kbdset'
+            ? 'KBD SET'
+            : 'PERFORMANCE';
         combis.push({
           id: `cmb::${snd.id}`,
           itemType: 'combi',
@@ -2489,13 +3520,25 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
   };
 
   for (const kmpEntry of kmpOnlyEntries) {
-    const kmpInspect = inspectIndividualSoundsInBinaryFile(kmpEntry, loadedSet);
+    // Low-RAM lazy path: if .KMP payload hasn't been read yet, index by filename/metadata ONLY
+    const kmpIsLazy = isEntryLazyUnloaded(kmpEntry);
+    const kmpInspect = kmpIsLazy
+      ? {
+          entry: kmpEntry,
+          bankLabel: 'KRONOS MULTISMP (.KMP)',
+          msb: 121,
+          lsb: 64,
+          sounds: [],
+        }
+      : inspectIndividualSoundsInBinaryFile(kmpEntry, loadedSet);
     const primaryName =
       kmpInspect.sounds[0]?.name || stripExt(kmpEntry.fileName) || kmpEntry.fileName;
     addSamplePreview(primaryName);
     kmpInspect.sounds.slice(1, 8).forEach((s) => addSamplePreview(s.name));
 
-    const deps = resolveDependenciesForSingleEntry(loadedSet, kmpEntry);
+    const deps = kmpIsLazy
+      ? { linkedKmpPaths: [], linkedPcmPaths: [], linkedSamplesBytes: kmpEntry.sizeBytes }
+      : resolveDependenciesForSingleEntry(loadedSet, kmpEntry);
     const nameKey = primaryName.toLocaleUpperCase('en');
     // Always add KMP instruments when no PCG sounds exist OR when KMP brings distinct instrument voices
     if (soundBankEntries.length === 0 || !existingSoundNamesUpper.has(nameKey)) {
@@ -2509,11 +3552,13 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
         msb: 121,
         lsb: 64,
         bankLabel: 'KRONOS MULTISMP (.KMP)',
-        locationLabel: `${kmpEntry.fileName} (${deps.linkedKmpPaths.length} KSF/KMP · ${deps.linkedPcmPaths.length} PCM/WAV)`,
+        locationLabel: kmpIsLazy
+          ? `${kmpEntry.fileName} (${formatFileSize(kmpEntry.sizeBytes)} · عند الطلب)`
+          : `${kmpEntry.fileName} (${deps.linkedKmpPaths.length} KSF/KMP · ${deps.linkedPcmPaths.length} PCM/WAV)`,
         name: primaryName,
         slotKind: 'sound',
         byteOffset: 0,
-        byteLength: kmpEntry.bytes.byteLength,
+        byteLength: kmpEntry.sizeBytes,
         nameByteOffset: 0,
         nameByteLength: 0,
         linkedKmpPaths: deps.linkedKmpPaths,
@@ -2550,8 +3595,19 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
 
   // 4. Index Korg Kronos .KSC Sample Collections & .SNG Song/Combi Banks
   for (const kscEntry of kscEntries) {
-    const kscInspect = inspectIndividualSoundsInBinaryFile(kscEntry, loadedSet);
-    const deps = resolveDependenciesForSingleEntry(loadedSet, kscEntry);
+    const kscIsLazy = isEntryLazyUnloaded(kscEntry);
+    const kscInspect = kscIsLazy
+      ? {
+          entry: kscEntry,
+          bankLabel: 'KRONOS .KSC COLLECTION',
+          msb: 121,
+          lsb: 64,
+          sounds: [],
+        }
+      : inspectIndividualSoundsInBinaryFile(kscEntry, loadedSet);
+    const deps = kscIsLazy
+      ? { linkedKmpPaths: [], linkedPcmPaths: [], linkedSamplesBytes: kscEntry.sizeBytes }
+      : resolveDependenciesForSingleEntry(loadedSet, kscEntry);
     const colName = stripExt(kscEntry.fileName) || kscEntry.fileName;
     const idx = combis.length;
     const pc = idx % 128;
@@ -2563,7 +3619,9 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
       msb: 121,
       lsb: 64,
       bankLabel: 'KRONOS .KSC COLLECTION',
-      locationLabel: `${kscEntry.fileName} (${deps.linkedKmpPaths.length} KMP/KSF · ${deps.linkedPcmPaths.length} WAV/PCM)`,
+      locationLabel: kscIsLazy
+        ? `${kscEntry.fileName} (${formatFileSize(kscEntry.sizeBytes)} · عند الطلب)`
+        : `${kscEntry.fileName} (${deps.linkedKmpPaths.length} KMP/KSF · ${deps.linkedPcmPaths.length} WAV/PCM)`,
       name: colName,
       slotKind: 'combi',
       byteOffset: 0,
@@ -2604,8 +3662,13 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
   }
 
   for (const sngEntry of sngEntries) {
-    const sngInspect = inspectIndividualSoundsInBinaryFile(sngEntry, loadedSet);
-    const deps = resolveDependenciesForSingleEntry(loadedSet, sngEntry);
+    const sngIsLazy = isEntryLazyUnloaded(sngEntry);
+    const sngInspect = sngIsLazy
+      ? { entry: sngEntry, bankLabel: 'KRONOS .SNG', msb: 121, lsb: 64, sounds: [] }
+      : inspectIndividualSoundsInBinaryFile(sngEntry, loadedSet);
+    const deps = sngIsLazy
+      ? { linkedKmpPaths: [], linkedPcmPaths: [], linkedSamplesBytes: sngEntry.sizeBytes }
+      : resolveDependenciesForSingleEntry(loadedSet, sngEntry);
     if (sngInspect.sounds.length > 0 && combis.length === 0) {
       for (const snd of sngInspect.sounds.slice(0, 24)) {
         const dedupeKey = `${sngEntry.relativePath}::${snd.name.toLocaleUpperCase('en')}`;
@@ -2643,11 +3706,13 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
           msb: 121,
           lsb: 64,
           bankLabel: 'KRONOS .SNG',
-          locationLabel: `${sngEntry.fileName} (${sngInspect.sounds.length} tracks/items)`,
+          locationLabel: sngIsLazy
+            ? `${sngEntry.fileName} (${formatFileSize(sngEntry.sizeBytes)} · عند الطلب)`
+            : `${sngEntry.fileName} (${sngInspect.sounds.length} tracks/items)`,
           name: sngName,
           slotKind: 'combi',
           byteOffset: 0,
-          byteLength: sngEntry.bytes.byteLength,
+          byteLength: sngEntry.sizeBytes,
           nameByteOffset: 0,
           nameByteLength: 0,
           linkedKmpPaths: deps.linkedKmpPaths,
@@ -2680,15 +3745,20 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
     }
   }
 
-  // 5. Inspect .KSF & .WAV sample files for sample names + fallback sounds if archive has ONLY samples
+  // 5. Inspect .KSF & .WAV sample files by filename/metadata ONLY when lazy (zero RAM load!)
   for (const ksfEntry of ksfEntries.slice(0, 120)) {
-    const ksfInspect = inspectIndividualSoundsInBinaryFile(ksfEntry, loadedSet);
+    const ksfIsLazy = isEntryLazyUnloaded(ksfEntry);
+    const ksfInspect = ksfIsLazy
+      ? { entry: ksfEntry, bankLabel: 'KRONOS SAMPLE (.KSF)', msb: 121, lsb: 64, sounds: [] }
+      : inspectIndividualSoundsInBinaryFile(ksfEntry, loadedSet);
     const label = ksfInspect.sounds[0]?.name || stripExt(ksfEntry.fileName);
     addSamplePreview(label);
     if (sounds.length === 0 || (soundBankEntries.length === 0 && kmpOnlyEntries.length === 0)) {
       const nameKey = label.toLocaleUpperCase('en');
       if (!existingSoundNamesUpper.has(nameKey)) {
-        const deps = resolveDependenciesForSingleEntry(loadedSet, ksfEntry);
+        const deps = ksfIsLazy
+          ? { linkedKmpPaths: [], linkedPcmPaths: [], linkedSamplesBytes: ksfEntry.sizeBytes }
+          : resolveDependenciesForSingleEntry(loadedSet, ksfEntry);
         const idx = sounds.length;
         const pc = idx % 128;
         const smpSound: IndividualSoundEntry = {
@@ -2703,7 +3773,7 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
           name: label,
           slotKind: 'sound',
           byteOffset: 0,
-          byteLength: ksfEntry.bytes.byteLength,
+          byteLength: ksfEntry.sizeBytes,
           nameByteOffset: 0,
           nameByteLength: 0,
           linkedKmpPaths: deps.linkedKmpPaths,
@@ -2759,7 +3829,7 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
           name: label,
           slotKind: 'sound',
           byteOffset: 0,
-          byteLength: wavEntry.bytes.byteLength,
+          byteLength: wavEntry.sizeBytes,
           nameByteOffset: 0,
           nameByteLength: 0,
           linkedKmpPaths: [],
@@ -2825,17 +3895,31 @@ export function indexLoadedKorgSetCatalog(loadedSet: LoadedKorgSet): IndexedSetC
     })),
   ];
 
-  const separatedStyles: SeparatedSetStyleEntry[] = styleEntries.map((st, idx) => ({
-    id: `sep_sty_${idx}_${st.id}`,
-    bucket: 'style' as const,
-    targetChannel: 16 as const,
-    name: stripExt(st.fileName).slice(0, 18) || st.fileName,
-    sourcePath: st.relativePath,
-    sourceFileName: st.fileName,
-    msb: 0 as const,
-    lsb: Math.min(127, Math.floor(idx / 32) + 1),
-    pc: idx % 128,
-  }));
+  const effectiveCatalogModel = resolveSetEffectiveModelFamily(
+    loadedSet,
+    loadedSet.detectedModelId ?? null
+  );
+  const separatedStyles: SeparatedSetStyleEntry[] = styleEntries.map((st, idx) => {
+    const loc = parseBankLocationFromPath(st, effectiveCatalogModel.modelId, (idx % 32) + 1);
+    const addr = calculateKorgModelMidiAddress(
+      effectiveCatalogModel.modelId,
+      'style',
+      loc.bankType,
+      loc.bankIndex,
+      loc.slotIndex
+    );
+    return {
+      id: `sep_sty_${idx}_${st.id}`,
+      bucket: 'style' as const,
+      targetChannel: 16 as const,
+      name: cleanExtractedKorgName(stripExt(st.fileName)).slice(0, 18) || st.fileName,
+      sourcePath: st.relativePath,
+      sourceFileName: st.fileName,
+      msb: 0 as const,
+      lsb: addr.lsb,
+      pc: addr.pc,
+    };
+  });
 
   const catalog: IndexedSetCatalog = {
     setName: loadedSet.setName,
@@ -2888,7 +3972,8 @@ function sanitizeExportSetFolderName(rawItemName: string, itemType: 'sound' | 'c
 export async function exportCopilotSetItemAsZip(
   item: IndexedCopilotSetItem,
   loadedSetInput?: LoadedKorgSet | null,
-  targetModelInput?: KorgTargetModelId
+  targetModelInput?: KorgTargetModelId,
+  onProgress?: (progress: SetLoadProgress) => void
 ): Promise<CopilotSetExportResult> {
   const loadedSet = loadedSetInput || getActiveLoadedKorgSet();
   if (!loadedSet) {
@@ -2899,13 +3984,15 @@ export async function exportCopilotSetItemAsZip(
   const exportSetName = sanitizeExportSetFolderName(item.name, item.itemType);
   let target = createEmptyTargetSet(exportSetName);
 
-  // 1. Copy the selected Program/Combi/KMP/KSC/SNG slot with dependency resolution
-  const copyRes = copyIndividualSoundsIntoTargetSet(
+  // 1. Copy the selected Program/Combi/KMP/KSC/SNG slot with on-demand dependency hydration
+  //    (fetches ALL layers, oscillators, .KMP, and .KSF files verbatim without truncation).
+  const copyRes = await copyIndividualSoundsIntoTargetSetAsync(
     target,
     loadedSet,
     item.inspection,
     [item.soundEntry.id],
-    true
+    true,
+    onProgress
   );
   target = copyRes.nextTarget;
 
@@ -2915,20 +4002,29 @@ export async function exportCopilotSetItemAsZip(
     ...item.linkedPcmPaths,
   ].filter((p) => !target.files.some((f) => f.relativePath === p));
   if (directMissingPaths.length > 0) {
-    const directRes = copyItemsIntoTargetSet(target, loadedSet, directMissingPaths, false);
+    const directRes = await copyItemsIntoTargetSetAsync(
+      target,
+      loadedSet,
+      directMissingPaths,
+      false,
+      onProgress
+    );
     target = directRes.nextTarget;
   }
 
-  // 3. If exporting a Combi/Performance/.KSC/.SNG, also resolve & include linked SOUND/*.PCG banks + KMP/KSF/WAV/PCM
+  // 3. If exporting a Combi/Performance/.KSC/.SNG, also resolve & include linked SOUND/*.PCG banks + ALL KMP/KSF/WAV/PCM
   if (item.itemType === 'combi') {
     const soundBanks = loadedSet.files.filter((f) => f.folder === 'SOUND' || f.ext === 'PCG' || f.ext === 'KMP');
+    const sourceEntryBytes = isEntryLazyUnloaded(item.inspection.entry)
+      ? await loadEntryBytesOnDemand(item.inspection.entry)
+      : item.inspection.entry.bytes;
     const sliceStart = Math.max(0, item.soundEntry.byteOffset);
     const sliceEnd = Math.min(
-      item.inspection.entry.bytes.length,
+      sourceEntryBytes.length,
       Math.max(sliceStart + 64, item.soundEntry.byteOffset + item.soundEntry.byteLength)
     );
     const combiTokens = extractBinaryReferenceTokens(
-      item.inspection.entry.bytes.subarray(sliceStart, sliceEnd)
+      sourceEntryBytes.subarray(sliceStart, sliceEnd)
     );
     const nameTokens = new Set(
       item.name
@@ -2949,7 +4045,7 @@ export async function exportCopilotSetItemAsZip(
         linkedPcgPaths.push(pcg.relativePath);
         continue;
       }
-      if (pcg.ext === 'PCG') {
+      if (pcg.ext === 'PCG' && !isEntryLazyUnloaded(pcg)) {
         const pcgInspect = inspectIndividualSoundsInBinaryFile(pcg, loadedSet);
         const hasReferencedSlot = pcgInspect.sounds.some((s) => {
           const sUpper = s.name.toLocaleUpperCase('en');
@@ -2972,7 +4068,13 @@ export async function exportCopilotSetItemAsZip(
     }
 
     if (linkedPcgPaths.length > 0) {
-      const depCopy = copyItemsIntoTargetSet(target, loadedSet, linkedPcgPaths, true);
+      const depCopy = await copyItemsIntoTargetSetAsync(
+        target,
+        loadedSet,
+        linkedPcgPaths,
+        true,
+        onProgress
+      );
       target = depCopy.nextTarget;
     }
   } else {
@@ -2980,13 +4082,24 @@ export async function exportCopilotSetItemAsZip(
       (f) => f.folder === 'MULTISMP' || f.folder === 'PCM' || f.ext === 'KMP' || f.ext === 'KSF' || f.ext === 'PCM' || f.ext === 'WAV'
     );
     if (!hasSamplesAlready) {
-      const bankDeps = resolveDependenciesFromSourceSet(loadedSet, [item.inspection.entry]);
+      const bankDeps = await resolveAndLoadDependenciesAsync(
+        loadedSet,
+        [item.inspection.entry],
+        new Map(),
+        onProgress
+      );
       const extraPaths = [
-        ...bankDeps.kmpFiles.slice(0, 16).map((k) => k.relativePath),
-        ...bankDeps.pcmFiles.slice(0, 8).map((p) => p.relativePath),
+        ...bankDeps.kmpFiles.map((k) => k.relativePath),
+        ...bankDeps.pcmFiles.map((p) => p.relativePath),
       ];
       if (extraPaths.length > 0) {
-        const extraRes = copyItemsIntoTargetSet(target, loadedSet, extraPaths, false);
+        const extraRes = copyItemsIntoTargetSet(
+          target,
+          loadedSet,
+          extraPaths,
+          false,
+          bankDeps.hydratedBytesByPath
+        );
         target = extraRes.nextTarget;
       }
     }
@@ -3002,11 +4115,12 @@ export async function exportCopilotSetItemAsZip(
         /^(RAM|USERPCM|PCM\d*|SAMPLE\d*)$/i.test(stripExt(f.fileName))
     );
     if (genericPcm.length > 0) {
-      const pcmRes = copyItemsIntoTargetSet(
+      const pcmRes = await copyItemsIntoTargetSetAsync(
         target,
         loadedSet,
         genericPcm.slice(0, 2).map((p) => p.relativePath),
-        false
+        false,
+        onProgress
       );
       target = pcmRes.nextTarget;
     }
