@@ -3,10 +3,11 @@ import type { KorgFolderName, KorgSetFileEntry, KorgTargetModelId, LoadedKorgSet
 /**
  * Strict Korg .SET Model Families:
  * - pa3x:        Pa3X / Pa3X Le / Pa600 / Pa900 (PERFORMANCE/*.PRF, STYLE/*.STY, SOUND/*.PCG)
+ * - pa_classic:  Pa800 / Pa500                  (PERFORMANCE/*.PRF, STYLE/*.STY, SOUND/*.PCG — classic banks)
  * - pa4x_family: Pa4X / Pa1000 / Pa700          (KBDSET/*.KBD/.KST, STYLE/*.STY, SOUND/*.PCG)
- * - pa5x:        Pa5X                           (KBDSET/*.KST/.KBD, STYLE/*.STY, SOUND/*.PCG — Pa5X layout)
+ * - pa5x:        Pa5X                           (KBDSET/*.KST/.KBD, STYLE/*.STY, SOUND/*.PCG — Pa5X modern OS)
  */
-export type KorgParserModelFamily = 'pa3x' | 'pa4x_family' | 'pa5x';
+export type KorgParserModelFamily = 'pa3x' | 'pa_classic' | 'pa4x_family' | 'pa5x';
 
 export type KorgSetBankType = 'user' | 'favorite' | 'direct' | 'factory' | 'dk';
 
@@ -67,8 +68,11 @@ export const KORG_SLOTS_PER_PAGE = 8;
 
 const MODEL_PARSER_FAMILY_MAP: Record<KorgTargetModelId, KorgParserModelFamily> = {
   pa3x: 'pa3x',
+  pa3x_le: 'pa3x',
   pa600: 'pa3x',
   pa900: 'pa3x',
+  pa800: 'pa_classic',
+  pa500: 'pa_classic',
   pa4x: 'pa4x_family',
   pa700: 'pa4x_family',
   pa1000: 'pa4x_family',
@@ -117,8 +121,32 @@ export function getKorgModelParserSpec(modelId: KorgTargetModelId): KorgModelPar
       supportsKbdSet: true,
     };
   }
+  if (family === 'pa_classic') {
+    const name = modelId === 'pa500' ? 'Korg Pa500' : 'Korg Pa800';
+    return {
+      family: 'pa_classic',
+      modelId,
+      labelAr: `${name} (PERFORMANCE · بنوك كلاسيكية)`,
+      labelEn: `${name} (PERFORMANCE · Classic Banks)`,
+      perfFolderLabel: 'PERFORMANCE',
+      perfExtensions: ['PRF', 'CMB'],
+      styleExtensions: ['STY'],
+      soundExtensions: ['PCG', 'PRG'],
+      slotsPerBank: KORG_SLOTS_PER_BANK,
+      maxUserBanks: modelId === 'pa500' ? 8 : 10,
+      maxFavoriteBanks: modelId === 'pa500' ? 4 : 8,
+      maxDirectBanks: 0,
+      supportsKbdSet: false,
+    };
+  }
   const name =
-    modelId === 'pa600' ? 'Korg Pa600' : modelId === 'pa900' ? 'Korg Pa900' : 'Korg Pa3X';
+    modelId === 'pa3x_le'
+      ? 'Korg Pa3X Le'
+      : modelId === 'pa600'
+      ? 'Korg Pa600'
+      : modelId === 'pa900'
+      ? 'Korg Pa900'
+      : 'Korg Pa3X';
   return {
     family: 'pa3x',
     modelId,
@@ -155,9 +183,12 @@ export function detectKorgSetModelFamily(
   let hasPa4xPath = /pa4x|pa\s*4x/i.test(setName);
   let hasPa1000Path = /pa1000|pa\s*1000/i.test(setName);
   let hasPa700Path = /pa700|pa\s*700/i.test(setName);
-  let hasPa3xPath = /pa3x|pa\s*3x/i.test(setName);
+  let hasPa3xLePath = /pa3x\s*le|pa3xle/i.test(setName);
+  let hasPa3xPath = !hasPa3xLePath && /pa3x|pa\s*3x/i.test(setName);
   let hasPa900Path = /pa900|pa\s*900/i.test(setName);
   let hasPa600Path = /pa600|pa\s*600/i.test(setName);
+  let hasPa800Path = /pa800|pa\s*800/i.test(setName);
+  let hasPa500Path = /pa500|pa\s*500/i.test(setName);
 
   for (const raw of paths) {
     const upper = raw.replace(/\\/g, '/').toUpperCase();
@@ -179,18 +210,24 @@ export function detectKorgSetModelFamily(
     if (upper.includes('PA4X')) hasPa4xPath = true;
     if (upper.includes('PA1000')) hasPa1000Path = true;
     if (upper.includes('PA700')) hasPa700Path = true;
-    if (upper.includes('PA3X')) hasPa3xPath = true;
+    if (/PA3X\s*LE/.test(upper)) hasPa3xLePath = true;
+    else if (upper.includes('PA3X')) hasPa3xPath = true;
     if (upper.includes('PA900')) hasPa900Path = true;
     if (upper.includes('PA600')) hasPa600Path = true;
+    if (upper.includes('PA800')) hasPa800Path = true;
+    if (upper.includes('PA500')) hasPa500Path = true;
   }
 
   let hasPa5xHeader = false;
   let hasPa4xHeader = false;
   let hasPa1000Header = false;
   let hasPa700Header = false;
+  let hasPa3xLeHeader = false;
   let hasPa3xHeader = false;
   let hasPa900Header = false;
   let hasPa600Header = false;
+  let hasPa800Header = false;
+  let hasPa500Header = false;
   if (headerHints) {
     for (const h of headerHints) {
       if (!h) continue;
@@ -201,7 +238,10 @@ export function detectKorgSetModelFamily(
       else if (u.includes('PA4X')) hasPa4xHeader = true;
       else if (u.includes('PA900')) hasPa900Header = true;
       else if (u.includes('PA600')) hasPa600Header = true;
+      else if (/PA3X\s*LE/.test(u)) hasPa3xLeHeader = true;
       else if (u.includes('PA3X')) hasPa3xHeader = true;
+      else if (u.includes('PA800')) hasPa800Header = true;
+      else if (u.includes('PA500')) hasPa500Header = true;
     }
   }
 
@@ -253,6 +293,27 @@ export function detectKorgSetModelFamily(
       family: 'pa3x',
       detectedModelId: 'pa600',
       evidence: hasPa600Header ? 'header:PA600' : 'path:PA600',
+    };
+  }
+  if (hasPa800Header || hasPa800Path) {
+    return {
+      family: 'pa_classic',
+      detectedModelId: 'pa800',
+      evidence: hasPa800Header ? 'header:PA800' : 'path:PA800',
+    };
+  }
+  if (hasPa500Header || hasPa500Path) {
+    return {
+      family: 'pa_classic',
+      detectedModelId: 'pa500',
+      evidence: hasPa500Header ? 'header:PA500' : 'path:PA500',
+    };
+  }
+  if (hasPa3xLeHeader || hasPa3xLePath) {
+    return {
+      family: 'pa3x',
+      detectedModelId: 'pa3x_le',
+      evidence: hasPa3xLeHeader ? 'header:PA3XLE' : 'path:PA3XLE',
     };
   }
   if (hasPerformDir || hasPrfExt || hasPa3xHeader || hasPa3xPath) {
@@ -527,6 +588,14 @@ function calculatePa3xMidiAddress(
 ): KorgModelMidiAddress {
   const b0 = Math.max(0, bankIndex - 1);
   const pc = clamp7Bit(Math.max(0, Math.min(KORG_SLOTS_PER_BANK - 1, slotIndex - 1)));
+  const modelTag =
+    modelId === 'pa3x_le'
+      ? 'Pa3X Le'
+      : modelId === 'pa900'
+      ? 'Pa900'
+      : modelId === 'pa600'
+      ? 'Pa600'
+      : 'Pa3X';
 
   if (itemCategory === 'style') {
     const msb = 0;
@@ -546,12 +615,12 @@ function calculatePa3xMidiAddress(
       msb,
       lsb,
       pc,
-      formulaLabel: `Pa3X STY · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
+      formulaLabel: `${modelTag} STY · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
     };
   }
 
   if (itemCategory === 'performance' || itemCategory === 'kbdset') {
-    // Pa3X Performance Bank Select: MSB = 1 keeps strict isolation from Style MSB = 0 on Control Ch
+    // Pa3X/Pa3X Le/Pa900/Pa600 Performance Bank Select: MSB = 1 isolates from Style MSB = 0
     const msb = 1;
     const lsb =
       bankType === 'favorite'
@@ -569,11 +638,11 @@ function calculatePa3xMidiAddress(
       msb,
       lsb,
       pc,
-      formulaLabel: `Pa3X PRF · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
+      formulaLabel: `${modelTag} PRF · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
     };
   }
 
-  // Pa3X Sound / Program / DrumKit
+  // Sound / Program / DrumKit
   if (bankType === 'dk') {
     return {
       family: 'pa3x',
@@ -585,7 +654,7 @@ function calculatePa3xMidiAddress(
       msb: 120,
       lsb: clamp7Bit(64 + b0),
       pc,
-      formulaLabel: `Pa3X DK · MSB 120 / LSB ${clamp7Bit(64 + b0)} / PC ${pc}`,
+      formulaLabel: `${modelTag} DK · MSB 120 / LSB ${clamp7Bit(64 + b0)} / PC ${pc}`,
     };
   }
   const msb = 121;
@@ -605,7 +674,102 @@ function calculatePa3xMidiAddress(
     msb,
     lsb,
     pc,
-    formulaLabel: `Pa3X SND · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
+    formulaLabel: `${modelTag} SND · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
+  };
+}
+
+/**
+ * Isolated Model Table 1B: Korg Pa800 / Pa500 (classic PERFORMANCE & bank table).
+ */
+function calculatePaClassicMidiAddress(
+  modelId: KorgTargetModelId,
+  itemCategory: KorgSetItemCategory,
+  bankType: KorgSetBankType,
+  bankIndex: number,
+  slotIndex: number
+): KorgModelMidiAddress {
+  const b0 = Math.max(0, bankIndex - 1);
+  const pc = clamp7Bit(Math.max(0, Math.min(KORG_SLOTS_PER_BANK - 1, slotIndex - 1)));
+  const modelTag = modelId === 'pa500' ? 'Pa500' : 'Pa800';
+
+  if (itemCategory === 'style') {
+    const msb = 0;
+    const lsb =
+      bankType === 'factory'
+        ? clamp7Bit(b0)
+        : bankType === 'favorite'
+        ? clamp7Bit(32 + b0) // Fav 01..08 -> 32..39
+        : clamp7Bit(64 + b0); // User 01..10 -> 64..73
+    return {
+      family: 'pa_classic',
+      modelId,
+      itemCategory,
+      bankType,
+      bankIndex,
+      slotIndex,
+      msb,
+      lsb,
+      pc,
+      formulaLabel: `${modelTag} STY · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
+    };
+  }
+
+  if (itemCategory === 'performance' || itemCategory === 'kbdset') {
+    const msb = 1;
+    const lsb =
+      bankType === 'favorite'
+        ? clamp7Bit(16 + b0) // Classic Favorite banks
+        : bankType === 'factory'
+        ? clamp7Bit(32 + b0)
+        : clamp7Bit(b0); // User banks 0..9
+    return {
+      family: 'pa_classic',
+      modelId,
+      itemCategory: 'performance',
+      bankType,
+      bankIndex,
+      slotIndex,
+      msb,
+      lsb,
+      pc,
+      formulaLabel: `${modelTag} PRF · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
+    };
+  }
+
+  if (bankType === 'dk') {
+    const lsb = clamp7Bit(64 + b0);
+    return {
+      family: 'pa_classic',
+      modelId,
+      itemCategory: 'sound',
+      bankType,
+      bankIndex,
+      slotIndex,
+      msb: 120,
+      lsb,
+      pc,
+      formulaLabel: `${modelTag} DK · MSB 120 / LSB ${lsb} / PC ${pc}`,
+    };
+  }
+
+  const msb = 121;
+  const lsb =
+    bankType === 'factory'
+      ? clamp7Bit(b0)
+      : bankType === 'favorite'
+      ? clamp7Bit(80 + b0)
+      : clamp7Bit(64 + b0); // User 01..08 -> 64..71
+  return {
+    family: 'pa_classic',
+    modelId,
+    itemCategory: 'sound',
+    bankType,
+    bankIndex,
+    slotIndex,
+    msb,
+    lsb,
+    pc,
+    formulaLabel: `${modelTag} SND · MSB ${msb} / LSB ${lsb} / PC ${pc}`,
   };
 }
 
@@ -828,6 +992,9 @@ export function calculateKorgModelMidiAddress(
   }
   if (family === 'pa4x_family') {
     return calculatePa4xFamilyMidiAddress(modelId, itemCategory, bankType, bankIndex, slotIndex);
+  }
+  if (family === 'pa_classic') {
+    return calculatePaClassicMidiAddress(modelId, itemCategory, bankType, bankIndex, slotIndex);
   }
   return calculatePa3xMidiAddress(modelId, itemCategory, bankType, bankIndex, slotIndex);
 }

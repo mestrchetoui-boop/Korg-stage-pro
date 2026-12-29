@@ -12,6 +12,7 @@ export type SmartModelId =
   | 'korg_pa5x'
   | 'korg_pa4x'
   | 'korg_pa3x'
+  | 'korg_pa3x_le'
   | 'korg_pa1000'
   | 'korg_pa700'
   | 'korg_pa600'
@@ -86,6 +87,18 @@ export const SMART_MODELS: SmartKeyboardModel[] = [
     category: 'korg_pa',
     label: 'KORG Pa3X',
     shortLabel: 'Pa3X',
+    brand: 'korg',
+    keyboardMode: 'pa_series',
+    korgProfileId: 'pa4x',
+    protocolSummaryAr: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
+    protocolSummaryEn: 'Performance Bank+PC (Ch16) · Scale SysEx (F0 42 30)',
+    defaultChannels: { ...FACTORY_CHANNELS },
+  },
+  {
+    id: 'korg_pa3x_le',
+    category: 'korg_pa',
+    label: 'KORG Pa3X Le',
+    shortLabel: 'Pa3X Le',
     brand: 'korg',
     keyboardMode: 'pa_series',
     korgProfileId: 'pa4x',
@@ -308,6 +321,31 @@ export function loadSavedSmartModelId(): SmartModelId {
     }
   } catch (_) {}
   return 'korg_pa600';
+}
+
+export function korgTargetModelToSmartModelId(modelId: string): SmartModelId {
+  switch (modelId) {
+    case 'pa5x':
+      return 'korg_pa5x';
+    case 'pa4x':
+      return 'korg_pa4x';
+    case 'pa1000':
+      return 'korg_pa1000';
+    case 'pa700':
+      return 'korg_pa700';
+    case 'pa900':
+      return 'korg_pa900';
+    case 'pa600':
+      return 'korg_pa600';
+    case 'pa3x_le':
+      return 'korg_pa3x_le';
+    case 'pa800':
+      return 'korg_pa800';
+    case 'pa500':
+      return 'korg_pa500';
+    default:
+      return 'korg_pa3x';
+  }
 }
 
 /**

@@ -121,7 +121,18 @@ const FOLDER_LABELS: Record<KorgFolderName | 'OTHER', { ar: string; en: string }
   OTHER: { ar: 'أخرى', en: 'OTHER' },
 };
 
-const MODEL_ORDER: KorgTargetModelId[] = ['pa3x', 'pa4x', 'pa5x', 'pa600', 'pa700', 'pa900', 'pa1000'];
+const MODEL_ORDER: KorgTargetModelId[] = [
+  'pa5x',
+  'pa4x',
+  'pa1000',
+  'pa700',
+  'pa900',
+  'pa600',
+  'pa3x',
+  'pa3x_le',
+  'pa800',
+  'pa500',
+];
 
 const PA_WORKSPACE_TAB_KEY = 'korg_pa_workspace_tab_v1';
 const PA_EXTRACTOR_SUBMODE_KEY = 'korg_pa_extractor_submode_v1';

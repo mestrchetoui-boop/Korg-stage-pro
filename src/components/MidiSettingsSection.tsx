@@ -1087,7 +1087,18 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
       <KorgLiveSyncPanel
         lang={lang}
         initialModelId={
-          (['pa5x', 'pa4x', 'pa1000', 'pa700', 'pa3x'].includes(currentModel.id)
+          ([
+            'pa5x',
+            'pa4x',
+            'pa1000',
+            'pa700',
+            'pa900',
+            'pa600',
+            'pa3x',
+            'pa3x_le',
+            'pa800',
+            'pa500',
+          ].includes(currentModel.id)
             ? currentModel.id
             : 'pa4x') as KorgTargetModelId
         }

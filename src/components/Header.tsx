@@ -491,33 +491,35 @@ export const Header: React.FC<HeaderProps> = ({
       onTouchEnd={handleTouchEnd}
       onContextMenu={(e) => e.preventDefault()}
       style={{
-        paddingTop: 'max(1px, env(safe-area-inset-top, 0px))',
-        paddingLeft: 'max(4px, env(safe-area-inset-left, 0px))',
-        paddingRight: 'max(4px, env(safe-area-inset-right, 0px))',
+        paddingTop: isCompactLandscape
+          ? 'max(6px, env(safe-area-inset-top, 0px))'
+          : 'max(10px, env(safe-area-inset-top, 0px))',
+        paddingLeft: 'max(12px, env(safe-area-inset-left, 0px))',
+        paddingRight: 'max(12px, env(safe-area-inset-right, 0px))',
       }}
-      className="w-full shrink-0 bg-[#09090D] border-b border-white/10 relative z-40 select-none touch-pan-y"
+      className="w-full shrink-0 bg-[#09090D] border-b border-white/10 relative z-50 select-none touch-pan-y"
     >
       {/* Row 1: Model Selector + Mode Switcher -> Centered Gold Brand & PRO -> Action Controls */}
       <div
         dir="ltr"
-        className={`w-full flex flex-col items-center ${
-          isCompactLandscape ? 'px-1 py-[1px] gap-[1px]' : 'px-1.5 sm:px-2 py-1 gap-1'
+        className={`w-full max-w-full flex flex-col items-center relative z-10 ${
+          isCompactLandscape ? 'px-1 py-0.5 gap-1' : 'px-1.5 sm:px-2 py-1.5 gap-1.5'
         }`}
       >
         {/* Top + Middle Rows (merged onto 1 ultra-slim bar in Landscape; stacked in Portrait) */}
         <div
           dir="ltr"
-          className={`w-full flex ${
+          className={`w-full max-w-full flex min-w-0 ${
             isCompactLandscape
-              ? 'flex-wrap items-center justify-between gap-1'
-              : 'flex-col items-center gap-1.5'
+              ? 'flex-wrap items-center justify-between gap-2'
+              : 'flex-col items-center gap-2'
           }`}
         >
         {/* Top Row: Model Selector (KORG Pa3X / Pa600) + ? button + [KORG PA | Synth | YAMAHA] */}
         <div
           dir="ltr"
-          className={`flex flex-wrap items-center justify-center min-w-0 ${
-            isCompactLandscape ? 'gap-1' : 'w-full gap-1.5'
+          className={`flex flex-wrap items-center justify-center min-w-0 max-w-full ${
+            isCompactLandscape ? 'gap-1.5' : 'w-full gap-2'
           }`}
         >
           {/* Unified Smart Model Selector + Quick ? Setup Guide */}
@@ -670,8 +672,8 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Middle Row: Gold PRO Button + Centered Solid Gold App Name / WAEL CHETOUI + Gold Profile/Logo Circle on Right */}
         <div
           dir="ltr"
-          className={`flex flex-wrap items-center justify-center text-center ${
-            isCompactLandscape ? 'gap-1.5 py-0' : 'w-full gap-2.5 py-0.5'
+          className={`flex flex-wrap items-center justify-center text-center min-w-0 max-w-full relative z-10 ${
+            isCompactLandscape ? 'gap-2 py-0' : 'w-full gap-3 py-0.5'
           }`}
         >
           {isPro ? (
@@ -696,15 +698,15 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          <div className="flex flex-col items-center justify-center text-center">
+          <div className="flex flex-col items-center justify-center text-center min-w-0 max-w-full overflow-hidden">
             <h1
               style={{
                 color: '#F5D061',
-                fontSize: isCompactLandscape ? '11px' : '16px',
+                fontSize: isCompactLandscape ? '11.5px' : '16px',
                 fontWeight: 800,
-                lineHeight: isCompactLandscape ? 1.0 : 1.3,
+                lineHeight: isCompactLandscape ? 1.2 : 1.3,
               }}
-              className="header-brand-gold whitespace-nowrap"
+              className="header-brand-gold truncate max-w-full"
             >
               Korg &amp; Yamaha Pro
             </h1>
@@ -713,12 +715,12 @@ export const Header: React.FC<HeaderProps> = ({
               onContextMenu={(e) => e.preventDefault()}
               style={{
                 color: '#D4AF37',
-                fontSize: isCompactLandscape ? '8px' : '11px',
+                fontSize: isCompactLandscape ? '8.5px' : '11px',
                 letterSpacing: isCompactLandscape ? '1px' : '2px',
                 fontWeight: 700,
-                lineHeight: isCompactLandscape ? 1.0 : 1.25,
+                lineHeight: isCompactLandscape ? 1.2 : 1.25,
               }}
-              className={`header-dev-gold uppercase select-none cursor-default whitespace-nowrap ${
+              className={`header-dev-gold uppercase select-none cursor-default truncate max-w-full ${
                 isCompactLandscape ? 'mt-0' : 'mt-0.5'
               }`}
             >

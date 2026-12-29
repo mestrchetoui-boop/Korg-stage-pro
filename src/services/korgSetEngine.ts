@@ -31,7 +31,17 @@ export type {
   KorgSetItemCategory,
 } from './korgModelSetParser';
 
-export type KorgTargetModelId = 'pa3x' | 'pa4x' | 'pa5x' | 'pa600' | 'pa700' | 'pa900' | 'pa1000';
+export type KorgTargetModelId =
+  | 'pa3x'
+  | 'pa3x_le'
+  | 'pa4x'
+  | 'pa5x'
+  | 'pa600'
+  | 'pa700'
+  | 'pa800'
+  | 'pa500'
+  | 'pa900'
+  | 'pa1000';
 
 export type KorgFolderName =
   | 'STYLE'
@@ -74,6 +84,14 @@ export const KORG_TARGET_MODELS: Record<KorgTargetModelId, KorgTargetModelSpec> 
     headerTag: 'Pa3X',
     modelByteCode: 0x30,
   },
+  pa3x_le: {
+    id: 'pa3x_le',
+    name: 'Korg Pa3X Le',
+    ramMb: 192,
+    supportsCompressedPcm: false,
+    headerTag: 'Pa3XLe',
+    modelByteCode: 0x31,
+  },
   pa4x: {
     id: 'pa4x',
     name: 'Korg Pa4X',
@@ -113,6 +131,22 @@ export const KORG_TARGET_MODELS: Record<KorgTargetModelId, KorgTargetModelSpec> 
     supportsCompressedPcm: true,
     headerTag: 'Pa700',
     modelByteCode: 0x47,
+  },
+  pa800: {
+    id: 'pa800',
+    name: 'Korg Pa800',
+    ramMb: 64,
+    supportsCompressedPcm: false,
+    headerTag: 'Pa800',
+    modelByteCode: 0x22,
+  },
+  pa500: {
+    id: 'pa500',
+    name: 'Korg Pa500',
+    ramMb: 32,
+    supportsCompressedPcm: false,
+    headerTag: 'Pa500',
+    modelByteCode: 0x21,
   },
   pa900: {
     id: 'pa900',

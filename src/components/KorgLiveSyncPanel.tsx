@@ -11,6 +11,9 @@ import {
   Music2,
   Disc3,
   AlertTriangle,
+  LayoutGrid,
+  CheckCircle2,
+  Cpu,
 } from 'lucide-react';
 import type { KorgTargetModelId } from '../services/korgSetEngine';
 import {
@@ -26,11 +29,16 @@ interface KorgLiveSyncPanelProps {
 }
 
 const SCAN_MODELS: Array<{ id: KorgTargetModelId; label: string }> = [
-  { id: 'pa5x', label: 'Korg Pa5X' },
-  { id: 'pa4x', label: 'Korg Pa4X' },
-  { id: 'pa1000', label: 'Korg Pa1000' },
-  { id: 'pa700', label: 'Korg Pa700' },
-  { id: 'pa3x', label: 'Korg Pa3X' },
+  { id: 'pa5x', label: 'Korg Pa5X (OS الحديث)' },
+  { id: 'pa4x', label: 'Korg Pa4X (KBD Sets)' },
+  { id: 'pa1000', label: 'Korg Pa1000 (KBD Sets)' },
+  { id: 'pa700', label: 'Korg Pa700 (KBD Sets)' },
+  { id: 'pa900', label: 'Korg Pa900 (Performances)' },
+  { id: 'pa600', label: 'Korg Pa600 (Performances)' },
+  { id: 'pa3x', label: 'Korg Pa3X (Performances)' },
+  { id: 'pa3x_le', label: 'Korg Pa3X Le (Performances)' },
+  { id: 'pa800', label: 'Korg Pa800 (Classic)' },
+  { id: 'pa500', label: 'Korg Pa500 (Classic)' },
 ];
 
 export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
@@ -44,6 +52,7 @@ export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'style' | 'kbdset' | 'sound'>('all');
   const [bankFilter, setBankFilter] = useState<'all' | 'user' | 'favorite' | 'factory'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [applyNotice, setApplyNotice] = useState<string | null>(null);
   const activeCardRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -105,6 +114,42 @@ export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
     void korgLiveSysexScanner.startFullSync(snap.modelId, snap.scanScope);
   };
 
+  const handleApplyToStage = () => {
+    const res = korgLiveSysexScanner.applyScannedItemsToStagePads(snap.modelId);
+    if (res.soundsApplied === 0 && res.stylesApplied === 0) {
+      setApplyNotice(
+        isAr
+          ? 'لا توجد أصوات أو إيقاعات مسحوبة بعد لتطبيقها على شاشة المسرح.'
+          : 'No scanned sounds or styles yet to apply to the Stage Screen.'
+      );
+    } else {
+      setApplyNotice(
+        isAr
+          ? `تم تطبيق ${res.soundsApplied} صوت/كيبورد سيت (B1..B13) و ${res.stylesApplied} إيقاع (STY B1..B8) على شاشة المسرح بإحداثيات MSB/LSB/PC الحقيقية.`
+          : `Applied ${res.soundsApplied} sounds/KbdSets (B1..B13) and ${res.stylesApplied} styles (STY B1..B8) to the Stage Screen with real MSB/LSB/PC coordinates.`
+      );
+    }
+    window.setTimeout(() => setApplyNotice(null), 5000);
+  };
+
+  const handleDetectIdentity = () => {
+    const res = korgLiveSysexScanner.sendDeviceInquiryNow();
+    if (!res.sent && !res.detectedFromPort) {
+      setApplyNotice(
+        isAr
+          ? 'قم بتوصيل كابل USB/OTG بأورغ Korg حقيقي (يتم تجاهل منافذ الهاتف الافتراضية CoreMIDI Réseau).'
+          : 'Connect a real Korg USB/OTG MIDI cable (virtual phone ports like CoreMIDI Network are ignored).'
+      );
+    } else {
+      setApplyNotice(
+        isAr
+          ? 'تم إرسال طلب التعرف القياسي (F0 7E 7F 06 01 F7) لقراءة نوع الأورغ تلقائياً.'
+          : 'Sent Universal Device Inquiry (F0 7E 7F 06 01 F7) to auto-detect keyboard model.'
+      );
+    }
+    window.setTimeout(() => setApplyNotice(null), 4000);
+  };
+
   const renderCategoryBadge = (item: KorgLiveSyncedItem) => {
     if (item.category === 'style') {
       return isAr ? 'إيقاع' : 'STYLE';
@@ -147,7 +192,21 @@ export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
               <span className={snap.sysexEnabled ? 'text-emerald-300' : 'text-amber-300'}>
                 {snap.sysexEnabled ? 'SysEx: ON' : 'SysEx: OFF'}
               </span>
-              {snap.detectedHardwareModel && (
+              {snap.lastAutoDetection && (
+                <>
+                  <span>·</span>
+                  <span className="text-emerald-300 font-bold">
+                    {isAr ? 'مكتشف تلقائياً:' : 'Auto-Detected:'} {snap.lastAutoDetection.label} (
+                    {snap.lastAutoDetection.source === 'sysex_inquiry'
+                      ? 'Identity Reply'
+                      : snap.lastAutoDetection.source === 'sysex_packet'
+                      ? 'SysEx'
+                      : 'USB Name'}
+                    )
+                  </span>
+                </>
+              )}
+              {!snap.lastAutoDetection && snap.detectedHardwareModel && (
                 <>
                   <span>·</span>
                   <span className="text-[#BAE6FD]">{snap.detectedHardwareModel}</span>
@@ -161,6 +220,16 @@ export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={handleDetectIdentity}
+              className="px-3 py-2.5 rounded-xl bg-[#0D1A2B] hover:bg-[#13263E] text-[#BAE6FD] border border-[#38BDF8]/50 font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
+              title="F0 7E 7F 06 01 F7"
+            >
+              <Cpu className="w-4 h-4 shrink-0" />
+              <span>{isAr ? 'تعرف تلقائي' : 'Auto-Detect'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleStartFullSync}
               disabled={snap.isScanning && !snap.isPaused}
               className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#0B0D12] border border-[#F5D76E] font-black text-xs inline-flex items-center gap-2 disabled:opacity-60 whitespace-nowrap"
@@ -171,6 +240,21 @@ export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
                   ? '🔄 قراءة كل محتوى الأورغ (Full Sync)'
                   : '🔄 Full Sync (Read Keyboard)'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleApplyToStage}
+              disabled={snap.items.length === 0}
+              className="px-3.5 py-2.5 rounded-xl bg-[#10251C] hover:bg-[#163326] text-emerald-200 border border-emerald-500/60 font-black text-xs inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap"
+              title={
+                isAr
+                  ? 'تعبئة مربعات شاشة المسرح B1..B13 و STY B1..B8 بالأسماء والإحداثيات المسحوبة'
+                  : 'Populate Stage Screen pads B1..B13 and STY B1..B8 with scanned items'
+              }
+            >
+              <LayoutGrid className="w-4 h-4 shrink-0" />
+              <span>{isAr ? 'تطبيق على شاشة المسرح' : 'Apply to Stage Screen'}</span>
             </button>
 
             {snap.isScanning && (
@@ -260,7 +344,7 @@ export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
             </select>
           </div>
 
-          <div className="md:col-span-4 flex items-center justify-between md:justify-end">
+          <div className="md:col-span-4 flex flex-col items-start md:items-end justify-center gap-0.5">
             <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -274,6 +358,15 @@ export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
                   : 'Auto-sync when MIDI cable connects'}
               </span>
             </label>
+            <span className="text-[10px] text-slate-400">
+              {snap.isVirtualPortActive
+                ? isAr
+                  ? `تم تجاهل المنفذ الافتراضي: ${snap.selectedOutputName}`
+                  : `Ignoring virtual port: ${snap.selectedOutputName}`
+                : isAr
+                ? 'معطّل افتراضياً · يتجاهل منافذ الآيفون الافتراضية (CoreMIDI / Réseau / Bluetooth)'
+                : 'Off by default · ignores virtual iPhone ports (CoreMIDI / Network / Bluetooth)'}
+            </span>
           </div>
         </div>
 
@@ -299,6 +392,13 @@ export const KorgLiveSyncPanel: React.FC<KorgLiveSyncPanelProps> = ({
                 style={{ width: `${Math.min(100, Math.max(0, snap.percent))}%` }}
               />
             </div>
+          </div>
+        )}
+
+        {applyNotice && (
+          <div className="p-2.5 rounded-xl bg-[#0B2318] border border-emerald-500/50 text-emerald-200 text-xs flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{applyNotice}</span>
           </div>
         )}
 

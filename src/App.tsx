@@ -58,6 +58,10 @@ import {
   sendSmartScaleTuning,
 } from './services/protocolRouter';
 import {
+  korgLiveSysexScanner,
+  KorgAutoDetectionInfo,
+} from './services/korgLiveSysexScanner';
+import {
   ShieldAlert,
   Cpu,
   X,
@@ -306,6 +310,46 @@ export default function App() {
       win.__hideBootSplash?.();
     } catch {}
   }, []);
+
+  // Global Universal Korg Pa-Series Auto-Detector (NEVER modifies user MIDI channels)
+  useEffect(() => {
+    korgLiveSysexScanner.startGlobalAutoDetector();
+
+    const handleAutoDetected = (ev: Event) => {
+      const info = (ev as CustomEvent<KorgAutoDetectionInfo>).detail;
+      if (!info?.smartModelId) return;
+      const spec = applySmartModelConfiguration(info.smartModelId, {
+        resetChannelsToFactory: false,
+        autoRouteChannels: false,
+      });
+      setSmartModelId(spec.id);
+      setActiveBrand(spec.brand);
+      setKeyboardMode(spec.keyboardMode);
+      setCurrentModel(midiEngine.getModel());
+      if (spec.id === 'korg_pa5x') {
+        setIsPa5xAlertDismissed(false);
+      }
+      const sourceLabelAr =
+        info.source === 'sysex_inquiry'
+          ? 'Identity Reply'
+          : info.source === 'sysex_packet'
+          ? 'SysEx'
+          : 'USB MIDI';
+      const noticeText =
+        lang === 'ar'
+          ? `تم التعرف تلقائياً على الأورغ: ${info.label} (${sourceLabelAr}) — القنوات كما هي`
+          : `Auto-detected keyboard: ${info.label} (${sourceLabelAr}) — MIDI channels unchanged`;
+      setProtocolNotice(noticeText);
+      window.setTimeout(() => {
+        setProtocolNotice((prev) => (prev === noticeText ? null : prev));
+      }, 4500);
+    };
+
+    window.addEventListener('korg-auto-detected-model', handleAutoDetected as EventListener);
+    return () => {
+      window.removeEventListener('korg-auto-detected-model', handleAutoDetected as EventListener);
+    };
+  }, [lang]);
 
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';

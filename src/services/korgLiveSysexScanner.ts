@@ -5,9 +5,11 @@ import {
   KorgSetItemCategory,
   calculateKorgModelMidiAddress,
   cleanExtractedKorgName,
+  getKorgModelParserSpec,
   getKorgParserFamily,
   isValidCleanKorgName,
 } from './korgModelSetParser';
+import { korgTargetModelToSmartModelId, SmartModelId } from './protocolRouter';
 
 export type LiveScanScope = 'all' | 'styles' | 'kbdsets' | 'sounds' | 'user_fav';
 
@@ -74,13 +76,68 @@ export interface LiveSysexSyncSnapshot {
   activeStyle: LiveActiveHighlight | null;
   activeSoundOrKbdSet: LiveActiveHighlight | null;
   detectedHardwareModel: string | null;
+  lastAutoDetection: KorgAutoDetectionInfo | null;
   sysexEnabled: boolean;
   isConnected: boolean;
+  selectedOutputName: string;
+  isVirtualPortActive: boolean;
+  lastAppliedSummary: {
+    soundsApplied: number;
+    stylesApplied: number;
+    banksTouched: string[];
+    appliedAt: number;
+  } | null;
+}
+
+export type KorgAutoDetectionSource = 'sysex_inquiry' | 'sysex_packet' | 'usb_port_name';
+
+export interface KorgAutoDetectionInfo {
+  modelId: KorgTargetModelId;
+  smartModelId: SmartModelId;
+  label: string;
+  source: KorgAutoDetectionSource;
+  timestamp: number;
+}
+
+export interface StagePadApplyResult {
+  soundsApplied: number;
+  stylesApplied: number;
+  banksTouched: string[];
 }
 
 const STORAGE_KEY_ITEMS = 'korg_live_sysex_sync_db_v1';
 const STORAGE_KEY_AUTOSYNC = 'korg_live_sysex_autosync_v1';
+const STAGE_SOUNDS_STORAGE_KEY = 'korg_arabscale_sounds';
+const STAGE_STYLES_STORAGE_KEY = 'korg_arabscale_styles';
 const REQUEST_INTERVAL_MS = 30; // Strict 30ms pacing between sequential SysEx requests
+const STAGE_SOUND_TOTAL_BANKS = 16; // B1..B13 + U1..U3
+const STAGE_SOUNDS_PER_BANK = 40;
+const STAGE_STYLE_TOTAL_BANKS = 8; // STY B1..B8
+const STAGE_STYLES_PER_BANK = 8;
+
+const VIRTUAL_MIDI_PORT_RE =
+  /coremidi|réseau|reseau|network|apple\s*bluetooth|bluetooth|ble\s*midi|session\s*\d*|iac\s*driver|virtual|midi\s*through|loopback/i;
+
+/**
+ * Returns true if the MIDI port name belongs to an internal/virtual iPhone, macOS,
+ * or network/Bluetooth port rather than a physical USB/OTG keyboard cable.
+ */
+export function isVirtualAppleMidiPort(portName: string | null | undefined): boolean {
+  if (!portName) return true;
+  const trimmed = portName.trim();
+  if (!trimmed) return true;
+  return VIRTUAL_MIDI_PORT_RE.test(trimmed);
+}
+
+/**
+ * Returns true only when a real physical hardware MIDI output port is selected.
+ */
+export function hasRealHardwareMidiOutput(): boolean {
+  if (!midiEngine.hasConnectedOutput()) return false;
+  const selectedName = midiEngine.getSelectedOutputName();
+  if (!selectedName || isVirtualAppleMidiPort(selectedName)) return false;
+  return true;
+}
 
 const KORG_DEVICE_IDS: Record<KorgTargetModelId, number> = {
   pa5x: 0x71,
@@ -88,9 +145,69 @@ const KORG_DEVICE_IDS: Record<KorgTargetModelId, number> = {
   pa1000: 0x6f,
   pa700: 0x6d,
   pa3x: 0x69,
+  pa3x_le: 0x6b,
   pa900: 0x6a,
   pa600: 0x68,
+  pa800: 0x66,
+  pa500: 0x65,
 };
+
+const KORG_MODEL_DISPLAY_LABELS: Record<KorgTargetModelId, string> = {
+  pa5x: 'Korg Pa5X',
+  pa4x: 'Korg Pa4X',
+  pa1000: 'Korg Pa1000',
+  pa700: 'Korg Pa700',
+  pa900: 'Korg Pa900',
+  pa600: 'Korg Pa600',
+  pa3x: 'Korg Pa3X',
+  pa3x_le: 'Korg Pa3X Le',
+  pa800: 'Korg Pa800',
+  pa500: 'Korg Pa500',
+};
+
+/**
+ * Matches a real physical USB/OTG MIDI port name to an exact Korg Pa model.
+ * Strictly returns null for virtual Apple/iPhone/CoreMIDI/Bluetooth/Network ports.
+ */
+export function detectKorgModelFromPortName(portName: string | null | undefined): KorgTargetModelId | null {
+  if (!portName || isVirtualAppleMidiPort(portName)) return null;
+  const s = portName.trim();
+  if (/pa[\s\-_]*5\s*x/i.test(s)) return 'pa5x';
+  if (/pa[\s\-_]*4\s*x/i.test(s)) return 'pa4x';
+  if (/pa[\s\-_]*1000/i.test(s)) return 'pa1000';
+  if (/pa[\s\-_]*700/i.test(s)) return 'pa700';
+  if (/pa[\s\-_]*900/i.test(s)) return 'pa900';
+  if (/pa[\s\-_]*600/i.test(s)) return 'pa600';
+  if (/pa[\s\-_]*3\s*x[\s\-_]*le/i.test(s)) return 'pa3x_le';
+  if (/pa[\s\-_]*3\s*x/i.test(s)) return 'pa3x';
+  if (/pa[\s\-_]*800/i.test(s)) return 'pa800';
+  if (/pa[\s\-_]*500/i.test(s)) return 'pa500';
+  return null;
+}
+
+/**
+ * Maps authentic Korg Identity Reply family/member bytes (F0 7E .. 06 02 42 <famL> <famM> <memL> <memM>)
+ * and Korg SysEx model ID bytes (F0 42 3x <modelByte>) to exact KorgTargetModelId.
+ */
+export function detectKorgModelFromSysExCode(
+  code: number,
+  memCode: number = 0
+): KorgTargetModelId | null {
+  if (code === 0x71 || code === 0x50) return 'pa5x';
+  if (code === 0x6e || code === 0x40) return 'pa4x';
+  if (code === 0x6f || code === 0x4a) return 'pa1000';
+  if (code === 0x6d || code === 0x47) return 'pa700';
+  if (code === 0x6b || code === 0x31) return 'pa3x_le';
+  if (code === 0x69 || code === 0x30) {
+    if (memCode === 0x04 || memCode === 0x31) return 'pa3x_le';
+    return 'pa3x';
+  }
+  if (code === 0x6a || code === 0x29) return 'pa900';
+  if (code === 0x68 || code === 0x26) return 'pa600';
+  if (code === 0x66 || code === 0x22) return 'pa800';
+  if (code === 0x65 || code === 0x21) return 'pa500';
+  return null;
+}
 
 const KORG_CATEGORY_REQUEST_CODE: Record<KorgSetItemCategory, number> = {
   style: 0x01,
@@ -169,6 +286,7 @@ export function parseIncomingKorgSysExResponse(bytes: number[]): {
   isKorg: boolean;
   isDeviceInquiryReply: boolean;
   detectedModelHint: string | null;
+  detectedModelId: KorgTargetModelId | null;
   unpackedName: string;
   embeddedMsb: number | null;
   embeddedLsb: number | null;
@@ -180,6 +298,7 @@ export function parseIncomingKorgSysExResponse(bytes: number[]): {
       isKorg: false,
       isDeviceInquiryReply: false,
       detectedModelHint: null,
+      detectedModelId: null,
       unpackedName: '',
       embeddedMsb: null,
       embeddedLsb: null,
@@ -191,22 +310,14 @@ export function parseIncomingKorgSysExResponse(bytes: number[]): {
   // Universal Device Inquiry Reply: F0 7E <ch> 06 02 42 <famL> <famM> <memL> <memM> ... F7
   if (bytes[1] === 0x7e && bytes[3] === 0x06 && bytes[4] === 0x02 && bytes[5] === 0x42) {
     const famCode = bytes[6] ?? 0;
-    const hint =
-      famCode === 0x71
-        ? 'Korg Pa5X'
-        : famCode === 0x6e
-        ? 'Korg Pa4X'
-        : famCode === 0x6f
-        ? 'Korg Pa1000'
-        : famCode === 0x6d
-        ? 'Korg Pa700'
-        : famCode === 0x69
-        ? 'Korg Pa3X'
-        : 'Korg PA Keyboard';
+    const memCode = bytes[8] ?? 0;
+    const detectedModelId = detectKorgModelFromSysExCode(famCode, memCode);
+    const hint = detectedModelId ? KORG_MODEL_DISPLAY_LABELS[detectedModelId] : 'Korg PA Keyboard';
     return {
       isKorg: true,
       isDeviceInquiryReply: true,
       detectedModelHint: hint,
+      detectedModelId,
       unpackedName: '',
       embeddedMsb: null,
       embeddedLsb: null,
@@ -220,6 +331,7 @@ export function parseIncomingKorgSysExResponse(bytes: number[]): {
       isKorg: false,
       isDeviceInquiryReply: false,
       detectedModelHint: null,
+      detectedModelId: null,
       unpackedName: '',
       embeddedMsb: null,
       embeddedLsb: null,
@@ -229,18 +341,8 @@ export function parseIncomingKorgSysExResponse(bytes: number[]): {
   }
 
   const modelByte = bytes[3] ?? 0;
-  const detectedModelHint =
-    modelByte === 0x71
-      ? 'Korg Pa5X'
-      : modelByte === 0x6e
-      ? 'Korg Pa4X'
-      : modelByte === 0x6f
-      ? 'Korg Pa1000'
-      : modelByte === 0x6d
-      ? 'Korg Pa700'
-      : modelByte === 0x69
-      ? 'Korg Pa3X'
-      : null;
+  const detectedModelId = detectKorgModelFromSysExCode(modelByte);
+  const detectedModelHint = detectedModelId ? KORG_MODEL_DISPLAY_LABELS[detectedModelId] : null;
 
   const funcByte = bytes[4] ?? 0;
   const endIdx = bytes[bytes.length - 1] === 0xf7 ? bytes.length - 1 : bytes.length;
@@ -282,6 +384,7 @@ export function parseIncomingKorgSysExResponse(bytes: number[]): {
     isKorg: true,
     isDeviceInquiryReply: false,
     detectedModelHint,
+    detectedModelId,
     unpackedName,
     embeddedMsb,
     embeddedLsb,
@@ -327,6 +430,16 @@ export function reverseLookupKorgMidiAddress(
       ? 'Pa700'
       : modelId === 'pa4x'
       ? 'Pa4X'
+      : modelId === 'pa3x_le'
+      ? 'Pa3X Le'
+      : modelId === 'pa900'
+      ? 'Pa900'
+      : modelId === 'pa600'
+      ? 'Pa600'
+      : modelId === 'pa800'
+      ? 'Pa800'
+      : modelId === 'pa500'
+      ? 'Pa500'
       : 'Pa3X';
 
   // STYLE (MSB = 0)
@@ -386,7 +499,8 @@ export function reverseLookupKorgMidiAddress(
 
   // KEYBOARD SET / PERFORMANCE (MSB = 1)
   if (msb === 1) {
-    const category: KorgSetItemCategory = family === 'pa3x' ? 'performance' : 'kbdset';
+    const category: KorgSetItemCategory =
+      family === 'pa3x' || family === 'pa_classic' ? 'performance' : 'kbdset';
     let bankType: KorgSetBankType = 'user';
     let bankIndex = 1;
     if (family === 'pa5x') {
@@ -482,6 +596,17 @@ export function reverseLookupKorgMidiAddress(
       bankType = 'factory';
       bankIndex = Math.max(1, lsb + (modelId === 'pa1000' || modelId === 'pa700' ? 0 : 1));
     }
+  } else if (family === 'pa_classic') {
+    if (lsb >= 80) {
+      bankType = 'favorite';
+      bankIndex = lsb - 79;
+    } else if (lsb >= 64) {
+      bankType = 'user';
+      bankIndex = lsb - 63;
+    } else {
+      bankType = 'factory';
+      bankIndex = lsb + 1;
+    }
   } else {
     if (lsb >= 96) {
       bankType = 'favorite';
@@ -515,8 +640,10 @@ export function buildFullKorgScanQueue(
   modelId: KorgTargetModelId,
   scope: LiveScanScope = 'all'
 ): LiveScanQueueItem[] {
-  const family = getKorgParserFamily(modelId);
-  const perfCategory: KorgSetItemCategory = family === 'pa3x' ? 'performance' : 'kbdset';
+  const spec = getKorgModelParserSpec(modelId);
+  const perfCategory: KorgSetItemCategory = spec.supportsKbdSet ? 'kbdset' : 'performance';
+  const maxUser = Math.max(1, spec.maxUserBanks || 16);
+  const maxFav = Math.max(1, spec.maxFavoriteBanks || 12);
   const queue: LiveScanQueueItem[] = [];
 
   const pushBank = (
@@ -544,20 +671,20 @@ export function buildFullKorgScanQueue(
 
   if (scope === 'all' || scope === 'styles' || scope === 'user_fav') {
     if (scope !== 'user_fav') pushBank('style', 'factory', 8);
-    pushBank('style', 'user', 16);
-    pushBank('style', 'favorite', 16);
+    pushBank('style', 'user', maxUser);
+    pushBank('style', 'favorite', maxFav);
   }
 
   if (scope === 'all' || scope === 'kbdsets' || scope === 'user_fav') {
     if (scope !== 'user_fav') pushBank(perfCategory, 'factory', 8);
-    pushBank(perfCategory, 'user', 16);
-    pushBank(perfCategory, 'favorite', 16);
+    pushBank(perfCategory, 'user', maxUser);
+    pushBank(perfCategory, 'favorite', maxFav);
   }
 
   if (scope === 'all' || scope === 'sounds' || scope === 'user_fav') {
     if (scope !== 'user_fav') pushBank('sound', 'factory', 8);
-    pushBank('sound', 'user', 16);
-    pushBank('sound', 'favorite', 12);
+    pushBank('sound', 'user', maxUser);
+    pushBank('sound', 'favorite', maxFav);
   }
 
   return queue;
@@ -566,7 +693,7 @@ export function buildFullKorgScanQueue(
 class KorgLiveSysexScannerService {
   private modelId: KorgTargetModelId = 'pa4x';
   private scanScope: LiveScanScope = 'all';
-  private autoSyncOnConnect: boolean = true;
+  private autoSyncOnConnect: boolean = false;
   private isScanning: boolean = false;
   private isPaused: boolean = false;
   private queue: LiveScanQueueItem[] = [];
@@ -576,6 +703,8 @@ class KorgLiveSysexScannerService {
   private lastDispatched: LiveScanQueueItem | null = null;
   private lastError: string | null = null;
   private detectedHardwareModel: string | null = null;
+  private lastAutoDetection: KorgAutoDetectionInfo | null = null;
+  private lastAppliedSummary: LiveSysexSyncSnapshot['lastAppliedSummary'] = null;
   private itemsByModel = new Map<KorgTargetModelId, Map<string, KorgLiveSyncedItem>>();
   private activeStyle: LiveActiveHighlight | null = null;
   private activeSoundOrKbdSet: LiveActiveHighlight | null = null;
@@ -590,10 +719,102 @@ class KorgLiveSysexScannerService {
     this.loadFromStorage();
   }
 
+  private applyAutoDetectedModel(
+    modelId: KorgTargetModelId,
+    source: KorgAutoDetectionSource
+  ) {
+    const label = KORG_MODEL_DISPLAY_LABELS[modelId] || modelId.toUpperCase();
+    const smartModelId = korgTargetModelToSmartModelId(modelId);
+    const alreadySame =
+      this.lastAutoDetection?.modelId === modelId &&
+      this.lastAutoDetection?.source === source &&
+      this.modelId === modelId;
+
+    this.modelId = modelId;
+    this.detectedHardwareModel = label;
+    this.lastAutoDetection = {
+      modelId,
+      smartModelId,
+      label,
+      source,
+      timestamp: Date.now(),
+    };
+
+    if (!alreadySame) {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('korg-auto-detected-model', {
+            detail: this.lastAutoDetection,
+          })
+        );
+      } catch {}
+    }
+    this.notify();
+  }
+
+  private probeConnectedHardwarePort() {
+    if (!hasRealHardwareMidiOutput()) return;
+    const selectedName = midiEngine.getSelectedOutputName();
+    const fromSelected = detectKorgModelFromPortName(selectedName);
+    if (fromSelected) {
+      this.applyAutoDetectedModel(fromSelected, 'usb_port_name');
+    } else {
+      const outputs = midiEngine.getOutputs();
+      for (const out of outputs) {
+        const hit = detectKorgModelFromPortName(out.name);
+        if (hit) {
+          this.applyAutoDetectedModel(hit, 'usb_port_name');
+          break;
+        }
+      }
+    }
+    if (midiEngine.isSysExEnabled()) {
+      midiEngine.sendRaw(
+        [0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7],
+        'Universal Device Inquiry (Auto-Detect)',
+        'sysex'
+      );
+    }
+  }
+
+  /**
+   * Starts global plug-and-play Korg model auto-detection across the whole app.
+   * Ignores virtual iPhone/CoreMIDI/Bluetooth ports and NEVER alters MIDI channels.
+   */
+  public startGlobalAutoDetector() {
+    this.ensureListeners();
+    if (hasRealHardwareMidiOutput()) {
+      this.probeConnectedHardwarePort();
+    }
+  }
+
+  /**
+   * Manually sends F0 7E 7F 06 01 F7 (Universal Device Inquiry) to re-detect the keyboard.
+   */
+  public sendDeviceInquiryNow(): { sent: boolean; detectedFromPort: KorgTargetModelId | null } {
+    this.ensureListeners();
+    if (!hasRealHardwareMidiOutput()) {
+      return { sent: false, detectedFromPort: null };
+    }
+    const fromPort = detectKorgModelFromPortName(midiEngine.getSelectedOutputName());
+    if (fromPort) {
+      this.applyAutoDetectedModel(fromPort, 'usb_port_name');
+    }
+    const sent = midiEngine.isSysExEnabled();
+    if (sent) {
+      midiEngine.sendRaw(
+        [0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7],
+        'Universal Device Inquiry (Identity Request)',
+        'sysex'
+      );
+    }
+    return { sent, detectedFromPort: fromPort };
+  }
+
   private ensureListeners() {
     if (this.initialized) return;
     this.initialized = true;
-    this.wasConnected = midiEngine.hasConnectedOutput();
+    this.wasConnected = hasRealHardwareMidiOutput();
 
     this.unsubRaw = midiEngine.subscribeRawMidiIn((bytes) => {
       if (bytes.length >= 6 && bytes[0] === 0xf0) {
@@ -608,14 +829,12 @@ class KorgLiveSysexScannerService {
     });
 
     this.unsubState = midiEngine.subscribeState(() => {
-      const nowConnected = midiEngine.hasConnectedOutput();
-      const justConnected = !this.wasConnected && nowConnected;
-      this.wasConnected = nowConnected;
+      const nowRealHardware = hasRealHardwareMidiOutput();
+      const justConnected = !this.wasConnected && nowRealHardware;
+      this.wasConnected = nowRealHardware;
       if (justConnected) {
-        // Send Universal Inquiry immediately to identify connected Korg model
-        if (midiEngine.isSysExEnabled()) {
-          midiEngine.sendRaw([0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7], 'Korg Device Inquiry', 'sysex');
-        }
+        // Auto-detect model from USB port name + Universal Device Inquiry F0 7E 7F 06 01 F7
+        this.probeConnectedHardwarePort();
         if (this.autoSyncOnConnect && !this.isScanning) {
           void this.startFullSync(this.modelId, this.scanScope);
         }
@@ -636,7 +855,7 @@ class KorgLiveSysexScannerService {
   private loadFromStorage() {
     try {
       const autoRaw = localStorage.getItem(STORAGE_KEY_AUTOSYNC);
-      if (autoRaw === '0') this.autoSyncOnConnect = false;
+      this.autoSyncOnConnect = autoRaw === '1';
       const raw = localStorage.getItem(STORAGE_KEY_ITEMS);
       if (!raw) return;
       const parsed = JSON.parse(raw) as Record<string, KorgLiveSyncedItem[]>;
@@ -727,6 +946,10 @@ class KorgLiveSysexScannerService {
       ? `${cur.category.toUpperCase()} · ${cur.bankLabel} · Slot ${String(cur.slotIndex).padStart(2, '0')}/32`
       : '';
 
+    const isConnected = midiEngine.hasConnectedOutput();
+    const selectedOutputName = midiEngine.getSelectedOutputName() || '';
+    const isVirtualPortActive = isConnected && isVirtualAppleMidiPort(selectedOutputName);
+
     return {
       modelId: this.modelId,
       isScanning: this.isScanning,
@@ -744,8 +967,12 @@ class KorgLiveSysexScannerService {
       activeStyle: this.activeStyle,
       activeSoundOrKbdSet: this.activeSoundOrKbdSet,
       detectedHardwareModel: this.detectedHardwareModel,
+      lastAutoDetection: this.lastAutoDetection,
       sysexEnabled: midiEngine.isSysExEnabled(),
-      isConnected: midiEngine.hasConnectedOutput(),
+      isConnected,
+      selectedOutputName,
+      isVirtualPortActive,
+      lastAppliedSummary: this.lastAppliedSummary,
     };
   }
 
@@ -852,7 +1079,11 @@ class KorgLiveSysexScannerService {
       this.isScanning = false;
       this.isPaused = false;
       this.lastDispatched = null;
-      this.notify();
+      if (this.getModelMap(this.modelId).size > 0) {
+        this.applyScannedItemsToStagePads(this.modelId);
+      } else {
+        this.notify();
+      }
       return;
     }
 
@@ -893,7 +1124,12 @@ class KorgLiveSysexScannerService {
     if (!parsed.isKorg) return;
 
     this.receivedSysExCount++;
-    if (parsed.detectedModelHint) {
+    if (parsed.detectedModelId) {
+      this.applyAutoDetectedModel(
+        parsed.detectedModelId,
+        parsed.isDeviceInquiryReply ? 'sysex_inquiry' : 'sysex_packet'
+      );
+    } else if (parsed.detectedModelHint) {
       this.detectedHardwareModel = parsed.detectedModelHint;
     }
     if (parsed.isDeviceInquiryReply) {
@@ -1129,6 +1365,238 @@ class KorgLiveSysexScannerService {
       this.activeSoundOrKbdSet = highlight;
     }
     this.notify();
+  }
+
+  /**
+   * Populates the Stage Screen colored pad grid directly from scanned SysEx items:
+   * - Sounds / KbdSets / Performances -> B1..B13 (pages 1..13, overflowing into U1..U3)
+   *   with each distinct bank preserving its exact USER / FAVORITE / FACTORY order and 1..32 slots.
+   * - Styles -> STY B1..B8 (pages 1..8, 8 pads per bank) in strict bank order.
+   * Stores true MSB / LSB / PC coordinates on every pad without touching any MIDI channel settings.
+   */
+  public applyScannedItemsToStagePads(
+    modelId: KorgTargetModelId = this.modelId
+  ): StagePadApplyResult {
+    const map = this.getModelMap(modelId);
+    const allItems = Array.from(map.values());
+    if (allItems.length === 0) {
+      return { soundsApplied: 0, stylesApplied: 0, banksTouched: [] };
+    }
+
+    const bankOrder = (t: KorgSetBankType) =>
+      t === 'user' ? 0 : t === 'favorite' ? 1 : t === 'direct' ? 2 : t === 'factory' ? 3 : 4;
+    const catPriority = (c: KorgSetItemCategory) =>
+      c === 'kbdset' || c === 'performance' ? 0 : 1;
+
+    const existingChannels = midiEngine.getChannels();
+    const soundChannel = existingChannels.upper1 || 1;
+    const kbdSetChannel = existingChannels.arranger || 16;
+
+    const scannedSoundItems = allItems
+      .filter((it) => it.category !== 'style')
+      .sort(
+        (a, b) =>
+          catPriority(a.category) - catPriority(b.category) ||
+          bankOrder(a.bankType) - bankOrder(b.bankType) ||
+          a.bankIndex - b.bankIndex ||
+          a.slotIndex - b.slotIndex
+      );
+
+    const scannedStyleItems = allItems
+      .filter((it) => it.category === 'style')
+      .sort(
+        (a, b) =>
+          bankOrder(a.bankType) - bankOrder(b.bankType) ||
+          a.bankIndex - b.bankIndex ||
+          a.slotIndex - b.slotIndex
+      );
+
+    const banksTouched = new Set<string>();
+    let soundsApplied = 0;
+    let stylesApplied = 0;
+
+    // 1. Update Stage Screen Sound Banks (B1..B13, overflow to U1..U3)
+    const defaultColors = ['purple', 'cyan', 'emerald', 'orange', 'blue', 'red', 'pink', 'gold'];
+    let soundPads: any[] = [];
+    try {
+      const savedSounds = localStorage.getItem(STAGE_SOUNDS_STORAGE_KEY);
+      if (savedSounds) {
+        const parsed = JSON.parse(savedSounds);
+        if (Array.isArray(parsed)) soundPads = parsed.map((p) => ({ ...p }));
+      }
+    } catch {}
+
+    const soundPadIndexByKey = new Map<string, number>();
+    soundPads.forEach((p, idx) => {
+      if (typeof p?.page === 'number' && typeof p?.slotIndex === 'number') {
+        soundPadIndexByKey.set(`${p.page}:${p.slotIndex}`, idx);
+      }
+    });
+
+    if (scannedSoundItems.length > 0) {
+      // Group sound items by distinct (category, bankType, bankIndex) preserving USER -> FAVORITE -> FACTORY order
+      const groupedSoundBanks: Array<{ bankLabel: string; items: KorgLiveSyncedItem[] }> = [];
+      const bankGroupLookup = new Map<string, number>();
+
+      for (const item of scannedSoundItems) {
+        const groupKey = `${item.category === 'sound' ? 'snd' : 'kbd'}:${item.bankType}:${item.bankIndex}`;
+        let groupIdx = bankGroupLookup.get(groupKey);
+        if (groupIdx === undefined) {
+          groupIdx = groupedSoundBanks.length;
+          bankGroupLookup.set(groupKey, groupIdx);
+          groupedSoundBanks.push({ bankLabel: item.bankLabel, items: [] });
+        }
+        groupedSoundBanks[groupIdx].items.push(item);
+      }
+
+      groupedSoundBanks.slice(0, STAGE_SOUND_TOTAL_BANKS).forEach((group, bankPos) => {
+        const stagePage = bankPos + 1; // B1..B13 (1..13), U1..U3 (14..16)
+        const stageBankCode = stagePage <= 13 ? `B${stagePage}` : `U${stagePage - 13}`;
+        banksTouched.add(`${stageBankCode} ← ${group.bankLabel}`);
+
+        for (const item of group.items) {
+          const slotIdx = Math.max(0, Math.min(STAGE_SOUNDS_PER_BANK - 1, item.slotIndex - 1));
+          const key = `${stagePage}:${slotIdx}`;
+          const targetChannel = item.category === 'sound' ? soundChannel : kbdSetChannel;
+          const existingIdx = soundPadIndexByKey.get(key);
+          const safeBankNumber = Math.max(0, Math.min(15, item.bankIndex - 1));
+          const safePerfNumber = Math.max(1, Math.min(40, item.slotIndex));
+
+          const patchFields = {
+            name: item.name,
+            bankName: item.bankLabel,
+            msb: 1,
+            lsb: safeBankNumber,
+            pc: Math.max(0, Math.min(127, item.pc)),
+            bankNumber: safeBankNumber,
+            performanceNumber: safePerfNumber,
+            channel: 16,
+            isEmpty: false,
+            // Exact real scanned MSB/LSB/PC coordinates used directly by KorgStageView sendSoundPadToKorg
+            capturedRaw: {
+              channel: targetChannel,
+              msb: item.msb,
+              lsb: item.lsb,
+              pc: item.pc,
+            },
+          };
+
+          if (existingIdx !== undefined) {
+            soundPads[existingIdx] = {
+              ...soundPads[existingIdx],
+              ...patchFields,
+            };
+          } else {
+            const newPad = {
+              id: `snd_b${stagePage}_${slotIdx}`,
+              slotIndex: slotIdx,
+              page: stagePage,
+              subPage: Math.floor(slotIdx / 8) + 1,
+              type: 'sound',
+              octave: 0,
+              color: defaultColors[slotIdx % defaultColors.length],
+              ...patchFields,
+            };
+            soundPadIndexByKey.set(key, soundPads.length);
+            soundPads.push(newPad);
+          }
+          soundsApplied++;
+        }
+      });
+
+      try {
+        localStorage.setItem(STAGE_SOUNDS_STORAGE_KEY, JSON.stringify(soundPads));
+      } catch {}
+    }
+
+    // 2. Update Stage Screen Style Banks (STY B1..B8, 8 pads per bank = 64 pads)
+    let stylePads: any[] = [];
+    try {
+      const savedStyles = localStorage.getItem(STAGE_STYLES_STORAGE_KEY);
+      if (savedStyles) {
+        const parsed = JSON.parse(savedStyles);
+        if (Array.isArray(parsed)) stylePads = parsed.map((p) => ({ ...p }));
+      }
+    } catch {}
+
+    const stylePadIndexByKey = new Map<string, number>();
+    stylePads.forEach((p, idx) => {
+      if (typeof p?.page === 'number' && typeof p?.slotIndex === 'number') {
+        stylePadIndexByKey.set(`${p.page}:${p.slotIndex}`, idx);
+      }
+    });
+
+    if (scannedStyleItems.length > 0) {
+      const maxStyleSlots = STAGE_STYLE_TOTAL_BANKS * STAGE_STYLES_PER_BANK;
+      const toApply = scannedStyleItems.slice(0, maxStyleSlots);
+
+      toApply.forEach((item, linearIdx) => {
+        const stagePage = Math.floor(linearIdx / STAGE_STYLES_PER_BANK) + 1;
+        const slotIdx = linearIdx % STAGE_STYLES_PER_BANK;
+        const key = `${stagePage}:${slotIdx}`;
+        banksTouched.add(`STY B${stagePage}`);
+
+        const patchFields = {
+          name: item.name,
+          bankName: item.bankLabel,
+          messageType: 'bank_pc' as const,
+          msb: Math.max(0, Math.min(127, item.msb)),
+          lsb: Math.max(0, Math.min(127, item.lsb)),
+          pc: Math.max(0, Math.min(127, item.pc)),
+          isEmpty: false,
+        };
+
+        const existingIdx = stylePadIndexByKey.get(key);
+        if (existingIdx !== undefined) {
+          stylePads[existingIdx] = {
+            ...stylePads[existingIdx],
+            ...patchFields,
+          };
+        } else {
+          const newPad = {
+            id: `sty_b${stagePage}_${slotIdx}`,
+            slotIndex: slotIdx,
+            page: stagePage,
+            type: 'style',
+            color: defaultColors[slotIdx % defaultColors.length],
+            ...patchFields,
+          };
+          stylePadIndexByKey.set(key, stylePads.length);
+          stylePads.push(newPad);
+        }
+        stylesApplied++;
+      });
+
+      try {
+        localStorage.setItem(STAGE_STYLES_STORAGE_KEY, JSON.stringify(stylePads));
+      } catch {}
+    }
+
+    const banksList = Array.from(banksTouched);
+    this.lastAppliedSummary = {
+      soundsApplied,
+      stylesApplied,
+      banksTouched: banksList,
+      appliedAt: Date.now(),
+    };
+
+    try {
+      window.dispatchEvent(
+        new CustomEvent('korg-live-sysex-pads-applied', {
+          detail: {
+            modelId,
+            sounds: soundsApplied > 0 ? soundPads : null,
+            styles: stylesApplied > 0 ? stylePads : null,
+            soundsApplied,
+            stylesApplied,
+            banksTouched: banksList,
+          },
+        })
+      );
+    } catch {}
+
+    this.notify();
+    return { soundsApplied, stylesApplied, banksTouched: banksList };
   }
 }
 
