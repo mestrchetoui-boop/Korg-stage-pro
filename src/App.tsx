@@ -85,6 +85,7 @@ import {
   KaraokePipActions,
   KaraokePipStatus,
 } from './components/FloatingPipWindow';
+import { FloatingScaleWindow } from './components/FloatingScaleWindow';
 import { autoBassEngine, AutoBassState } from './services/autoBassEngine';
 import { tapticSoundEngine } from './services/tapticSoundEngine';
 
@@ -225,6 +226,7 @@ export default function App() {
   const [bassDismissedRestorable, setBassDismissedRestorable] = useState<boolean>(false);
   const [karaokeDismissedRestorable, setKaraokeDismissedRestorable] = useState<boolean>(false);
   const [isPipMinimized, setIsPipMinimized] = useState<boolean>(false);
+  const [isFloatingScaleOpen, setIsFloatingScaleOpen] = useState<boolean>(false);
 
   const [tapticEnabled, setTapticEnabled] = useState<boolean>(() => tapticSoundEngine.isEnabled());
   const [midiPulseActive, setMidiPulseActive] = useState<boolean>(false);
@@ -401,8 +403,20 @@ export default function App() {
         setActiveTab(detail.tab);
       }
     };
+    const handleToggleFloatingScale = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === 'boolean') {
+        setIsFloatingScaleOpen(detail.open);
+      } else {
+        setIsFloatingScaleOpen((prev) => !prev);
+      }
+    };
     window.addEventListener('korg-app-navigate-tab', handleNavigateTab as EventListener);
-    return () => window.removeEventListener('korg-app-navigate-tab', handleNavigateTab as EventListener);
+    window.addEventListener('korg-toggle-floating-scale', handleToggleFloatingScale as EventListener);
+    return () => {
+      window.removeEventListener('korg-app-navigate-tab', handleNavigateTab as EventListener);
+      window.removeEventListener('korg-toggle-floating-scale', handleToggleFloatingScale as EventListener);
+    };
   }, []);
 
   // Silent Self-Healing Watchdog & Recorder Command Bridge (Zero UI Clutter / Zero Channel Changes)
@@ -1351,6 +1365,9 @@ export default function App() {
                 isFullscreen={isFullscreen}
                 onToggleFullLandscape={toggleFullLandscape}
                 onNavigateTab={(tab) => setActiveTab(tab)}
+                isFloatingScaleOpen={isFloatingScaleOpen}
+                activeQuarterCount={activeQuarterNotes.length}
+                onToggleFloatingScale={() => setIsFloatingScaleOpen((v) => !v)}
               />
             </div>
           )}
@@ -1695,6 +1712,9 @@ export default function App() {
                         isFullscreen={isFullscreen}
                         onToggleFullLandscape={toggleFullLandscape}
                         onNavigateTab={(tab) => setActiveTab(tab)}
+                        isFloatingScaleOpen={isFloatingScaleOpen}
+                        activeQuarterCount={activeQuarterNotes.length}
+                        onToggleFloatingScale={() => setIsFloatingScaleOpen((v) => !v)}
                       />
                     )}
 
@@ -2098,6 +2118,18 @@ export default function App() {
         onClosePip={handleCloseFloatingPip}
         onOpenBassPage={() => setActiveTab('bass')}
         onOpenKaraokePage={() => setActiveTab('karaoke')}
+      />
+
+      {/* Global Draggable Floating 12-Key Quarter-Tone Scale Window */}
+      <FloatingScaleWindow
+        isOpen={isFloatingScaleOpen}
+        onClose={() => setIsFloatingScaleOpen(false)}
+        tunings={tunings}
+        setTunings={setTunings}
+        smartModelId={smartModelId}
+        isPro={isPro}
+        onRequirePro={openProModal}
+        lang={lang}
       />
 
       {/* Offline connectivity badge */}

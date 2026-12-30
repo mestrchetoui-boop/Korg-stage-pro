@@ -146,6 +146,9 @@ interface KorgPaSelectViewProps {
       | 'pa_manager'
       | 'settings'
   ) => void;
+  isFloatingScaleOpen?: boolean;
+  activeQuarterCount?: number;
+  onToggleFloatingScale?: () => void;
 }
 
 const SLOTS_PER_PAGE = 8;
@@ -411,6 +414,9 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
   isFullscreen = false,
   onToggleFullLandscape,
   onNavigateTab,
+  isFloatingScaleOpen = false,
+  activeQuarterCount = 0,
+  onToggleFloatingScale,
 }) => {
   const isAr = lang === 'ar';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1423,11 +1429,38 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
           })}
         </div>
 
-        {/* Right Controls: Set name + Import .SET + Full Landscape + Main Menu */}
+        {/* Right Controls: Set name + Floating Scale + Import .SET + Full Landscape + Main Menu */}
         <div className="flex items-center gap-1 shrink-0">
           <span className="hidden xl:inline font-mono text-[10px] font-bold text-[#F5D061] truncate max-w-[140px] px-1">
             {setStatusMsg || setDisplayName}
           </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (onToggleFloatingScale) {
+                onToggleFloatingScale();
+              } else {
+                window.dispatchEvent(new CustomEvent('korg-toggle-floating-scale'));
+              }
+            }}
+            className={`px-2 h-[28px] [@media(orientation:landscape)]:h-[26px] rounded-md border text-[10px] sm:text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap ${
+              isFloatingScaleOpen
+                ? 'bg-[#1D3557] border-[#F5D061] text-[#FEF08A]'
+                : activeQuarterCount > 0
+                ? 'bg-[#1A2538] hover:bg-[#22324A] border-[#3B82F6] text-[#BAE6FD]'
+                : 'bg-[#19160C] hover:bg-[#2A2310] border-[#D4AF37]/60 text-[#F5D061]'
+            }`}
+            title={isAr ? 'فتح أو إغلاق لوحة التشريق العائمة' : 'Toggle Floating Quarter-Tone Keyboard'}
+          >
+            <span className="leading-none">🎹</span>
+            <span>{isAr ? 'تشريق' : 'Scale'}</span>
+            {activeQuarterCount > 0 && (
+              <span className="px-1 rounded bg-[#2563EB] text-white text-[9px] font-mono leading-tight tabular-nums">
+                {activeQuarterCount}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"
