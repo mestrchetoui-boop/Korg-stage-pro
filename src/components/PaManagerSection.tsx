@@ -69,7 +69,6 @@ import {
   setActiveTargetKorgModel,
 } from '../services/korgSetEngine';
 import { midiEngine } from '../services/midiEngine';
-import { KorgLiveSyncPanel } from './KorgLiveSyncPanel';
 import {
   ExtractedKorgAudioSample,
   KorgPcmExtractionResult,
@@ -213,10 +212,9 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
   const previewSessionCounterRef = useRef<number>(0);
 
   // Independent Workspace Tab & Standalone Kronos / Korg Pa / Yamaha Voices Extractor + External Loop Cutter
-  const [paWorkspaceTab, setPaWorkspaceTab] = useState<'manager' | 'extractor' | 'live_sync'>(() => {
+  const [paWorkspaceTab, setPaWorkspaceTab] = useState<'manager' | 'extractor'>(() => {
     const saved = readDualStorage(PA_WORKSPACE_TAB_KEY);
     if (saved === 'extractor') return 'extractor';
-    if (saved === 'live_sync') return 'live_sync';
     return 'manager';
   });
   const [extractorSubMode, setExtractorSubMode] = useState<'voices' | 'cutter'>(() =>
@@ -2456,8 +2454,8 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
         className="hidden"
       />
 
-      {/* Ice Cyan & Metallic Silver Three-Panel Switcher */}
-      <div className="oled-metal-panel rounded-2xl p-1.5 grid grid-cols-1 sm:grid-cols-3 gap-2">
+      {/* Ice Cyan & Metallic Silver Two-Panel Switcher */}
+      <div className="oled-metal-panel rounded-2xl p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => {
@@ -2493,29 +2491,7 @@ export const PaManagerSection: React.FC<PaManagerSectionProps> = ({
               : 'Voices WAV Extractor & Loop Cutter'}
           </span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            stopWavPreview();
-            setPaWorkspaceTab('live_sync');
-          }}
-          className={`px-4 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 active-press ${
-            paWorkspaceTab === 'live_sync'
-              ? 'bg-[#D4AF37] text-[#0B0D12] border border-[#F5D76E]'
-              : 'bg-[#050507] hover:bg-[#141418] text-[#F5D76E]/90 border border-[#D4AF37]/30'
-          }`}
-        >
-          <Repeat className="w-4 h-4 shrink-0" />
-          <span>
-            {isAr ? '🔄 المزامنة الحية SysEx' : '🔄 Live SysEx Full Sync'}
-          </span>
-        </button>
       </div>
-
-      {paWorkspaceTab === 'live_sync' && (
-        <KorgLiveSyncPanel lang={lang} initialModelId={targetModel} />
-      )}
 
       {paWorkspaceTab === 'manager' && (
         <>

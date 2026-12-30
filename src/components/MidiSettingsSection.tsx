@@ -9,8 +9,6 @@ import { canUseProFeature } from '../services/licenseService';
 import { UiCustomizationSettings } from '../data/uiThemes';
 import { applySmartModelConfiguration, loadSavedSmartModelId, SmartModelId } from '../services/protocolRouter';
 import { Cpu, Terminal, RefreshCw, Send, AlertTriangle, ShieldCheck, Trash2, Sliders, Info, Radio, Play, Copy, Download, Upload, RotateCcw, Lock, Bluetooth } from 'lucide-react';
-import { KorgLiveSyncPanel } from './KorgLiveSyncPanel';
-import type { KorgTargetModelId } from '../services/korgSetEngine';
 
 interface MidiSettingsSectionProps {
   currentModel: KorgModelProfile;
@@ -1083,26 +1081,6 @@ export const MidiSettingsSection: React.FC<MidiSettingsSectionProps> = ({
           )}
         </div>
       </div>
-
-      <KorgLiveSyncPanel
-        lang={lang}
-        initialModelId={
-          ([
-            'pa5x',
-            'pa4x',
-            'pa1000',
-            'pa700',
-            'pa900',
-            'pa600',
-            'pa3x',
-            'pa3x_le',
-            'pa800',
-            'pa500',
-          ].includes(currentModel.id)
-            ? currentModel.id
-            : 'pa4x') as KorgTargetModelId
-        }
-      />
 
     </div>
   );

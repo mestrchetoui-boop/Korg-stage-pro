@@ -1443,73 +1443,13 @@ export const KorgStageView: React.FC<KorgStageViewProps> = ({
       }
     };
 
-    const onLiveSysexPadsApplied = (ev: Event) => {
-      const detail = (
-        ev as CustomEvent<{
-          sounds?: CustomPadButton[] | null;
-          styles?: CustomPadButton[] | null;
-          soundsApplied?: number;
-          stylesApplied?: number;
-        }>
-      ).detail;
-      if (!detail) return;
-      if (Array.isArray(detail.sounds) && detail.sounds.length > 0) {
-        const normalizedSounds = detail.sounds.map((p: CustomPadButton, idx: number) =>
-          normalizeSoundPad({
-            ...p,
-            page:
-              typeof p.page === 'number' && p.page >= 1 && p.page <= TOTAL_STAGE_BANKS
-                ? p.page
-                : 1,
-            slotIndex: typeof p.slotIndex === 'number' ? p.slotIndex : idx % SOUNDS_PER_BANK,
-          })
-        );
-        const reconciledSounds = reconcileSoundBanks640(
-          normalizedSounds,
-          ALL_16X40_DEFAULT_SOUNDS
-        );
-        setSoundsPads(reconciledSounds);
-      }
-      if (Array.isArray(detail.styles) && detail.styles.length > 0) {
-        const allStyleDefaults = [...DEFAULT_LEFT_STYLES, ...EXTRA_DEFAULT_STYLES];
-        const cleanedStyles = detail.styles.map((p: CustomPadButton, idx: number) =>
-          normalizeStylePad({
-            ...p,
-            type: 'style',
-            page:
-              typeof p.page === 'number' && p.page >= 1 && p.page <= TOTAL_STYLE_BANKS
-                ? p.page
-                : 1,
-            slotIndex: typeof p.slotIndex === 'number' ? p.slotIndex : idx % PADS_PER_BANK,
-          })
-        );
-        const reconciledStyles = reconcile64Pads(
-          cleanedStyles,
-          allStyleDefaults,
-          TOTAL_STYLE_BANKS
-        );
-        setStylesPads(reconciledStyles);
-      }
-      const sndCount = detail.soundsApplied ?? 0;
-      const styCount = detail.stylesApplied ?? 0;
-      if (sndCount > 0 || styCount > 0) {
-        showToast(
-          isAr
-            ? `تمت تعبئة المسرح من الأورغ: ${sndCount} صوت · ${styCount} إيقاع`
-            : `Stage updated from keyboard: ${sndCount} sounds · ${styCount} styles`
-        );
-      }
-    };
-
     window.addEventListener('korg-stage-select-style-pad', onSelectStylePad as EventListener);
     window.addEventListener('korg-stage-select-bank', onSelectBank as EventListener);
     window.addEventListener('korg-stage-rhythm-state', onRhythmState as EventListener);
-    window.addEventListener('korg-live-sysex-pads-applied', onLiveSysexPadsApplied as EventListener);
     return () => {
       window.removeEventListener('korg-stage-select-style-pad', onSelectStylePad as EventListener);
       window.removeEventListener('korg-stage-select-bank', onSelectBank as EventListener);
       window.removeEventListener('korg-stage-rhythm-state', onRhythmState as EventListener);
-      window.removeEventListener('korg-live-sysex-pads-applied', onLiveSysexPadsApplied as EventListener);
     };
   }, []);
 

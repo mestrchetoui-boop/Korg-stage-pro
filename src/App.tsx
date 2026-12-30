@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { KorgStageView } from './components/KorgStageView';
+import { KorgPaSelectView } from './components/KorgPaSelectView';
 import { TashreeqSection } from './components/TashreeqSection';
 import { PitchPageSection } from './components/PitchPageSection';
 import { KaraokePageSection } from './components/KaraokePageSection';
@@ -58,10 +59,6 @@ import {
   sendSmartScaleTuning,
 } from './services/protocolRouter';
 import {
-  korgLiveSysexScanner,
-  KorgAutoDetectionInfo,
-} from './services/korgLiveSysexScanner';
-import {
   ShieldAlert,
   Cpu,
   X,
@@ -81,6 +78,7 @@ import {
   Sparkles,
   FolderCog,
   Settings,
+  Monitor,
 } from 'lucide-react';
 import {
   FloatingPipWindow,
@@ -92,6 +90,7 @@ import { tapticSoundEngine } from './services/tapticSoundEngine';
 
 type AppTabId =
   | 'stage'
+  | 'korg_select'
   | 'tashreeq'
   | 'pitch'
   | 'karaoke'
@@ -111,18 +110,18 @@ export default function App() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'pa_manager' | 'settings'>(() => {
-    const validTabs = new Set(['stage', 'tashreeq', 'pitch', 'karaoke', 'bass', 'breath', 'effects', 'pa_manager', 'settings']);
+  const [activeTab, setActiveTab] = useState<AppTabId>(() => {
+    const validTabs = new Set<AppTabId>(['stage', 'korg_select', 'tashreeq', 'pitch', 'karaoke', 'bass', 'breath', 'effects', 'pa_manager', 'settings']);
     try {
       const fromSession = sessionStorage.getItem('korg_active_tab');
-      if (fromSession && validTabs.has(fromSession)) {
-        return fromSession as 'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'pa_manager' | 'settings';
+      if (fromSession && validTabs.has(fromSession as AppTabId)) {
+        return fromSession as AppTabId;
       }
     } catch {}
     try {
       const saved = localStorage.getItem('korg_active_tab');
-      if (saved && validTabs.has(saved)) {
-        return saved as 'stage' | 'tashreeq' | 'pitch' | 'karaoke' | 'bass' | 'breath' | 'effects' | 'pa_manager' | 'settings';
+      if (saved && validTabs.has(saved as AppTabId)) {
+        return saved as AppTabId;
       }
     } catch {}
     return 'stage';
@@ -311,46 +310,6 @@ export default function App() {
     } catch {}
   }, []);
 
-  // Global Universal Korg Pa-Series Auto-Detector (NEVER modifies user MIDI channels)
-  useEffect(() => {
-    korgLiveSysexScanner.startGlobalAutoDetector();
-
-    const handleAutoDetected = (ev: Event) => {
-      const info = (ev as CustomEvent<KorgAutoDetectionInfo>).detail;
-      if (!info?.smartModelId) return;
-      const spec = applySmartModelConfiguration(info.smartModelId, {
-        resetChannelsToFactory: false,
-        autoRouteChannels: false,
-      });
-      setSmartModelId(spec.id);
-      setActiveBrand(spec.brand);
-      setKeyboardMode(spec.keyboardMode);
-      setCurrentModel(midiEngine.getModel());
-      if (spec.id === 'korg_pa5x') {
-        setIsPa5xAlertDismissed(false);
-      }
-      const sourceLabelAr =
-        info.source === 'sysex_inquiry'
-          ? 'Identity Reply'
-          : info.source === 'sysex_packet'
-          ? 'SysEx'
-          : 'USB MIDI';
-      const noticeText =
-        lang === 'ar'
-          ? `تم التعرف تلقائياً على الأورغ: ${info.label} (${sourceLabelAr}) — القنوات كما هي`
-          : `Auto-detected keyboard: ${info.label} (${sourceLabelAr}) — MIDI channels unchanged`;
-      setProtocolNotice(noticeText);
-      window.setTimeout(() => {
-        setProtocolNotice((prev) => (prev === noticeText ? null : prev));
-      }, 4500);
-    };
-
-    window.addEventListener('korg-auto-detected-model', handleAutoDetected as EventListener);
-    return () => {
-      window.removeEventListener('korg-auto-detected-model', handleAutoDetected as EventListener);
-    };
-  }, [lang]);
-
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
@@ -426,6 +385,7 @@ export default function App() {
   useEffect(() => {
     const validTabs = new Set<AppTabId>([
       'stage',
+      'korg_select',
       'tashreeq',
       'pitch',
       'karaoke',
@@ -710,6 +670,18 @@ export default function App() {
         } else if (el.webkitRequestFullscreen) {
           await el.webkitRequestFullscreen();
         }
+      }
+    } catch {}
+  };
+
+  const toggleFullLandscape = async () => {
+    await toggleFullscreen();
+    try {
+      const orient = screen.orientation as ScreenOrientation & {
+        lock?: (mode: string) => Promise<void>;
+      };
+      if (document.fullscreenElement && orient && typeof orient.lock === 'function') {
+        await orient.lock('landscape').catch(() => {});
       }
     } catch {}
   };
@@ -1176,6 +1148,11 @@ export default function App() {
   };
 
   const TAB_WINDOW_META: Record<Exclude<AppTabId, 'stage'>, { titleAr: string; titleEn: string; icon: React.ReactNode }> = {
+    korg_select: {
+      titleAr: 'شاشة الكورج (Style & KBD Set)',
+      titleEn: 'Korg Select (Style & KBD Set)',
+      icon: <Monitor className="w-4 h-4 text-[#38BDF8]" />,
+    },
     tashreeq: {
       titleAr: 'تشريق المقامات (Scale Tuning)',
       titleEn: 'Scale Tuning (Tashreeq)',
@@ -1230,9 +1207,13 @@ export default function App() {
           e.preventDefault();
         }
       }}
-      className="safe-area-fullscreen stage-smooth-surface min-h-full h-auto [@media(orientation:landscape)]:h-screen [@media(orientation:landscape)]:h-[100dvh] [@media(orientation:landscape)]:overflow-hidden w-full m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD]"
+      className={`safe-area-fullscreen stage-smooth-surface w-full max-w-none m-0 p-0 border-0 rounded-none touch-pan-y bg-[#050507] text-[#F8FAFC] flex flex-col font-sans selection:bg-[#38BDF8]/25 selection:text-[#BAE6FD] ${
+        activeTab === 'korg_select'
+          ? 'h-screen h-[100dvh] w-screen overflow-hidden'
+          : 'min-h-full h-auto [@media(orientation:landscape)]:h-screen [@media(orientation:landscape)]:h-[100dvh] [@media(orientation:landscape)]:overflow-hidden'
+      }`}
     >
-      <div dir={isAr ? 'rtl' : 'ltr'} className="flex-1 min-h-0 flex flex-col w-full ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] [@media(orientation:landscape)]:overflow-hidden">
+      <div dir={isAr ? 'rtl' : 'ltr'} className="flex-1 min-h-0 flex flex-col w-full max-w-none ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] [@media(orientation:landscape)]:overflow-hidden">
       
       {/* Top Header */}
       <Header
@@ -1318,15 +1299,21 @@ export default function App() {
       <main
         dir={isAr ? 'rtl' : 'ltr'}
         key={restoreRevision}
-        style={{
-          paddingLeft: 'max(4px, env(safe-area-inset-left, 0px))',
-          paddingRight: 'max(4px, env(safe-area-inset-right, 0px))',
-          paddingBottom: 'max(2px, env(safe-area-inset-bottom, 0px))',
-        }}
-        className={`flex-1 w-full px-0.5 sm:px-1 py-0.5 sm:py-1 [@media(orientation:landscape)]:py-0 [@media(orientation:landscape)]:px-0.5 flex flex-col min-h-0 ${
-          activeTab === 'stage' || isTabFloating
-            ? '[@media(orientation:landscape)]:overflow-hidden'
-            : '[@media(orientation:landscape)]:overflow-y-auto stage-smooth-surface'
+        style={
+          activeTab === 'korg_select'
+            ? { padding: 0 }
+            : {
+                paddingLeft: 'max(4px, env(safe-area-inset-left, 0px))',
+                paddingRight: 'max(4px, env(safe-area-inset-right, 0px))',
+                paddingBottom: 'max(2px, env(safe-area-inset-bottom, 0px))',
+              }
+        }
+        className={`flex-1 w-full max-w-none flex flex-col min-h-0 ${
+          activeTab === 'korg_select'
+            ? 'p-0 overflow-hidden'
+            : activeTab === 'stage' || isTabFloating
+            ? 'px-0.5 sm:px-1 py-0.5 sm:py-1 [@media(orientation:landscape)]:py-0 [@media(orientation:landscape)]:px-0.5 [@media(orientation:landscape)]:overflow-hidden'
+            : 'px-0.5 sm:px-1 py-0.5 sm:py-1 [@media(orientation:landscape)]:py-0 [@media(orientation:landscape)]:px-0.5 [@media(orientation:landscape)]:overflow-y-auto stage-smooth-surface'
         }`}
       >
         <ErrorBoundary lang={lang} sectionName={activeTab}>
@@ -1348,6 +1335,20 @@ export default function App() {
               onOpenVoiceCopilot={() => setIsVoiceCopilotOpen(true)}
             />
           </div>
+
+          {!isTabFloating && activeTab === 'korg_select' && (
+            <div className="flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden">
+              <KorgPaSelectView
+                lang={lang}
+                smartModelId={smartModelId}
+                activeBrand={activeBrand}
+                yamahaModel={yamahaModel}
+                keyboardMode={keyboardMode}
+                isFullscreen={isFullscreen}
+                onToggleFullLandscape={toggleFullLandscape}
+              />
+            </div>
+          )}
 
           {!isTabFloating && activeTab === 'tashreeq' && (
             <TashreeqSection
@@ -1679,6 +1680,18 @@ export default function App() {
                   className="p-2 sm:p-3.5"
                 >
                   <ErrorBoundary lang={lang} sectionName={activeTab}>
+                    {activeTab === 'korg_select' && (
+                      <KorgPaSelectView
+                        lang={lang}
+                        smartModelId={smartModelId}
+                        activeBrand={activeBrand}
+                        yamahaModel={yamahaModel}
+                        keyboardMode={keyboardMode}
+                        isFullscreen={isFullscreen}
+                        onToggleFullLandscape={toggleFullLandscape}
+                      />
+                    )}
+
                     {activeTab === 'tashreeq' && (
                       <TashreeqSection
                         tunings={tunings}

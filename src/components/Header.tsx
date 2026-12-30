@@ -23,6 +23,7 @@ import {
   VolumeX,
   Bot,
   Camera,
+  Monitor,
 } from 'lucide-react';
 import { UiThemeId, UI_THEME_PRESETS } from '../data/uiThemes';
 import { KeyboardEngineMode } from '../services/korgExtraMidi';
@@ -31,6 +32,7 @@ import { SMART_MODELS, SmartModelId } from '../services/protocolRouter';
 
 type AppTabId =
   | 'stage'
+  | 'korg_select'
   | 'tashreeq'
   | 'pitch'
   | 'karaoke'
@@ -393,6 +395,14 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <LayoutGrid className="w-5 h-5" />,
       isActive: activeTab === 'stage',
       onClick: () => setActiveTab('stage'),
+    },
+    {
+      id: 'korg_select',
+      labelAr: 'شاشة الكورج',
+      labelEn: 'Korg Select',
+      icon: <Monitor className="w-5 h-5 text-[#38BDF8]" />,
+      isActive: activeTab === 'korg_select',
+      onClick: () => setActiveTab('korg_select'),
     },
     {
       id: 'tashreeq',
