@@ -25,6 +25,12 @@ import {
   Zap,
   Headphones,
   Heart,
+  Settings,
+  LayoutGrid,
+  FolderCog,
+  Activity,
+  Wind,
+  MoveHorizontal,
 } from 'lucide-react';
 import { midiEngine } from '../services/midiEngine';
 import {
@@ -127,6 +133,19 @@ interface KorgPaSelectViewProps {
   keyboardMode?: KeyboardEngineMode;
   isFullscreen?: boolean;
   onToggleFullLandscape?: () => void;
+  onNavigateTab?: (
+    tab:
+      | 'stage'
+      | 'korg_select'
+      | 'tashreeq'
+      | 'pitch'
+      | 'karaoke'
+      | 'bass'
+      | 'breath'
+      | 'effects'
+      | 'pa_manager'
+      | 'settings'
+  ) => void;
 }
 
 const SLOTS_PER_PAGE = 8;
@@ -391,9 +410,11 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
   keyboardMode,
   isFullscreen = false,
   onToggleFullLandscape,
+  onNavigateTab,
 }) => {
   const isAr = lang === 'ar';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isMainMenuOpen, setIsMainMenuOpen] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<KorgSelectTabId>('style');
   const [bankType, setBankType] = useState<SelectBankType>('user');
@@ -470,10 +491,12 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
     return Math.max(3, Math.min(16, modelSpec.maxUserBanks || 16));
   }, [bankType, modelSpec]);
 
-  const bankNumbers = useMemo(
-    () => Array.from({ length: bankListCount }, (_, idx) => idx + 1),
-    [bankListCount]
-  );
+  const visibleBankNumbers = useMemo(() => {
+    const groupStart = Math.floor((Math.max(1, bankIndex) - 1) / 4) * 4 + 1;
+    return [0, 1, 2, 3]
+      .map((offset) => groupStart + offset)
+      .filter((num) => num <= bankListCount);
+  }, [bankIndex, bankListCount]);
 
   useEffect(() => {
     const unsubSet = subscribeActiveKorgSet((next) => {
@@ -1342,9 +1365,10 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
         className="hidden"
       />
 
-      {/* 1. Single Horizontal Top Bar: 4 Category Tabs + Import .SET + Full Landscape */}
-      <div className="shrink-0 bg-[#121318] border-b border-white/10 px-1.5 sm:px-2.5 py-1 sm:py-1.5 [@media(orientation:landscape)]:py-1 flex items-center justify-between gap-1.5 overflow-x-auto">
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      {/* 1. Slim Single-Row Top Bar (height: 34px in Landscape for maximum pad height) */}
+      <div className="shrink-0 bg-[#111218] border-b border-white/10 px-1.5 sm:px-2 py-1 [@media(orientation:landscape)]:h-[34px] [@media(orientation:landscape)]:py-0 flex items-center justify-between gap-1.5 overflow-x-auto">
+        {/* Category Tabs */}
+        <div className="flex items-center gap-1 shrink-0">
           {(['style', 'kbdset', 'pad', 'sound'] as KorgSelectTabId[]).map((tabId) => {
             const cfg = TAB_CONFIG[tabId];
             const isActive = activeTab === tabId;
@@ -1356,25 +1380,52 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                   setActiveTab(tabId);
                   setPageIndex(1);
                 }}
-                className={`px-2 sm:px-3.5 py-1.5 [@media(orientation:landscape)]:py-1 rounded-lg text-[11px] sm:text-xs md:text-sm font-black inline-flex items-center gap-1.5 whitespace-nowrap border transition-colors ${
+                className={`px-2 sm:px-2.5 h-[28px] [@media(orientation:landscape)]:h-[26px] rounded-md text-[10px] sm:text-xs font-black inline-flex items-center gap-1 whitespace-nowrap border transition-colors ${
                   isActive
                     ? `${cfg.activeTabBg} ${cfg.activeTabBorder} text-white`
                     : 'bg-[#191B22] border-white/5 text-slate-300 hover:bg-[#22252F]'
                 }`}
               >
                 <span
-                  className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-mono font-black tracking-wide ${cfg.badgeBg} ${cfg.badgeText}`}
+                  className={`px-1 py-0.5 rounded text-[8px] sm:text-[9px] font-mono font-black leading-none tracking-wide ${cfg.badgeBg} ${cfg.badgeText}`}
                 >
                   {cfg.code}
                 </span>
-                <span>{cfg.label}</span>
+                <span className="hidden sm:inline">{cfg.label}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          <span className="hidden md:inline font-mono text-[11px] font-bold text-[#F5D061] truncate max-w-[180px] px-1">
+        {/* Inline Factory / User / Favorite Switcher (Landscape ONLY — saves an entire bar!) */}
+        <div className="hidden [@media(orientation:landscape)]:inline-flex items-center gap-0.5 bg-[#0A0B0F] border border-white/10 rounded-md p-0.5 shrink-0 h-[26px]">
+          {(['factory', 'user', 'favorite'] as SelectBankType[]).map((bt) => {
+            const active = bankType === bt;
+            const label = bt === 'factory' ? 'Factory' : bt === 'user' ? 'User' : 'Fav';
+            return (
+              <button
+                key={bt}
+                type="button"
+                onClick={() => {
+                  setBankType(bt);
+                  setBankIndex(1);
+                  setPageIndex(1);
+                }}
+                className={`px-2 h-full rounded text-[10px] font-bold whitespace-nowrap ${
+                  active
+                    ? 'bg-[#333640] text-white border border-white/15'
+                    : 'text-slate-400 hover:text-white border border-transparent'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Right Controls: Set name + Import .SET + Full Landscape + Main Menu */}
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="hidden xl:inline font-mono text-[10px] font-bold text-[#F5D061] truncate max-w-[140px] px-1">
             {setStatusMsg || setDisplayName}
           </span>
 
@@ -1382,33 +1433,46 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isLoadingSet}
-            className="px-2.5 sm:px-3 py-1.5 [@media(orientation:landscape)]:py-1 rounded-lg bg-[#1E1A0E] hover:bg-[#2E2610] border border-[#D4AF37]/55 text-[11px] sm:text-xs font-black text-[#F5D061] inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+            className="px-2 h-[28px] [@media(orientation:landscape)]:h-[26px] rounded-md bg-[#1E1A0E] hover:bg-[#2E2610] border border-[#D4AF37]/55 text-[10px] sm:text-[11px] font-black text-[#F5D061] inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-60"
             title={isAr ? 'استيراد ملف .SET أو .ZIP' : 'Import .SET or .ZIP'}
           >
-            <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-            <span>{isAr ? 'استيراد .SET' : 'Import .SET'}</span>
+            <FolderOpen className="w-3 h-3 shrink-0" />
+            <span className="hidden sm:inline">{isAr ? 'استيراد .SET' : '.SET'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleFullLandscapeClick}
-            className={`px-2 sm:px-2.5 py-1.5 [@media(orientation:landscape)]:py-1 rounded-lg border text-[10px] sm:text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap ${
+            className={`px-2 h-[28px] [@media(orientation:landscape)]:h-[26px] rounded-md border text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap ${
               isFullscreen
                 ? 'bg-[#1D3557] border-[#38BDF8] text-[#BAE6FD]'
                 : 'bg-[#1A1D25] hover:bg-[#252936] border-white/15 text-slate-200'
             }`}
             title={isAr ? 'تدوير الشاشة وملء الشاشة بالعرض' : 'Full Landscape Mode'}
           >
-            <RotateCw className="w-3.5 h-3.5 shrink-0 text-[#38BDF8]" />
+            <RotateCw className="w-3 h-3 shrink-0 text-[#38BDF8]" />
+            <span className="hidden md:inline">
+              {isAr ? 'تدوير الشاشة' : 'Landscape'}
+            </span>
+          </button>
+
+          {/* Compact Floating-style Main Menu Button (essential in Landscape when App Header is hidden) */}
+          <button
+            type="button"
+            onClick={() => setIsMainMenuOpen(true)}
+            className="px-2 h-[28px] [@media(orientation:landscape)]:h-[26px] rounded-md bg-[#1A1508] hover:bg-[#2A220C] border border-[#D4AF37]/70 text-[10px] sm:text-[11px] font-black text-[#F5D061] inline-flex items-center gap-1 whitespace-nowrap"
+            title={isAr ? 'القائمة الرئيسية والإعدادات' : 'Main Menu & Settings'}
+          >
+            <Settings className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">
-              {isAr ? 'تدوير الشاشة' : 'Full Landscape'}
+              {isAr ? 'القائمة الرئيسية' : 'Menu'}
             </span>
           </button>
         </div>
       </div>
 
-      {/* 2. Compact Bank Type Toggle (Factory / User / Favorite) + Set Name + Search */}
-      <div className="shrink-0 bg-[#0E0F14] px-1.5 sm:px-2.5 py-1 flex items-center justify-between gap-2 border-b border-white/5">
+      {/* 2. Portrait-Only Sub-Bar (Factory / User / Favorite + Search) — hidden in Landscape to free height! */}
+      <div className="shrink-0 [@media(orientation:landscape)]:hidden bg-[#0E0F14] px-1.5 sm:px-2.5 py-1 flex items-center justify-between gap-2 border-b border-white/5">
         <div className="inline-flex items-center gap-0.5 bg-[#16181F] border border-white/10 rounded-lg p-0.5 shrink-0">
           {(['factory', 'user', 'favorite'] as SelectBankType[]).map((bt) => {
             const active = bankType === bt;
@@ -1422,7 +1486,7 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                   setBankIndex(1);
                   setPageIndex(1);
                 }}
-                className={`px-2.5 sm:px-4 py-1 [@media(orientation:landscape)]:py-0.5 rounded-md text-[11px] sm:text-xs font-bold whitespace-nowrap ${
+                className={`px-2.5 sm:px-4 py-1 rounded-md text-[11px] sm:text-xs font-bold whitespace-nowrap ${
                   active
                     ? 'bg-[#333640] text-white border border-white/20'
                     : 'text-slate-400 hover:text-white border border-transparent'
@@ -1434,7 +1498,7 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
           })}
         </div>
 
-        <span className="md:hidden text-[10px] font-mono font-bold text-[#F5D061] truncate flex-1 text-center">
+        <span className="text-[10px] font-mono font-bold text-[#F5D061] truncate flex-1 text-center">
           {setStatusMsg || setDisplayName}
         </span>
 
@@ -1445,19 +1509,31 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search names"
-            className="w-full pl-8 pr-2.5 py-1 [@media(orientation:landscape)]:py-0.5 rounded-lg bg-[#090A0D] border border-white/12 text-[11px] sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#D4AF37]"
+            className="w-full pl-8 pr-2.5 py-1 rounded-lg bg-[#090A0D] border border-white/12 text-[11px] sm:text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#D4AF37]"
           />
         </div>
       </div>
 
-      {/* 3. Main Edge-to-Edge Workspace: Left Bank Rail + Auto-Expanding 2x4 Grid (1..4 left, 5..8 right) */}
+      {/* 3. Main Edge-to-Edge Workspace: Equal 4-Row Bank Rail + Equal 4-Row 2x4 Pad Grid (1..4 left, 5..8 right) */}
       <div
         dir="ltr"
-        className="flex-1 min-h-0 w-full px-1.5 sm:px-2.5 py-1.5 [@media(orientation:landscape)]:py-1 flex gap-1.5 sm:gap-2 overflow-hidden"
+        className="flex-1 h-full min-h-[340px] [@media(orientation:landscape)]:min-h-0 w-full px-1.5 sm:px-2 py-1.5 flex items-stretch gap-2 overflow-hidden"
       >
-        {/* Left Vertical Bank Column */}
-        <div className="w-[74px] sm:w-[98px] lg:w-[122px] shrink-0 min-h-0 flex flex-col gap-1 overflow-y-auto pr-0.5">
-          {bankNumbers.map((num) => {
+        {/* Left Vertical Bank Column — narrow 95px–108px, strictly 4 equal rows aligned 1:1 with pad rows */}
+        <div
+          dir="ltr"
+          className="w-[95px] sm:w-[100px] lg:w-[108px] h-full shrink-0 min-h-0 grid grid-cols-1 grid-rows-[repeat(4,minmax(0,1fr))] gap-2"
+        >
+          {[0, 1, 2, 3].map((rowIdx) => {
+            const num = visibleBankNumbers[rowIdx];
+            if (!num) {
+              return (
+                <div
+                  key={`bank-empty-${rowIdx}`}
+                  className="w-full h-full rounded-xl border border-dashed border-white/10 bg-[#121319]"
+                />
+              );
+            }
             const isSelected = num === bankIndex;
             return (
               <button
@@ -1467,7 +1543,7 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                   setBankIndex(num);
                   setPageIndex(1);
                 }}
-                className={`w-full flex-1 min-h-[34px] [@media(orientation:landscape)]:min-h-[28px] px-1.5 rounded-lg text-[11px] sm:text-xs md:text-sm font-black border whitespace-nowrap ${
+                className={`w-full h-full min-h-0 px-1.5 rounded-xl text-[13px] sm:text-[14px] font-bold border-2 whitespace-nowrap overflow-hidden text-ellipsis flex items-center justify-center ${
                   isSelected
                     ? `${tabStyle.activeBankBg} ${tabStyle.activeBankBorder} ${tabStyle.activeBankText}`
                     : 'bg-[#171920] border-white/10 text-[#60A5FA] hover:bg-[#222530]'
@@ -1479,10 +1555,10 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
           })}
         </div>
 
-        {/* Center 2x4 Slot Grid (Left Column: 1..4, Right Column: 5..8) */}
+        {/* Center 2x4 Slot Grid (Left Column: 1..4, Right Column: 5..8) — equal repeat(4, 1fr) rows */}
         <div
           dir="ltr"
-          className="flex-1 min-w-0 min-h-0 grid grid-flow-col grid-cols-2 grid-rows-4 gap-1.5 sm:gap-2 [@media(orientation:landscape)]:gap-1.5"
+          className="flex-1 h-full min-w-0 min-h-0 grid grid-flow-col grid-cols-2 grid-rows-[repeat(4,minmax(0,1fr))] gap-2"
         >
           {visiblePageSlots.map(({ slotPos, item }, visualIdx) => {
             const slotNumber1to8 = visualIdx + 1;
@@ -1505,7 +1581,7 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                     handleSelectSlot(slotPos, item);
                   }
                 }}
-                className={`relative w-full h-full min-h-[44px] [@media(orientation:landscape)]:min-h-0 rounded-xl border-2 px-3 sm:px-4 py-1 flex items-center justify-center text-center overflow-hidden cursor-pointer transition-colors ${
+                className={`relative w-full h-full min-h-0 rounded-xl border-2 px-3 sm:px-5 py-1 flex items-center justify-center text-center overflow-hidden cursor-pointer transition-colors ${
                   isSelected
                     ? hasCustomColor
                       ? `${colorPreset.selectedBg} ${colorPreset.selectedBorder}`
@@ -1513,37 +1589,34 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                     : `${colorPreset.bg} ${colorPreset.hoverBg} ${colorPreset.border}`
                 }`}
               >
-                {/* Top-left per-slot Edit Button (✏️) — stops propagation so it never fires MIDI */}
+                {/* Top-left per-slot Edit Button (✏️) — neatly inside border, stops propagation */}
                 <button
                   type="button"
                   onClick={(e) => handleOpenEditSlot(e, slotPos, slotNumber1to8, item)}
                   aria-label={isAr ? `تعديل الخانة ${slotNumber1to8}` : `Edit slot ${slotNumber1to8}`}
                   title={isAr ? 'تعديل الاسم واللون والـ MIDI' : 'Edit name, color & MIDI'}
-                  className="absolute top-1 left-1 z-10 w-6 h-6 [@media(orientation:landscape)]:w-5 [@media(orientation:landscape)]:h-5 sm:w-7 sm:h-7 rounded-md bg-black/45 hover:bg-[#D4AF37]/30 border border-white/15 hover:border-[#F5D061] flex items-center justify-center text-slate-300 hover:text-[#F5D061]"
+                  className="absolute top-1.5 left-1.5 z-10 w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-black/50 hover:bg-[#D4AF37]/30 border border-white/15 hover:border-[#F5D061] flex items-center justify-center text-slate-200 hover:text-[#F5D061]"
                 >
-                  <Pencil className="w-3 h-3 [@media(orientation:landscape)]:w-2.5 [@media(orientation:landscape)]:h-2.5 sm:w-3.5 sm:h-3.5" />
+                  <Pencil className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </button>
 
-                {/* Top-right Korg Pa colored triangle corner indicator */}
+                {/* Top-right Korg Pa colored triangle corner indicator inside border */}
                 {item && (
                   <span
                     aria-hidden="true"
-                    className={`w-0 h-0 absolute top-0 right-0 border-t-[10px] border-l-[10px] border-l-transparent ${cornerClass}`}
+                    className={`w-0 h-0 absolute top-0 right-0 border-t-[11px] border-l-[11px] border-l-transparent ${cornerClass}`}
                   />
                 )}
 
-                {/* Slot Icon + Bold Name */}
-                <div className="flex items-center justify-center gap-1.5 sm:gap-2 max-w-full px-6 sm:px-7">
+                {/* Slot Icon + Large Bold Distant-Readable Name */}
+                <div className="flex items-center justify-center gap-2 max-w-full px-8 sm:px-10">
                   {item?.icon && item.icon !== 'none' && (
                     <span className="shrink-0 text-[#F5D061]">
-                      {renderSlotIcon(
-                        item.icon,
-                        'w-4 h-4 sm:w-5 sm:h-5 [@media(orientation:landscape)]:w-4 [@media(orientation:landscape)]:h-4 md:w-6 md:h-6'
-                      )}
+                      {renderSlotIcon(item.icon, 'w-5 h-5 sm:w-6 sm:h-6')}
                     </span>
                   )}
                   <span
-                    className={`text-xs sm:text-base md:text-lg lg:text-xl [@media(orientation:landscape)]:text-sm [@media(orientation:landscape)]:sm:text-base [@media(orientation:landscape)]:md:text-xl font-black truncate max-w-full tracking-tight ${
+                    className={`text-[15px] sm:text-[18px] md:text-[20px] lg:text-[22px] [@media(orientation:landscape)]:text-[18px] [@media(orientation:landscape)]:lg:text-[22px] font-black truncate max-w-full tracking-tight leading-tight ${
                       item ? colorPreset.text : 'text-slate-600'
                     }`}
                   >
@@ -1551,8 +1624,8 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                   </span>
                 </div>
 
-                {/* Bottom-right slot number (1..4 left column, 5..8 right column) */}
-                <span className="absolute bottom-0.5 right-2 text-[10px] sm:text-xs font-mono font-black text-slate-300/80 tabular-nums">
+                {/* Bottom-right slot number (1..4 left column, 5..8 right column) neatly inside border */}
+                <span className="absolute bottom-1.5 right-2.5 text-[11px] sm:text-xs font-mono font-black leading-none text-slate-300/90 tabular-nums pointer-events-none">
                   {searchQuery.trim() ? slotPos : slotNumber1to8}
                 </span>
               </div>
@@ -1561,12 +1634,12 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
         </div>
       </div>
 
-      {/* 4. Bank Stepper & Page Navigation Bar (dir="ltr": ▲ Bank ▼ | < P1..P6 >) */}
+      {/* 4. Bank Stepper & Large Touch-Friendly Page Navigation Bar (P1..P6) */}
       <div
         dir="ltr"
-        className="shrink-0 bg-[#101116] px-1.5 sm:px-2.5 py-1 flex items-center justify-between gap-2 border-t border-white/10"
+        className="shrink-0 bg-[#101116] px-1.5 sm:px-2.5 py-1.5 min-h-[46px] flex flex-wrap items-center justify-center md:flex-nowrap md:justify-between [@media(orientation:landscape)]:flex-nowrap [@media(orientation:landscape)]:justify-between gap-2 border-t border-white/10"
       >
-        <div className="inline-flex items-center gap-1.5">
+        <div className="inline-flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -1574,18 +1647,18 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
               setPageIndex(1);
             }}
             aria-label="Previous Bank"
-            className="w-7 h-7 sm:w-8 sm:h-8 [@media(orientation:landscape)]:h-6 [@media(orientation:landscape)]:w-7 rounded-lg bg-[#1C1E26] hover:bg-[#272A35] border border-white/12 text-slate-200 flex items-center justify-center"
+            className="w-8 h-[34px] rounded-lg bg-[#1C1E26] hover:bg-[#272A35] border border-white/12 text-slate-200 flex items-center justify-center"
           >
             <ChevronUp className="w-4 h-4" />
           </button>
 
-          <div className="min-w-[68px] sm:min-w-[84px] text-center leading-none">
-            <div className="text-[11px] sm:text-xs font-black text-white">
+          <div className="min-w-[78px] text-center leading-none inline-flex items-center justify-center gap-1">
+            <span className="text-[12px] font-bold text-white whitespace-nowrap">
               {formatBankTitle(bankType, bankIndex)}
-            </div>
-            <div className="text-[9px] sm:text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">
-              {filledCountInBank} / {SLOTS_PER_BANK}
-            </div>
+            </span>
+            <span className="text-[10px] font-mono text-slate-400 tabular-nums">
+              ({filledCountInBank}/{SLOTS_PER_BANK})
+            </span>
           </div>
 
           <button
@@ -1595,26 +1668,28 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
               setPageIndex(1);
             }}
             aria-label="Next Bank"
-            className="w-7 h-7 sm:w-8 sm:h-8 [@media(orientation:landscape)]:h-6 [@media(orientation:landscape)]:w-7 rounded-lg bg-[#1C1E26] hover:bg-[#272A35] border border-white/12 text-slate-200 flex items-center justify-center"
+            className="w-8 h-[34px] rounded-lg bg-[#1C1E26] hover:bg-[#272A35] border border-white/12 text-slate-200 flex items-center justify-center"
           >
             <ChevronDown className="w-4 h-4" />
           </button>
         </div>
 
         {/* Live MIDI Output feedback & Path indicator */}
-        <div className="flex items-center justify-center gap-2 text-[10px] sm:text-[11px] font-mono min-w-0 truncate flex-1 px-1">
+        <div className="hidden lg:flex items-center justify-center gap-2 text-[10px] font-mono min-w-0 truncate flex-1 px-1">
           {lastMidiStatus ? (
             <span
-              className={`truncate font-bold px-2 py-0.5 rounded border ${
+              className={`truncate font-bold px-2 py-1 rounded border leading-none ${
                 hasMidiOutput
                   ? 'bg-emerald-950 border-emerald-500/50 text-emerald-300'
                   : 'bg-amber-950 border-amber-500/50 text-amber-300'
               }`}
             >
-              {hasMidiOutput ? `OUT: ${lastMidiStatus}` : `${lastMidiStatus} · ${isAr ? 'لا يوجد كابل MIDI' : 'No MIDI Out'}`}
+              {hasMidiOutput
+                ? `OUT: ${lastMidiStatus}`
+                : `${lastMidiStatus} · ${isAr ? 'لا يوجد كابل MIDI' : 'No MIDI Out'}`}
             </span>
           ) : (
-            <div className="hidden lg:flex items-center gap-3 text-slate-300 min-w-0 truncate">
+            <div className="flex items-center gap-3 text-slate-300 min-w-0 truncate">
               <span className="truncate text-[#F5D061]/90">{statusBarPath}</span>
               <span className="shrink-0 tabular-nums text-slate-200">
                 Pos: {activePosDisplay}
@@ -1626,17 +1701,17 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
           )}
         </div>
 
-        <div className="inline-flex items-center gap-0.5 sm:gap-1">
+        <div className="inline-flex items-center gap-[6px] max-w-full overflow-x-auto shrink-0">
           <button
             type="button"
             onClick={() => setPageIndex((p) => (p > 1 ? p - 1 : PAGES_PER_BANK))}
             aria-label="Previous Page"
-            className="w-6 h-7 [@media(orientation:landscape)]:h-6 rounded-md text-slate-400 hover:text-white flex items-center justify-center"
+            className="min-w-[44px] h-[34px] rounded-lg bg-[#1C1E26] hover:bg-[#272A35] border border-white/12 text-slate-200 hover:text-white flex items-center justify-center shrink-0"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-5 h-5" />
           </button>
 
-          <div className="inline-flex items-center bg-[#181A22] border border-white/12 rounded-lg p-0.5 gap-0.5">
+          <div className="inline-flex items-center bg-[#181A22] border border-white/12 rounded-lg p-[3px] gap-[6px] shrink-0">
             {([1, 2, 3, 4, 5, 6] as const).map((p) => {
               const active = pageIndex === p;
               return (
@@ -1644,10 +1719,10 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                   key={p}
                   type="button"
                   onClick={() => setPageIndex(p)}
-                  className={`px-2 sm:px-3.5 py-0.5 sm:py-1 [@media(orientation:landscape)]:py-0.5 rounded-md text-[10px] sm:text-xs font-mono font-black ${
+                  className={`min-w-[44px] h-[34px] px-2.5 rounded-md text-[14px] font-mono font-bold leading-none flex items-center justify-center shrink-0 ${
                     active
-                      ? 'bg-[#3A3E4A] text-white'
-                      : 'text-[#60A5FA] hover:text-white hover:bg-[#242733]'
+                      ? 'bg-[#3A3E4A] text-white border border-white/20'
+                      : 'text-[#60A5FA] hover:text-white hover:bg-[#242733] border border-transparent'
                   }`}
                 >
                   P{p}
@@ -1660,27 +1735,27 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
             type="button"
             onClick={() => setPageIndex((p) => (p < PAGES_PER_BANK ? p + 1 : 1))}
             aria-label="Next Page"
-            className="w-6 h-7 [@media(orientation:landscape)]:h-6 rounded-md text-slate-400 hover:text-white flex items-center justify-center"
+            className="min-w-[44px] h-[34px] rounded-lg bg-[#1C1E26] hover:bg-[#272A35] border border-white/12 text-slate-200 hover:text-white flex items-center justify-center shrink-0"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-5 h-5" />
           </button>
         </div>
       </div>
 
-      {/* 5. Bottom Arranger Control Bar (STRICTLY LTR, TWO EQUAL ROWS) */}
+      {/* 5. Compact Bottom Arranger Control Bar (STRICTLY LTR, 2 sleek rows × 32px) */}
       <div
         dir="ltr"
-        className="shrink-0 w-full bg-[#090A0D] border-t border-white/10 px-1.5 sm:px-2.5 py-1 sm:py-1.5 space-y-1 sm:space-y-1.5"
+        className="shrink-0 w-full bg-[#090A0D] border-t border-white/10 px-1.5 sm:px-2 py-1 space-y-0.5"
       >
-        {/* Row 1: VAR 1..4 | FILL 1..4 | BREAK | Auto Fill */}
-        <div className="w-full flex flex-nowrap items-stretch gap-1 sm:gap-1.5">
+        {/* Row 1 (32px): VAR 1..4 | FILL 1..4 | BREAK | Auto Fill */}
+        <div className="w-full h-[32px] flex flex-nowrap items-stretch gap-1">
           <div className="flex-[4] min-w-0 grid grid-cols-4 bg-[#171920] border border-white/10 rounded-lg p-0.5 gap-0.5">
             {([1, 2, 3, 4] as const).map((v) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => handleVariationClick(v)}
-                className={`h-8 sm:h-10 [@media(orientation:landscape)]:h-8 rounded-md text-[9px] sm:text-xs font-black whitespace-nowrap ${
+                className={`h-full rounded-md text-[10px] sm:text-xs font-black whitespace-nowrap leading-none ${
                   activeVar === v
                     ? 'bg-[#2563EB] text-white'
                     : 'text-slate-200 hover:bg-[#242733]'
@@ -1697,7 +1772,7 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                 key={f}
                 type="button"
                 onClick={() => handleFillClick(f)}
-                className={`h-8 sm:h-10 [@media(orientation:landscape)]:h-8 rounded-md text-[9px] sm:text-xs font-bold whitespace-nowrap ${
+                className={`h-full rounded-md text-[10px] sm:text-xs font-bold whitespace-nowrap leading-none ${
                   activeFill === f
                     ? 'bg-[#3B82F6] text-white'
                     : 'text-slate-200 hover:bg-[#242733]'
@@ -1711,7 +1786,7 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
           <button
             type="button"
             onClick={handleBreakClick}
-            className={`flex-[1.1] min-w-0 h-9 sm:h-11 [@media(orientation:landscape)]:h-9 rounded-lg border text-[9px] sm:text-xs font-black whitespace-nowrap px-1 ${
+            className={`flex-[1.1] min-w-0 h-full rounded-lg border text-[10px] sm:text-xs font-black whitespace-nowrap px-1 leading-none ${
               isBreakActive
                 ? 'bg-[#D4AF37] border-[#F5D061] text-[#0B0D12]'
                 : 'bg-[#171920] border-white/10 text-slate-200 hover:bg-[#242733]'
@@ -1723,10 +1798,10 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
           <button
             type="button"
             onClick={handleToggleAutoFill}
-            className="flex-[1.2] min-w-0 h-9 sm:h-11 [@media(orientation:landscape)]:h-9 rounded-lg bg-[#171920] border border-white/10 text-[9px] sm:text-xs font-bold text-slate-200 hover:bg-[#242733] inline-flex items-center justify-center gap-1 whitespace-nowrap px-1"
+            className="flex-[1.2] min-w-0 h-full rounded-lg bg-[#171920] border border-white/10 text-[10px] sm:text-xs font-bold text-slate-200 hover:bg-[#242733] inline-flex items-center justify-center gap-1 whitespace-nowrap px-1 leading-none"
           >
             <span
-              className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0 ${
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                 autoFillEnabled ? 'bg-emerald-400' : 'bg-slate-500'
               }`}
             />
@@ -1734,15 +1809,15 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
           </button>
         </div>
 
-        {/* Row 2: INTRO 1..3 | Prominent Red Start ► / Stop ■ Centered | ENDING 1..3 */}
-        <div className="w-full flex flex-nowrap items-stretch gap-1 sm:gap-1.5">
+        {/* Row 2 (32px): INTRO 1..3 | Prominent Red Start ► / Stop ■ Centered | ENDING 1..3 */}
+        <div className="w-full h-[32px] flex flex-nowrap items-stretch gap-1">
           <div className="flex-[3] min-w-0 grid grid-cols-3 bg-[#171920] border border-white/10 rounded-lg p-0.5 gap-0.5">
             {([1, 2, 3] as const).map((n) => (
               <button
                 key={n}
                 type="button"
                 onClick={() => handleIntroClick(n)}
-                className={`h-8 sm:h-10 [@media(orientation:landscape)]:h-8 rounded-md text-[9px] sm:text-xs font-bold whitespace-nowrap ${
+                className={`h-full rounded-md text-[10px] sm:text-xs font-bold whitespace-nowrap leading-none ${
                   activeIntro === n
                     ? 'bg-[#38BDF8] text-[#0B0D12]'
                     : 'text-slate-200 hover:bg-[#242733]'
@@ -1756,7 +1831,7 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
           <button
             type="button"
             onClick={handleStartStop}
-            className={`flex-[2.2] min-w-0 h-9 sm:h-11 [@media(orientation:landscape)]:h-9 rounded-lg font-black text-xs sm:text-base text-white border-2 inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-2 ${
+            className={`flex-[2.2] min-w-0 h-full rounded-lg font-black text-xs sm:text-sm text-white border-2 inline-flex items-center justify-center gap-1.5 whitespace-nowrap px-2 leading-none ${
               isPlaying
                 ? 'bg-[#B91C1C] hover:bg-[#991B1B] border-red-300'
                 : 'bg-[#FF0000] hover:bg-[#E11D1D] border-red-400'
@@ -1765,12 +1840,12 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
             {isPlaying ? (
               <>
                 <span>Stop</span>
-                <Square className="w-3 h-3 sm:w-4 sm:h-4 fill-current shrink-0" />
+                <Square className="w-3 h-3 fill-current shrink-0" />
               </>
             ) : (
               <>
                 <span>Start</span>
-                <Play className="w-3 h-3 sm:w-4 sm:h-4 fill-current shrink-0" />
+                <Play className="w-3 h-3 fill-current shrink-0" />
               </>
             )}
           </button>
@@ -1781,7 +1856,7 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                 key={n}
                 type="button"
                 onClick={() => handleEndingClick(n)}
-                className={`h-8 sm:h-10 [@media(orientation:landscape)]:h-8 rounded-md text-[9px] sm:text-xs font-bold whitespace-nowrap ${
+                className={`h-full rounded-md text-[10px] sm:text-xs font-bold whitespace-nowrap leading-none ${
                   activeEnding === n
                     ? 'bg-[#38BDF8] text-[#0B0D12]'
                     : 'text-slate-300 hover:text-white hover:bg-[#242733]'
@@ -1972,6 +2047,84 @@ export const KorgPaSelectView: React.FC<KorgPaSelectViewProps> = ({
                   <Check className="w-3.5 h-3.5" />
                   <span>{isAr ? 'حفظ التعديلات' : 'Save'}</span>
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 7. Quick Main Menu & Search Modal (for Landscape Full-Screen navigation) */}
+      {isMainMenuOpen && (
+        <div
+          dir={isAr ? 'rtl' : 'ltr'}
+          className="fixed inset-0 z-[125] bg-black/80 flex items-center justify-center p-3"
+          onClick={() => setIsMainMenuOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[440px] rounded-2xl bg-[#090A0E] border-2 border-[#D4AF37]/80 text-white overflow-hidden"
+          >
+            <div className="px-4 py-2.5 bg-[#141108] border-b border-[#D4AF37]/35 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Settings className="w-4 h-4 text-[#F5D061]" />
+                <h3 className="text-sm font-black text-[#F5D061]">
+                  {isAr ? 'القائمة الرئيسية والبحث السريع' : 'Main Menu & Quick Search'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMainMenuOpen(false)}
+                aria-label="Close"
+                className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 space-y-3">
+              {/* Quick Search */}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 left-3 pointer-events-none" />
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={isAr ? 'بحث في أسماء الأصوات والإيقاعات...' : 'Search names...'}
+                  className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#12141B] border border-[#D4AF37]/40 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:border-[#F5D061]"
+                />
+              </div>
+
+              {/* Navigation Grid */}
+              <div className="grid grid-cols-2 gap-1.5">
+                {[
+                  { id: 'stage' as const, ar: 'شاشة المسرح', en: 'Stage Screen', icon: <LayoutGrid className="w-4 h-4 text-[#38BDF8]" /> },
+                  { id: 'settings' as const, ar: 'إعدادات MIDI', en: 'MIDI Settings', icon: <Settings className="w-4 h-4 text-[#F5D061]" /> },
+                  { id: 'pa_manager' as const, ar: 'مدير السيتات', en: 'Set Manager', icon: <FolderCog className="w-4 h-4 text-[#4ADE80]" /> },
+                  { id: 'tashreeq' as const, ar: 'تشريق المقامات', en: 'Scale Tuning', icon: <Sliders className="w-4 h-4 text-[#FACC15]" /> },
+                  { id: 'effects' as const, ar: 'الميكسر والـ EQ', en: 'MAXX EQ', icon: <Sparkles className="w-4 h-4 text-[#C084FC]" /> },
+                  { id: 'pitch' as const, ar: 'بيتش باند', en: 'Pitch Bend', icon: <MoveHorizontal className="w-4 h-4 text-[#7DD3FC]" /> },
+                  { id: 'bass' as const, ar: 'الباز التلقائي', en: 'Auto-Bass', icon: <Activity className="w-4 h-4 text-[#38BDF8]" /> },
+                  { id: 'breath' as const, ar: 'النفخ بالميكرو', en: 'Breath', icon: <Wind className="w-4 h-4 text-[#38BDF8]" /> },
+                ].map((nav) => (
+                  <button
+                    key={nav.id}
+                    type="button"
+                    onClick={() => {
+                      setIsMainMenuOpen(false);
+                      if (onNavigateTab) {
+                        onNavigateTab(nav.id);
+                      } else {
+                        window.dispatchEvent(
+                          new CustomEvent('korg-app-navigate-tab', { detail: { tab: nav.id } })
+                        );
+                      }
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-[#14161E] hover:bg-[#1E222E] border border-white/10 hover:border-[#D4AF37]/60 flex items-center gap-2 text-xs font-bold text-slate-100"
+                  >
+                    {nav.icon}
+                    <span className="truncate">{isAr ? nav.ar : nav.en}</span>
+                  </button>
+                ))}
               </div>
             </div>
           </div>

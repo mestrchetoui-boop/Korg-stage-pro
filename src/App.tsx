@@ -1215,7 +1215,8 @@ export default function App() {
     >
       <div dir={isAr ? 'rtl' : 'ltr'} className="flex-1 min-h-0 flex flex-col w-full max-w-none ui-brightness-target m-0 p-0 border-0 rounded-none bg-[#050507] [@media(orientation:landscape)]:overflow-hidden">
       
-      {/* Top Header */}
+      {/* Top Header (hidden automatically in Landscape when Korg Screen is active for max pad height) */}
+      <div className={activeTab === 'korg_select' ? '[@media(orientation:landscape)]:hidden' : ''}>
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -1269,13 +1270,16 @@ export default function App() {
           });
         }}
       />
+      </div>
 
-      {/* Sleek Compact Gold Alert Card for Korg Pa5X */}
+      {/* Sleek Compact Gold Alert Card for Korg Pa5X (hidden in Landscape on Korg Screen) */}
       {smartModelId === 'korg_pa5x' && !isPa5xAlertDismissed && (
         <div
           dir={isAr ? 'rtl' : 'ltr'}
           role="status"
-          className="w-full shrink-0 px-1.5 sm:px-2.5 pt-1 pb-0.5 [@media(orientation:landscape)]:pt-0.5 [@media(orientation:landscape)]:pb-0"
+          className={`w-full shrink-0 px-1.5 sm:px-2.5 pt-1 pb-0.5 [@media(orientation:landscape)]:pt-0.5 [@media(orientation:landscape)]:pb-0 ${
+            activeTab === 'korg_select' ? '[@media(orientation:landscape)]:hidden' : ''
+          }`}
         >
           <div className="max-w-4xl mx-auto rounded-xl bg-[#1A1305] border border-[#F5D061]/55 px-2.5 py-1.5 [@media(orientation:landscape)]:px-2.5 [@media(orientation:landscape)]:py-1 flex items-center justify-between gap-2">
             <p className="text-[11px] sm:text-xs [@media(orientation:landscape)]:text-[10px] font-bold text-[#FDE68A] leading-snug [@media(orientation:landscape)]:leading-tight">
@@ -1346,6 +1350,7 @@ export default function App() {
                 keyboardMode={keyboardMode}
                 isFullscreen={isFullscreen}
                 onToggleFullLandscape={toggleFullLandscape}
+                onNavigateTab={(tab) => setActiveTab(tab)}
               />
             </div>
           )}
@@ -1689,6 +1694,7 @@ export default function App() {
                         keyboardMode={keyboardMode}
                         isFullscreen={isFullscreen}
                         onToggleFullLandscape={toggleFullLandscape}
+                        onNavigateTab={(tab) => setActiveTab(tab)}
                       />
                     )}
 
